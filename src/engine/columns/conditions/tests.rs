@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use super::{Asked, BUDGET_SHARE, BY_BUDGET, ConditionCache, bound, joined};
+use super::{Asked, BUDGET_SHARE, BY_BUDGET, ConditionCache, Kept, bound, joined};
 use crate::index::Probe;
 use crate::memory::{MemoryBudget, Yields};
 use crate::storage::{Condition, Conjunct, Conjunction, Threshold};
@@ -43,20 +43,21 @@ fn a_condition_is_named_by_its_conjuncts_in_any_order() {
 
 /// Verifies: [DESIGN] RULES.md D3859, what is kept. The runs of a group
 /// are found by its generation and the condition, joined where they meet,
-/// counted as hits and misses. Another group, or another condition of the
+/// with the order its conjuncts were judged in, counted as hits and misses. Another group, or another condition of the
 /// same hash spelled otherwise, is not found.
 #[test]
 fn runs_kept_are_found_by_group_and_condition() {
     let cache = ConditionCache::new(1 << 20);
     let a = asked(vec![less(0, 5)]).unwrap();
     assert!(cache.kept(1, &a).is_none());
-    cache.put(1, &a, vec![(0, 2048), (2048, 4096), (8192, 10_240)]);
-    assert_eq!(cache.kept(1, &a).as_deref(), Some(&[(0, 4096), (8192, 10_240)][..]));
+    cache.put(1, &a, (vec![(0, 2048), (2048, 4096), (8192, 10_240)], vec![1, 0]));
+    let found = cache.kept(1, &a).unwrap();
+    assert_eq!((&*found.runs, &*found.order), (&[(0, 4096), (8192, 10_240)][..], &[1, 0][..]));
     assert!(cache.kept(2, &a).is_none(), "another group");
     let forged = Asked { spelled: "else".into(), hash: a.hash };
     assert!(cache.kept(1, &forged).is_none(), "spelled otherwise");
-    cache.put(3, &a, Vec::new());
-    assert_eq!(cache.kept(3, &a).as_deref(), Some(&[][..]), "a group that kept none");
+    cache.put(3, &a, (Vec::new(), Vec::new()));
+    assert!(cache.kept(3, &a).is_some_and(|k| k.runs.is_empty()), "a group that kept none");
     let counts = cache.counts();
     assert_eq!((counts.hits, counts.misses), (2, 3));
     assert!(counts.bytes > 0);
@@ -70,20 +71,20 @@ fn runs_kept_are_found_by_group_and_condition() {
 #[test]
 fn it_holds_no_more_than_its_bound() {
     let a = asked(vec![less(0, 5)]).unwrap();
-    let one = super::held_bytes(&[(0, 1)], &a.spelled);
+    let one = super::held_bytes(&Kept { runs: Box::new([(0, 1)]), order: Box::new([]) }, &a.spelled);
     let cache = ConditionCache::new(one * 2);
-    cache.put(1, &a, vec![(0, 1)]);
-    cache.put(2, &a, vec![(0, 1)]);
+    cache.put(1, &a, (vec![(0, 1)], Vec::new()));
+    cache.put(2, &a, (vec![(0, 1)], Vec::new()));
     assert!(cache.kept(1, &a).is_some(), "used");
-    cache.put(3, &a, vec![(0, 1)]);
+    cache.put(3, &a, (vec![(0, 1)], Vec::new()));
     assert!(cache.kept(2, &a).is_none(), "the one not used given up");
     assert!(cache.kept(1, &a).is_some() && cache.kept(3, &a).is_some());
     cache.configure(false, one * 2);
     assert_eq!(cache.counts().bytes, 0);
-    cache.put(4, &a, vec![(0, 1)]);
+    cache.put(4, &a, (vec![(0, 1)], Vec::new()));
     assert!(!cache.is_on() && cache.kept(4, &a).is_none(), "off");
     cache.configure(true, 0);
-    cache.put(4, &a, vec![(0, 1)]);
+    cache.put(4, &a, (vec![(0, 1)], Vec::new()));
     assert_eq!(cache.counts().bytes, 0, "bound to nothing");
     assert_eq!(bound(BY_BUDGET, 1600), 1600_usize.checked_div(BUDGET_SHARE).unwrap());
     assert_eq!(bound(77, 1600), 77);
@@ -99,13 +100,13 @@ fn it_gives_back_what_a_reservation_is_short_of() {
     let cache = Arc::new(ConditionCache::new(4 << 20));
     cache.use_budget(Arc::clone(&budget));
     let a = asked(vec![less(0, 5)]).unwrap();
-    cache.put(1, &a, vec![(0, 1)]);
+    cache.put(1, &a, (vec![(0, 1)], Vec::new()));
     assert_eq!(budget.reserved(), 1_usize << 20_u32, "a chunk");
     let work = budget.reserve(3 << 20, "work").unwrap();
     let taken = budget.reserve(1 << 20, "more").unwrap();
     assert_eq!(cache.counts().bytes, 0, "given back");
     assert!(cache.kept(1, &a).is_none());
-    cache.put(2, &a, vec![(0, 1)]);
+    cache.put(2, &a, (vec![(0, 1)], Vec::new()));
     assert_eq!(cache.counts().bytes, 0, "no room");
     assert_eq!(cache.give_back(1), 0, "nothing to give");
     drop((work, taken));

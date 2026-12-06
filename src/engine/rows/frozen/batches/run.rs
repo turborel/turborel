@@ -57,7 +57,7 @@ impl Batched {
         // A run that kept a row, noted for the conditions' cache (RULES.md
         // D3859). Noting goes on only of a group none of whose rows the
         // tree shadows, so every position of the run was judged.
-        if let Some((_, kept)) = self.noting.as_mut().filter(|_| !judged.kept.is_empty()) {
+        if let Some((_, (kept, _))) = self.noting.as_mut().filter(|_| !judged.kept.is_empty()) {
             kept.push((from, to));
         }
         let rows = usize::try_from(to.saturating_sub(from)).unwrap_or(0);

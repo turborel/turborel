@@ -25,7 +25,9 @@
 //! An entry holds the runs of the group's positions that kept a row, the
 //! runs of a vector each the scan judges. A run not among them keeps no
 //! row. Only a group read whole is kept, none of whose rows the tree has
-//! an entry for, so what the scan judged is what the group holds.
+//! an entry for, so what the scan judged is what the group holds. It holds
+//! too the order the group's summaries set its conjuncts in, so a scan
+//! given its runs judges them in that order without reading the summaries.
 //!
 //! What it holds is reserved of the database's memory budget, and it gives
 //! it back when a reservation the budget refuses asks (RULES.md D3858), so
@@ -153,15 +155,23 @@ fn plain(v: &Value) -> bool {
     }
 }
 
-/// The runs of a group's positions that kept a row, each from its first
-/// to before its end, in order and apart.
-pub type Kept = Arc<[(u32, u32)]>;
+/// What a scan of a group kept of its condition.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Kept {
+    /// The runs of the group's positions that kept a row, each from its
+    /// first to before its end, in order and apart.
+    pub runs: Box<[(u32, u32)]>,
+    /// The order its conjuncts were judged in, as the group's summaries
+    /// set it (`scan::read_ordered`), which a scan the runs are given to
+    /// judges them in too.
+    pub order: Box<[usize]>,
+}
 
 /// An entry, its condition spelled, the runs, its bytes, when it was put,
 /// and whether it was used since it was last passed over.
 struct Held {
     spelled: Arc<str>,
-    kept: Kept,
+    kept: Arc<Kept>,
     bytes: usize,
     tick: u64,
     used: bool,
@@ -253,9 +263,9 @@ impl ConditionCache {
         *lock_builtin(&self.budget) = Some(budget);
     }
 
-    /// The runs of the group of generation `group` that kept a row of the
-    /// condition `asked`, if it holds them, counted as a hit or a miss.
-    pub fn kept(&self, group: u64, asked: &Asked) -> Option<Kept> {
+    /// What a scan kept of the condition `asked` of the group of
+    /// generation `group`, if it holds it, counted as a hit or a miss.
+    pub fn kept(&self, group: u64, asked: &Asked) -> Option<Arc<Kept>> {
         let found = {
             let mut entries = lock_builtin(&self.entries);
             entries.by_key.get_mut(&(group, asked.hash)).filter(|h| *h.spelled == *asked.spelled).map(|held| {
@@ -268,11 +278,12 @@ impl ConditionCache {
         found
     }
 
-    /// Holds `kept`, the runs of the group of generation `group` that kept
-    /// a row of the condition `asked`, giving up others as it must. It is
-    /// not held if it is off, or the budget has no room for it.
-    pub fn put(&self, group: u64, asked: &Asked, kept: Vec<(u32, u32)>) {
-        let kept: Kept = joined(kept).into();
+    /// Holds `runs`, the runs of the group of generation `group` that kept
+    /// a row of the condition `asked`, and `order`, the order its conjuncts
+    /// were judged in, giving up others as it must. It is not held if it
+    /// is off, or the budget has no room for it.
+    pub fn put(&self, group: u64, asked: &Asked, (runs, order): (Vec<(u32, u32)>, Vec<usize>)) {
+        let kept = Arc::new(Kept { runs: joined(runs).into(), order: order.into() });
         let bytes = held_bytes(&kept, &asked.spelled);
         let most = self.most.load(Ordering::Relaxed);
         if !self.is_on() || bytes > most {
@@ -363,9 +374,10 @@ impl Entries {
 
 /// The bytes an entry of `kept` takes, its condition `spelled` counted
 /// whole, though entries of one condition share it.
-fn held_bytes(kept: &[(u32, u32)], spelled: &str) -> usize {
+fn held_bytes(kept: &Kept, spelled: &str) -> usize {
     let base = size_of::<Held>().saturating_add(size_of::<(u64, (u64, u64))>()).saturating_add(size_of::<(u64, u64)>());
-    base.saturating_add(size_of_val(kept)).saturating_add(spelled.len())
+    let own = size_of::<Kept>().saturating_add(size_of_val(&*kept.runs)).saturating_add(size_of_val(&*kept.order));
+    base.saturating_add(own).saturating_add(spelled.len())
 }
 
 /// `runs`, in order, those that meet joined.

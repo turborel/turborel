@@ -127,8 +127,9 @@ pub(in crate::engine::rows) struct Batched {
     /// names it, if the cache is on and keeps it.
     asked: Option<(Arc<ConditionCache>, Asked)>,
     /// The generation of the group being read whose runs that kept a row
-    /// it notes for the cache, and those runs so far.
-    noting: Option<(u64, Vec<(u32, u32)>)>,
+    /// it notes for the cache, those runs so far, and the order its
+    /// conjuncts are judged in.
+    noting: Option<(u64, (Vec<(u32, u32)>, Vec<usize>))>,
 }
 
 impl Batched {
@@ -225,7 +226,7 @@ impl Batched {
         // The runs that kept a row as a scan before judged the condition, if
         // the cache holds them (RULES.md D3859).
         let cached = self.asked.as_ref().filter(|_| matches).and_then(|(cache, asked)| cache.kept(entry.generation, asked));
-        let matches = matches && cached.as_ref().is_none_or(|kept| !kept.is_empty());
+        let matches = matches && cached.as_ref().is_none_or(|kept| !kept.runs.is_empty());
         self.tally.group(matches);
         if !matches {
             self.next_group = self.next_group.saturating_add(1);
@@ -244,18 +245,18 @@ impl Batched {
         let ids = if shadowed.is_empty() && !self.straddles { Vec::new() } else { group.row_ids(&pages)? };
         let vector = u32::try_from(VECTOR_ROWS).unwrap_or(u32::MAX);
         // The runs kept before lie within those its summaries leave, so
-        // they are not read again.
-        let candidates = if let Some(kept) = &cached {
-            both(&[(0, group.rows)], kept)
+        // they are not read again, and its conjuncts are judged in the
+        // order they set.
+        let (candidates, order) = if let Some(kept) = &cached {
+            (both(&[(0, group.rows)], &kept.runs), kept.order.to_vec())
         } else {
-            let (candidates, order) = read_ordered(&group, &pages, self.condition.as_ref())?;
-            self.judgment.order_by(&order);
-            candidates
+            read_ordered(&group, &pages, self.condition.as_ref())?
         };
+        self.judgment.order_by(&order);
         // Only what the group holds is noted, its runs judged as they are
         // read, so none the tree shadows or a morsel's clip leaves out.
         if cached.is_none() && shadowed.is_empty() && !self.straddles && self.asked.is_some() {
-            self.noting = Some((entry.generation, Vec::new()));
+            self.noting = Some((entry.generation, (Vec::new(), order)));
         }
         // A late column's pages are read only as it is decoded. A measured
         // column's are read by the scan, which takes its lengths of them,
