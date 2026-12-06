@@ -213,7 +213,7 @@ impl<I: Iterator<Item = Result<T>>, T, W: Tells> Iterator for Checked<I, T, W> {
                         let weight = (self.weigh)(row);
                         self.read = self.read.saturating_add(weight);
                         // A batch, a look's worth of rows, has the clock
-                        // read before the next, as each batch had.
+                        // read before the next.
                         if weight > 1 {
                             self.looks = Looks::default();
                         }

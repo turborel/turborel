@@ -473,8 +473,8 @@ at a time.
 
 An ORDER BY of a batch's rows makes each row's sort keys one string of
 bytes, with numbers in as few bytes as their range needs and strings up
-to their first 32 bytes. It sorts the strings, by radix sort when they
-are 16 bytes or fewer, and makes its rows only as they are given. A sort
+to their first 32 bytes. It sorts the strings by radix sort on their
+first 16 bytes, comparing the rest only of strings alike in those, and makes its rows only as they are given. A sort
 past MEMORY.WORK_BYTES writes the keys beside its rows and merges its
 runs by them. Rows of equal keys keep the order they came in, whatever
 the degree.

@@ -10,15 +10,15 @@ use super::Stop;
 use crate::error::Result;
 
 /// \[DESIGN\] (RULES.md D3892) The rows read between two readings of the
-/// clock for a deadline. A reading costs about 25 ns and a row read in the
-/// pool a few hundred, so one in sixteen rows costs under 2 ns a row, below
-/// a run's spread. A deadline is then passed by at most sixteen rows' time
-/// before it is seen: some microseconds in the pool, sixteen reads of disk
-/// at worst, about a millisecond of a solid state drive, the unit
-/// STATEMENT.TIMEOUT_MS is set in. That is half the thirty-two rows of the
-/// looks before (`CLOCK_EVERY` looks, two a row), so no deadline is seen
-/// later than it was, however much a row costs. A cancel does not wait on
-/// it, being seen at each row.
+/// clock for a deadline. A row costs two glances and, one row in sixteen,
+/// a reading of the clock, where it cost two looks with an atomic add each
+/// and a reading one row in thirty-two (`CLOCK_EVERY` looks, two a row).
+/// That is no more so long as a reading costs at most sixty-four adds,
+/// which a reading through the system's fast path is well within. A
+/// deadline is then passed by at most sixteen rows' time before it is
+/// seen, half the thirty-two before, so no deadline is seen later than it
+/// was, however much a row costs. A cancel does not wait on it, being seen
+/// at each row.
 pub(crate) const LOOK_EVERY: u32 = 16;
 
 /// Where one reader reads the clock, the rows left before it reads it next

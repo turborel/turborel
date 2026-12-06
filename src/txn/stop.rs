@@ -108,8 +108,7 @@ pub struct Stop {
 }
 
 /// \[DESIGN\] Looks at a `Stop` by `check` between two readings of the
-/// clock. A reading costs some tens of nanoseconds, a tenth of a row read
-/// in the pool or less, and a look costs a count.
+/// clock. A reading costs more than a look, and a look costs a count.
 const CLOCK_EVERY: u64 = 64;
 
 impl Default for Stop {

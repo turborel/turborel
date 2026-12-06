@@ -13156,7 +13156,8 @@ Keys of at most 8 bytes are sorted as integers beside their rows' places
 by a least significant digit radix sort of 8-bit digits, which skips a
 digit every key shares, as the high digits of short keys are (Kim et al.,
 "Sort vs. Hash Revisited", PVLDB 2009). Keys of at most 16 bytes are
-sorted likewise, and longer ones as byte strings. The bytes every key
+sorted likewise, and longer ones by their first 16 bytes the same way,
+the rest compared only among keys alike in those (D3890). The bytes every key
 shares first order nothing and are not read, so keys of strings of a
 long shared start are sorted by the bytes past it, as short keys if
 those are few.
@@ -20483,7 +20484,8 @@ costs more than reading them.
 
 So a kept plan may be a direct range read (`exec/range.rs`,
 `Kept::range`). It is one index scan under any of a filter, a
-projection, OFFSET and FETCH FIRST of a count, a sort and a grouping,
+projection, OFFSET and FETCH FIRST of a count, a sort, a grouping and
+DISTINCT (D3891),
 with expressions that read their row alone. A subquery, a routine
 invoked or a sequence generator leaves the plan to the executor, as do
 a percentage and WITH TIES. What the read needs of the plan is taken
@@ -46050,27 +46052,29 @@ after each row. Each look added one to a count on the statement's stop,
 a write to a line every reader of the statement shares, and read the
 clock for its deadline once in sixty-four looks, every thirty-two rows.
 Its rows, decoded in part, were each first filled with nulls cloned one
-by one. With the sort a read of a hundred rows paid, these were about two
-percent of a read-only mix of short ranges and point reads.
+by one. These were a share of every read of a few rows.
 
 Now each reader holds a `Looks` (`txn/stop/looks.rs`). Before and after
 each row it glances at the stop (`Stop::glance`), reading its flags and
 writing nothing, so a cancel is seen at the row it comes in, as before.
 It reads the clock at the first row of each window and once every
 `LOOK_EVERY` rows, sixteen, counting them itself. A batch has the clock
-read before the next, as each batch had. The executor's scans
+read before the next. The executor's scans
 (`counted.rs`) and the direct range read (`exec/range/scan.rs`) look so.
 
-Sixteen follows from two costs. A reading of the clock costs about 25
-nanoseconds and a row read in the pool a few hundred, so one reading in
-sixteen rows costs under 2 nanoseconds a row. A deadline is passed by at
-most sixteen rows' time before it is seen, microseconds in the pool and
-about a millisecond of sixteen reads of a solid state drive, the unit
-STATEMENT.TIMEOUT_MS is given in. It is half the thirty-two rows of the
-looks before, so however much a row costs, a wide one or one whose large
-objects are read, no deadline is seen later than it was. The clock is
-what a row's cost is measured by, so no count of bytes would bound it
-better. This is the polling of a flag at a bounded interval that
+Sixteen follows from two inequalities. Let a glance cost g, a look of
+before cost g plus an atomic add a, and a reading of the clock cost c.
+Before, a row cost 2(g + a) + c/32 in looks, and now it costs 2g + c/16,
+no more so long as c is at most 64a. A reading of the clock through the
+system's fast path is a few loads and a multiply, no more than a few
+atomic adds, so it is well within that. And the deadline is passed by
+at most the time of the rows between two readings, sixteen now and
+thirty-two before, so however much a row costs, a wide one or one whose
+large objects are read, no deadline is seen later than it was. A row
+costs at least the two glances it is read between, so sixteen rows cost
+at least 32g, and the readings are never closer than that. The clock is
+what a row's cost is measured by, so no count of bytes would bound the
+lateness better. This is the polling of a flag at a bounded interval that
 interpreters use for their safepoints (Agesen, "GC Points in a Threaded
 Environment", Sun Labs TR 98-70, 1998), its interval set by the work done
 between polls, with the poll itself a plain read of a line no poller
