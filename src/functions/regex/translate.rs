@@ -171,6 +171,7 @@ impl Translate {
 }
 
 /// Which matches a TRANSLATE_REGEX is asked to replace.
+#[derive(Clone, Copy)]
 enum Chosen {
     /// The occurrence is null, so the result is null \[GR9b iv 2 A I\].
     Null,
@@ -223,35 +224,48 @@ impl Asked<'_> {
         Ok(Value::Char(out.into()))
     }
 
-    /// Each of the first `count` strings of `texts` that `wanted` says is
-    /// wanted, translated (`of_text`), one after another. One not wanted,
-    /// null, or given a null gives the empty string. With them comes, of
-    /// each, whether it was given a string. `state` is the searcher, the
-    /// replacement once read, and the match vector, kept from one string to
-    /// the next.
+    /// \[DESIGN\] (RULES.md D4034) Each of the first `count` strings of
+    /// `texts` that `wanted` says is wanted, translated, one after another.
+    /// One not wanted, null, or given a null gives the empty string. With
+    /// them comes, of each, whether it was given a string. `state` is the
+    /// searcher, the replacement once read, and the match vector, kept from
+    /// one string to the next. The strings are taken in one loop, each cut
+    /// where the last ended, and one job replaces the matches of them all,
+    /// only its position and which matches set for each.
     fn of_each(
         &self,
         (texts, count): (&Texts, usize),
         wanted: impl Fn(usize) -> bool,
-        state: &mut (Searcher<'_>, Option<Replacement>, Captures),
+        (searcher, with, found): &mut (Searcher<'_>, Option<Replacement>, Captures),
     ) -> Result<(Texts, Vec<bool>)> {
         let (mut made, mut ends, mut given) = (String::new(), Vec::with_capacity(count), Vec::with_capacity(count));
         // The units and which matches are asked for are every string's,
         // so they are read at the first and kept (RULES.md D1311).
         let mut read: Option<(bool, Chosen)> = None;
         let mut ascii = AsciiRuns::of_vector(texts);
-        for n in 0..count {
-            given.push(match texts.get(n).filter(|_| wanted(n)) {
+        let mut job = Job { searcher, at: 0, which: Which::All, replacement: &self.replacement, with, found };
+        for (n, subject) in each_text(texts, count).enumerate() {
+            given.push(match subject.filter(|_| wanted(n)) {
                 Some(subject) => {
-                    let asked = match read.take() {
+                    let (octets, chosen) = match read {
                         Some(asked) => asked,
-                        None => (octets(self.units)?, self.chosen()?),
+                        None => *read.insert((octets(self.units)?, self.chosen()?)),
                     };
-                    let known = ascii.as_mut().map(|vector| vector.of(texts, n));
-                    let state = (&mut state.0, &mut state.1, &mut state.2);
-                    let put = self.of_text((subject, (asked.0, known), &asked.1), state, &mut made)?;
-                    read = Some(asked);
-                    put
+                    // [GR9] (RULES.md D1188) As `of`, the subject read
+                    // where it lies, and nothing put of a null result.
+                    let counted = Subject::of_known(subject, octets, ascii.as_mut().map(|runs| runs.of(texts, n)));
+                    match (counted.start(self.start)?, chosen) {
+                        (None, _) | (_, Chosen::Null) => false,
+                        (Some(_), Chosen::Itself) => {
+                            made.push_str(subject);
+                            true
+                        }
+                        (Some(at), Chosen::Of(which)) => {
+                            (job.at, job.which) = (at, which);
+                            job.put(&counted.body, &mut made)?;
+                            true
+                        }
+                    }
                 }
                 None => false,
             });
@@ -259,32 +273,22 @@ impl Asked<'_> {
         }
         Ok((Texts::new(made, ends, None), given))
     }
+}
 
-    /// \[GR9\] (RULES.md D1188) As `of`, of the character string
-    /// `subject` of a vector of them, counted in octets if `octets`, with
-    /// `chosen` the matches asked for. What it becomes is put after `out`.
-    /// It gives false, and puts nothing, if the result is null. Each match
-    /// is read into `found`, kept from one subject to the next (RULES.md
-    /// D1189).
-    fn of_text(
-        &self,
-        (subject, (octets, ascii), chosen): (&str, (bool, Option<bool>), &Chosen),
-        (searcher, with, found): (&mut Searcher<'_>, &mut Option<Replacement>, &mut Captures),
-        out: &mut String,
-    ) -> Result<bool> {
-        let counted = Subject::of_known(subject, octets, ascii);
-        let Some(at) = counted.start(self.start)? else { return Ok(false) };
-        match chosen {
-            Chosen::Null => Ok(false),
-            Chosen::Itself => {
-                out.push_str(subject);
-                Ok(true)
-            }
-            Chosen::Of(which) => {
-                Job { searcher, at, which: *which, replacement: &self.replacement, with, found }.put(&counted.body, out).map(|()| true)
-            }
+/// \[DESIGN\] (RULES.md D4034) The first `count` strings of `texts` in
+/// order, None of a null or of one past its end. Of strings lying one after
+/// another, each is cut where the last ended, so each end is read once.
+fn each_text(texts: &Texts, count: usize) -> impl Iterator<Item = Option<&str>> + '_ {
+    let mut from = 0_usize;
+    (0..count).map(move |n| {
+        if texts.coded.is_some() {
+            return texts.get(n);
         }
-    }
+        let to = texts.ends.get(n).copied();
+        let text = to.and_then(|to| texts.text.get(from..to)).filter(|_| !texts.is_null(n));
+        from = to.unwrap_or(from);
+        text
+    })
 }
 
 /// Which matches are replaced.

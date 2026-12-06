@@ -1584,6 +1584,7 @@ as the core of its verification approach (§8).
 | D4031 | The scan for a character a loop stops at reads its octets a word of eight at a time, judging one at a time only a word that may hold one |
 | D4032 | A word is judged an octet at a time for a character past ASCII a loop stops at only if it holds one of at most four leads of such characters, each found by a test for a byte equal to it |
 | D4033 | The steps of a pattern matched in one pass are walked in one loop, an optional group taken kept as a way to come back to, and a literal's first word compared at once |
+| D4034 | TRANSLATE_REGEX over a vector of strings takes them in one loop, each cut where the last ended, with one job for them all and the first start position decided in place |
 | D4040 | A checkpoint's capture is prepared before its image is recorded and committed after, so the files are never ahead of the image they open by |
 | D4050 | A connection is sent on to a range's writer three times in a row at most, one send for the writer named and one for each claim of one change of writer |
 
@@ -47903,6 +47904,35 @@ steps to that matcher over their patterns and texts and over 3000 made
 at random. Mutations take a short literal unread, read a long one by its
 first word alone, keep no way to come back to, and keep a group's bounds
 when it is passed over on going back.
+
+#### D4034. TRANSLATE_REGEX over a vector of strings takes them in one loop, each cut where the last ended, with one job for them all and the first start position decided in place
+
+TRANSLATE_REGEX over a vector of strings (D1188) asked a vector's texts
+for each string by its row, which tested the row's null bit, looked for
+codes, and read both ends of the string again. It then called a function
+for the string, which built a subject and a job of what to replace for
+it, and the job asked where the string starts by a call that counts
+units. Each string so went through four calls and two structures made
+anew before its pattern was searched, a cost each row paid as the work
+of interpreting it.
+
+Vectorized execution (Boncz, Zukowski and Nes, CIDR 2005) pays such a
+cost once a vector and runs each row through one loop. The loop takes the strings in
+order, each cut from where the last ended to its own end, a null left
+out by its bit (`each_text`). One job replaces the matches of every
+string, its searcher, replacement and match vector the vector's, only
+its position and which matches set for each string. The first start
+position, which counts nothing, is decided where it is asked, and any
+other is counted out of line (`Subject::start`). A vector of codes is
+still read by each row's code. What each string becomes is what the
+call of its row gives.
+
+The unit test translates a vector with a null between two strings, the
+empty string after it, and a string not of ASCII, both ALL and an
+occurrence asked for, against each row called alone. Mutations cut each
+string from the vector's start, read a null as the empty string it
+holds, replace every match whatever occurrence is asked for, and name a
+first character of the empty string.
 
 #### D4040. A checkpoint's capture is prepared before its image is recorded and committed after, so the files are never ahead of the image they open by
 

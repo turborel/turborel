@@ -155,12 +155,21 @@ impl<'v> Subject<'v> {
     /// # Errors
     ///
     /// As reading the chunk it is in fails.
+    #[inline]
     pub(super) fn start(&self, sp: i128) -> Result<Option<usize>> {
         // The first position is the first character's, of any string
-        // that has one, whatever the units, so nothing is counted.
+        // that has one, whatever the units, so nothing is counted. It is
+        // decided where it is asked, each string of a vector asking it
+        // (RULES.md D4034).
         if sp == 1 {
             return Ok((self.len() > 0).then_some(0));
         }
+        self.counted_start(sp)
+    }
+
+    /// `start` of a start position other than 1, counted.
+    #[inline(never)]
+    fn counted_start(&self, sp: i128) -> Result<Option<usize>> {
         let length = self.units_before(self.len())?;
         let Some(offset) = sp.checked_sub(1).and_then(|o| u64::try_from(o).ok()).filter(|o| *o < length) else { return Ok(None) };
         if let Body::Utf8(utf8) = &self.body {

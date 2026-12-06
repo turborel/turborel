@@ -2,7 +2,8 @@
 //! beside those of `regex_vectors.rs`. They cover the rest of a loop that
 //! stops among the steps (D4030), the scan of a word at a time for where
 //! such a loop stops (D4031), its test of a word for the leads it stops
-//! at (D4032), and the walk of the steps in one loop (D4033).
+//! at (D4032), and the walk of the steps in one loop (D4033). With them
+//! are those of the loop that translates a vector of strings (D4034).
 
 use super::{Mutation, Package};
 
@@ -17,8 +18,13 @@ const WORD_MARKED: &str = "regex::compile::rest::tests::a_word_is_marked_where_a
 /// The unit test of the walk of literals and optional groups.
 const WALKED: &str = "regex::onepass::tests::literals_and_optional_groups_are_walked_as_the_matcher_of_threads_takes_them";
 
+/// The unit test of TRANSLATE_REGEX over a vector against each row alone.
+const TRANSLATED: &str = "functions::regex::translate::tests::a_vector_of_subjects_is_translated_as_each_row_is";
+/// The unit test of a subject's start positions in its units.
+const STARTED: &str = "functions::regex::tests::a_subject_read_where_it_lies_counts_in_its_units";
+
 /// The mutations of the patterns matched as steps, in the order they run.
-pub const REGEX_STEPS: [Mutation; 15] = [
+pub const REGEX_STEPS: [Mutation; 19] = [
     Mutation {
         name: "regex-steps-rest-past-a-stop",
         package: Package::Core,
@@ -168,5 +174,45 @@ pub const REGEX_STEPS: [Mutation; 15] = [
         replacement: "            let _ = maybe;",
         integration: &[],
         unit: &[WALKED],
+    },
+    Mutation {
+        name: "regex-translate-row-cut-from-the-first",
+        package: Package::Core,
+        breaks: "each string of a vector is cut from the vector's start, not where the last ended (D4034)",
+        file: "src/functions/regex/translate.rs",
+        original: "        from = to.unwrap_or(from);",
+        replacement: "        from = from.min(to.unwrap_or(from));",
+        integration: &[],
+        unit: &[TRANSLATED],
+    },
+    Mutation {
+        name: "regex-translate-null-row-read",
+        package: Package::Core,
+        breaks: "a null string of a vector is translated as the empty string it holds (D4034)",
+        file: "src/functions/regex/translate.rs",
+        original: "texts.text.get(from..to)).filter(|_| !texts.is_null(n));",
+        replacement: "texts.text.get(from..to));",
+        integration: &[],
+        unit: &[TRANSLATED],
+    },
+    Mutation {
+        name: "regex-translate-which-kept-from-the-job",
+        package: Package::Core,
+        breaks: "the one job of a vector replaces every match whatever occurrence is asked for (D4034)",
+        file: "src/functions/regex/translate.rs",
+        original: "                            (job.at, job.which) = (at, which);",
+        replacement: "                            (job.at, _) = (at, which);",
+        integration: &[],
+        unit: &[TRANSLATED],
+    },
+    Mutation {
+        name: "regex-translate-first-start-of-the-empty-string",
+        package: Package::Core,
+        breaks: "the first position names a character of the empty string, which has none (D4034)",
+        file: "src/functions/regex/subject.rs",
+        original: "            return Ok((self.len() > 0).then_some(0));",
+        replacement: "            return Ok(Some(0));",
+        integration: &[],
+        unit: &[STARTED],
     },
 ];
