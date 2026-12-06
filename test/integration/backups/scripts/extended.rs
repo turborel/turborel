@@ -74,7 +74,7 @@ fn grants_spatial_definitions_and_remarks_are_made_again() {
             "CALL ST_REGISTERGEOMETRYCOLUMN('S', 'T', 'G', 'LOCAL GRID')",
             "CALL ST_REGISTERLRCOLUMN('S', 'T', 'R', 1)",
             "GRANT SELECT, INSERT (V), UPDATE (V) ON S.T TO ANN WITH GRANT OPTION",
-            "GRANT DELETE, REFERENCES (K) ON S.T TO PUBLIC",
+            "GRANT DELETE, REFERENCES (K) ON S.T TO ANN",
             "GRANT SELECT ON S.W TO CLERK",
             "GRANT USAGE ON DOMAIN S.D TO ANN",
             "GRANT USAGE ON SEQUENCE S.Q TO BOB WITH GRANT OPTION",
