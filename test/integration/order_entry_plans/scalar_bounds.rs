@@ -232,7 +232,7 @@ fn a_null_bound_finds_no_null_key() {
     .unwrap();
     s.commit().unwrap();
     let equal = "SELECT COUNT(*) FROM HELD WHERE K = (SELECT NEXT_K FROM NEXT_KEY WHERE ID = 1)";
-    assert!(physical(&s, equal).contains("ORDER_ENTRY.HELD using ORDER_ENTRY.HELD_K"), "{}", physical(&s, equal));
+    assert!(physical(&s, equal).contains("ORDER_ENTRY.HELD using HELD_K"), "{}", physical(&s, equal));
     for op in ["<", "<=", "=", ">=", ">"] {
         let sql = format!("SELECT COUNT(*) FROM HELD WHERE K {op} (SELECT NEXT_K FROM NEXT_KEY WHERE ID = 1)");
         assert_eq!(rows(&s, &sql).unwrap(), vec!["0"], "{op}");
