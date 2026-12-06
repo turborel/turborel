@@ -177,63 +177,85 @@ impl OnePass {
     /// the matcher that goes back, kept as state of the walk rather than
     /// as a call, and at most `MAYBES` are kept at once.
     fn walk<T: Text + ?Sized>(&self, read: &Read<'_, T>, slots: &mut [Option<usize>]) -> Result<bool> {
-        let text = read.octets;
-        let mut ways = [(0_usize, 0_usize); MAYBES];
-        let mut kept = 0_usize;
+        let mut ways = Ways { kept: [(0, 0); MAYBES], count: 0 };
         let (mut n, mut at) = (0_usize, 0_usize);
         loop {
             let Some(step) = self.steps.get(n) else { return Ok(true) };
-            let held = match step {
-                Step::Start => at == 0,
-                Step::End => at == text.len(),
-                Step::Octets(literal) => {
-                    if let Some(after) = taken(literal, text, at) {
-                        at = after;
-                        true
-                    } else {
-                        false
-                    }
-                }
-                Step::Maybe(steps) => {
-                    match took(steps, text, at, slots) {
-                        Some(after) => {
-                            if let Some(way) = ways.get_mut(kept) {
-                                *way = (n, at);
-                                kept = kept.saturating_add(1);
-                            }
-                            at = after;
-                        }
-                        None => unset(steps, slots),
-                    }
-                    true
-                }
-                Step::Run { stops, least } => {
-                    let end = run(stops, text.get(at..).unwrap_or_default()).map_or(text.len(), |past| at.saturating_add(past));
-                    let fits = !(*least && end == at);
-                    at = end;
-                    fits
-                }
-                Step::Rest { stops, least } => {
-                    let fits = rests(read, at, (stops.as_ref(), *least))?;
-                    at = text.len();
-                    fits
-                }
-                Step::Save(slot) => {
-                    set(slots, *slot, Some(at));
-                    true
-                }
-            };
-            if held {
+            if held(step, (read, &mut at), (n, &mut ways), slots)? {
                 n = n.saturating_add(1);
                 continue;
             }
-            let Some(back) = kept.checked_sub(1) else { return Ok(false) };
-            let Some(&(maybe, was)) = ways.get(back) else { return Ok(false) };
+            let Some((maybe, before)) = ways.back() else { return Ok(false) };
             if let Some(Step::Maybe(steps)) = self.steps.get(maybe) {
                 unset(steps, slots);
             }
-            (kept, n, at) = (back, maybe.saturating_add(1), was);
+            (n, at) = (maybe.saturating_add(1), before);
         }
+    }
+}
+
+/// Whether `step`, the `n`th, holds of `read` at `at`, which it moves past
+/// what it takes. An optional group taken is kept in `ways`.
+fn held<T: Text + ?Sized>(
+    step: &Step,
+    (read, at): (&Read<'_, T>, &mut usize),
+    (n, ways): (usize, &mut Ways),
+    slots: &mut [Option<usize>],
+) -> Result<bool> {
+    let text = read.octets;
+    Ok(match step {
+        Step::Start => *at == 0,
+        Step::End => *at == text.len(),
+        Step::Octets(literal) => taken(literal, text, *at).map(|after| *at = after).is_some(),
+        Step::Maybe(steps) => {
+            match took(steps, text, *at, slots) {
+                Some(after) => {
+                    ways.keep(n, *at);
+                    *at = after;
+                }
+                None => unset(steps, slots),
+            }
+            true
+        }
+        Step::Run { stops, least } => {
+            let end = run(stops, text.get(*at..).unwrap_or_default()).map_or(text.len(), |past| at.saturating_add(past));
+            let fits = !(*least && end == *at);
+            *at = end;
+            fits
+        }
+        Step::Rest { stops, least } => {
+            let fits = rests(read, *at, (stops.as_ref(), *least))?;
+            *at = text.len();
+            fits
+        }
+        Step::Save(slot) => {
+            set(slots, *slot, Some(*at));
+            true
+        }
+    })
+}
+
+/// \[DESIGN\] (RULES.md D4033) The ways a walk may come back to, each an
+/// optional group taken, as its step and the position before it, the
+/// last kept last. A pattern has at most `MAYBES` such groups.
+struct Ways {
+    kept: [(usize, usize); MAYBES],
+    count: usize,
+}
+
+impl Ways {
+    /// Keeps the way of the group at step `n`, taken at `at`.
+    fn keep(&mut self, n: usize, at: usize) {
+        if let Some(way) = self.kept.get_mut(self.count) {
+            *way = (n, at);
+            self.count = self.count.saturating_add(1);
+        }
+    }
+
+    /// The last way kept, no longer kept, if one is.
+    fn back(&mut self) -> Option<(usize, usize)> {
+        self.count = self.count.checked_sub(1)?;
+        self.kept.get(self.count).copied()
     }
 }
 
