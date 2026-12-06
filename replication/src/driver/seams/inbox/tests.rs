@@ -15,12 +15,12 @@ fn waiting(inbox: &Inbox) -> Vec<(u32, u8, usize)> {
     inbox.take().into_iter().map(|(from, f)| (from.0, f[0], f.len())).collect()
 }
 
-/// An inbox counted in a budget of `limit` bytes, its bound an
-/// `INBOX_PART` of it.
-fn counted(limit: usize) -> (Inbox, Arc<MemoryBudget>) {
-    let budget = MemoryBudget::new(limit);
+/// An inbox bound to `most` bytes, counted in a budget of 1 MiB.
+fn counted(most: usize) -> (Inbox, Arc<MemoryBudget>) {
+    let budget = MemoryBudget::new(1 << 20);
     let inbox = Inbox::default();
-    inbox.count_in(Arc::clone(&budget)).unwrap();
+    inbox.bound_to(most);
+    inbox.count_in(&budget).unwrap();
     (inbox, budget)
 }
 
@@ -35,7 +35,7 @@ fn listed(budget: &MemoryBudget) -> usize {
 /// back as they are taken.
 #[test]
 fn under_its_bound_an_inbox_keeps_every_frame_and_counts_it() {
-    let (inbox, budget) = counted(INBOX_PART.saturating_mul(1000));
+    let (inbox, budget) = counted(1000);
     inbox.push(ReplicaId(2), frame(tags::COMMIT, 30));
     inbox.push(ReplicaId(2), frame(tags::PREPARE, 40));
     inbox.push(ReplicaId(2), frame(tags::COMMIT, 30));
@@ -57,7 +57,7 @@ fn under_its_bound_an_inbox_keeps_every_frame_and_counts_it() {
 /// no bound, and held every DOVIEWCHANGE resent.
 #[test]
 fn past_its_bound_a_newer_frame_replaces_the_older_of_its_kind() {
-    let (inbox, budget) = counted(INBOX_PART.saturating_mul(100));
+    let (inbox, budget) = counted(100);
     inbox.push(ReplicaId(2), frame(tags::DO_VIEW_CHANGE, 60));
     inbox.push(ReplicaId(3), frame(tags::DO_VIEW_CHANGE, 20));
     inbox.push(ReplicaId(2), frame(tags::PREPARE, 10));
@@ -70,16 +70,20 @@ fn past_its_bound_a_newer_frame_replaces_the_older_of_its_kind() {
     assert_eq!(waiting(&inbox), kept);
 }
 
-/// Verifies: [DESIGN] RULES.md D3305. An inbox not yet counted is bounded
-/// by its share of the default budget, and counted from the bytes it holds
-/// once it is.
+/// Verifies: [DESIGN] RULES.md D3305, D3921. An inbox not yet bounded
+/// keeps every frame, replacing none, and is counted from the bytes it
+/// holds once it is counted. Bound by its transport, a newer frame past
+/// the bound replaces the older of its kind.
 #[test]
 fn an_inbox_counted_late_counts_what_it_holds() {
     let inbox = Inbox::default();
-    let most = DEFAULT_BUDGET.checked_div(INBOX_PART).unwrap();
     inbox.push(ReplicaId(2), frame(tags::COMMIT, 8));
-    assert_eq!(inbox.locked().bound(), most);
-    let budget = MemoryBudget::new(DEFAULT_BUDGET);
-    inbox.count_in(Arc::clone(&budget)).unwrap();
-    assert_eq!(listed(&budget), 8);
+    inbox.push(ReplicaId(2), frame(tags::COMMIT, 8));
+    assert_eq!(inbox.bytes(), 16, "none replaced before a bound");
+    let budget = MemoryBudget::new(1 << 20);
+    inbox.count_in(&budget).unwrap();
+    assert_eq!(listed(&budget), 16);
+    inbox.bound_to(10);
+    inbox.push(ReplicaId(2), frame(tags::COMMIT, 8));
+    assert_eq!(inbox.bytes(), 8, "the older two replaced past the bound");
 }

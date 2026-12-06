@@ -599,6 +599,14 @@ tables, RANGES unless given. *(extension)*
 After a move, the bounds of the ranges it moved keys between are
 written, one line each. A split or a merge cut off is finished by
 running it again.
+
+A move copies rows in batches of `--batch-bytes N` bytes, 262144 unless
+given, from 1 to 4194304, a quarter of the longest message a server
+takes by default. A larger batch moves the keys in fewer statements, and
+a smaller one holds back steps on the keys being moved for less time.
+A step held back by another, as a transaction that read the bounds a
+move changes, is tried again after waits that double from a millisecond,
+for as long as `--connect-timeout` says, or 30 seconds.
 [Splitting and merging ranges](../operator/14-cluster.md#splitting-and-merging-ranges)
 shows a run.
 

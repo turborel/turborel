@@ -8,8 +8,9 @@
 //! keeps its order after the frames before it. A queue so holds at most
 //! one frame of each such tag, whatever its size, and each is let through,
 //! as a view change waits on it. Every other frame counts against the
-//! queue's bound (`Sends::bound`), and one that would pass it, or pass
-//! `QUEUE` frames, is not queued. The first frame is always queued, so a
+//! queue's bound (`Sends::bound`, REPLICATION.LINK_BYTES), its bytes and
+//! what the queue spends to hold it, `HELD`, and one that would pass it
+//! is not queued. The first frame is always queued, so a
 //! frame larger than the bound still crosses. One not queued is dropped as
 //! a frame lost, which the consensus sends again, as a primary sends the
 //! records past each backup's acknowledgement at every heartbeat. Drops
@@ -22,12 +23,13 @@
 //! however many queues hold it, once the transport serves.
 
 use std::collections::{BTreeMap, VecDeque};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use tokio::sync::Notify;
 use turborel::error::Result;
-use turborel::memory::{DEFAULT_BUDGET, MemoryBudget, Reservation};
+use turborel::memory::{MemoryBudget, Reservation};
 use turborel_replication::capabilities::replaceable;
 
 /// \[DESIGN\] What the bytes waiting for the links are counted as in the
@@ -36,25 +38,48 @@ pub(super) const SENDS_RESERVATION: &str = "replication sends";
 /// \[DESIGN\] What the bytes of messages read in pieces and not yet whole
 /// are counted as (RULES.md D3304).
 pub(super) const TAKEN_RESERVATION: &str = "replication frames taken";
-/// \[DESIGN\] The most frames that may be replaced waiting for a link.
-/// Past them, frames are dropped, as a lost frame is sent again by the
-/// consensus. It bounds the frames a queue holds when they are small, as
-/// the bytes bound them when they are large.
-pub(super) const QUEUE: usize = 4096;
-/// \[DESIGN\] The share of the memory budget the frames that may not be
-/// replaced, waiting for all links, hold, one part in this many, split
-/// among the links (RULES.md D3303). No size is derived for it. A record
-/// has no bound but a message's, and what a link drains in a heartbeat
-/// depends on its network. So it is the share the default buffer pool
-/// takes of the default budget (`db::POOL_BYTES` of
-/// `memory::DEFAULT_BUDGET`), a share of what the operator gave the
-/// database. The frames past it are those a primary sends again at the
-/// next heartbeat.
-pub(super) const SENDS_PART: usize = 8;
+/// \[DESIGN\] The bytes a queue spends to hold a frame beside the
+/// frame's own (RULES.md D3928): its place in the queue, a shared
+/// pointer, and the pointer's two counts. Each frame that may not be
+/// replaced counts them against the bound with its bytes, so small frames
+/// are bounded by what they cost as large ones are, and no count of frames
+/// is needed. A queue so holds at most the bound over these bytes, and
+/// the scan a replaced frame makes of it stays within a share of a tick
+/// small beside the tick's other work.
+pub(super) const HELD: usize = size_of::<Arc<[u8]>>().saturating_add(size_of::<usize>().saturating_mul(2));
+/// \[DESIGN\] The rate of the link a link's bytes are sized for by
+/// default, in bytes a second, a gigabit's (RULES.md D3921). A frame past
+/// a link's bound is dropped and sent again at the next heartbeat, so a
+/// link need hold no more than it drains between two heartbeats, its rate
+/// times their interval, the bandwidth-delay product of a link whose
+/// delay is the heartbeat's. A link slower than the rate holds more than
+/// it drains, and the excess is sent again anyway. A faster one that
+/// still falls behind its sender drops what it could have sent in time,
+/// and is given REPLICATION.LINK_BYTES. A gigabit is the slowest link
+/// between servers in common use, so the default holds no more than the
+/// slowest drains, and a link falls behind only on a network slower than
+/// its members.
+pub const LINK_RATE: u64 = 125_000_000;
+/// The milliseconds in a second.
+const MILLIS: u64 = 1_000;
+
+/// \[DESIGN\] The bytes a link holds by default at ticks of `tick`, what
+/// one at `LINK_RATE` carries between two heartbeats (RULES.md D3921).
+pub fn link_bytes_at(tick: Duration) -> usize {
+    let millis = u64::try_from(tick.as_millis()).unwrap_or(u64::MAX).saturating_mul(turborel_replication::vr::HEARTBEAT_TICKS);
+    let bytes = LINK_RATE.saturating_mul(millis).checked_div(MILLIS).unwrap_or(0);
+    usize::try_from(bytes).unwrap_or(usize::MAX)
+}
+
+/// \[DESIGN\] The bytes a link holds by default before its node is
+/// given its own, at the default tick.
+pub(in crate::replication) fn default_link_bytes() -> usize {
+    let tick = u64::try_from(crate::settings::DEFAULT_TICK_MS).unwrap_or(u64::MAX);
+    link_bytes_at(Duration::from_millis(tick))
+}
 
 /// \[DESIGN\] Bytes held on a database's behalf, counted in its memory
-/// budget as one reservation once it is known, and bounded by a share of
-/// its limit, or of the default budget's before.
+/// budget as one reservation once it is known.
 #[derive(Default)]
 pub(in crate::replication) struct Counter {
     counted: Mutex<Count>,
@@ -64,7 +89,6 @@ pub(in crate::replication) struct Counter {
 #[derive(Default)]
 struct Count {
     bytes: usize,
-    budget: Option<Arc<MemoryBudget>>,
     reservation: Option<Reservation>,
 }
 
@@ -79,7 +103,6 @@ impl Counter {
         let mut count = self.locked();
         reservation.resize_anyway(count.bytes);
         count.reservation = Some(reservation);
-        count.budget = Some(Arc::clone(budget));
         Ok(())
     }
 
@@ -98,13 +121,9 @@ impl Counter {
     }
 
     /// The bytes it holds.
+    #[cfg(test)]
     pub(super) fn bytes(&self) -> usize {
         self.locked().bytes
-    }
-
-    /// The limit of the budget it is counted in, or the default budget's.
-    pub(super) fn limit(&self) -> usize {
-        self.locked().budget.as_deref().map_or(DEFAULT_BUDGET, MemoryBudget::limit)
     }
 
     /// Its count, locked. Each change leaves it whole.
@@ -132,6 +151,8 @@ pub(super) struct Sends {
     /// other frame has while it is held.
     held: Mutex<BTreeMap<usize, usize>>,
     counter: Counter,
+    /// The bytes each link holds, 0 for `default_link_bytes`.
+    per_link: AtomicUsize,
 }
 
 impl Sends {
@@ -150,11 +171,19 @@ impl Sends {
         self.counter.bytes()
     }
 
-    /// \[DESIGN\] The bytes of frames that may not be replaced that each of
-    /// `links` queues holds (`SENDS_PART`).
-    pub(super) fn bound(&self, links: usize) -> usize {
-        let share = self.counter.limit().checked_div(SENDS_PART).unwrap_or(0);
-        share.checked_div(links.max(1)).unwrap_or(share)
+    /// \[DESIGN\] Bounds each link to `bytes` of frames that may not be
+    /// replaced (REPLICATION.LINK_BYTES, RULES.md D3921).
+    pub(super) fn bound_links(&self, bytes: usize) {
+        self.per_link.store(bytes, Ordering::Release);
+    }
+
+    /// \[DESIGN\] The bytes of frames that may not be replaced that each
+    /// link's queue holds (REPLICATION.LINK_BYTES, RULES.md D3921).
+    pub(super) fn bound(&self) -> usize {
+        match self.per_link.load(Ordering::Acquire) {
+            0 => default_link_bytes(),
+            bytes => bytes,
+        }
     }
 
     /// `frame` held by one more queue, counted if no other held it.
@@ -181,8 +210,9 @@ impl Sends {
 }
 
 /// \[DESIGN\] The least time between two tellings of a link's drops, as
-/// checkpoints overdue are told (RULES.md D3303).
-pub(super) const TOLD_EVERY: Duration = Duration::from_secs(60);
+/// checkpoints overdue are told (RULES.md D3303,
+/// `diagnostics::TOLD_EVERY`).
+pub(super) const TOLD_EVERY: Duration = turborel::diagnostics::TOLD_EVERY;
 
 /// What became of a frame put in a queue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -206,13 +236,12 @@ pub(super) struct Queue {
     sends: Arc<Sends>,
 }
 
-/// A queue's frames, and the bytes and count of those that may not be
-/// replaced.
+/// A queue's frames, and the bytes those that may not be replaced hold
+/// and cost.
 #[derive(Default)]
 struct Waiting {
     frames: VecDeque<Arc<[u8]>>,
     kept: usize,
-    kept_frames: usize,
     /// The frames dropped since the drops were last told.
     dropped: u64,
     /// When the drops were last told.
@@ -240,7 +269,8 @@ impl Queue {
 
     /// Puts `frame` at the end, the older of its tag removed if a newer one
     /// makes them useless, or drops it if it may not be replaced and would
-    /// take what such frames hold past `bound` bytes or `QUEUE` frames.
+    /// take what such frames hold, with what holding them costs (`HELD`),
+    /// past `bound` bytes.
     pub(super) fn push(&self, frame: Arc<[u8]>, bound: usize) -> Queued {
         self.push_at(frame, bound, Instant::now())
     }
@@ -255,13 +285,11 @@ impl Queue {
                 self.sends.let_go(f);
             }
         } else {
-            let after = waiting.kept.saturating_add(frame.len());
-            let over = after > bound || waiting.kept_frames >= QUEUE;
-            if waiting.kept_frames > 0 && over {
+            let after = waiting.kept.saturating_add(frame.len()).saturating_add(HELD);
+            if waiting.kept > 0 && after > bound {
                 return Queued::Dropped { told: waiting.dropped_at(now) };
             }
             waiting.kept = after;
-            waiting.kept_frames = waiting.kept_frames.saturating_add(1);
         }
         self.sends.hold(&frame);
         waiting.frames.push_back(frame);
@@ -275,8 +303,7 @@ impl Queue {
         let mut waiting = self.locked();
         let frame = waiting.frames.pop_front()?;
         if replaceable(&frame).is_none() {
-            waiting.kept = waiting.kept.saturating_sub(frame.len());
-            waiting.kept_frames = waiting.kept_frames.saturating_sub(1);
+            waiting.kept = waiting.kept.saturating_sub(frame.len()).saturating_sub(HELD);
         }
         self.sends.let_go(&frame);
         Some(frame)

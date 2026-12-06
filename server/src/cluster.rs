@@ -76,7 +76,7 @@ use turborel_replication::ReplicaId;
 use crate::replication::members_of;
 use crate::settings::cluster::{
     ADDRESS, COMPUTE, DROP_RANGES, FOLLOWER, KEEP_SECONDS, LISTEN, LOG, LOG_NODES, LOG_WAIT_MS, NODE, PAGE_NODES, PAGES,
-    RANGE_KEEP_SECONDS, RANGE_STORES, RANGES, ROLE, STANDBY, STORE,
+    RANGE_KEEP_SECONDS, RANGE_STORES, RANGES, REQUEST_BYTES, ROLE, STANDBY, STORE,
 };
 use crate::settings::{self, RETAIN_BYTES, TICK_MS};
 
@@ -243,6 +243,19 @@ pub fn log_wait(db: &Database) -> Duration {
     Duration::from_millis(u64::try_from(settings::count(db, LOG_WAIT_MS)).unwrap_or(u64::MAX))
 }
 
+/// \[EXTENSION\] The bytes a node's store caches hold, a compute node's or
+/// follower's, or a page node's ranges' together: its STORAGE.CACHE_BYTES,
+/// reserved of its memory budget (RULES.md D3920).
+pub fn cache_bytes(db: &Database) -> usize {
+    settings::count(db, pages::CACHE_BYTES)
+}
+
+/// \[EXTENSION\] The bytes of records a node asks the log nodes for at
+/// once (CLUSTER.REQUEST_BYTES, RULES.md D3922).
+pub fn request_bytes(db: &Database) -> u32 {
+    u32::try_from(settings::count(db, REQUEST_BYTES)).unwrap_or(u32::MAX)
+}
+
 /// \[EXTENSION\] The address a compute node's claim tells its clients
 /// (CLUSTER.ADDRESS).
 pub fn address(db: &Database) -> String {
@@ -257,13 +270,6 @@ pub fn address(db: &Database) -> String {
 pub fn listen(db: &Database) -> Result<String> {
     Some(settings::text(db, LISTEN)).filter(|l| !l.is_empty()).ok_or_else(|| refused("CLUSTER.LISTEN names no address for the page node"))
 }
-
-/// \[DESIGN\] The bytes of the store's cache of each range a page node
-/// keeps, and of a compute node's.
-const CACHE_BYTES: usize = 64 << 20;
-/// \[DESIGN\] The ticks a compute node waits for the log and page nodes as
-/// it starts, a minute at the default tick.
-const PATIENCE_TICKS: u32 = 600;
 
 /// \[EXTENSION\] A node of a cluster started.
 pub enum Node {
@@ -351,8 +357,10 @@ pub fn pages_config(db: &Database) -> Result<pages::PagesConfig> {
         ranges: kept,
         log_nodes: log_nodes(db)?,
         tick: tick(db),
+        log_wait: log_wait(db),
         keep_seconds: u64::try_from(settings::count(db, KEEP_SECONDS)).unwrap_or(u64::MAX),
-        cache_bytes: CACHE_BYTES,
+        request_bytes: request_bytes(db),
+        cache_bytes: cache_bytes(db),
         seed: seed_of(db)?,
         seed_record: None,
     })
@@ -382,8 +390,11 @@ pub fn compute_config(db: &Database) -> Result<compute::ComputeConfig> {
         address: address(db),
         tick: tick(db),
         log_wait: log_wait(db),
-        patience: tick(db).saturating_mul(PATIENCE_TICKS),
-        cache_bytes: CACHE_BYTES,
+        // Each step of a start waits for the log or page nodes to answer,
+        // as long as a node waits for them (RULES.md D3923).
+        patience: log_wait(db),
+        cache_bytes: cache_bytes(db),
+        request_bytes: request_bytes(db),
     })
 }
 

@@ -3,10 +3,11 @@
 //! them, so the limit is held here.
 //!
 //! * A checkpoint comes due once what it gives back, the log since the
-//!   last and the side files as the limit counts them, takes
-//!   `CHECKPOINT_SHARE` of the limit (`checkpoint_owed`). Otherwise the log
-//!   and the side files grow to CHECKPOINT.AFTER_BYTES, which may be past
-//!   the limit, and a recovery reads all of that log again.
+//!   last and the side files as the limit counts them, is as much as the
+//!   room the limit still leaves free (`checkpoint_owed`, RULES.md D3926).
+//!   Otherwise the log and the side files grow to CHECKPOINT.AFTER_BYTES,
+//!   which may be past the limit, and a recovery reads all of that log
+//!   again.
 //! * A write that grows a scratch file, a spill file or a state transfer's
 //!   staged file, is admitted as a change is, against the database's own
 //!   limit with the reserve its checkpoints keep (`admit_scratch`). The
@@ -24,7 +25,7 @@ use std::time::Instant;
 
 use super::super::meter::{Moved, Part};
 use super::super::{FileClass, FileKind, Handle, Registry};
-use super::{CHECKPOINT_SHARE, STAGED_COPIES};
+use super::STAGED_COPIES;
 use crate::diagnostics::{Event, StorageBound};
 use crate::error::{Code, Result, SqlError, SqlState};
 
@@ -37,15 +38,17 @@ impl Registry {
 
     /// \[DESIGN\] Whether a checkpoint is due under STORAGE.MAX_BYTES, as
     /// what one gives back, the side files thrice and `logged`, the bytes of
-    /// the log since the last, reaches `CHECKPOINT_SHARE` of the limit
-    /// (RULES.md D3420). Never with no limit.
+    /// the log since the last, is some and at least the room the limit
+    /// still leaves free beside the files and the reserve (RULES.md D3420,
+    /// D3926). So it begins while the writes that go on as it runs have as
+    /// much room again as those that made it due took, and a limit the
+    /// data nearly fills has it due as soon as it gives anything back.
+    /// Never with no limit.
     pub(crate) fn checkpoint_owed(&self, logged: u64) -> bool {
-        if !self.capped() {
-            return false;
-        }
-        let share = self.room.max.load(Ordering::Acquire).checked_div(CHECKPOINT_SHARE).unwrap_or(0);
+        let Some(space) = self.space().filter(|_| self.capped()) else { return false };
         let shadow = self.meter.of(Part::Shadow).saturating_mul(STAGED_COPIES.saturating_add(1));
-        shadow.saturating_add(logged) >= share
+        let given = shadow.saturating_add(logged);
+        given > 0 && given >= space.free()
     }
 
     /// \[DESIGN\] Admits a write growing the scratch file at `path` by
