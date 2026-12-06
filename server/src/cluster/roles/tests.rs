@@ -246,7 +246,7 @@ fn the_writer_of_any_range_is_asked_by_any_node() {
 #[test]
 fn a_page_nodes_claim_append_and_sync_are_taken_only_as_a_seed() {
     use CertifiedRole::{Compute, Follower, Pages};
-    let claim = Request::Claim { group: 1, nonce: 7, address: String::new() };
+    let claim = Request::Claim { group: 1, nonce: 7, address: String::new(), link: String::new() };
     let append = Request::Append { group: 1, epoch: 1, nonce: 7, records: Vec::new() };
     let sync = Request::Sync { group: 1, through: Lsn(1), view: 1 };
     let pages = admitting(named(&[Pages]), one(), true);
@@ -256,7 +256,7 @@ fn a_page_nodes_claim_append_and_sync_are_taken_only_as_a_seed() {
     assert!(!pages.seeding(&Request::Read { group: 1, from: Lsn(1), most: 1 }), "pair one");
     assert!(!pages.seeding(&Request::Create { group: 1 }), "pair one");
     assert!(!admitting(named(&[Follower]), one(), true).seeding(&claim), "pair two");
-    assert!(!pages.seeding(&Request::Claim { group: 2, nonce: 7, address: String::new() }), "pair three");
+    assert!(!pages.seeding(&Request::Claim { group: 2, nonce: 7, address: String::new(), link: String::new() }), "pair three");
     assert!(admitting(named(&[Pages]), Binding::Every, true).seeding(&claim), "a page node's naming no range binds every one");
     assert!(admitting(named(&[Compute]), one(), true).request(&claim).is_none());
     let seeding = every_request().iter().filter(|r| asked_by_seed(r)).count();

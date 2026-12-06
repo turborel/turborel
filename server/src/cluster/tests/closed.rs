@@ -78,7 +78,7 @@ fn a_closed_node_finds_the_writer_of_a_range_it_is_not_bound_to() {
     let making = client(&authority, 1, &nodes, &["turborel:role:pages"]);
     assert!(eventually(|| making.create().unwrap_or(false)), "range 1 is made");
     let writer = client(&authority, 1, &nodes, &["turborel:role:compute", "turborel:range:1"]);
-    assert!(writer.claim(7, "compute1:7400").unwrap() > 0, "a compute node claims range 1");
+    assert!(writer.claim(7, ("compute1:7400", "")).unwrap() > 0, "a compute node claims range 1");
     let named: Vec<String> = nodes.iter().map(|(id, at)| format!("{}={at}", id.0)).collect();
     let listed = named.join(",");
     for (role, uris) in [
@@ -174,11 +174,12 @@ fn a_closed_page_node_seeds_a_range_and_claims_no_other() {
     assert_eq!(rows(&seeded.session("APP"), "SELECT K FROM T ORDER BY K").unwrap(), ["1", "2", "3", "4", "5", "6"]);
 
     let writer = client(&authority, 1, &nodes, &["turborel:role:compute", "turborel:range:1"]);
-    let epoch = writer.claim(8, "compute1:7400").unwrap();
+    let epoch = writer.claim(8, ("compute1:7400", "")).unwrap();
     let status = writer.status().unwrap();
     assert_eq!((status.epoch, status.nonce), (epoch, 8), "the writer's claim is in force");
     for log in nodes.values() {
-        let claim = answer(&authority, log, &PAGES_ONE, &Request::Claim { group: 1, nonce: 9, address: String::new() });
+        let claim =
+            answer(&authority, log, &PAGES_ONE, &Request::Claim { group: 1, nonce: 9, address: String::new(), link: String::new() });
         assert!(refused(&claim, "range 1 is claimed already"), "{claim:?}");
         let append = Request::Append { group: 1, epoch, nonce: status.nonce, records: vec![b"forged".to_vec()] };
         assert!(refused(&answer(&authority, log, &PAGES_ONE, &append), "no claim a seed took here"));
