@@ -20,11 +20,8 @@
 //! rows, so their rows come back by redo only if their transaction
 //! committed.
 //!
-//! ```text
-//! directory:  count u64, the high bit set if stamps follow; each group's
-//!             stamp u64, its transaction with the high bit set, else 0;
-//!             each group's summary (`group/header.rs`)
-//! ```
+//! The directory's root holds the stamp of each group made by a
+//! transaction open (`paged.rs`).
 
 use crate::engine::rows::options::{Columns, LoadTo};
 use std::mem;
@@ -39,7 +36,7 @@ use crate::engine::columns::group::{Group, Pages};
 use crate::engine::rows::mvcc::Reader;
 use crate::engine::rows::sealing::Sealing;
 use crate::engine::rows::version::{Maker, Version};
-use crate::engine::rows::{RowTable, corrupt, key};
+use crate::engine::rows::{RowTable, key};
 use crate::engine::tree::Direction;
 use crate::error::Result;
 use crate::storage::lanes::Records;
@@ -48,12 +45,12 @@ use crate::sync::{lock_builtin, read, write};
 use crate::txn::{NO_TRANSACTION, Timestamp, TxId};
 
 /// The high bit of a stamp, set if the rest is the group's open transaction.
-const OPEN: u64 = 1 << 63;
+pub(super) const OPEN: u64 = 1 << 63;
 /// The high bit of a stored directory's count, set if stamps follow it. A
 /// count of 63 bits numbers every group a table's row ids could fill, where
 /// one of 31 bits stopped a table of the least groups at 2^42 rows
 /// (RULES.md D1632).
-const STAMPED: u64 = 1 << 63;
+pub(super) const STAMPED: u64 = 1 << 63;
 
 /// A table's loads straight to groups.
 #[derive(Default)]
@@ -92,43 +89,11 @@ impl Directory {
     }
 }
 
-/// The count of a stored `directory`, and the stamps of its groups made
-/// by a transaction open, if any is.
-pub(super) fn count_of(directory: &Directory) -> Result<Vec<u8>> {
-    let count = u64::try_from(directory.groups.len()).ok().filter(|c| c & STAMPED == 0);
-    let count = count.ok_or_else(|| corrupt("it has too many groups"))?;
-    let open: Vec<u64> = directory.groups.iter().map(|e| e.stamp()).map(|s| if s & OPEN == 0 { 0 } else { s }).collect();
-    if open.iter().all(|&s| s == 0) {
-        return Ok(count.to_le_bytes().to_vec());
-    }
-    let mut bytes = (count | STAMPED).to_le_bytes().to_vec();
-    for stamp in open {
-        bytes.extend_from_slice(&stamp.to_le_bytes());
-    }
-    Ok(bytes)
-}
-
 /// Whether a directory's first page, `content`, says it holds groups made
-/// by a transaction open, as `count_of` marks its count. A page too short
+/// by a transaction open, as its root marks its count (`paged.rs`). A page too short
 /// to say is taken to, so the whole read judges it.
 pub(super) fn stamped_head(content: &[u8]) -> bool {
     content.get(super::LINK..).and_then(|rest| rest.first_chunk::<8>()).is_none_or(|c| u64::from_le_bytes(*c) & STAMPED != 0)
-}
-
-/// The count `count_of` wrote, the stamps if any, and the bytes after.
-pub(super) fn counted(bytes: &[u8]) -> Result<(usize, Vec<u64>, &[u8])> {
-    let (count, mut rest) = bytes.split_first_chunk::<8>().ok_or_else(|| corrupt("its groups' directory is too short"))?;
-    let count = u64::from_le_bytes(*count);
-    let groups = usize::try_from(count & !STAMPED).map_err(|_| corrupt("its groups' directory is too long"))?;
-    let mut stamps = Vec::new();
-    if count & STAMPED != 0 {
-        for _ in 0..groups {
-            let (stamp, after) = rest.split_first_chunk::<8>().ok_or_else(|| corrupt("its groups' stamps are not whole"))?;
-            stamps.push(u64::from_le_bytes(*stamp));
-            rest = after;
-        }
-    }
-    Ok((groups, stamps, rest))
 }
 
 impl RowTable {
@@ -405,7 +370,10 @@ impl Loading for RowTable {
             self.publish_entry((None, Some((entry, pages))), Vec::new())?;
         }
         // Stored without them before their pages are freed.
-        self.store_directory(&*self.groups()?)?;
+        {
+            let _one = lock_builtin(&self.frozen.publishing);
+            self.store_directory(&*self.groups()?)?;
+        }
         for entry in dropped {
             let pages = self.group_of(&entry, None)?.pages()?;
             entry.retire(pages);

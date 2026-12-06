@@ -26,7 +26,6 @@ use std::sync::atomic::Ordering;
 
 use super::{Directory, stamped};
 use crate::disk::pager::PageId;
-use crate::engine::columns::group;
 use crate::engine::rows::{RowTable, corrupt};
 use crate::error::Result;
 use crate::storage::RowId;
@@ -95,14 +94,10 @@ impl RowTable {
     /// Reads the directory whose first page is `first`, its groups'
     /// segments, and the shadow bits of the tree's entries in their ranges.
     fn read_directory(&self, first: u64) -> Result<()> {
-        let pages = self.group_pages()?;
-        let (bytes, _) = group::read_chain(&pages, PageId(first))?;
-        let (count, stamps, rest) = stamped::counted(&bytes)?;
-        let summaries = group::read_summaries(rest, self.format.types())?;
-        if summaries.len() != count {
-            return Err(corrupt("its groups' directory is not whole"));
-        }
-        let groups = self.unstamped(self.placed_entries(summaries)?, &stamps);
+        let (root, summaries, layout) = self.read_paged(first)?;
+        let entries = self.placed_entries(summaries)?;
+        self.held(layout, &entries);
+        let groups = self.unstamped(entries, &root.stamps);
         if groups.windows(2).any(|w| w.first().zip(w.get(1)).is_some_and(|(a, b)| a.summary.last >= b.summary.first)) {
             return Err(corrupt("its groups' row ids overlap"));
         }

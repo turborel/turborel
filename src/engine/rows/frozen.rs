@@ -38,6 +38,7 @@ mod held;
 mod late;
 mod merge;
 mod ordered;
+mod paged;
 mod records;
 mod rewrite;
 mod sampled;
@@ -67,7 +68,7 @@ use super::{RowTable, corrupt};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
 use crate::engine::columns::cache::{HeaderCache, Slot};
-use crate::engine::columns::group::{self, Group, Pages, Seal, Summary};
+use crate::engine::columns::group::{Group, Pages, Seal, Summary};
 use crate::engine::columns::scan::candidates;
 pub(super) use crate::engine::tree::LEAST_LOOKUPS;
 use crate::error::Result;
@@ -248,8 +249,14 @@ pub(super) struct Frozen {
     /// How its rows are frozen, if it is the column store's.
     columns: RwLock<Option<Columns>>,
     directory: RwLock<Arc<Directory>>,
-    /// The first page of the directory as stored, 0 for none.
+    /// Held while a group is published, one publish at a time, so only the
+    /// swap of the directory takes its lock (RULES.md D3853).
+    publishing: Mutex<()>,
+    /// The first page of the directory's root as stored, 0 for none.
     stored: AtomicU64,
+    /// The pages of the directory as stored, its root's and its leaves'
+    /// (`paged.rs`, RULES.md D3852).
+    paged: Mutex<paged::Stored>,
     /// The first page of the directory stored and not yet read, 0 once
     /// it is read, and the lock its read is made under (`unread.rs`).
     unread: AtomicU64,
@@ -300,7 +307,9 @@ impl Frozen {
             plain: std::sync::atomic::AtomicBool::new(columns.is_none()),
             columns: RwLock::new(columns),
             directory: RwLock::default(),
+            publishing: Mutex::new(()),
             stored: AtomicU64::new(0),
+            paged: Mutex::default(),
             unread: AtomicU64::new(0),
             reading: Mutex::new(()),
             freezing: Mutex::new(()),
@@ -436,26 +445,6 @@ impl RowTable {
         let entry = self.entry_in(Summary::of(&group, header)?, None);
         self.headers.put(entry.header_key(), &entry.slot, &Arc::new(group));
         Ok(entry)
-    }
-
-    /// Stores `directory`, and names it in the meta page; frees the one
-    /// stored before.
-    fn store_directory(&self, directory: &Directory) -> Result<()> {
-        self.frozen.extents.name(directory.groups.iter().map(|e| &e.summary));
-        let mut bytes = stamped::count_of(directory)?;
-        for e in &directory.groups {
-            group::put_summary(&mut bytes, &e.summary, self.format.types())?;
-        }
-        let pages = self.group_pages()?;
-        let chain = group::write_chain(&pages, &bytes)?;
-        let first = chain.first().map_or(0, |p| p.0);
-        let before = self.frozen.stored.swap(first, Ordering::AcqRel);
-        self.write_meta()?;
-        if before != 0 {
-            let (_, old) = group::read_chain(&pages, PageId(before))?;
-            pages.free(&old);
-        }
-        Ok(())
     }
 
     /// The planner's cost of a scan of `columns` (`TableStorage::scan_cost`).

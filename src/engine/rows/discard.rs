@@ -47,9 +47,7 @@ impl RowTable {
         self.retire_all()?;
         self.frozen.extents.dropped();
         if self.frozen.stored() != 0 {
-            let pages = self.group_pages()?;
-            let (_, chain) = crate::engine::columns::group::read_chain(&pages, crate::disk::pager::PageId(self.frozen.stored()))?;
-            pages.free(&chain);
+            self.group_pages()?.free(&self.directory_pages()?);
         }
         self.zones.free_pages()?;
         self.gathered.free_page()?;

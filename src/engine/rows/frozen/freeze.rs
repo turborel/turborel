@@ -255,32 +255,37 @@ impl RowTable {
     /// before its shadow bits are marked. They are not settled yet, so it
     /// reads the tree over the group's range whole, and misses no entry
     /// the mark has yet to find (`shadow_bits.rs`, RULES.md D1100).
+    ///
+    /// \[DESIGN\] (RULES.md D3853) One publish at a time stores the next
+    /// directory, made of the one that stands, under a lock of its own, and
+    /// only the swap of the two takes the directory's lock. So no reader,
+    /// and no load encoding its next group, waits while the directory is
+    /// written.
     pub(super) fn put(&self, (old, made): (Option<&Arc<Entry>>, Made)) -> Result<Put> {
         // Read first, if it is not yet, so the groups put go with the rest.
         self.groups()?;
         let old_pages = old.map(|o| self.group_of(o, None).and_then(|g| g.pages())).transpose()?;
         let (made, made_pages) = made.unzip();
-        let before = {
-            let mut held = write(&self.frozen.directory)?;
-            let mut groups: Vec<Arc<Entry>> = held.groups.iter().filter(|e| old.is_none_or(|o| !Arc::ptr_eq(e, o))).cloned().collect();
-            groups.extend(made.iter().cloned());
-            groups.sort_by_key(|e| e.summary.first);
-            let next = Arc::new(Directory::of(groups));
-            if let Err(e) = self.store_directory(&next) {
-                // Freed as it goes, because it was never published.
-                if let (Some(m), Some(pages)) = (&made, made_pages) {
-                    m.retire(pages);
-                }
-                return Err(e);
+        let _one = lock_builtin(&self.frozen.publishing);
+        let standing = self.frozen.current()?;
+        let mut groups: Vec<Arc<Entry>> = standing.groups.iter().filter(|e| old.is_none_or(|o| !Arc::ptr_eq(e, o))).cloned().collect();
+        drop(standing);
+        groups.extend(made.iter().cloned());
+        groups.sort_by_key(|e| e.summary.first);
+        let next = Arc::new(Directory::of(groups));
+        if let Err(e) = self.store_directory(&next) {
+            // Freed as it goes, because it was never published.
+            if let (Some(m), Some(pages)) = (&made, made_pages) {
+                m.retire(pages);
             }
-            if let (Some(o), Some(pages)) = (old, old_pages) {
-                o.retire(pages);
-            }
-            let end = next.groups.last().map_or(0, |e| e.summary.last.saturating_add(1));
-            let before = mem::replace(&mut *held, next);
-            self.frozen.end_groups(end);
-            before
-        };
+            return Err(e);
+        }
+        if let (Some(o), Some(pages)) = (old, old_pages) {
+            o.retire(pages);
+        }
+        let end = next.groups.last().map_or(0, |e| e.summary.last.saturating_add(1));
+        let before = mem::replace(&mut *write(&self.frozen.directory)?, next);
+        self.frozen.end_groups(end);
         Ok((made, before))
     }
 
