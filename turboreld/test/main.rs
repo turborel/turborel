@@ -58,6 +58,9 @@ mod node_tls;
 // Linux's hard limit is the one the tests know (RULES.md D3708).
 #[cfg(target_os = "linux")]
 mod open_files;
+// The machine's memory is read on Linux and macOS alone (RULES.md D3700).
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod opening_pool;
 mod password_file;
 // SIGHUP is Unix's.
 #[cfg(unix)]
