@@ -56,7 +56,7 @@ use turborel_replication::service::{Answer, Copied, CopyPoint, Refusal};
 
 use super::super::client::LogClient;
 use super::seeded::{appended, claimed_first};
-use super::{MICROS, Open, PageNode, Range, Ranges, range_path, refused};
+use super::{MICROS, Open, PageNode, Range, Ranges, range_path};
 use crate::settings::cluster::RANGES;
 
 /// An error of a copy of a range.
