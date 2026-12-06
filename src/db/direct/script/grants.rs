@@ -13,7 +13,9 @@
 //! registered XML Schemas and XQuery modules, UNDER on structured types,
 //! EXECUTE and DEBUG on routines, EXECUTE on modules and embedding models,
 //! SELECT on property graphs (`grants/usage.rs`), and those on the future
-//! objects of schemas (RULES.md D3030). The one character set has the
+//! objects of schemas (RULES.md D3030). A grant of SELECT on a
+//! table/method pair is refused, as GRANT names its method by name and
+//! types the catalog does not keep. The one character set has the
 //! privilege of PUBLIC alone, which no statement grants, so none is
 //! written of it.
 
@@ -22,7 +24,7 @@ mod usage;
 use super::{Acting, Cx, Item, Phase, Script, Space, global, ident, qualified};
 use crate::ast::{SchemaObjects, SchemaScope};
 use crate::catalog::{Actions, ColumnDesc, QualifiedName, SYSTEM_GRANTOR};
-use crate::error::Result;
+use crate::error::{Code, Result, SqlError};
 
 /// \[EXTENSION\] The kind of a row that grants a privilege.
 const GRANT: &str = "GRANT";
@@ -50,7 +52,7 @@ struct Grant<'a> {
 ///
 /// None; the result is alike for every family.
 pub(super) fn add(cx: &Cx<'_>, script: &mut Script) -> Result<()> {
-    tables(cx, script);
+    tables(cx, script)?;
     usage::add(cx, script);
     future(cx, script);
     super::database::read_only(cx, script);
@@ -92,12 +94,18 @@ fn granted(cx: &Cx<'_>, object: &QualifiedName, g: &Grant<'_>) -> Item {
 }
 
 /// Adds the grants on each table and view of a schema scripted.
-fn tables(cx: &Cx<'_>, script: &mut Script) {
+///
+/// # Errors
+///
+/// SQLCODE -900 if one is of SELECT on a table/method pair, which the
+/// script does not write (`refused_method`).
+fn tables(cx: &Cx<'_>, script: &mut Script) -> Result<()> {
     let catalog = &cx.st.catalog;
     let tables = catalog.tables().into_iter().map(|t| (&t.name, &t.columns));
     let relations: Vec<_> = tables.chain(catalog.views().into_iter().map(|v| (&v.name, &v.columns))).collect();
     for (name, columns) in relations.into_iter().filter(|(n, _)| cx.holds(&n.auth)) {
         for p in catalog.privileges(name).into_iter().filter(|p| p.grantor != SYSTEM_GRANTOR) {
+            refused_method(name, &p.actions)?;
             let on = format!("TABLE {}", qualified(name));
             let one = |privileges: String, hierarchy: bool| Grant {
                 on: on.clone(),
@@ -116,6 +124,24 @@ fn tables(cx: &Cx<'_>, script: &mut Script) {
             }
         }
     }
+    Ok(())
+}
+
+/// Refuses a grant of SELECT on a table/method pair of `table`
+/// [ISO/IEC 9075-2:2023 §12.3]. GRANT names the method by its name and
+/// parameter types, and the catalog keeps the specific name alone, so the
+/// script cannot write it back, and it is refused rather than left out.
+///
+/// # Errors
+///
+/// SQLCODE -900 if `actions` hold one.
+fn refused_method(table: &QualifiedName, actions: &Actions) -> Result<()> {
+    let Some(method) = actions.typed.methods.first() else { return Ok(()) };
+    let msg = format!(
+        "[EXTENSION] SCRIPT DATABASE writes no grant of SELECT on the table/method pair of {table} and {method}, \
+         which GRANT names by the method's name and types"
+    );
+    Err(SqlError::new(Code::Unsupported, msg))
 }
 
 /// The `<privileges>` of `actions` on a table of `columns`, but the
