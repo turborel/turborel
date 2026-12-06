@@ -202,7 +202,8 @@ may build the program on the system's allocator instead. The library
 crates set none and leave the choice to whoever links them.
 
 jemalloc keeps the pages a free leaves for reuse and gives them back as
-they decay. The crate's `purge` asks every arena to give them back at
+they decay, over a second, by a thread of its own, so they leave even
+while nothing allocates (D3910). The crate's `purge` asks every arena to give them back at
 once, which the server does as its limit falls (D2964).
 
 That crate is one of two allowed unsafe code, each block one call of

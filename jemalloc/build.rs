@@ -30,8 +30,11 @@ const PRIVATE: &str = "_tr_je_private_";
 /// allocations of 8 MiB and more out of jemalloc's arena for huge ones,
 /// which hands their pages back to the system at each free, so a
 /// statement's large tables reuse the pages the one before freed
-/// (RULES.md D765).
-const MALLOC_CONF: &str = "oversize_threshold:0";
+/// (RULES.md D765). `background_thread:true` and `dirty_decay_ms:1000`
+/// have a thread of jemalloc's own give freed pages back to the system
+/// within a second or two, even while nothing allocates, so the process's
+/// resident memory follows what its budget counts (D3910).
+const MALLOC_CONF: &str = "oversize_threshold:0,background_thread:true,dirty_decay_ms:1000";
 /// Options of configure: the static library alone, without C++ or the
 /// manual.
 const OPTIONS: [&str; 4] = ["--disable-cxx", "--disable-shared", "--enable-static", "--disable-doc"];

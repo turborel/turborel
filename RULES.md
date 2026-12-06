@@ -4772,7 +4772,16 @@ threshold at 0 there is no such arena, and those allocations decay as any
 other does, over `dirty_decay_ms`. The trade is a little more memory held
 for far fewer page faults.
 
-The other options stay jemalloc's defaults, `dirty_decay_ms` at 10000,
+Two more differ since D3910, `background_thread:true` and
+`dirty_decay_ms` at 1000 for jemalloc's 10000. jemalloc decays freed
+pages only as it allocates, so a server whose connections had ended
+kept their pages. Measured on a hosted runner with 256 connections that
+each read and then closed, the process held 89 MiB more than before
+them 12 seconds after with the defaults, 97 MiB with the background
+thread alone, 51 MiB with the shorter decay alone, and 15 MiB with both.
+A thread of jemalloc's own then gives the pages back within a second or
+two, even while nothing allocates, so the resident memory follows what
+the budget counts. The other options stay jemalloc's defaults,
 `muzzy_decay_ms` at 0 and arenas assigned to threads. Other values of
 each were measured on the analytical statements, and none faulted fewer
 pages for the memory it held, or ran faster. The threshold is no setting
@@ -44681,7 +44690,8 @@ again. Only a floor that does not fit after both is refused (SQLSTATE
 the memory, counted in SERVER's REFUSED and REFUSED_OVER_MEMORY, and
 told as the warning `connections_over_memory` at most once a minute. As
 the copies fall, the program's allocator is asked to give back what it
-freed (D2964). A statement's work areas stay governed by the budget as
+freed (D2964), and jemalloc gives back what connections that ended
+freed within a second or two by a thread of its own (D765). A statement's work areas stay governed by the budget as
 before, so a connection's memory and its statements' are both within the
 budget, and the budget within three quarters of the limit.
 
