@@ -91,6 +91,24 @@ impl Chunks {
         self.buffers.get(index(span.chunk))?.get(index(span.from)..index(span.to))
     }
 
+    /// \[DESIGN\] (RULES.md D3851) Group `g`'s text as its octets. A span
+    /// is of a text written whole, so where its characters begin is not
+    /// tested, and an empty one reads no chunk.
+    pub(super) fn octets(&self, g: usize) -> Option<&[u8]> {
+        let span = self.spans.get(g)?;
+        if span.from == span.to {
+            return Some(&[]);
+        }
+        self.buffers.get(index(span.chunk))?.as_bytes().get(index(span.from)..index(span.to))
+    }
+
+    /// \[DESIGN\] (RULES.md D3852) The first octet of group `g`'s text,
+    /// read so that where it lies is brought near, 0 of an empty one.
+    pub(super) fn touched(&self, g: usize) -> u64 {
+        let first = |span: &Span| self.buffers.get(index(span.chunk))?.as_bytes().get(index(span.from)).copied();
+        self.spans.get(g).and_then(first).map_or(0, u64::from)
+    }
+
     /// Appends `text` as a new group's, and returns whether the lane can tell
     /// where it lies, which it cannot of a text of four gibibytes or more.
     pub(super) fn push(&mut self, text: &str) -> bool {

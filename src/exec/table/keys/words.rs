@@ -53,6 +53,41 @@ impl Lane {
         Some(if mine || null { mine && null } else { units.get(g) == Some(&theirs) })
     }
 
+    /// \[DESIGN\] (RULES.md D3851) Whether group `g`'s equals `key`'s
+    /// value of this lane, the `lane`th, told by their octets. That is of
+    /// a lane of texts against another table's group whose lane holds
+    /// texts, nulls equal to each other alone, the octets equal as they
+    /// are of a lane compared unpadded and without their trailing spaces
+    /// of any other, as `Lane::equal` compares them. No cell is made and
+    /// an empty text's chunk is not read. None of any other pair.
+    pub(super) fn equal_octets(&self, g: usize, key: Key<'_>, lane: usize) -> Option<bool> {
+        let Data::Texts(mine) = &self.data else { return None };
+        let Key::Group(keys, at) = key else { return None };
+        let other = keys.lanes.get(lane)?;
+        let Data::Texts(theirs) = &other.data else { return None };
+        let (null, other_null) = (self.is_null(g), other.is_null(at));
+        if null || other_null {
+            return Some(null && other_null);
+        }
+        let (a, b) = (mine.octets(g)?, theirs.octets(at)?);
+        Some(if self.unpadded { a == b } else { unspaced(a) == unspaced(b) })
+    }
+
+    /// \[DESIGN\] (RULES.md D3852) A word of group `g`'s value read, the
+    /// first octet of a text's, and whether it is null where the lane may
+    /// hold one, so that where it lies is brought near. 0 of a lane of
+    /// any other type.
+    pub(super) fn touched(&self, g: usize) -> u64 {
+        let null = if self.nulled { self.nulls.get(g).copied().map_or(0, u64::from) } else { 0 };
+        let word = match &self.data {
+            Data::Ints { units, .. } => units.get(g).map_or(0, |&unit| unit.cast_unsigned()),
+            Data::Texts(texts) => texts.touched(g),
+            Data::Floats(numbers) => numbers.get(g).map_or(0, |f| f.to_bits()),
+            Data::Unset | Data::Datetimes(_) | Data::Bools(_) | Data::Values { .. } => 0,
+        };
+        word ^ null
+    }
+
     /// \[DESIGN\] (RULES.md D1323) The hash of group `g`'s value, the
     /// lane the `place`th of its key, as `Seed::key_cell` gives it of
     /// the value's cell. An integer of no fraction, not null, is hashed
@@ -67,4 +102,11 @@ impl Lane {
         }
         seed.key_cell(place, self.cell(g))
     }
+}
+
+/// `octets` without their trailing spaces, as strings compare padded
+/// [X3.135-1986 §5.11 GR5], as `trimmed` gives a text.
+fn unspaced(octets: &[u8]) -> &[u8] {
+    let end = octets.iter().rposition(|&octet| octet != b' ').map_or(0, |last| last.saturating_add(1));
+    octets.get(..end).unwrap_or(octets)
 }

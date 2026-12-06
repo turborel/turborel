@@ -18,6 +18,17 @@
 /// short of what keys made to collide would cost each.
 pub(super) const MAX_PROBE: usize = 128;
 
+/// \[DESIGN\] (RULES.md D3852) The keys looked up as a group, each
+/// one's slot and the lines its key and the key it meets lie in read
+/// first, all of the group's at once, and then the group's keys compared
+/// in turn (group prefetching, Chen, Ailamaki, Gibbons and Mowry,
+/// "Improving Hash Join Performance through Prefetching", 2004). The reads
+/// are of no key's answer, so they are taken together, as many as a core
+/// holds misses of its first-level cache in flight, sixteen of the cores
+/// the decision names, and their instructions fit its window of
+/// instructions in flight many times over.
+pub(super) const AHEAD: usize = 16;
+
 /// The fewest slots, so a table of few groups costs a cache line or two.
 const LEAST_SLOTS: usize = 16;
 
@@ -88,6 +99,23 @@ impl Slots {
             at = at.wrapping_add(1) & self.mask;
         }
         Probe { found: None, length }
+    }
+
+    /// \[DESIGN\] (RULES.md D3852) The group of the first slot of
+    /// `hash`'s probe whose half matches, of those up to the first empty
+    /// one, its key not compared. It is the group a probe compares first.
+    pub(super) fn first_of(&self, hash: u64) -> Option<u32> {
+        let (mut at, mut length) = (self.start(hash), 0_usize);
+        while let Some(&slot) = usize::try_from(at).ok().and_then(|at| self.slots.get(at)).filter(|_| length < MAX_PROBE) {
+            if slot == EMPTY {
+                return None;
+            }
+            if half(slot) == half(hash) {
+                return Some(u32::try_from(slot & u64::from(u32::MAX)).unwrap_or(0).wrapping_sub(1));
+            }
+            (at, length) = (at.wrapping_add(1) & self.mask, length.saturating_add(1));
+        }
+        None
     }
 
     /// Places group `group` of `hash`, the slots grown first if more than

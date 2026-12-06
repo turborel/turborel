@@ -14,7 +14,7 @@
 //! sub-part come in the order of the wave's Mades and a Made's rows, so
 //! a group's rows are merged in the order a table merges them.
 
-use super::super::super::slots::{MAX_PROBE, Slots};
+use super::super::super::slots::{AHEAD, MAX_PROBE, Slots};
 use super::super::super::{GroupTable, Key, Seed, narrow};
 use super::{OWN, Segment, made_of};
 use crate::error::Result;
@@ -199,7 +199,10 @@ impl Part<GroupTable> {
     pub(super) fn looked_up(&mut self, rows: &[Handed], pass: &mut Pass<'_>) -> Result<()> {
         let mut slots = self.placed(rows.len(), pass);
         let (width, segments) = (self.own.keys.width(), pass.segments);
-        for &(hash, segment, place) in rows {
+        for (n, &(hash, segment, place)) in rows.iter().enumerate() {
+            if n.is_multiple_of(AHEAD) && !*pass.keyed {
+                self.touched(&slots, rows.get(n..n.saturating_add(AHEAD)).unwrap_or_default(), segments);
+            }
             let made = made_of(segments, segment).ok_or_else(|| broken("a wave's Made a wide partition does not hold"))?;
             let key = Key::Group(&made.keys, index(place));
             let placed = pass.placed_by(hash, key, width);
@@ -216,6 +219,24 @@ impl Part<GroupTable> {
             }
         }
         Ok(())
+    }
+
+    /// \[DESIGN\] (RULES.md D3852) Reads, for each of `rows`, its key
+    /// where it lies and the key of the group its probe in `slots` meets
+    /// first, where that lies, so the lookups that follow find them near
+    /// (`slots::AHEAD`). Nothing read is kept.
+    fn touched(&self, slots: &Slots, rows: &[Handed], segments: &[Segment]) {
+        let mut folded = 0_u64;
+        for &(hash, segment, place) in rows {
+            folded ^= made_of(segments, segment).map_or(0, |made| made.keys.touched(index(place)));
+            let Some(&(held, at)) = slots.first_of(hash).and_then(|g| self.lies.get(index(g))) else { continue };
+            folded ^= if held == OWN {
+                self.own.keys.touched(index(at))
+            } else {
+                made_of(segments, held).map_or(0, |made| made.keys.touched(index(at)))
+            };
+        }
+        std::hint::black_box(folded);
     }
 
     /// \[DESIGN\] (RULES.md D1301) Itself split among the sub-parts that

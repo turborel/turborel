@@ -506,12 +506,22 @@ impl Keys {
     }
 
     /// Whether group `g`'s key equals `key`. A lane of integers tells by
-    /// its words where `key` gives words (RULES.md D1274), any other by
-    /// its cell, bytes made in `scratch` where a lane cannot tell by its
-    /// values.
+    /// its words where `key` gives words (RULES.md D1274), a lane of texts
+    /// by its octets where `key` is another table's group of texts there
+    /// (RULES.md D3851), any other by its cell, bytes made in `scratch`
+    /// where a lane cannot tell by its values.
     pub(in crate::exec) fn equal(&self, g: usize, key: Key<'_>, scratch: &mut Vec<u8>) -> bool {
         let by_cell = |at: usize, lane: &Lane, bytes: &mut Vec<u8>| lane.equal(g, key.cell(at), bytes);
-        self.lanes.iter().enumerate().all(|(at, lane)| lane.equal_words(g, key, at).unwrap_or_else(|| by_cell(at, lane, scratch)))
+        let told = |at: usize, lane: &Lane| lane.equal_words(g, key, at).or_else(|| lane.equal_octets(g, key, at));
+        self.lanes.iter().enumerate().all(|(at, lane)| told(at, lane).unwrap_or_else(|| by_cell(at, lane, scratch)))
+    }
+
+    /// \[DESIGN\] (RULES.md D3852) A word of each lane of group `g`'s key
+    /// read, the first octet of a text's, folded into one, so that a
+    /// caller who gives it to `std::hint::black_box` has brought where the
+    /// key lies near before it is compared.
+    pub(in crate::exec) fn touched(&self, g: usize) -> u64 {
+        self.lanes.iter().fold(0, |folded, lane| folded ^ lane.touched(g))
     }
 
     /// Appends `key` as a new group's.

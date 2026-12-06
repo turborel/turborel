@@ -11,7 +11,7 @@
 use crate::error::Result;
 use crate::logical::AggCall;
 
-use super::slots::MAX_PROBE;
+use super::slots::{AHEAD, MAX_PROBE};
 use super::states::{Sent, States};
 use super::{GroupTable, Key, Keys, Seed, narrow};
 
@@ -399,6 +399,9 @@ impl GroupTable {
         }
         let base = self.hashes.len();
         for (n, &i) in places.iter().enumerate() {
+            if n.is_multiple_of(AHEAD) {
+                self.touched(made, places.get(n..n.saturating_add(AHEAD)).unwrap_or_default(), base);
+            }
             let at = crate::storage::mask::index(i);
             let (hash, key) = (made.hashes.get(at).copied().unwrap_or(0), Key::Group(&made.keys, at));
             let Self { slots, keys, scratch, .. } = self;
@@ -422,6 +425,23 @@ impl GroupTable {
             }
         }
         (places.len(), false)
+    }
+
+    /// \[DESIGN\] (RULES.md D3852) Reads, for each of `places` of `made`,
+    /// its slot, its key and the key of the group its probe meets first,
+    /// of a group held before `base`, so the probes that follow find them
+    /// near (`slots::AHEAD`). Nothing read is kept.
+    fn touched(&self, made: &Made, places: &[u32], base: usize) {
+        let mut folded = 0_u64;
+        for &i in places {
+            let at = crate::storage::mask::index(i);
+            folded ^= made.keys.touched(at);
+            let met = made.hashes.get(at).and_then(|&hash| self.slots.first_of(hash)).map(crate::storage::mask::index);
+            if let Some(g) = met.filter(|&g| g < base) {
+                folded ^= self.keys.touched(g);
+            }
+        }
+        std::hint::black_box(folded);
     }
 }
 
