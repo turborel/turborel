@@ -84,20 +84,21 @@ impl BLinkIndex {
 
     /// \[DESIGN\] (RULES.md D3870) After the read of row `row`, whose entry
     /// under the key of bytes `key` it lent, gives the entry the leaf the
-    /// read was answered in, if the read found its hint stale or none. It
-    /// gives whether it did. A change that fails leaves the entry as it
-    /// was, a hint being only a guess.
-    pub(super) fn refreshed(&self, key: &[u8], row: RowId) -> bool {
-        let Some(leaf) = hints::take_stale(row) else { return false };
+    /// read was answered in, if the read found its hint stale or none and
+    /// no writer owns the entry's leaf then, else the repair is left to a
+    /// later read (RULES.md D3871). A change that fails leaves the entry as
+    /// it was, a hint being only a guess, so no error is given.
+    pub(super) fn refreshed(&self, key: &[u8], row: RowId) {
+        let Some(leaf) = hints::take_stale(row) else { return };
         let entry = [key, row.to_be_bytes().as_slice()].concat();
-        self.rehint_entry(&entry, leaf, false).is_ok()
+        let _ = self.rehint_entry(&entry, leaf, false);
     }
 
     /// As `refreshed`, of an entry under `key`, encoded only if the read
     /// found its hint stale.
-    pub(super) fn refreshed_of(&self, key: &Key, row: RowId) -> bool {
-        let Some(leaf) = hints::take_stale(row) else { return false };
-        self.entry(key, row).and_then(|entry| self.rehint_entry(&entry, leaf, false)).is_ok()
+    pub(super) fn refreshed_of(&self, key: &Key, row: RowId) {
+        let Some(leaf) = hints::take_stale(row) else { return };
+        let _ = self.entry(key, row).and_then(|entry| self.rehint_entry(&entry, leaf, false));
     }
 
     /// The entry whose tree key is `entry`, if there, takes `leaf` as its
