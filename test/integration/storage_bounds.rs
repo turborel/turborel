@@ -89,10 +89,12 @@ fn checkpointed(db: &Database) -> bool {
 /// Verifies: [DESIGN] RULES.md D3420, D3926, a checkpoint due under
 /// STORAGE.MAX_BYTES. With CHECKPOINT.AFTER_BYTES and AFTER_CHANGES far
 /// off, a checkpoint comes due once the log and the side files are as much
-/// as the room the limit still leaves free. Regression test (R-TEST-7). No
-/// checkpoint came before CHECKPOINT.AFTER_BYTES, a GiB, so under a
-/// smaller limit the log and the side files grew to take it, and a
-/// recovery read the whole log again.
+/// as the room the limit still leaves free. Rows go in a batch at a time
+/// until one is taken, more rows than the limit holds in all, so the room
+/// runs out unless a checkpoint gives it back, and no insert is refused.
+/// Regression test (R-TEST-7). No checkpoint came before
+/// CHECKPOINT.AFTER_BYTES, a GiB, so under a smaller limit the log and the
+/// side files grew to take it, and a recovery read the whole log again.
 #[test]
 fn a_checkpoint_comes_due_as_the_log_takes_the_room_left() {
     let scratch = Scratch::new("bounds-checkpoint");
@@ -101,10 +103,16 @@ fn a_checkpoint_comes_due_as_the_log_takes_the_room_left() {
     let kept = Kept::default();
     let db = opened(&dir, &kept, &[("STORAGE.MAX_BYTES", number(max))]).unwrap();
     define(&db);
-    fill(&db, 0, 20_000);
+    let (batch, most) = (5_000_i64, 100_000_i64);
+    let mut filled = 0;
+    while db.checkpoints_taken() == 0 && filled < most {
+        fill(&db, filled, filled + batch);
+        filled += batch;
+    }
     assert!(checkpointed(&db), "a checkpoint is taken");
     assert!(db.bytes_on_disk().unwrap() <= u64::try_from(max).unwrap());
-    assert_eq!(rows(&db.session("APP"), "SELECT COUNT(*) FROM T"), Ok(vec!["20000".to_owned()]));
+    assert_eq!(rows(&db.session("APP"), "SELECT COUNT(*) FROM T"), Ok(vec![filled.to_string()]));
+    assert_eq!(refusals(&kept), 0);
 }
 
 /// Verifies: [DESIGN] RULES.md D3424, what a process killed left. A file
