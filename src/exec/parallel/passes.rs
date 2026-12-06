@@ -127,7 +127,7 @@ impl Passes {
             .collect::<Vec<_>>();
         let batched =
             super::batched::by_batch(&branches, &self.db).zip(template.batched.as_ref()).map(|(by, first)| by.late_of_first(first));
-        Ok(Arc::new(Pipeline { branches, batched, passes: None, remote: None }))
+        Ok(Arc::new(Pipeline { branches, batched, headed: None, passes: None, remote: None }))
     }
 
     /// `step`, of the first pass, as it is in the pass of `keep` and
@@ -140,7 +140,7 @@ impl Passes {
             Step::Probe(t) => Step::Probe(of(t)),
             Step::Outer(t) => Step::Outer(of(t)),
             Step::Semi(t, semi) => Step::Semi(of(t), Arc::clone(semi)),
-            Step::Filter(_) | Step::Project(_) | Step::Runtime(_) | Step::Count(_) | Step::Lateral(_) => copied(step),
+            Step::Filter(_) | Step::Project(_) | Step::Runtime(_) | Step::Count(_) | Step::Lateral(_) | Step::Index(_) => copied(step),
         }
     }
 }

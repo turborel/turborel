@@ -52,7 +52,7 @@ pub(in crate::physical) fn stream_gain(db: &State, plan: &Plan) -> f64 {
         }
         let below: Option<&Plan> = if let Plan::Filter { input, .. } | Plan::Project { input, .. } = at {
             Some(&**input)
-        } else if let Plan::HashJoin { left, .. } | Plan::OuterJoin { left, .. } = at {
+        } else if let Plan::HashJoin { left, .. } | Plan::OuterJoin { left, .. } | Plan::IndexJoin { left, .. } = at {
             Some(&**left)
         } else if let Plan::SemiJoin(s) = at {
             Some(&s.left)

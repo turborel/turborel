@@ -22,6 +22,7 @@ use crate::error::{Result, SqlError};
 use crate::exec::join::{Reads, projected_over};
 use crate::exec::project::Columns;
 use crate::exec::{Db, RowIter};
+use crate::physical::parallel::PROBE_SHARE;
 use crate::physical::{Plan, probes_on_threads};
 use crate::settings::EXECUTOR_MORSEL_ROWS;
 use crate::storage::Row;
@@ -30,12 +31,6 @@ use crate::txn::TxId;
 /// \[DESIGN\] How deep a plan is walked for a part (RULES.md R-CF-6),
 /// deeper than any plan the binder makes nests.
 const MAX_DEPTH: usize = 1024;
-
-/// \[DESIGN\] The rows of a morsel of a scan, EXECUTOR.MORSEL_ROWS, a
-/// morsel of probes takes a share of. A probe costs a walk of the index
-/// and a read of its row, about as many rows scanned as this. The value
-/// came of a sweep.
-const PROBE_SHARE: usize = 16;
 
 /// \[DESIGN\] The morsels of a wave, by thread. They are enough that the threads
 /// rarely wait on the last of a wave, few enough that a wave holds few rows.

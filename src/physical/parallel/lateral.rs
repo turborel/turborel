@@ -12,13 +12,15 @@
 //! A run costs what its inner plan was priced, in rows read, so a row of
 //! its input costs as many rows of the part's work. The part is priced by
 //! that work, its degree of it, and each morsel holds as many of its input's
-//! rows as make a morsel's work (`work_rows`). The members it spreads to
+//! rows as make a morsel's work (`work_rows`), its index joins' probes
+//! counted too (RULES.md D3989). The members it spreads to
 //! are priced by it too (`parallel/spread.rs`).
 
 use super::{calm, calm_cond, rows_of, stream_in};
 use crate::db::State;
 use crate::logical::{Expr, Lateral, Unnest};
 use crate::physical::Plan;
+use crate::storage::cost_of;
 
 /// \[DESIGN\] How deep a pipeline is walked for its lateral steps
 /// (RULES.md R-CF-6). It is deeper than any plan the binder makes nests.
@@ -63,7 +65,12 @@ fn per_row(lateral: &Lateral) -> usize {
 /// makes a row of its input as many rows of work as a run of its query
 /// costs, so the morsel holds that many fewer, at least one.
 pub(crate) fn work_rows(plan: &Plan, rows: usize) -> usize {
-    rows.div_euclid(steps_cost(plan, 0)).max(1)
+    let lateral = rows.div_euclid(steps_cost(plan, 0)).max(1);
+    // [DESIGN] (RULES.md D3989) Of a stream with index joins among its
+    // steps, as many fewer as each row read costs probes.
+    let read = super::stream(plan).map_or(0.0_f64, cost_of);
+    let probes = 1.0_f64 + super::looped::probe_work(plan, read, 0);
+    rows_of(cost_of(lateral) / probes).max(1)
 }
 
 /// The rows of work a row of the stream `plan`'s first table costs, the
@@ -76,7 +83,9 @@ fn steps_cost(plan: &Plan, depth: usize) -> usize {
     if let Plan::Unnest(u) = plan {
         return u.lateral.as_ref().map_or(1, |l| per_row(l)).saturating_mul(steps_cost(&u.input, deeper));
     }
-    if let Plan::Filter { input, .. } | Plan::Project { input, .. } | Plan::HashJoin { left: input, .. } = plan {
+    if let Plan::Filter { input, .. } | Plan::Project { input, .. } | Plan::HashJoin { left: input, .. } | Plan::IndexJoin { left: input, .. } =
+        plan
+    {
         return steps_cost(input, deeper);
     }
     if let Plan::OuterJoin { left, .. } = plan {

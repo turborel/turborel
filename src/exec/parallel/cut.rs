@@ -233,7 +233,7 @@ impl Pipeline {
         let mut counts = Vec::with_capacity(self.branches.len());
         let branches = self.branches.iter().map(|b| recounted(b, &mut counts)).collect::<Vec<_>>();
         let batched = self.batched.as_ref().and_then(|was| super::batched::by_batch(&branches, db).map(|b| b.late_of_first(was)));
-        (Pipeline { branches, batched, passes: self.passes.clone(), remote: None }, counts)
+        (Pipeline { branches, batched, headed: None, passes: self.passes.clone(), remote: None }, counts)
     }
 }
 

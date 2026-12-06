@@ -11,15 +11,24 @@
 //! so a morsel gives the rows, in the order, and raises the error, the
 //! plan's operators would of those of its table. A counted step's rows
 //! are added once the morsel is read to its end (RULES.md D378).
+//!
+//! An index join's step (RULES.md D3989) is the index join itself, opened
+//! once a morsel, its left operand a slot each row reaching it is put in.
+//! It gives that row's rows, as alone it gives them, before the next row
+//! reaches it. Of a pipeline whose steps before its first index join are
+//! read by batch, the morsel's rows reach that join from its batches
+//! (`parallel/batched.rs`).
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use super::pipeline::{Pipeline, SemiOf, Step};
 use super::probe::Table;
 use crate::error::Result;
+use crate::exec::join::indexed_over;
 use crate::exec::{RowIter, Runner, broken, eval, eval_cond};
 use crate::logical::Truth;
-use crate::storage::{Row, Rows};
+use crate::physical::Plan;
+use crate::storage::Row;
 
 /// A row waiting at a step that makes several of it.
 enum Waiting {
@@ -29,6 +38,30 @@ enum Waiting {
     /// \[DESIGN\] (RULES.md D1605) At a lateral step. It holds the step's
     /// place and the rows it made of the row, not yet taken on.
     Lateral(usize, std::vec::IntoIter<Row>),
+    /// \[DESIGN\] (RULES.md D3989) At an index join's step. It holds the
+    /// step's place, the join of its morsel giving the row's rows.
+    Index(usize),
+}
+
+/// \[DESIGN\] (RULES.md D3989) The index join of a step, opened for a
+/// morsel. Its left operand reads the slot, which holds the row reaching
+/// it, and ends while the slot is empty. The join reads its left again
+/// once it ends, so each row put in the slot is joined in turn.
+struct Joining {
+    at: usize,
+    slot: Arc<Mutex<Option<Row>>>,
+    rows: RowIter,
+}
+
+/// The left rows of an index join's step, each the one its slot holds.
+struct Slotted(Arc<Mutex<Option<Row>>>);
+
+impl Iterator for Slotted {
+    type Item = Result<Row>;
+
+    fn next(&mut self) -> Option<Result<Row>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).take().map(Ok)
+    }
 }
 
 /// The rows of a morsel, taken through its branch's steps as they are
@@ -36,9 +69,14 @@ enum Waiting {
 struct MorselRows {
     pipeline: Arc<Pipeline>,
     branch: usize,
-    read: Rows,
+    /// The rows read, each taken through the steps from the one at
+    /// `start`.
+    read: RowIter,
+    start: usize,
     runner: Runner,
     waiting: Vec<Waiting>,
+    /// The index joins of its steps it opened.
+    joins: Vec<Joining>,
     /// Of a branch of a counted step, the rows that reach each step.
     tally: Option<Vec<u64>>,
     ended: bool,
@@ -65,9 +103,19 @@ pub(super) fn morsel_rows(pipeline: &Arc<Pipeline>, n: usize, runner: Runner) ->
         let morsels = of.split.morsels();
         if at < morsels {
             let tally = of.steps.iter().any(|s| matches!(s, Step::Count(_))).then(|| vec![0_u64; of.steps.len()]);
-            let read = crate::exec::progress::told_read(of.split.morsel(at), of.read.as_ref());
+            // [DESIGN] (RULES.md D3989) Of a pipeline read by batch up to
+            // its first index join, the rows its batches keep there.
+            let (read, start) = match pipeline.headed_rows(n, runner.running())? {
+                Some(headed) => headed,
+                None => {
+                    let rows = crate::exec::progress::told_read(of.split.morsel(at), of.read.as_ref());
+                    let read: RowIter = Box::new(rows.map(|read| read.map(|(_, row)| row)));
+                    (read, 0)
+                }
+            };
             let pipeline = Arc::clone(pipeline);
-            return Ok(Box::new(MorselRows { pipeline, branch, read, runner, waiting: Vec::new(), tally, ended: false }));
+            let (waiting, joins) = (Vec::new(), Vec::new());
+            return Ok(Box::new(MorselRows { pipeline, branch, read, start, runner, waiting, joins, tally, ended: false }));
         }
         at = at.saturating_sub(morsels);
     }
@@ -120,6 +168,7 @@ impl MorselRows {
                     }
                 }
                 Step::Lateral(u) => return self.lateral(u, at, row),
+                Step::Index(join) => return Ok(self.indexed(join, at, row)),
                 Step::Runtime(..) => {}
             }
             at = at.saturating_add(1);
@@ -134,6 +183,27 @@ impl MorselRows {
         let made = crate::exec::unnest::lateral_rows(u, lateral, row, &self.runner)?;
         self.waiting.push(Waiting::Lateral(at, made.into_iter()));
         Ok(None)
+    }
+
+    /// \[DESIGN\] (RULES.md D3989) Takes `row` to the index join `join` of
+    /// the step at `at`, opened once for the morsel, which leaves the rows
+    /// it makes of it waiting. It returns none.
+    fn indexed(&mut self, join: &Plan, at: usize, row: Row) -> Option<Row> {
+        let place = if let Some(place) = self.joins.iter().position(|j| j.at == at) {
+            place
+        } else {
+            let slot = Arc::new(Mutex::new(None));
+            let left = Slotted(Arc::clone(&slot));
+            let (db, tx) = self.runner.running();
+            let rows = indexed_over(join.clone(), Box::new(move |_| Box::new(left)), db, tx);
+            self.joins.push(Joining { at, slot, rows });
+            self.joins.len().saturating_sub(1)
+        };
+        if let Some(joining) = self.joins.get(place) {
+            *joining.slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(row);
+        }
+        self.waiting.push(Waiting::Index(at));
+        None
     }
 
     /// The next row to take through the steps, and the place of the step
@@ -154,10 +224,17 @@ impl MorselRows {
                         return Some(Ok((at.saturating_add(1), row)));
                     }
                 }
+                Waiting::Index(at) => {
+                    let place = *at;
+                    if let Some(made) = self.joins.iter_mut().find(|j| j.at == place).and_then(|j| j.rows.next()) {
+                        return Some(made.map(|row| (place.saturating_add(1), row)));
+                    }
+                }
             }
             self.waiting.pop();
         }
-        self.read.next().map(|read| read.map(|(_, row)| (0, row)))
+        let start = self.start;
+        self.read.next().map(|read| read.map(|row| (start, row)))
     }
 
     /// Adds the rows its counted steps tallied to their counts, once.

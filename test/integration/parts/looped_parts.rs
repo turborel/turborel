@@ -1,6 +1,8 @@
 //! \[DESIGN\] Index nested-loop joins over a part run in parallel probe on
-//! its threads (RULES.md D1114). The rows they give, their order and the
-//! errors they raise are those of the joins run alone.
+//! its threads (RULES.md D1114), and one over a stream is a step of its
+//! pipeline, the operators over it in the part too (RULES.md D3989). The
+//! rows they give, their order and the errors they raise are those of the
+//! joins run alone.
 
 use turborel::db::{Database, Session};
 use turborel::threads::JobPolicy;
@@ -36,10 +38,19 @@ fn tables() -> (Database, Session) {
     (db, a)
 }
 
-/// Whether `shown`, a plan, has an index nested-loop join with a part run
-/// in parallel below it.
+/// Whether `shown`, a plan, has an index nested-loop join and a part run
+/// in parallel, the join a step of the part's pipeline or over it.
 fn looped(shown: &str) -> bool {
-    shown.find("IndexNestedLoop").is_some_and(|at| shown.get(at..).is_some_and(|below| below.contains("Parallel")))
+    shown.contains("IndexNestedLoop") && shown.contains("Parallel")
+}
+
+/// Whether `shown`, a plan, runs its operator `operator` and an index
+/// nested-loop join below it in one part, its first, the operator's line
+/// after the part's and before the join's.
+fn in_one_part(shown: &str, operator: &str) -> bool {
+    let at = |text: &str| shown.find(text);
+    let (Some(part), Some(op), Some(join)) = (at("Parallel"), at(operator), at("IndexNestedLoop")) else { return false };
+    part < op && op < join
 }
 
 /// Verifies: [X3.135-1986 §5.20 GR2b] (RULES.md D1114, D3985) an inner
@@ -67,6 +78,27 @@ fn index_joins_over_a_part_give_their_rows_in_order() {
             assert!(alone.as_ref().is_ok_and(|r| !r.is_empty()), "{sql}: {alone:?}");
             assert_eq!(alone, together, "{sql}");
         }
+    }
+}
+
+/// Verifies: [X3.135-1986 §5.22 GR2] (RULES.md D3989) a grouping, and a
+/// sort, over an index join over a stream run in the part its pipeline
+/// is, the join a step of it, of either store, and give the rows they give
+/// run alone. The grouping over such a join ran on the statement's
+/// thread alone while the workers waited (R-TEST-7).
+#[test]
+fn a_grouping_over_an_index_join_runs_in_its_part() {
+    let (_db, a) = tables();
+    for table in ["B", "R"] {
+        let grouped = format!("SELECT {table}.G, COUNT(*), SUM(D.V) FROM {table} JOIN D ON D.K = {table}.K WHERE {table}.N < 30 GROUP BY {table}.G");
+        let (alone, together, shown) = serial_then_parallel(&a, &grouped);
+        assert!(in_one_part(&shown, "Aggregate"), "{grouped}\n{shown}");
+        assert!(alone.as_ref().is_ok_and(|r| r.len() == 40), "{grouped}: {alone:?}");
+        assert_eq!(alone, together, "{grouped}");
+        let sorted = format!("SELECT {table}.K, D.V FROM {table} JOIN D ON D.K = {table}.K WHERE {table}.N < 30 ORDER BY D.V, {table}.K");
+        let (alone, together, shown) = serial_then_parallel(&a, &sorted);
+        assert!(in_one_part(&shown, "Sort"), "{sorted}\n{shown}");
+        assert_eq!(alone, together, "{sorted}");
     }
 }
 

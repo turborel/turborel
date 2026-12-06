@@ -40,6 +40,13 @@
 //!
 //! The operand a part's hash join builds is a part by its rows alone, of
 //! either store, as its morsels are gathered by batch (RULES.md D1051).
+//!
+//! An index join whose probes a worker makes alone is a step of its left's
+//! pipeline (RULES.md D3989), so a grouping, a sort or a projection over
+//! it is part of the same part, as over a hash join's probe. An index
+//! join over a left operand that is no stream, as a grouping, probes on
+//! the threads of the parts its left holds (`parallel/looped.rs`, RULES.md
+//! D1114).
 
 mod degree;
 mod exchange;
@@ -54,14 +61,14 @@ mod threads;
 
 use std::sync::Arc;
 
-use super::{NodeCount, Plan, Seen, SemiMethod};
+use super::{NodeCount, Plan, Preserved, Seen, SemiMethod};
 use crate::db::State;
 use crate::logical::{AggCall, Cond, Expr, OuterJoin, SetOp};
 use crate::settings::{EXECUTOR_DEGREE, EXECUTOR_MORSEL_ROWS, EXECUTOR_PARALLEL_MIN_ROWS};
 use crate::value::Value;
 use crate::value::collation::CollationRef;
 
-pub(crate) use self::looped::probes_on_threads;
+pub(crate) use self::looped::{PROBE_SHARE, probes_on_threads};
 pub use self::spread::Spread;
 pub(crate) use self::threads::workers_of;
 
@@ -304,6 +311,10 @@ fn filtered(plan: &Plan) -> bool {
     if let Plan::Project { input, .. } | Plan::HashJoin { left: input, .. } = plan {
         return filtered(input);
     }
+    // A semi join or antijoin by an index is a filter (RULES.md D3989).
+    if let Plan::IndexJoin { outer, left, .. } = plan {
+        return matches!(outer, Preserved::Semi | Preserved::Anti) || filtered(left);
+    }
     matches!(plan, Plan::Filter { .. } | Plan::SemiJoin(_)) || lateral::filters(plan)
 }
 
@@ -482,6 +493,12 @@ fn stream_in(plan: &Plan, db: Option<&State>) -> Option<usize> {
     }
     if let Plan::HashJoin { left, .. } = plan {
         return stream_in(left, db);
+    }
+    // [DESIGN] (RULES.md D3989) An index join whose probes a worker makes
+    // alone is a step of its left's pipeline, so what reads its rows runs
+    // on the part's threads too.
+    if let Plan::IndexJoin { left, .. } = plan {
+        return looped::probes_on_threads(plan).then(|| stream_in(left, db)).flatten();
     }
     // A LEFT join's probe on its keys alone is a step of its left's
     // pipeline (RULES.md D1076).

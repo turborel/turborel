@@ -281,3 +281,114 @@ fn a_scan_is_a_stream_only_of_a_probe_its_method_cuts() {
     assert_eq!(stream(&scan(crate::index::XML_VALUE_METHOD, bare())), None);
     assert_eq!(stream(&scan("a_plugin", Probe::All)), None);
 }
+
+/// A scan of `rows` rows of table A.T.
+fn scanned(rows: usize) -> Plan {
+    Plan::SeqScan {
+        watch: crate::physical::Watch::default(),
+        table: crate::catalog::QualifiedName { auth: "A".into(), ident: "T".into() },
+        columns: vec![0],
+        rows,
+        cost: 1.0_f64,
+        order: Vec::new(),
+        backward: false,
+        most: None,
+        located: false,
+    }
+}
+
+/// An index join of `left`, of rows kept as `outer` says, of a condition a
+/// worker evaluates alone or, not `calm`, one of a parameter's value.
+fn probing(outer: super::super::Preserved, calm: bool, left: Plan) -> Plan {
+    let integer = crate::value::DataType::Exact { precision: 10, scale: 0, spelled: crate::value::Spelled::Integer };
+    let other = if calm { Expr::Column(1) } else { Expr::Dynamic(crate::logical::Slot { index: 0, data_type: integer, at: 0 }) };
+    Plan::IndexJoin {
+        watch: crate::physical::Watch::default(),
+        outer,
+        spatial: None,
+        left: Box::new(left),
+        table: crate::catalog::QualifiedName { auth: "A".into(), ident: "D".into() },
+        index: "D_K".into(),
+        method: "btree".into(),
+        probe: super::super::JoinProbe::Prefix(vec![0].into_boxed_slice()),
+        cond: Some(Box::new(Cond::Compare(Expr::Column(0), crate::value::CompOp::Ne, other))),
+        width: 1,
+        columns: vec![0].into_boxed_slice(),
+        detail: "".into(),
+        est: 1.0_f64,
+        cost: 1.0_f64,
+        located: false,
+    }
+}
+
+/// Verifies: [DESIGN] (RULES.md D3989) An index join whose probes a worker
+/// makes alone is a step of its left's stream, reading the rows its left
+/// reads, so a grouping over it is a part of the same pipeline; not a FULL
+/// join, one of a condition a worker cannot evaluate alone, or one over a
+/// left that is no stream. Its index probes made the grouping's input end
+/// the stream, and the operators over it ran on the statement's thread
+/// alone (R-TEST-7).
+#[test]
+fn an_index_join_a_worker_probes_alone_is_a_step_of_its_stream() {
+    use super::super::{Preserved, Unmatched};
+    for outer in [Preserved::Inner, Preserved::Outer, Preserved::Semi, Preserved::Anti] {
+        assert_eq!(stream(&probing(outer, true, scanned(5000))), Some(5000));
+    }
+    let both = Preserved::Both(Box::new(Unmatched { filter: None, width: 1 }));
+    assert_eq!(stream(&probing(both, true, scanned(5000))), None, "a FULL join");
+    assert_eq!(stream(&probing(Preserved::Inner, false, scanned(5000))), None, "of a parameter");
+    let grouped = grouping(vec![0], (vec![count(false)], Vec::new()), scanned(5000), false);
+    assert_eq!(stream(&probing(Preserved::Inner, true, grouped)), None, "over no stream");
+    let over = grouping(vec![0], (vec![count(false)], Vec::new()), probing(Preserved::Inner, true, scanned(5000)), false);
+    assert_eq!(rooted(&over, None), Some(5000), "a grouping over it roots its part");
+}
+
+/// Verifies: [DESIGN] (RULES.md D3989) A semi join or antijoin by an index
+/// leaves out rows as a filter does, and an inner or LEFT join by one is
+/// filtered as its left is.
+///
+/// Decision `matches!(outer, Semi | Anti) || filtered(left)`: a semi join
+/// over a bare scan (true, false), an inner join over a filter (false,
+/// true), an inner join over a bare scan (false, false).
+#[test]
+fn a_semi_join_by_an_index_filters_its_stream() {
+    use super::super::Preserved;
+    let filter = |input: Plan| {
+        let cond = Cond::Const(crate::logical::Truth::True);
+        Plan::Filter { cond, detail: String::new(), est: 0.0_f64, of_read: false, input: Box::new(input) }
+    };
+    assert!(filtered(&probing(Preserved::Semi, true, scanned(10))), "a semi join");
+    assert!(filtered(&probing(Preserved::Anti, true, scanned(10))), "an antijoin");
+    assert!(filtered(&probing(Preserved::Inner, true, filter(scanned(10)))), "over a filter");
+    assert!(!filtered(&probing(Preserved::Inner, true, scanned(10))), "an inner join of every row");
+    assert!(!filtered(&probing(Preserved::Outer, true, scanned(10))), "a LEFT join of every row");
+}
+
+/// Verifies: [DESIGN] (RULES.md D3989) A row a stream reads costs, in an
+/// index join that is a step of it, `PROBE_SHARE` rows of work for each
+/// row reaching the join, its left's estimate over the rows read, and none
+/// of a join a worker does not probe alone, or of none read.
+///
+/// Decision `depth >= MAX_DEPTH || read <= 0.0`: past the depth (true,
+/// false), of none read (false, true), of rows read within it (false,
+/// false).
+#[test]
+fn a_stream_s_probes_cost_their_share_of_its_rows() {
+    use super::super::Preserved;
+    let share = crate::storage::cost_of(PROBE_SHARE);
+    let half = Plan::Filter {
+        cond: Cond::Const(crate::logical::Truth::True),
+        detail: String::new(),
+        est: 50.0_f64,
+        of_read: false,
+        input: Box::new(scanned(100)),
+    };
+    let joined = probing(Preserved::Inner, true, half);
+    assert!((looped::probe_work(&joined, 100.0_f64, 0) - share / 2.0_f64).abs() < 1e-9_f64, "half the rows probe");
+    assert!(looped::probe_work(&joined, 100.0_f64, MAX_DEPTH).abs() < 1e-9_f64, "past the depth walked");
+    assert!(looped::probe_work(&joined, 0.0_f64, 0).abs() < 1e-9_f64, "of none read");
+    let chained = probing(Preserved::Semi, true, joined);
+    assert!((looped::probe_work(&chained, 100.0_f64, 0) - share).abs() < 1e-9_f64, "each join of a chain");
+    assert!(looped::probe_work(&probing(Preserved::Inner, false, scanned(100)), 100.0_f64, 0).abs() < 1e-9_f64, "of a parameter");
+    assert_eq!(lateral::work_rows(&probing(Preserved::Inner, true, scanned(100)), 1700), 100, "a morsel of probes of every row");
+}

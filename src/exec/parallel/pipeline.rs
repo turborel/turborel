@@ -85,6 +85,9 @@ pub(super) enum Step {
     /// derived table's query, planned with slots, makes of it
     /// (`exec/unnest/lateral.rs`).
     Lateral(Arc<Unnest<()>>),
+    /// \[DESIGN\] (RULES.md D3989) joined as the index join of this plan
+    /// joins it, its left operand taken out (`parallel/rows.rs`).
+    Index(Arc<Plan>),
 }
 
 /// What a semi join that is a step asks beyond its keys. That is whether it is an
@@ -130,6 +133,10 @@ impl Branch {
 pub(super) struct Pipeline {
     pub(super) branches: Vec<Branch>,
     pub(super) batched: Option<super::batched::ByBatch>,
+    /// \[DESIGN\] (RULES.md D3989) Of a pipeline of one branch not read
+    /// by batch to its end, how its steps before its first index join are,
+    /// if they are.
+    pub(super) headed: Option<super::batched::ByBatch>,
     /// Of a pipeline over a hash join built in parts, its passes past the
     /// first, whose morsels are numbered on after its own (RULES.md D1240).
     pub(super) passes: Option<Arc<Passes>>,
@@ -181,7 +188,8 @@ impl Pipeline {
             return Ok(Held::GaveWay);
         }
         let batched = super::batched::by_batch(&branches, db);
-        let mut pipeline = Pipeline { branches, batched, passes: None, remote: None };
+        let headed = if batched.is_none() { super::batched::headed(&branches, db) } else { None };
+        let mut pipeline = Pipeline { branches, batched, headed, passes: None, remote: None };
         if let Some(passed) = passed {
             pipeline.passes = Some(Arc::new(Passes::of(*passed, (db, tx), pipeline.count())));
         }
@@ -366,6 +374,10 @@ fn step_of<'a>(
         && u.lateral.is_some()
     {
         (vec![Step::Lateral(Arc::new(u.with_input(|_| ())))], &u.input)
+    } else if let Plan::IndexJoin { left, .. } = plan
+        && crate::physical::probes_on_threads(plan)
+    {
+        (vec![Step::Index(Arc::new(probing(plan)))], &**left)
     } else if let Plan::SemiJoin(s) = plan {
         let Some((mut steps, table)) = joined((&s.right, (&s.keys, None), &s.left), (db, tx), (limit, passed))? else { return Ok(None) };
         // A semi join's left takes its keys' filters, an antijoin's none
@@ -379,6 +391,33 @@ fn step_of<'a>(
         return Err(broken("a part run in parallel is not a pipeline"));
     };
     Ok(Some(made))
+}
+
+/// \[DESIGN\] (RULES.md D3989) The index join `plan` with its left
+/// operand taken out, an empty set of rows in its place, as each morsel
+/// gives it its left rows itself.
+fn probing(plan: &Plan) -> Plan {
+    let Plan::IndexJoin { watch, outer, spatial, table, index, method, probe, cond, width, columns, detail, est, cost, located, .. } = plan
+    else {
+        return plan.clone();
+    };
+    Plan::IndexJoin {
+        watch: watch.clone(),
+        outer: outer.clone(),
+        spatial: spatial.clone(),
+        left: Box::new(Plan::Values { rows: Vec::new(), detail: String::new() }),
+        table: table.clone(),
+        index: index.clone(),
+        method: method.clone(),
+        probe: probe.clone(),
+        cond: cond.clone(),
+        width: *width,
+        columns: columns.clone(),
+        detail: detail.clone(),
+        est: *est,
+        cost: *cost,
+        located: *located,
+    }
 }
 
 /// The built operand `right` of a hash join on `keys` probed by `left`,
@@ -492,6 +531,7 @@ pub(super) fn copied(step: &Step) -> Step {
         Step::Count(c) => Step::Count(Arc::clone(c)),
         Step::Kept(k) => Step::Kept(Arc::clone(k)),
         Step::Lateral(u) => Step::Lateral(Arc::clone(u)),
+        Step::Index(j) => Step::Index(Arc::clone(j)),
     }
 }
 
