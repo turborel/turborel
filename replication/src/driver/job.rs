@@ -44,8 +44,15 @@ use turborel::threads::{BackgroundJob, JobHandle};
 use super::{Driver, Remake};
 
 /// \[DESIGN\] The most intervals a job waits between tries to start its
-/// driver again (RULES.md D1429).
-const MOST_WAITS: u32 = 64;
+/// driver again, a view timeout's ticks (RULES.md D1429, D3923). The
+/// waits double, as truncated binary exponential backoff does [Metcalfe
+/// and Boggs 1976], so the cap bounds how long a replica stays out once
+/// its disk has room again. A view timeout is what its group already
+/// waits on a member gone silent, so a replica back within one costs its
+/// group no more than a member's silence does. A try reopens the journal,
+/// a few file operations, so trying once a view timeout while the disk
+/// stays full costs little.
+const MOST_WAITS: u64 = crate::vr::VIEW_TIMEOUT_TICKS;
 
 /// \[EXTENSION\] The label of a replica's driver job and thread.
 pub const JOB_LABEL: &str = "turborel-replica";
@@ -185,7 +192,7 @@ impl DriverJob {
         let mut next = self.next.lock().unwrap_or_else(PoisonError::into_inner);
         let limit = next.limit;
         let now = Instant::now();
-        let most = self.every.saturating_mul(MOST_WAITS);
+        let most = most_wait(self.every);
         if self.driver.failed().is_none() {
             if next.at.checked_add(most).is_some_and(|calm| now > calm) {
                 *next = Tries { at: now, wait: self.every, limit };
@@ -201,6 +208,13 @@ impl DriverJob {
         drop(next);
         Ok(if self.driver.start_again(remake)? { None } else { Some(self.every) })
     }
+}
+
+/// \[DESIGN\] The longest a job of interval `every` waits between tries
+/// to start its driver again, `MOST_WAITS` intervals, a view timeout when
+/// the interval is the replica's tick (RULES.md D3923).
+fn most_wait(every: Duration) -> Duration {
+    every.saturating_mul(u32::try_from(MOST_WAITS).unwrap_or(u32::MAX))
 }
 
 /// \[DESIGN\] Whether a try to start a driver again is due, its wait

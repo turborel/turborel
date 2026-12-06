@@ -64,12 +64,16 @@ fn admin_commands_run_as_a_process() {
 /// prints its usage and succeeds. A command written wrong, TLS that
 /// verifies with no authority trusted, and a server of no cluster, which
 /// refuses a connection naming a range with SQLSTATE 08004, each fail
-/// with status 1, saying why after the program's command.
+/// with status 1, saying why after the program's command. `--batch-bytes`
+/// of 0, of one past its most, or of no number is written wrong (RULES.md
+/// D3925), and the usage tells its default and most.
 #[test]
 fn range_commands_run_as_a_process() {
     let usage = program(&["range"]);
     assert!(usage.status.success());
     assert!(said(&usage).0.starts_with("usage: turborel range"), "{:?}", said(&usage));
+    let (default, most) = (turborel_client::ranges::DEFAULT_BATCH_BYTES, turborel_client::ranges::MOST_BATCH_BYTES);
+    assert!(said(&usage).0.contains(&format!("batches of N bytes, {default} unless --batch-bytes names from 1 to\n{most}")));
     let db = Database::new();
     db.create_user("X", b"x").unwrap();
     db.set_owner("X").unwrap();
@@ -83,6 +87,10 @@ fn range_commands_run_as_a_process() {
         (words(&["split", "1", "m"]), "a range's number is needed"),
         (words(&["merge", "1", "2", "3"]), "merge takes 2 words"),
         (words(&["move", "1"]), "move is no command"),
+        (words(&["--batch-bytes", "0", "bounds", "1"]), "--batch-bytes takes a whole number from 1 to 4194304, not 0"),
+        (words(&["--batch-bytes", "4194305", "bounds", "1"]), "not 4194305"),
+        (words(&["--batch-bytes", "many", "bounds", "1"]), "not many"),
+        (words(&["bounds", "1", "--batch-bytes"]), "--batch-bytes needs a value"),
     ] {
         let ran = program(&wrong);
         assert_eq!(ran.status.code(), Some(1), "{wrong:?}: {:?}", said(&ran));
@@ -106,7 +114,9 @@ fn range_commands_run_as_a_process() {
 /// bounds of the ranges each names, as the Operator's Guide prints them:
 /// range 1 bounded, split at m into range 2, which takes its keys from m
 /// up, and range 2 merged back, forwarded to range 1, which holds every
-/// key again. A move that makes no sense fails, saying why.
+/// key again. A move that makes no sense fails, saying why. The moves
+/// copy in batches of one byte, so each row is its own statement, and
+/// move the same keys (RULES.md D3925). A batch of 0 bytes is refused.
 #[test]
 fn range_commands_move_keys_and_tell_bounds() {
     use std::sync::Arc;
@@ -122,7 +132,8 @@ fn range_commands_move_keys_and_tell_bounds() {
         connection.set_read_timeout(Some(Duration::from_secs(20)))?;
         Ok(connection)
     });
-    let ranges = Arc::new(client(connect, SCHEMA_DEFAULT));
+    assert!(client(Arc::clone(&connect), SCHEMA_DEFAULT, (Duration::from_secs(30), 0)).is_err(), "a batch of no bytes");
+    let ranges = Arc::new(client(connect, SCHEMA_DEFAULT, (Duration::from_secs(30), 1)).unwrap());
     let shown = |command: Move| {
         let mut out = Vec::new();
         run(&ranges, &command, &mut out).map(|()| String::from_utf8(out).unwrap())

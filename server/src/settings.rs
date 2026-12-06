@@ -161,6 +161,16 @@ pub const TICK_MS: &str = "REPLICATION.TICK_MS";
 /// \[EXTENSION\] The bytes of the group's log a replica keeps before its
 /// database's last checkpoint at least (log retention).
 pub const RETAIN_BYTES: &str = "REPLICATION.RETAIN_BYTES";
+/// \[EXTENSION\] The bytes each link between members holds of frames
+/// waiting that no newer frame replaces, of a part's message read in
+/// pieces, and of the inbox for each member, or 0 for what a link at
+/// `replication::LINK_RATE` carries between two heartbeats (RULES.md
+/// D3921).
+pub const LINK_BYTES: &str = "REPLICATION.LINK_BYTES";
+/// \[DESIGN\] The most `LINK_BYTES`, a gibibyte, four times the most bytes
+/// a frame carries (`MAX_FRAME`), past which a link's bytes would take
+/// the default memory budget whole (RULES.md D3921).
+const MOST_LINK_BYTES: i128 = 1 << 30;
 /// \[DESIGN\] The default of `RETAIN_BYTES`, 256 MiB, a few of the log's
 /// segments. So a backup down for a short while catches up from the log.
 pub const DEFAULT_RETAIN_BYTES: usize = 256 * 1024 * 1024;

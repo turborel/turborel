@@ -22,11 +22,13 @@ pub(crate) fn reopening(failure: &Failure) -> bool {
 /// \[EXTENSION\] The shortest wait before a round is made again, 1 ms, so
 /// a round a coarse clock measured as no time still waits, and the waits
 /// double from it (RULES.md D3530).
-const LEAST_PAUSE: Duration = Duration::from_millis(1);
+pub(crate) const LEAST_PAUSE: Duration = Duration::from_millis(1);
 
 /// The wait before the next round, after one that took `round` and the
-/// wait `before`. It is at least `LEAST_PAUSE`.
-pub(super) fn pause(before: Duration, round: Duration) -> Duration {
+/// wait `before`. It is at least `LEAST_PAUSE`. A wait for anything but
+/// a round, as a transaction over ranges makes (`ranges/patience.rs`),
+/// takes a round of no time, so its waits double from `LEAST_PAUSE`.
+pub(crate) fn pause(before: Duration, round: Duration) -> Duration {
     before.saturating_mul(2).max(round).max(LEAST_PAUSE)
 }
 
