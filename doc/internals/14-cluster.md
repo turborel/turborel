@@ -441,6 +441,15 @@ replays everything committed before it. As it claims and appends as a
 compute node does, a standby starts only if its own certificate names
 the role compute beside follower (D3761).
 
+The program runs a follower as it runs a replica's backup, so the
+database's settings given at its start wait (D4070). It sets the node's
+at once and holds the others until the node writes the log, by the wait
+a replica's program runs until it serves as primary. A standby writes
+once it takes the range, and a follower that only reads never does, so
+until then its database holds the values the range committed. A reload
+leaves the database's settings of any database its group holds as the
+log holds them.
+
 ## 14.11 Copies of a range and each range's keep
 
 A copy of a range is a range of its own (D3730). The compute node's
@@ -568,7 +577,7 @@ no address.
 
 - Decisions D25, D1621, D3100 to D3116, D3590, D3600 to D3609, D3642,
   D3670, D3730 to D3739, D3740 to D3745, D3750 to D3755, D3760 to D3763,
-  D3880 and D3881 in RULES.md.
+  D3880, D3881 and D4070 in RULES.md.
 - The contracts `Standby` and `Log`.
 - The modules `replication/src/service` for the member, its relay and
   its wire, `server/src/cluster` for the nodes, `src/db/backup/restore.rs`
