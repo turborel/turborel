@@ -16,21 +16,22 @@
 //! unchanged, and the writer claims it again and goes on.
 //!
 //! Once decided, the range is let go and taken on again, and its opening
-//! finishes the restore, as an opening after a crash does (RULES.md
-//! D3752). It claims the log again by the order the intent keeps, appends
-//! the restore's mark, puts the space back to the checkpoint, recovers it
-//! to the point through the records by a database of its own, begins the
-//! timeline and checkpoints, its records kept in memory past the mark. It
-//! appends them at their own positions, as a seed's are, takes the intent
-//! away, and tells the `restored` event. The range then opens as any does,
-//! from the new checkpoint, and the pin and the records' object are let
-//! go. A crash at any step after the intent leaves it there, and the next
-//! opening does all of it again from the intent, after a claim and a mark
-//! of its own, so the range is whole as it was or whole as restored, never
-//! a mix. While the range is restored, no checkpoint of it is pinned, so
-//! neither the writer nor a follower opens it. Each, having stopped before
-//! the mark, pins the restored range's checkpoint once the range is open
-//! again.
+//! finishes the restore, as an opening after a crash does (RULES.md D3752).
+//! It claims the log again by the order the intent keeps, appends the
+//! restore's mark, puts the space back to the checkpoint, recovers it to
+//! the point through the records by a database of its own, begins the
+//! timeline and checkpoints, its records kept in memory past the mark, the
+//! checkpoint letting none go. It appends them all at their own positions,
+//! as a seed's are, so the log reaches the position the checkpoint holds
+//! every record before, takes the intent away, and tells the `restored`
+//! event. The range then opens as any does, from the new checkpoint, and
+//! the pin and the records' object are let go. A crash at any step after
+//! the intent leaves it there, and the next opening does all of it again
+//! from the intent, after a claim and a mark of its own, so the range is
+//! whole as it was or whole as restored, never a mix. While the range is
+//! restored, no checkpoint of it is pinned, so neither the writer nor a
+//! follower opens it. Each, having stopped before the mark, pins the
+//! restored range's checkpoint once the range is open again.
 //!
 //! Restores are made one at a time, as copies are, and none by a node
 //! stepped by hand, whose ranges open only as it is stepped.

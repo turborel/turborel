@@ -21,9 +21,10 @@
 //! (RULES.md D3752). That puts the space back to the checkpoint by a new
 //! manifest, written as a copy's opening cut short is put back, recovers
 //! it to the point, begins its timeline and checkpoints it, its own
-//! records kept in memory past a position the page node gives. Each step
-//! is done again from the intent alone, so a crash at any step leaves a
-//! range restored once the intent is redone, never a mix of the two.
+//! records kept in memory past a position the page node gives, none let
+//! go by the checkpoint. Each step is done again from the intent alone,
+//! so a crash at any step leaves a range restored once the intent is
+//! redone, never a mix of the two.
 //! `end_restore_in_place` takes the intent away once the page node holds
 //! the records in the range's log, and `let_go_restore` the pin and the
 //! object after.
