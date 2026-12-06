@@ -388,7 +388,7 @@ replays everything committed before it. As it claims and appends as a
 compute node does, a standby starts only if its own certificate names
 the role compute beside follower (D3761).
 
-## 14.10 Copies of a range and each range's keep
+## 14.11 Copies of a range and each range's keep
 
 A copy of a range is a range of its own (D3730). The compute node's
 store cannot make it, since what the node writes lasts only in its
@@ -443,15 +443,64 @@ counted them (D3735). A compute node's store target keeps no history,
 so RETAINED_HISTORY counts none there rather than the zero of a store
 it does not have (D3736).
 
+## 14.12 A range restored in place
+
+ALTER RANGE restores a range in place as of a point (D3750). The compute
+node's restorer, a `RangeRestorer` it gives its database, asks the page
+node by the service request RESTORE (`cluster/compute/restore.rs`), and
+the page node does the work (`cluster/pages/restored.rs`). The range's
+log only grows, and the group's positions are never taken back, so the
+history undone stays in the log and a mark says it is undone. The mark,
+record kind 36, names the branch, the position restored to, and the
+records from just past the branch to the mark are of a history no
+reader follows (D3751). A read that crosses a mark is refused, so a copy
+or a later restore never mixes the two histories.
+
+The page node claims the log with no address, which fences the writer
+and sends no client anywhere, and replays through the claim. It decides
+the restore in its store (`Database::begin_restore_in_place`): the kept
+checkpoint at or before the point, the records from it to the point put
+as the object `-j`, the checkpoint pinned at the directory's `-i`, and
+the intent, the object `-i`, last, which is the one write that decides,
+as a shadow page table's switch is (D3752). Before it the range stands
+as it was. It also compares the rows of each BOUNDS table at the branch
+with those at the claim, by the records between, and refuses a restore
+across a split or a merge (D3754).
+
+The rest is redone by the range's opening (`Ranges::finish_restore`),
+whether the node runs on or started again after a crash. It claims the
+log again, appends the mark at its claim's first position, puts the
+space's manifest back to the checkpoint's files (`Versions::rewind`), and
+recovers a database of its own through the records, its log in memory
+after the mark (`Database::finish_restore_in_place`). That database
+begins the timeline and checkpoints, and its records past the mark are
+appended at their positions, as a seed's are. The intent goes last, and
+the pin and `-j` are let go once the range is open. A crash between any
+two steps leaves the intent, and the next opening does every step again
+under a claim of its own, its mark undoing whatever a cut short opening
+appended. While an intent stands the page node answers no PIN of the
+range, so no node opens a checkpoint of the history being undone.
+
+A follower's replay stops at a mark (`standby/marked.rs`), as does the
+compute node once its page node answers. Each pins the newest
+checkpoint, which the page node gives once the range is open, and opens
+its database again in place over a store of it
+(`Database::reopen_over`), ending the old service, so every session is
+refused with SQLSTATE 08006 and its transaction rolled back (D3753). A
+compute node whose claim is taken by one of no address joins the range
+so rather than stopping, and a standby takes no range whose writer has
+no address.
+
 ## See also
 
 - Decisions D25, D1621, D3100 to D3116, D3590, D3600 to D3609, D3642,
-  D3670, D3730 to D3739 and D3740 to D3745 in RULES.md.
+  D3670, D3730 to D3739, D3740 to D3745 and D3750 to D3754 in RULES.md.
 - The contracts `Standby` and `Log`.
 - The modules `replication/src/service` for the member, its relay and
   its wire, `server/src/cluster` for the nodes, `src/db/backup/restore.rs`
   for the restore a seed runs, `src/db/backup/copies.rs` for the
-  copy a page node makes, `client/src/ranges` for
+  copy a page node makes, `src/db/backup/in_place.rs` for a range
+  restored in place, `client/src/ranges` for
   transactions over ranges, and `support/` for the simulator.
 - The Cluster in the Operator's Guide, for the topology, the settings
   and the failures as an operator meets them.

@@ -254,7 +254,8 @@ fn the_files_settled_are_a_line_of_json() {
 /// and the timeline begun. One restored in place has its branch too.
 #[test]
 fn a_range_restored_is_a_line_of_json() {
-    let done = Restored { range: 2, backup: "B7".into(), chosen: "the newest backup".into(), records: 9, last: 40, timeline: 3, branch: None };
+    let done =
+        Restored { range: 2, backup: "B7".into(), chosen: "the newest backup".into(), records: 9, last: 40, timeline: 3, branch: None };
     assert_eq!(
         line(at(0, 0), &Event::Restored(done)),
         r#"{"time":"1970-01-01T00:00:00.000Z","level":"info","event":"restored","range":2,"backup":"B7","chosen":"the newest backup","records":9,"last":40,"timeline":3}"#

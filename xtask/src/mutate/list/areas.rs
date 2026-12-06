@@ -21,6 +21,7 @@ mod client_sync;
 mod cluster_copies;
 mod cluster_followers;
 mod cluster_ranges;
+mod cluster_restores;
 mod cluster_views;
 mod coded_hashes;
 mod commit_path;
@@ -436,7 +437,7 @@ fn grouping() -> [&'static [Mutation]; 48] {
 /// the retained history's, as `last` holds no more, then the measures of
 /// codes', as `second` holds no more, then a range's copies' and keeps',
 /// as `grouping` holds no more.
-fn plugins() -> [&'static [Mutation]; 15] {
+fn plugins() -> [&'static [Mutation]; 16] {
     [
         &super::plugins::PLUGINS,
         &super::plugins::PACKAGES,
@@ -453,6 +454,7 @@ fn plugins() -> [&'static [Mutation]; 15] {
         &retained::RETAINED,
         &vector_codes::VECTOR_CODES,
         &cluster_copies::CLUSTER_COPIES,
+        &cluster_restores::CLUSTER_RESTORES,
     ]
 }
 

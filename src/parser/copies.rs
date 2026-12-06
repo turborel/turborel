@@ -181,7 +181,12 @@ mod tests {
         assert_eq!(restored("ALTER RANGE 3 RESTORE AS OF POSITION 9"), (3, CopyPoint::Position(9)));
         assert_eq!(restored("alter range 4 restore as of restore point p"), (4, CopyPoint::Point("P".into())));
         assert!(matches!(restored("ALTER RANGE 5 RESTORE AS OF TIMESTAMP '2026-12-06 10:00:00'").1, CopyPoint::Timestamp(..)));
-        for wrong in ["ALTER RANGE 3 RESTORE", "ALTER RANGE R RESTORE AS OF POSITION 9", "ALTER RANGE 99999999999999999999 RESTORE AS OF POSITION 9", "ALTER RANGE 3 RESTORED AS OF POSITION 9"] {
+        for wrong in [
+            "ALTER RANGE 3 RESTORE",
+            "ALTER RANGE R RESTORE AS OF POSITION 9",
+            "ALTER RANGE 99999999999999999999 RESTORE AS OF POSITION 9",
+            "ALTER RANGE 3 RESTORED AS OF POSITION 9",
+        ] {
             assert!(Parser::new(wrong).unwrap().restore_range().is_err(), "{wrong}");
         }
         let parsed = Parser::new("ALTER RANGE 3 RESTORE AS OF POSITION 9").unwrap().sql_statement().unwrap();

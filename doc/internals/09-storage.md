@@ -470,12 +470,21 @@ space is refused but to the file system that marked it, which the
 restore works through. The mark goes once the database is recovered and
 closed, and the next restore removes a space a crash left marked.
 
+A cluster's range is restored in place in its own space (14.12). The
+space keeps two more objects then, the intent `-i`, a descriptor naming
+the kept checkpoint, the branch and the timeline, and `-j`, the log's
+records from the checkpoint to the point, and the checkpoint is pinned
+at the directory's `-i` (D3752). The intent is put last and decides the
+restore. Putting the space back is one more manifest, numbered past the
+newest, naming the checkpoint's files, so it is the one commit point a
+sync is and a crash leaves the old manifest or the new one.
+
 ## See also
 
 - Decisions D3, D19, D25, D26, D30, D31, D38, D48, D55, D56, D161, D162,
   D246, D251, D283, D284, D460, D471, D590, D683, D1122, D1136, D1139,
   D1146, D1530 to D1536, D1541, D1628, D1630, D1631, D1640 to D1642,
-  D1645, D2532, D2533, D2720, D2721 and D3591, and rules R-ERR-4 and R-SAFE-1,
+  D1645, D2532, D2533, D2720, D2721, D3591 and D3752, and rules R-ERR-4 and R-SAFE-1,
   in RULES.md.
 - The contracts `FileSystem`, `DiskFile`, `Encoding`, `HashFunction` and
   `Eviction`.

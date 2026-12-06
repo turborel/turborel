@@ -537,7 +537,7 @@ impl Versions for StoreFileSystem {
             return Err(refused(&format!("checkpoint {} of {} is not kept", intent.checkpoint, dir.display())));
         };
         let at = Manifest::decode(&keys::manifest(&name, seq), &get(&self.shared, &keys::manifest(&name, seq))?)?;
-        let rewound = rewound(last, at, intent.branch);
+        let rewound = rewound(&last, at, intent.branch);
         if put_new(&self.shared, &keys::manifest(&name, rewound.seq), &rewound.encode())? {
             Ok(())
         } else {
@@ -575,14 +575,15 @@ impl Versions for StoreFileSystem {
 /// directories but its log and member file, which the opening makes anew
 /// as a copy's does, numbered and claimed after `last`, its pins, and its
 /// checkpoints through `branch` or pinned.
-fn rewound(last: Manifest, at: Manifest, branch: u64) -> Manifest {
-    let first = first_manifest(at.clone());
+fn rewound(last: &Manifest, at: Manifest, branch: u64) -> Manifest {
+    let next_file = last.next_file.max(at.next_file);
+    let first = first_manifest(at);
     let pinned = |through: u64| last.pins.iter().any(|p| p.through == through);
     let kept = last.kept.iter().filter(|k| k.through <= branch || pinned(k.through)).copied().collect();
     Manifest {
         seq: last.seq.saturating_add(1),
         epoch: last.epoch,
-        next_file: last.next_file.max(at.next_file),
+        next_file,
         dirs: first.dirs,
         files: first.files,
         pins: last.pins.clone(),
@@ -669,7 +670,7 @@ mod tests {
         last.files.insert(PathBuf::from("data"), entry(6));
         last.pins = vec![Pin { copy: PathBuf::from("/c"), through: 30 }];
         last.kept = vec![kept(10, 3), kept(20, 6), kept(30, 7), kept(40, 8)];
-        let rewound = rewound(last, at, 15);
+        let rewound = rewound(&last, at, 15);
         assert_eq!((rewound.seq, rewound.epoch, rewound.next_file), (10, 5, 8));
         assert_eq!(rewound.files.keys().collect::<Vec<_>>(), [Path::new("data")]);
         assert_eq!(rewound.files[Path::new("data")].id, 1, "the checkpoint's file");

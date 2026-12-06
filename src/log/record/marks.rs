@@ -123,6 +123,9 @@ mod tests {
         let point = Record { tx: 0, change: Change::RestorePoint { name: "P".into(), wall: 4 } }.encode();
         assert_eq!(restored_branch(&point), None);
         assert_eq!(point_name(&mark), None);
-        assert!(matches!(Record::decode(&mark, &crate::db::Database::new().types().unwrap()).unwrap().change, Change::RangeRestored { branch: 41, wall: 7 }));
+        assert!(matches!(
+            Record::decode(&mark, &crate::db::Database::new().types().unwrap()).unwrap().change,
+            Change::RangeRestored { branch: 41, wall: 7 }
+        ));
     }
 }

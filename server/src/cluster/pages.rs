@@ -76,9 +76,9 @@ mod shown;
 
 #[cfg(test)]
 pub(crate) use copied::cut as copy_cut;
+pub use live::{Clients, RangeState};
 #[cfg(test)]
 pub(crate) use restored::cut as restore_cut;
-pub use live::{Clients, RangeState};
 #[cfg(test)]
 pub(crate) use seeded::held as seed_held;
 pub use seeded::{RangeSeed, seeding_path};

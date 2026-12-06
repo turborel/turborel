@@ -66,8 +66,12 @@ impl Serve for Ranges {
         // [EXTENSION] RULES.md D3752. No checkpoint of a range being
         // restored, or whose restore is decided and not yet finished, is
         // pinned, so no writer or follower opens what is undone.
-        if matches!(request, Request::Pin { .. }) && (range.restoring.load(Ordering::Acquire) || open.db.restore_decided().map_or(true, |d| d.is_some())) {
-            return Answer::Refused(Refusal::Failed(format!("[EXTENSION] RULES.md D3106: range {group} is not open yet: it is restored in place")));
+        if matches!(request, Request::Pin { .. })
+            && (range.restoring.load(Ordering::Acquire) || open.db.restore_decided().map_or(true, |d| d.is_some()))
+        {
+            return Answer::Refused(Refusal::Failed(format!(
+                "[EXTENSION] RULES.md D3106: range {group} is not open yet: it is restored in place"
+            )));
         }
         answered(open, group, request).unwrap_or_else(|e| {
             // An object not there is told as such, as a target says it.

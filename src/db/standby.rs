@@ -337,7 +337,9 @@ impl Standby for Database {
         // [EXTENSION] RULES.md D3751. Stopped before a restore's mark, it
         // holds a range that no longer is.
         if lock_builtin(&tx.following).marked.is_some() {
-            return Err(api("[EXTENSION] RULES.md D3751: a database stopped before a restore's mark is opened again before it is promoted"));
+            return Err(api(
+                "[EXTENSION] RULES.md D3751: a database stopped before a restore's mark is opened again before it is promoted",
+            ));
         }
         self.join_group("promoted")?;
         let open: Vec<TxId> = lock_builtin(&tx.followed).keys().copied().collect();

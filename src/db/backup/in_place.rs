@@ -81,7 +81,9 @@ pub trait RangeRestorer: Send + Sync {
 fn no_restorer(range: u64) -> SqlError {
     SqlError::new(
         Code::Unsupported,
-        format!("[EXTENSION] RULES.md D3750: range {range} is restored on the compute node of a cluster's range, and this database is none"),
+        format!(
+            "[EXTENSION] RULES.md D3750: range {range} is restored on the compute node of a cluster's range, and this database is none"
+        ),
     )
 }
 
@@ -90,7 +92,9 @@ fn past_fence(target: &RecoveryTarget, fence: Lsn) -> SqlError {
     let why = match target {
         RecoveryTarget::Time(t) => format!("the time {t} microseconds from 1970 is later than now"),
         RecoveryTarget::Position(p) => format!("position {} is not reached yet, the range's log ending before position {}", p.0, fence.0),
-        RecoveryTarget::End | RecoveryTarget::Point(_) => format!("the point is not reached yet, the range's log ending before position {}", fence.0),
+        RecoveryTarget::End | RecoveryTarget::Point(_) => {
+            format!("the point is not reached yet, the range's log ending before position {}", fence.0)
+        }
     };
     SqlError::new(Code::Api, format!("[EXTENSION] RULES.md D3750: {why}")).with_state(SqlState::RECOVERY_TARGET_NOT_REACHED)
 }
@@ -198,7 +202,9 @@ impl Database {
             return Err(api(format!("[EXTENSION] RULES.md D3752: no restore of {} is decided", dir.display())));
         };
         if self.files()?.is_some() || self.log_storage_set()?.is_some() {
-            return Err(api("[EXTENSION] RULES.md D3752: a restore is finished by a database of nothing yet, with no log storage of its own"));
+            return Err(api(
+                "[EXTENSION] RULES.md D3752: a restore is finished by a database of nothing yet, with no log storage of its own",
+            ));
         }
         versions.rewind(dir, &intent)?;
         let (_, reading) = self.backup_formats()?;
@@ -293,12 +299,16 @@ impl Database {
 /// A row's change, by the table and row id it is of.
 type RowKey = (QualifiedName, u64);
 
+/// A change of a row by an open transaction, at its position: the row,
+/// as it was and as it became.
+type Held = (Lsn, RowKey, Option<Row>, Option<Row>);
+
 /// The changes of rows `rows_changed_since` follows.
 #[derive(Default)]
 struct Changes {
     /// Each open transaction's changes, at their positions: the row, as it
     /// was and as it became.
-    open: std::collections::BTreeMap<u64, Vec<(Lsn, RowKey, Option<Row>, Option<Row>)>>,
+    open: std::collections::BTreeMap<u64, Vec<Held>>,
     /// Each row changed by a commit: as it was first, as it is now, and the
     /// last commit that changed it.
     rows: std::collections::BTreeMap<RowKey, (Option<Row>, Option<Row>, Lsn)>,
@@ -323,7 +333,7 @@ impl Changes {
             Change::Delete { table: t, row, before, .. } if named(&t) => change((t, row), Some(before), None),
             Change::StatementUndone { from } => {
                 if let Some(held) = self.open.get_mut(&tx) {
-                    held.retain(|(at, ..)| *at < from);
+                    held.retain(|(by, ..)| *by < from);
                 }
             }
             Change::Abort { .. } => {
@@ -335,13 +345,50 @@ impl Changes {
                     (entry.1, entry.2) = (after, at);
                 }
             }
-            _ => {}
+            // A change of another table's rows, or of no row.
+            Change::Insert { .. }
+            | Change::InsertRows { .. }
+            | Change::GroupLoaded(_)
+            | Change::Update { .. }
+            | Change::Delete { .. }
+            | Change::RestorePoint { .. }
+            | Change::RangeRestored { .. }
+            | Change::Checkpoint
+            | Change::Stale { .. }
+            | Change::LobPut { .. }
+            | Change::LobStale { .. }
+            | Change::Schema { .. }
+            | Change::CreateIndex { .. }
+            | Change::AlterIndex { .. }
+            | Change::DropIndex { .. }
+            | Change::AlterTable { .. }
+            | Change::Drop { .. }
+            | Change::Defined { .. }
+            | Change::Sequence { .. }
+            | Change::Setting { .. }
+            | Change::User { .. }
+            | Change::Owner { .. }
+            | Change::RoleCreator { .. }
+            | Change::UserLimits { .. }
+            | Change::UserRole { .. }
+            | Change::UserSignIn { .. }
+            | Change::UserProtected { .. }
+            | Change::UserStatementLog { .. }
+            | Change::StatementLogged(_)
+            | Change::Reconfiguration { .. }
+            | Change::Spatial(_)
+            | Change::Trained { .. }
+            | Change::Linked { .. } => {}
         }
     }
 
     /// The last commit that left a row other than it was, and its table.
     fn last_differing(self) -> Option<(Lsn, QualifiedName)> {
-        self.rows.into_iter().filter(|(_, (first, now, _))| !same(first.as_ref(), now.as_ref())).map(|((t, _), (_, _, at))| (at, t)).max_by_key(|(at, _)| *at)
+        self.rows
+            .into_iter()
+            .filter(|(_, (first, now, _))| !same(first.as_ref(), now.as_ref()))
+            .map(|((t, _), (_, _, at))| (at, t))
+            .max_by_key(|(at, _)| *at)
     }
 }
 
@@ -380,9 +427,17 @@ mod tests {
         let row = |v: i64| vec![Value::Exact(crate::value::Decimal::new(i128::from(v), 0))];
         let commit = Change::Commit { at: 1, wall: 0, floor: 0 };
         let mut back = Changes::default();
-        back.take(Lsn(1), rec(1, Change::Update { table: table("BOUNDS"), generation: 0, row: 7, before: row(1), after: row(2) }), "BOUNDS");
+        back.take(
+            Lsn(1),
+            rec(1, Change::Update { table: table("BOUNDS"), generation: 0, row: 7, before: row(1), after: row(2) }),
+            "BOUNDS",
+        );
         back.take(Lsn(2), rec(1, commit.clone()), "BOUNDS");
-        back.take(Lsn(3), rec(2, Change::Update { table: table("BOUNDS"), generation: 0, row: 7, before: row(2), after: row(1) }), "BOUNDS");
+        back.take(
+            Lsn(3),
+            rec(2, Change::Update { table: table("BOUNDS"), generation: 0, row: 7, before: row(2), after: row(1) }),
+            "BOUNDS",
+        );
         back.take(Lsn(4), rec(2, commit.clone()), "BOUNDS");
         assert_eq!(back.last_differing(), None, "changed back");
         let mut undone = Changes::default();
@@ -396,7 +451,11 @@ mod tests {
         let mut split = Changes::default();
         split.take(Lsn(1), rec(1, Change::InsertRows { table: table("BOUNDS"), generation: 0, rows: vec![(9, row(5))] }), "BOUNDS");
         split.take(Lsn(2), rec(1, commit.clone()), "BOUNDS");
-        split.take(Lsn(3), rec(3, Change::Update { table: table("BOUNDS"), generation: 0, row: 7, before: row(1), after: row(4) }), "BOUNDS");
+        split.take(
+            Lsn(3),
+            rec(3, Change::Update { table: table("BOUNDS"), generation: 0, row: 7, before: row(1), after: row(4) }),
+            "BOUNDS",
+        );
         split.take(Lsn(4), rec(3, commit), "BOUNDS");
         assert_eq!(split.last_differing(), Some((Lsn(4), table("BOUNDS"))), "the last commit that changed one");
     }
