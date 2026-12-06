@@ -32,7 +32,10 @@ const BATCH_BYTES: i128 = 1 << 20_i32;
 /// so a mebibyte holds 16,384 of them (the bytes shifted down by six).
 /// The bound keeps a batch of many small changes as large as BATCH_BYTES
 /// makes one of wide rows, and no larger, as the range applies and undoes
-/// a batch whole.
+/// a batch whole. The sweep of the in-repository bench, its messages
+/// delayed a tenth of a millisecond, one and ten, finds the time of an
+/// insert on another range stops falling at this batch or below it, and a
+/// batch past the fall costs nothing more.
 const BATCH_CHANGES: i128 = BATCH_BYTES >> 6_i32;
 
 /// The settings of a batch to another range, in the order of their keys.
