@@ -258,7 +258,11 @@ fn a_group_holds_a_table_for_each_block_of_its_texts() {
     let read_tables = back.tables(1);
     assert_eq!(read_tables.len(), tables.len());
     assert!(read_tables.iter().zip(&tables).all(|(a, b)| ***a == ***b), "the same symbols, block by block");
-    let shared = |g: &Group| g.zones(1).unwrap().unwrap().iter().map(|z| z.table.as_ref().map(|t| **t == *tables[0])).collect::<Vec<_>>();
+    let shared = |g: &Group| {
+        let all = g.tables(1);
+        let zones = g.zones(1).unwrap().unwrap();
+        zones.iter().map(|z| z.table.as_ref().and_then(|t| all.iter().position(|a| Arc::ptr_eq(a, t)))).collect::<Vec<_>>()
+    };
     assert_eq!(shared(&back), shared(&group), "each chunk reads its block's table");
     assert_eq!(read_rows(&back, &pages).unwrap(), shown(&all));
     assert_eq!(back.bytes(), untabled(&back).bytes() + tables.len() * size_of::<Symbols>(), "each counted once");
