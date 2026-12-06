@@ -226,8 +226,10 @@ fn a_branch_prepared_outlasts_a_crash() {
     assert_eq!(listed, [(b"dropped".to_vec(), 22), (b"kept".to_vec(), 21)]);
     assert_eq!(table(&db), ["1,10", "2,20", "3,30"]);
     assert_eq!(committed(&db, &["UPDATE T SET V = 0 WHERE K = 1"]), Err((Code::Conflict, None)), "its row still held");
-    db.commit_branch(b"kept", 23).unwrap();
+    // One prepared at an earlier hybrid time ends first, as a commit at
+    // a global timestamp past it waits for it (RULES.md D3777).
     db.rollback_branch(b"dropped").unwrap();
+    db.commit_branch(b"kept", 23).unwrap();
     assert_eq!(table(&db), ["1,12", "2,20", "5,50"]);
     let again = open();
     assert!(again.prepared_branches().is_empty(), "nothing kept again twice");
