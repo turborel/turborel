@@ -103,7 +103,7 @@ impl Database {
         let Some(files) = lock_builtin(&self.background().backups.files).upgrade() else { return };
         let Some(versions) = files.dir.0.versions() else { return };
         if let Some(journal) = versions.discarded(&files.dir.1) {
-            self.emit(&Event::JournalDiscarded { journal });
+            self.emit(&Event::JournalDiscarded(journal));
         }
         if !versions.journaling(&files.dir.1) {
             return;

@@ -138,7 +138,7 @@ fn a_journal_given_up_opens_the_store_at_its_last_manifest() {
     let db = opening(&journaled(&inner, None, Some(&id)), &dir, &kept).unwrap();
     assert_eq!(state(&db), flushed, "the newest manifest's");
     let told: Vec<String> =
-        kept.events().into_iter().filter_map(|e| if let Event::JournalDiscarded { journal } = e { Some(journal) } else { None }).collect();
+        kept.events().into_iter().filter_map(|e| if let Event::JournalDiscarded(journal) = e { Some(journal) } else { None }).collect();
     assert_eq!(told, [id]);
     db.close().unwrap();
     drop(db);

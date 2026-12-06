@@ -259,14 +259,9 @@ pub enum Event {
     /// taken by another opener, so it serves nothing from now on, not even
     /// a read (RULES.md D3540, D3541). Told once.
     Fenced,
-    /// \[EXTENSION\] The store journal `journal` was given up as the
-    /// database opened, so its store's space was opened as its newest
-    /// manifest held it, without the commits the journal acknowledged since
-    /// (RULES.md D3594).
-    JournalDiscarded {
-        /// The journal's id.
-        journal: String,
-    },
+    /// \[EXTENSION\] The store journal of this id given up as the database
+    /// opened, at its newest manifest, as RULES.md D3594 says.
+    JournalDiscarded(String),
     /// \[DESIGN\] Every file of the database is in the formats
     /// STORAGE.ENCODINGS and STORAGE.CHECKSUM_KEY name, the sweep
     /// `turborel-rekey` done and a checkpoint taken after it (RULES.md
@@ -490,7 +485,7 @@ impl Event {
             | Event::CheckpointOverdue { .. }
             | Event::StorageBound { .. }
             | Event::Fenced
-            | Event::JournalDiscarded { .. }
+            | Event::JournalDiscarded(_)
             | Event::StopHurried { .. }
             | Event::TlsFailed { .. }
             | Event::TlsReloadFailed { .. }

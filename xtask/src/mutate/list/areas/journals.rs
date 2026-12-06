@@ -102,7 +102,7 @@ pub const JOURNALS: [Mutation; 10] = [
         package: Package::Core,
         breaks: "a database opened with its journal given up does not tell journal_discarded",
         file: "src/db/backup/journaled.rs",
-        original: "            self.emit(&Event::JournalDiscarded { journal });",
+        original: "            self.emit(&Event::JournalDiscarded(journal));",
         replacement: "            let _unused = journal;",
         integration: &[DISCARD],
         unit: &[],
