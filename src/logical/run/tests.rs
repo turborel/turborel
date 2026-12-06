@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use super::*;
 use crate::logical::{LogicalPlan, Slot, Subquery};
-use crate::value::{Decimal, Spelled};
+use crate::value::{CompOp, DataType, Decimal, Spelled, Value};
 
 const INT: DataType = DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Numeric };
 
@@ -45,29 +45,33 @@ fn run_constants_are_uncorrelated_subqueries_shifted() {
 }
 
 /// Verifies: [DESIGN] RULES.md R-CF-6, D4110. A sum nested past
-/// `MAX_DEPTH` is no run-time constant, and is judged as written.
+/// `MAX_RUN_DEPTH` is no run-time constant, and is judged as written.
 #[test]
 fn a_run_constant_nested_too_deep_is_not_taken() {
     let mut deep = subquery(false);
-    for _ in 0..=MAX_DEPTH {
+    for _ in 0..=MAX_RUN_DEPTH {
         deep = arith(deep, ArithOp::Add, int(1));
     }
     assert!(!run_constant(&deep));
     let mut shallow = subquery(false);
-    for _ in 0..MAX_DEPTH {
+    for _ in 0..MAX_RUN_DEPTH {
         shallow = arith(shallow, ArithOp::Add, int(1));
     }
     assert!(run_constant(&shallow));
 }
 
-/// Verifies: [DESIGN] RULES.md D4110. The column of a comparison is
-/// taken on either side, the operator turned to have it first.
+/// Verifies: [DESIGN] RULES.md D4114. A condition raises of no row if each
+/// conjunct that can raise compares a column with a run-time constant.
+/// MC/DC pairs: such a comparison alone does, and one whose other operand
+/// can raise too does not; a conjunct that cannot raise beside it does,
+/// and one with a correlated subquery does not.
 #[test]
-fn a_column_is_compared_on_either_side() {
-    let (column, value) = (Expr::Column(2), subquery(false));
-    let left = Cond::Compare(column.clone(), CompOp::Lt, value.clone());
-    let right = Cond::Compare(value, CompOp::Lt, column);
-    assert!(matches!(column_compared(&left), Some((2, CompOp::Lt, Expr::Subquery(..)))));
-    assert!(matches!(column_compared(&right), Some((2, CompOp::Gt, Expr::Subquery(..)))));
-    assert!(column_compared(&Cond::Compare(int(1), CompOp::Lt, int(2))).is_none());
+fn a_comparison_with_a_run_constant_raises_of_no_row() {
+    let compare = |a: Expr, b: Expr| Cond::Compare(a, CompOp::Lt, b);
+    let and = |a: Cond, b: Cond| Cond::And(Box::new(a), Box::new(b));
+    let bounded = compare(Expr::Column(0), arith(subquery(false), ArithOp::Sub, int(20)));
+    assert!(raises_of_no_row(&bounded));
+    assert!(!raises_of_no_row(&compare(subquery(false), subquery(false))));
+    assert!(raises_of_no_row(&and(compare(Expr::Column(1), int(3)), bounded.clone())));
+    assert!(!raises_of_no_row(&and(compare(Expr::Column(1), subquery(true)), bounded)));
 }

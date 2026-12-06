@@ -726,6 +726,7 @@ as the core of its verification approach (§8).
 | D4111 | A scan evaluates its run-time bounds once as it opens, a null bound reading no row |
 | D4112 | A run-time bound keeps the share a comparison with an unknown value keeps |
 | D4113 | A scan of run-time bounds is not cut among threads, shipped to a member, kept as a point read, or repeated by a lateral step |
+| D4114 | A WHERE whose only errors are a run-time constant's merges with the filter below it |
 | **Planning statistics** | |
 | D1089 | A statement's planning reads each table's statistics, rows and index keys once, and every step of it reads them so |
 | **Column store reads** | |
@@ -22618,7 +22619,7 @@ So a comparison of a column with a run-time constant is planned as a
 comparison with a `?` (D610). A run-time constant is an expression of
 uncorrelated scalar subqueries, constants, parameters and casts, by
 sums and differences, holding a subquery, at most 64 deep
-(`physical/run.rs`). Its operator is any but `<>`. Its type is known as
+(`logical/run.rs`). The comparisons are taken in `physical/run.rs`. Its operator is any but `<>`. Its type is known as
 `expr_type` knows a subquery's, and it is taken only of a type placed
 among the column's values as it is (`probe::placed_as_is`), as its
 value is cast to nothing. The planner places a null in the probe where
@@ -22673,6 +22674,26 @@ probe's values without the scan's operator. A lateral step does not
 repeat it alone (`physical/nodes/lateral.rs`), as its subqueries would
 run once for each row. Each of these reads the scan as an index scan's
 operator reads it, or its plan as it was before.
+
+#### D4114. A WHERE whose only errors are a run-time constant's merges with the filter below it
+
+A WHERE over a join written with ON is a filter over the join's filter.
+D15 keeps the two apart while the upper can raise, as it is not
+evaluated at all of a row the lower removes, and a row's error there is
+no inessential part of it. So the stock level query's WHERE, whose
+bounds compare with a subquery that can raise, stayed above the join,
+and no scan below it took a conjunct of it.
+
+A run-time constant's error is of no row. Its subquery has one value
+for the statement [ISO/IEC 9075:1992 §7.11 GR1], and Selinger et al.
+(SIGMOD 1979, §6) evaluate it once, before the query around it. A
+column compared with it, of a type the comparison takes, raises nothing
+else. So a WHERE each of whose conjuncts that can raise is such a
+comparison merges with the filter below (`logical::raises_of_no_row`).
+Every row either filter would judge is judged by the merged one, and
+its rows are the same. The constant is then raised at most where the
+lower filter would have kept no row, which is the choice D4111 makes of
+a scan that reads none, an inessential part (D15).
 
 ### Planning statistics
 

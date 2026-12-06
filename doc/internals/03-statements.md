@@ -243,7 +243,9 @@ the probe, notes the expression on the scan, and estimates the range as
 one bounded by parameters (D4112). The scan evaluates the expression
 once as it opens and places its value, and a null value reads no row
 (D4111). Such a scan is not cut among threads, shipped to a member or
-run as a point read (D4113).
+run as a point read (D4113). A WHERE whose only errors are such a
+constant's merges with a join's ON below it, so its bounds reach the
+scan (D4114).
 
 ## 3.7 Where the numbers come from
 

@@ -2,21 +2,22 @@
 //! R-TEST-9, D4110 to D4113). They cover a correlated subquery taken as
 //! one, an equal key's, a single bound's and a range's high bound's value
 //! left unplaced, a null value placed as a bound, the scan opening with no
-//! value placed, and a scan of one read as a point read.
+//! value placed, a scan of one read as a point read, and a WHERE of one
+//! kept above a join's ON.
 
 use super::super::{Mutation, Package};
 
 /// The mutations of run-time bounds, in the order they run.
-pub const SCALAR_BOUNDS: [Mutation; 7] = [
+pub const SCALAR_BOUNDS: [Mutation; 8] = [
     Mutation {
         name: "run-bound-correlated",
         package: Package::Core,
         breaks: "a correlated subquery is taken as a run-time constant, as though it had one value for the statement",
-        file: "src/physical/run.rs",
+        file: "src/logical/run.rs",
         original: "        Expr::Subquery(s, _) => s.outer.is_empty(),",
         replacement: "        Expr::Subquery(..) => true,",
         integration: &[],
-        unit: &["physical::run::tests::run_constants_are_uncorrelated_subqueries_shifted"],
+        unit: &["logical::run::tests::run_constants_are_uncorrelated_subqueries_shifted"],
     },
     Mutation {
         name: "run-bound-equal-unplaced",
@@ -79,6 +80,16 @@ pub const SCALAR_BOUNDS: [Mutation; 7] = [
         original: "            runs.is_empty() && st.catalog.index(index).is_some_and(|ix| ix_is_point(ix) && whole_key(probe, ix.columns.len()))",
         replacement: "            st.catalog.index(index).is_some_and(|ix| ix_is_point(ix) && whole_key(probe, ix.columns.len()))",
         integration: &["scalar_bounds::a_whole_key_equal_to_a_subquery_finds_its_row"],
+        unit: &[],
+    },
+    Mutation {
+        name: "run-bound-unmerged",
+        package: Package::Core,
+        breaks: "a WHERE whose only errors are a run-time constant's stays above a join's ON, so no scan below takes its bounds",
+        file: "src/optimizer.rs",
+        original: "        if outer.can_raise() && !raises_of_no_row(outer) {",
+        replacement: "        if outer.can_raise() {",
+        integration: &["scalar_bounds::stock_level_reads_a_range_bounded_by_a_subquery"],
         unit: &[],
     },
 ];

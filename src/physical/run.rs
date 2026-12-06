@@ -28,12 +28,8 @@
 use super::PhysicalPlanner;
 use super::kept::Place;
 use super::probe::Compared;
-use crate::logical::{Cond, Expr};
-use crate::value::{ArithOp, CompOp, DataType, Value};
-
-/// \[DESIGN\] RULES.md R-CF-6. The deepest run-time constant taken.
-/// Deeper, it is judged in the filter, as written.
-const MAX_DEPTH: usize = 64;
+use crate::logical::{Cond, Expr, run_constant};
+use crate::value::{CompOp, DataType, Value};
 
 /// A run-time constant whose value a probe takes at `place`, evaluated as
 /// the scan opens (`Plan::IndexScan`).
@@ -50,39 +46,6 @@ pub struct RunBound {
 pub(super) struct Run {
     pub(super) expr: Expr,
     pub(super) data_type: DataType,
-}
-
-/// Whether `e` is a run-time constant, as the module says. It is made of
-/// uncorrelated scalar subqueries, constants, parameters, casts, sums and
-/// differences alone, and holds a subquery.
-pub(super) fn run_constant(e: &Expr) -> bool {
-    made_of(e, 0) && !e.all_subqueries().is_empty()
-}
-
-/// Whether `e`, `depth` below the comparison's operand, is made only of
-/// what a run-time constant is made of.
-fn made_of(e: &Expr, depth: usize) -> bool {
-    if depth > MAX_DEPTH {
-        return false;
-    }
-    let deeper = depth.saturating_add(1);
-    match e {
-        Expr::Subquery(s, _) => s.outer.is_empty(),
-        Expr::Const(_) | Expr::Dynamic(_) => true,
-        Expr::Cast(x, _) => made_of(x, deeper),
-        Expr::Arith(a, op, b) => matches!(op, ArithOp::Add | ArithOp::Sub) && made_of(a, deeper) && made_of(b, deeper),
-        Expr::Column(_)
-        | Expr::Neg(_)
-        | Expr::Call(..)
-        | Expr::Outer(..)
-        | Expr::Case(..)
-        | Expr::Domain(..)
-        | Expr::SortKey(..)
-        | Expr::Truth(_)
-        | Expr::NextValue(_)
-        | Expr::Invoked(_)
-        | Expr::Warned(..) => false,
-    }
 }
 
 /// The column, the operator with the column first, and the other operand
@@ -116,7 +79,27 @@ impl PhysicalPlanner<'_> {
     }
 }
 
-// Unit tests of the expressions taken as run-time constants (RULES.md
-// R-TEST-1, R-TEST-8).
+// Unit tests of the comparisons taken (RULES.md R-TEST-1).
 #[cfg(test)]
-mod tests;
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::logical::{LogicalPlan, Subquery};
+    use crate::value::{Decimal, Spelled};
+
+    /// Verifies: [DESIGN] RULES.md D4110. The column of a comparison is
+    /// taken on either side, the operator turned to have it first.
+    #[test]
+    fn a_column_is_compared_on_either_side() {
+        let int = DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Numeric };
+        let one = Expr::Const(Value::Exact(Decimal::new(1, 0)));
+        let plan = LogicalPlan::Values { rows: vec![vec![one.clone()]], types: vec![int] };
+        let (column, value) = (Expr::Column(2), Expr::Subquery(Arc::new(Subquery::new(plan, Vec::new())), 0));
+        let left = Cond::Compare(column.clone(), CompOp::Lt, value.clone());
+        let right = Cond::Compare(value, CompOp::Lt, column);
+        assert!(matches!(column_compared(&left), Some((2, CompOp::Lt, Expr::Subquery(..)))));
+        assert!(matches!(column_compared(&right), Some((2, CompOp::Gt, Expr::Subquery(..)))));
+        assert!(column_compared(&Cond::Compare(one.clone(), CompOp::Lt, one)).is_none());
+    }
+}
