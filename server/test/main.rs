@@ -96,6 +96,7 @@ mod stack;
 #[cfg(unix)]
 mod starved;
 mod statements;
+mod synced_commits;
 mod targets;
 mod timeouts;
 mod tls;

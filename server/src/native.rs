@@ -75,7 +75,7 @@ use lent::{Lent, Loan, Running, Slot};
 use next::{Next, next_work};
 use requests::{Held, Serves};
 use served::Served;
-use turborel::db::Session;
+use turborel::db::{Database, Session};
 use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel::value::types::TypeRegistry;
 use turborel_protocol::capability::{COMPRESSION, DIAGNOSTICS, STATUS};
@@ -323,7 +323,7 @@ async fn authenticate(
     let session = db.session(&authorization);
     // A database being opened again does not hold its users yet, so the
     // session is refused before its user is looked up (RULES.md D1413).
-    session.check_service()?;
+    service_of_login(db, &session, opened)?;
     // [EXTENSION] Turned away, once it proved who it is, while the database
     // is held REFUSED, told why as the operator wrote it (RULES.md D2486).
     session.held_out().map_or(Ok(()), Err)?;
@@ -354,6 +354,25 @@ async fn authenticate(
     wire.send_all(&replies).await?;
     wire.grant(granted.has(COMPRESSION).then_some(threshold), granted.has(DIAGNOSTICS));
     Ok(Admitted { session, login: Login { key, user: member, authorization, role: offer.role }, granted, told })
+}
+
+/// Refuses `session` of `db`, made for a login begun in service
+/// `opened`, as `Session::check_service` does, but as a login to make
+/// again (SQLSTATE 08T02) where the database was opened again since the
+/// login began (RULES.md D1427). The reopen may fall after the session was
+/// made, its service then an earlier one, which alone would read as a
+/// connection lost (08006).
+///
+/// # Errors
+///
+/// SQLCODE -919, SQLSTATE 08T02, if the database was or is being opened
+/// again since the login began; as `Database::refuse_while_reopening`.
+fn service_of_login(db: &Database, session: &Session, opened: u64) -> Result<()> {
+    if session.check_service().is_ok() {
+        return Ok(());
+    }
+    db.refuse_reopened_since(opened)?;
+    session.check_service()
 }
 
 /// \[EXTENSION\] Sets `role`, a role a Hello named, as `session`'s current

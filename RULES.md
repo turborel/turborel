@@ -1481,6 +1481,8 @@ as the core of its verification approach (§8).
 | D3623 | An export whose records end before the journal begins is never served, so an export of a database holding nothing is installed only from a replica whose journal holds every record after it |
 | D3624 | A refused state transfer is told as a `state_refused` event, with the member and why |
 | D3630 | A catalog file a switch left half made beside the other is removed as it opens, and one alone is still refused |
+| D3650 | A program that tells a few characters past ASCII from the others reads them in classes, a step and a mark of each |
+| D3651 | A greedy loop of a set before the string's end takes the rest of a text at once unless a later character is one the set leaves out |
 | D3670 | A directory records in its member file whether it holds a database kept alone or a member, written before anything else, and a first opening of the other kind is refused |
 | D3671 | A directory holding a database and no member file was made before the record, opens as it is asked to and is recorded then, and the journal's check of D3511 stays for it |
 | D3672 | No backup, export or state transfer carries the member file, so a restore records a database kept alone, a seed a member, and an install keeps the member's own |
@@ -1492,6 +1494,8 @@ as the core of its verification approach (§8).
 | D3743 | A follower whose CLUSTER.STANDBY is ON takes its range once the writer is unheard for twice the view timeout, claiming it and going on from its replay |
 | D3744 | A page node started again lets go a range CLUSTER.RANGES no longer names, and drops one CLUSTER.DROP_RANGES names as it starts |
 | D3745 | A page node shows no LOG_PRIMARY or LOG_VIEW_NUMBER in CLUSTER_RANGES |
+| D3830 | A commit waiting for the log's sync gives its worker's permit up and takes it again after, so the commits one sync makes durable are not bounded by SERVER.WORKERS |
+| D3831 | A group's leader wakes the next group's leader before the commits its sync covered, so the next sync never waits for a group's wake-ups |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -29947,8 +29951,9 @@ automaton of classes (Cox, "Regular Expression Matching in the Wild",
 - A class of letters past ASCII, any one character past ASCII, a
   category, the wildcard without the flag `s`, which leaves out the
   newlines past ASCII, a letter whose case has a variant past ASCII
-  under the flag `i`, and a back-reference tell them apart, and those
-  programs step and test each such character alone.
+  under the flag `i`, and a back-reference tell them apart. Those of
+  few bounds past ASCII read them in a few classes (D3650), and the
+  others step and test each such character alone.
 
 What a search finds does not depend on the class. Unit tests hold the
 matcher that marks, the automaton kept across texts and a search asked
@@ -30812,14 +30817,18 @@ An exchange that refuses it is first asked whether the database was
 opened again since, or is being opened (`Database::refuse_reopened_since`).
 If it was, the login is rejected with SQLCODE -919, SQLSTATE 08T02, as
 one that begins during a reopen is, and no failure is counted, since the
-refusal says nothing of the password. A login accepted needs no such
-check, its session refused as of an earlier service (D1413) or of a user
-dropped (D43).
+refusal says nothing of the password. A login accepted is asked the
+same once its session is refused as of an earlier service (D1413). The
+reopen may fall after the session was made, and a session of an earlier
+service alone reads as a connection lost (08006), which a client does not
+wait out as it waits out a reopen. So that login too is rejected with
+08T02. A session of a user dropped is refused as D43 says.
 
 The test begins a login on a following database, opens it again in
 place, and finds the login rejected with 08T02, and one begun after it
-taken, the user there. A mutation lets a login begun before a reopen
-through.
+taken, the user there. Another opens it again in place as a login's
+session is made, and finds that login rejected with 08T02 too. A
+mutation lets a login begun before a reopen through.
 
 #### D1429. A replica whose journal failed is started again in place from its files
 
@@ -42319,9 +42328,16 @@ below the range the system gives on Linux (32768), macOS and Windows
 (49152), where no choice of the system lands. Each is held by listeners
 on 127.0.0.1 and on ::1, or on 127.0.0.1 alone on a machine without an
 IPv6 loopback, until its member is about to listen there, which lets it
-go (`release`). A process tries them from a place of its own, its number
-spreading 97 places 120 ports apart, and never gives a port twice, so no
-other test of the process nor another test process takes it meanwhile.
+go (`release`). The range is cut into 100 places of 120 ports. A process
+claims a place by holding its first port for as long as it lives, and
+gives ports only from places it claimed, never one twice, so no other
+test of the process nor another test process takes one meanwhile, nor
+after its member let it go. A process tries places from one its number
+gives first. Places were once only spread by that number, which two
+processes could share, and a member stopped and started again on its
+port found it taken by the other process's next ports, "Address already
+in use". A claim held by a listener ends with its process, and so
+leaves nothing behind.
 The server's, the command-line client's and `turboreld`'s tests share
 it, where the first two had copies of their own that held 127.0.0.1
 alone. Handing each member the listener the test holds would need a way
@@ -42336,6 +42352,13 @@ in use" as it did. A compute node or a log node killed and started again
 on its port could lose it so too, free in the system's range while it
 was down and clients of the cluster connected. They now take their ports
 from the same place, each let go as its node is about to listen there.
+
+`turboreld`'s tests let a member's port go as the configuration that
+starts it is made (`release_own`), not as its command line is made. Let
+go there, a port was free for as long as a test took to reach its
+member's start, which under load was seconds, and another test process
+took it. A database made a member in place lets its port go just before
+the change of members that makes it listen there.
 
 #### D3231. A member started again binds its own port with SO_REUSEADDR where the system means by it a port left in TIME_WAIT, and never SO_REUSEPORT
 
@@ -44687,6 +44710,82 @@ closing beside an empty other catalog file opens with every committed
 row, and an empty catalog file alone is refused
 (`test/integration/reopen.rs`).
 
+#### D3650. A program that tells a few characters past ASCII from the others reads them in classes, a step and a mark of each
+
+D1345 read the characters past ASCII as one class only where every
+instruction that matches a character holds all of them or none. The
+wildcard without the flag `s` leaves out the newlines past ASCII
+(U+0085, U+2028, U+2029), so a pattern as common as `^https?://(www\.)?([^/]+)/.*$`
+lost the class, and each character past ASCII of its subjects was
+stepped anew by the automaton and decoded and tested alone by the
+matcher that marks. Of addresses written in scripts past ASCII that
+was most of the search's cost.
+
+The code points past ASCII are cut at each bound of each set the
+program's instructions match, and the pieces every instruction holds
+alike are one class (`compile/past.rs`, `Past`), the alphabet of
+classes of an automaton (Cox, "Regular Expression Matching in the
+Wild", 2010, where the bytes a program treats alike share a step).
+The wildcard without the flag reads in two classes, the newlines and
+the rest; a class of one character past ASCII in two.
+
+- A state keeps one step of each class beside those of ASCII
+  (`dfa.rs`, `PAST`), so a text past ASCII reads through kept steps as
+  one of ASCII does. A class is found from the character by a search
+  of a few bounds.
+- An instruction keeps a mark of the classes it holds, a bit each
+  (`Past::holds`). The matcher that marks tests a character past ASCII
+  by its class's bit (`bounded.rs`, `Search::takes`). Of one class it
+  needs no character decoded, as D1345 has it.
+- A program with more than eight classes (`past::MOST`), more than
+  sixty-four pieces (`MOST_CUTS`), as one of a category of letters has,
+  or a back-reference reads each such character alone as before. Eight
+  bits fit a byte of mark per instruction and grow a state's steps by a
+  twentieth.
+
+What a search finds does not depend on the classes. Unit tests hold
+the count of classes of patterns of one, two, three and four, and of
+patterns past the limits; the class each instruction holds against its
+set; the matcher that marks, the automaton kept across texts and a
+search asked only whether there is a match against the matcher of
+threads, over texts of characters of two, three and four octets and
+the newlines past ASCII; and that an automaton of the wildcard reads a
+second text past ASCII with no state made anew.
+
+#### D3651. A greedy loop of a set before the string's end takes the rest of a text at once unless a later character is one the set leaves out
+
+D1188 has the matcher that marks go from a greedy loop of the wildcard
+of the flag `s` before `$` straight to the string's end, since that
+loop takes every character. Without the flag the wildcard leaves out
+the newlines, and a class leaves out what it does not hold, so the
+loop was walked a character at a time, a mark and a test each, the
+most of a search of a pattern of a URL that ends in `/.*$`.
+
+A greedy loop of one character's set followed by nothing but `$` of the
+whole string matches to the string's end if every character after is
+one the set holds, and else matches nowhere: the way preferred stops
+at the first character the set leaves out, where `$` fails, and every
+shorter way stops before it. So the matcher goes to the end at once if
+a scan of the rest finds no such character, and gives the way up if it
+finds one (`compile/rest.rs`, `Stops`; `bounded.rs`, `Search::rest`).
+
+- The scan reads the octets of a text that has them. An octet of ASCII
+  is tested against a bit of each character the set leaves out. An
+  octet that begins a character past ASCII is decoded only if some
+  character the set leaves out begins with it, as of the wildcard
+  without the flag only the first octets of U+0085 and of U+2028 and
+  U+2029 are, so a text past ASCII is mostly passed over undecoded.
+- A text read one character at a time is tested a character at a time.
+- The scan reads no further than the string's end, which the matcher
+  reads to only if its match may end there (D1312).
+
+What a search finds is unchanged. Unit tests show which programs have
+such a loop, and hold the matcher that marks and the searcher to the
+matcher of threads over texts with an LF, a CR, the newlines past
+ASCII, a character outside a class and U+2005, whose later octets are
+those of U+0085's, read by octets and one character at a time; a text
+of characters past ASCII taken with its characters between unmarked.
+
 #### D3670. A directory records in its member file whether it holds a database kept alone or a member, written before anything else, and a first opening of the other kind is refused
 
 A database's directory holds a database kept by no group, whose `log/`
@@ -44845,6 +44944,92 @@ read stamping a file while another thread's eviction sorts, and all
 finish (`files/tests.rs`). The comparators of the other sorts were read
 for the same fault, a key read from state other threads change while
 the sort runs, and no other was found.
+
+#### D3830. A commit waiting for the log's sync gives its worker's permit up and takes it again after, so the commits one sync makes durable are not bounded by SERVER.WORKERS
+
+Group commit (D740) syncs once for every commit that came while the
+last sync ran. But a server runs a request only while its worker holds
+one of the permits SERVER.WORKERS counts (D42), and a commit kept its
+permit through its wait for the sync. So no more commits could wait for
+a sync at once than there were permits, less those running statements.
+On a drive whose flush takes about two milliseconds, write transactions
+committed at the same rate with sixteen clients as with sixty-four,
+about seven to a sync either way, on a server of four processors and
+sixteen workers. The clients past the workers waited for a permit, not
+for the sync.
+
+A commit waiting for its group's sync runs nothing and holds no lock,
+its locks released before the sync (D441). So its wait gives the permit
+up, and another connection's statement runs in its place, and may
+commit and join the group the next sync makes durable. This is the
+log flush pipelining of Johnson et al., "Aether: A Scalable Approach to
+Logging" (VLDB 2010), where a thread waiting for its commit's flush
+leaves its processor to other work. The group then grows with the
+clients that commit, not with the workers.
+
+The engine tells the thread (`threads/syncing.rs`). A host sets a
+`SyncWait` on a thread of its own, two functions called on that thread
+as a commit's wait for the sync begins and ends (`threads::set_sync_wait`).
+The wait is the group's sync and the wait for the durable timestamp
+after it (`txn/end.rs`). A thread no host set tells nobody, so an
+embedded program's threads pay one read of a thread-local for it. The
+engine reaches no permit, so the server keeps, while a worker runs a
+connection's requests (`Loan::run`), a permit of the thread's own in a
+thread-local, made once for the loan as the loan's own permit is. Each
+request's hold moves into it as the request runs and back as it ends
+(`server/src/limit/syncs.rs`). The wait's begin gives the hold up if it
+can take it again through the runtime, and its end takes it again, once
+fewer statements run than SERVER.WORKERS says, before the request goes
+on. Its wait for a permit then is the request's wait for a worker
+(D2543). No setting chooses this. A commit's wait for the sync never
+needs a processor, whatever the workload.
+
+The hold is given up whether or not another waits for a permit. D815
+keeps a permit through a wait on the client while none waits, because
+that wait is short and a waiter that comes is let in at the next
+request. A sync's wait is a drive's flush, and a commit that comes
+during it waits for a permit for the whole flush unless the hold was
+given up as the wait began, so it is given up every time. Its cost is
+two takings of the limit's lock against a flush of the drive. The wait
+is told only for a commit whose record is synced, so a commit with
+LOG.COMMIT_SYNC OFF gives nothing up. The transaction's locks were
+released and its gate left before the wait, and the database holds no
+lock of the session's then, so a commit waiting for a permit holds back
+no statement that runs.
+
+A unit test shows a thread tells its host around the wait and another
+thread tells nobody (`threads/syncing.rs`). A server test, with one
+worker and a database whose disk holds its syncs (D1635's seam), has
+eight connections commit while the first commit's sync is held. All eight wait on the log's sync
+at once, shown waiting on IO in CONNECTIONS, then all commit
+(`server/test/synced_commits.rs`). It failed before, with one connection
+waiting on IO and seven for the worker. The durability of a commit is
+unchanged. Its answer still waits for the sync that covers its record,
+and nothing is written or synced in another order.
+
+#### D3831. A group's leader wakes the next group's leader before the commits its sync covered, so the next sync never waits for a group's wake-ups
+
+A group's leader (D740), once its sync ended, marked the commits it
+covered durable, woke each of them, one thread at a time, and only then
+woke the first commit left to lead the next group. Each wake is a call
+to the system. So the next sync began a wake for each commit of the last
+group late, and the larger the groups grew (D3830), the longer the drive
+stood idle between two syncs, though commits waited for it. On a drive
+whose flush is short, as one with power loss protection, the wakes can
+take as long as the flush.
+
+Now the leader wakes the next leader first, then marks its group
+durable and wakes it (`txn/group.rs`). The next sync so begins while the
+last group is woken, as Aether's leader hands the next flush on at once.
+Nothing a commit is told changes. A commit is still woken only once the
+clock marks it durable, after the sync that covers its record. The
+next leader's group is taken under the queue's lock as before, of the
+commits its sync will reach, and the clock marks timestamps in any
+order, the durable timestamp passing a commit only once every commit
+before it is marked. A failed sync stops the database's changes before
+the next leader is woken, so its group fails as before. The group
+tests show sixty-four commits queued behind a sync held all end on the
+next single sync, and three as before (`txn/group.rs`).
 
 ## 2. Project layout
 
