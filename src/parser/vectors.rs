@@ -34,7 +34,7 @@
 use super::Parser;
 use super::routines::{FUNCTION, RETURN, RoutineScope, SPECIFIC};
 use crate::ast::{
-    DataAccess, Literal, ParameterType, RoutineBody, RoutineDefinition, RoutineDesignator, RoutineKind, RoutineType, TableName, TypeName,
+    DataAccess, Literal, ParameterType, RoutineBody, RoutineDefinition, RoutineDesignator, RoutineKind, RoutineType, TypeName,
     ValueExpression, ValueSpecification,
 };
 use crate::catalog::DistanceDesc;
@@ -135,9 +135,11 @@ impl Parser {
         } else {
             self.type_name()?
         };
+        // [EXTENSION] Its specific name, as a routine's, so a script makes
+        // it again under the name it had (RULES.md D4175).
+        let specific = if self.accept_word(SPECIFIC) { Some(self.table_name()?) } else { None };
         let deterministic = self.accept_word(DETERMINISTIC);
-        let mut specific = None;
-        let declared = self.distance_declared(&mut specific)?;
+        let declared = self.distance_declared()?;
         let scope = RoutineScope {
             kind: RoutineKind::Function,
             name: name.ident.clone(),
@@ -167,9 +169,8 @@ impl Parser {
     }
 
     /// What a distance function declares after DETERMINISTIC. That is its
-    /// properties, its formats, its specific name, put in `specific`, its
-    /// language and its body.
-    fn distance_declared(&mut self, specific: &mut Option<TableName>) -> Result<DistanceDesc> {
+    /// properties, its formats, its language and its body.
+    fn distance_declared(&mut self) -> Result<DistanceDesc> {
         let mut declared =
             DistanceDesc { symmetric: false, non_negative: false, triangle: false, formats: Vec::new(), expression: String::new() };
         if self.accept_word(PROPERTIES) {
@@ -178,11 +179,6 @@ impl Parser {
         if self.accept_word(VALID) {
             self.expect_word(FORMATS)?;
             self.distance_formats(&mut declared)?;
-        }
-        // [EXTENSION] Its specific name, as a routine's, so a script makes
-        // it again under the name it had (RULES.md D4175).
-        if self.accept_word(SPECIFIC) {
-            *specific = Some(self.table_name()?);
         }
         self.distance_language()?;
         self.expect_kw(kw::AS)?;
