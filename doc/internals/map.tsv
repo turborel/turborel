@@ -374,9 +374,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D3718	85478ac01e97161e	
 06-tables	decision	D3719	9142490148ecaa3d	
 06-tables	decision	D38	2274628ff1bacfe1	
-06-tables	decision	D3852	0000000000000000	
-06-tables	decision	D3853	0000000000000000	
-06-tables	decision	D3854	0000000000000000	
+06-tables	decision	D3852	3eeb1576fdf5d20b	the chapter tells the paged directory, its lock-free write and the merge of small groups (D3852 to D3854) as they were built
+06-tables	decision	D3853	9bcfdea5d5f8540b	the chapter tells the paged directory, its lock-free write and the merge of small groups (D3852 to D3854) as they were built
+06-tables	decision	D3854	40adb38b3c1becd3	the chapter tells the paged directory, its lock-free write and the merge of small groups (D3852 to D3854) as they were built
 06-tables	decision	D39	3f7a3ce993de1b04	
 06-tables	decision	D443	eb54451e918e4289	
 06-tables	decision	D49	17ecdb5ecfb99ff2	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
