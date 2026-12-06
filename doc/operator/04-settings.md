@@ -609,14 +609,16 @@ OK
 (6 rows)
          MEMORY_LIMIT | MEMORY_LIMIT_SOURCE              |        MEMORY_BUDGET |           POOL_BYTES
 ----------------------+----------------------------------+----------------------+----------------------
-            268435456 | SETTING                          |            201326592 |             67108864
+            268435456 | SETTING                          |            201326592 |             64662186
 (1 row)
 ```
 
 INFORMATION_SCHEMA.SERVER shows the limit followed, null for none, where
 it is read from, SETTING, CONTAINER, MEMORY for the machine's physical
 memory, PROGRAM or NONE, the budget and the buffer pool held to it, and MEMORY_RESERVED, the bytes reserved of the
-budget. A pool set past half the budget is held to half.
+budget. The pool shown is held to the two connections logged in here
+too ([Connections and memory](#connections-and-memory)). A pool set past
+half the budget is held to half, then to them.
 
 ```sql
 COMMIT;
@@ -638,7 +640,7 @@ OK
 (1 row)
         MEMORY_BUDGET |           POOL_BYTES
 ----------------------+----------------------
-            201326592 |            100663296
+            201326592 |             96993280
 (1 row)
 OK
 OK
@@ -685,27 +687,46 @@ in to, in two parts.
   reservation, sized again as each connection comes and goes. A thread
   that keeps more than it may now drops the rest at its next read.
 
-As connections log in, the copies shrink first. Once they are gone, the
-buffer pool gives way to the connections' floors, down to a work area's
-sixteenth of the budget, and grows back as they leave. Only a login
-whose floor does not fit even then is refused (SQLSTATE 08004), as one
-past SERVER.MAX_CONNECTIONS is, with a message that names the memory.
-So a server is never killed by its container for the connections it
-took. Under a limit of 512 MiB, 256 connections are all admitted, the
-pool keeping its 128 MiB and each thread 32 copies. The table counts a
-database kept on disk with nothing else reserved. A database kept on a
-store reserves its cache of a sixth of the budget beside them.
+Under a limit, the buffer pool yields to the sessions. Each connection
+may hold its floor and the most copies, 3.5 MiB, and the pool keeps the
+share of itself that the budget keeps once that much for each
+connection in is taken off. So the pool shrinks as connections log in,
+down to a work area's sixteenth of the budget, and grows back as they
+leave, all within a second. As connections log in, the copies shrink
+too. Only a login whose floor does not fit beside the pool at its least
+and the copies at none is refused (SQLSTATE 08004), as one past
+SERVER.MAX_CONNECTIONS is, with a message that names the memory. So a
+server is never killed by its container for the connections it took.
+The table counts a database kept on disk with nothing else reserved. A
+database kept on a store reserves its cache of a sixth of the budget
+beside them.
 
-| Machine | Budget | Pool | Connections before the pool gives way | Most connections |
-|---|---|---|---|---|
-| 128 MiB | 96 MiB | 32 MiB | 128 | 168 |
-| 512 MiB | 384 MiB | 128 MiB | 512 | 672 |
-| 1 GiB | 768 MiB | 256 MiB | 1024 | 1344 |
+| Machine | Budget | Pool alone | Pool beside 16 | Beside 64 | Beside 256 | Most connections |
+|---|---|---|---|---|---|---|
+| 128 MiB | 96 MiB | 32 MiB | 13 MiB | 6 MiB | 6 MiB | 168 |
+| 512 MiB | 384 MiB | 128 MiB | 109 MiB | 53 MiB | 24 MiB | 672 |
+| 1 GiB | 768 MiB | 256 MiB | 237 MiB | 181 MiB | 48 MiB | 1344 |
+| 2 GiB | 1.5 GiB | 512 MiB | 493 MiB | 437 MiB | 213 MiB | 2688 |
+
+The pool also yields to the system's cache of the database's files,
+which serves what the pool misses. Where the limit is read of the
+server's control group or its machine, not set, the server reads each
+second how long the group's tasks stalled on memory, the total of
+`some` in the group's `memory.pressure`, or the system's
+`/proc/pressure/memory` where the group's cannot be read. A stall past
+a thousandth of the second yields an eighth of what may still be
+yielded, up to half the budget. Under half that, a sixty-fourth of the
+budget comes back each second. What is yielded is reserved of the
+budget as `the system's cache`, so the pool, the work areas and the
+copies all see the budget less it. Where no pressure can be read, as
+off Linux or under a limit set, nothing is yielded.
 
 SERVER.MAX_CONNECTIONS keeps its default of 100 under any limit.
 
 The floors show in INFORMATION_SCHEMA.MEMORY_RESERVATIONS as
-`connection` and the copies as `connections' copies`. SERVER shows
+`connection`, the copies as `connections' copies` and the yield as
+`the system's cache`. SERVER's POOL_BYTES is the pool held to them all.
+SERVER shows
 MAX_CONNECTIONS, CONNECTIONS_CHARGED, COPIES_PER_THREAD and
 REFUSED_OVER_MEMORY ([Monitoring](11-monitoring.md#the-servers-counts)).
 

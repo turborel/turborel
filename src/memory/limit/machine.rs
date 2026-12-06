@@ -62,6 +62,10 @@ impl LimitSource for Machine {
     fn bound(&self) -> Result<(Option<usize>, &'static str)> {
         least_of(&contained(), self.physical())
     }
+
+    fn stalled(&self) -> Option<u64> {
+        super::pressure::stalled()
+    }
 }
 
 /// The least of `container`'s limit and `physical`, with the word of the

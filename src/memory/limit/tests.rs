@@ -144,11 +144,11 @@ fn a_limit_falls_below_the_one_before() {
     assert_eq!((given.limit().unwrap(), given.given_back()), (None, 1));
 }
 
-/// Verifies: [DESIGN] RULES.md D3910. A connection's floor is 512 KiB and
-/// a copy is charged 8 KiB, 384 of them at most. The pool keeps its size
-/// beside the floors of the connections in and a work area's sixteenth of
-/// the budget, and shrinks beside more, to that sixteenth at least. Under
-/// no limit it is as given. Each connection may keep the copies that what
+/// Verifies: [DESIGN] RULES.md D3910, D3912. A connection's floor is 512
+/// KiB and a copy is charged 8 KiB, 384 of them at most. The pool keeps
+/// the share of itself the budget leaves once the most the connections
+/// hold and what is yielded are taken off, to a work area's sixteenth at
+/// least. Under no limit it is as given. Each connection may keep the copies that what
 /// is free beside a room holds, at most 384.
 #[test]
 fn the_connections_the_memory_holds_are_sized_of_it() {
@@ -157,11 +157,15 @@ fn the_connections_the_memory_holds_are_sized_of_it() {
     let page = usize::try_from(crate::disk::pager::DEFAULT_PAGE_SIZE).unwrap();
     assert_eq!((FLOOR_BYTES, COPY_BYTES, page), (512 * KIB, 8 * KIB, 8 * KIB));
     assert_eq!(crate::engine::tree::leaves::MOST_COPIES, 384, "256 inner nodes and 128 leaves");
+    assert_eq!(SESSION_BYTES, 512 * KIB + 384 * 8 * KIB, "a floor and the most copies");
     let defaults = defaults_of(Some(512 * MIB));
-    assert_eq!(pool_beside(Some(512 * MIB), defaults.budget, defaults.pool, 400), defaults.pool, "a third of the budget beside 400");
-    assert_eq!(pool_beside(Some(512 * MIB), 384 * MIB, 128 * MIB, 800), 24 * MIB, "a work area's sixteenth beside 800");
-    assert_eq!(pool_beside(Some(512 * MIB), 384 * MIB, 128 * MIB, 600), 384 * MIB - 300 * MIB - 24 * MIB, "what is left");
-    assert_eq!(pool_beside(None, 384 * MIB, 128 * MIB, 1000), 128 * MIB, "under no limit");
+    let limit = Some(512 * MIB);
+    assert_eq!(pool_beside(limit, defaults.budget, defaults.pool, (0, 0)), defaults.pool, "a third of the budget with none in");
+    assert_eq!(pool_beside(limit, 384 * MIB, 96 * MIB, (16, 0)), 82 * MIB, "the share 16 sessions leave");
+    assert_eq!(pool_beside(limit, 384 * MIB, 96 * MIB, (0, 96 * MIB)), 72 * MIB, "the share a yield leaves");
+    assert_eq!(pool_beside(limit, 384 * MIB, 96 * MIB, (16, 96 * MIB)), 58 * MIB, "both");
+    assert_eq!(pool_beside(limit, 384 * MIB, 128 * MIB, (400, 0)), 24 * MIB, "a work area's sixteenth at least");
+    assert_eq!(pool_beside(None, 384 * MIB, 128 * MIB, (1000, 0)), 128 * MIB, "under no limit");
     assert_eq!(copies_of(64 * MIB, 0, 256), 32, "64 MiB among 256");
     assert_eq!(copies_of(80 * MIB, 16 * MIB, 256), 32, "beside the room");
     assert_eq!(copies_of(MIB, 16 * MIB, 4), 0, "none past the room");

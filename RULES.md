@@ -1512,6 +1512,7 @@ as the core of its verification approach (§8).
 | D3709 | A server reads each thread's CPU time of the system's clock of the thread, with no file, and the core alone of the file of scheduling counts |
 | D3910 | A connection's floor of memory is charged against the budget as it logs in, its thread's copies shrink and then the pool gives way before a login is refused |
 | D3911 | A commit of a shadowed file reads its runs from the side file together before it writes them, so past FILES.MAX_OPEN each file opens once for every 4 MiB |
+| D3912 | Under a limit the pool yields to the most its sessions may hold, and to the system's cache as the control group stalls on memory |
 | D3710 | A statement finds each table's storage, name and lock once as it joins the table, and a session looks through a catalog for temporary tables once |
 | D3711 | A READ COMMITTED statement keeps its transaction's snapshot when no commit became durable since it was taken |
 | D3712 | The end of a transaction that only read asks no setting of a read-only database and takes no snapshot of the graphs |
@@ -47663,14 +47664,12 @@ A thread serves any database, so every thread keeps the least number
 any database's connections may.
 
 A login whose floor does not fit takes the copies' room first. If it
-still does not fit, the buffer pool gives way. The pool is held beside
-the floors of the connections counted in and a work area's share of the
-budget, a sixteenth (D3701), down to that share, and it is resized
-then. So a statement keeps at least as much of the pool as one operator
-holds to sort, and the pool's least is the work area's derivation, not a
-new number.
-It grows back as the connections leave, before their copies are sized
-again. Only a floor that does not fit after both is refused (SQLSTATE
+still does not fit, the buffer pool gives way. The pool is held to the
+sessions as D3912 says, down to a work area's share of the budget, a
+sixteenth (D3701), and it is resized then. So a statement keeps at
+least as much of the pool as one operator holds to sort, and the pool's
+least is the work area's derivation, not a new number. It grows back as
+the connections leave, before their copies are sized again. Only a floor that does not fit after both is refused (SQLSTATE
 08004), as a login past SERVER.MAX_CONNECTIONS is, its message naming
 the memory, counted in SERVER's REFUSED and REFUSED_OVER_MEMORY, and
 told as the warning `connections_over_memory` at most once a minute. As
@@ -47684,8 +47683,8 @@ SERVER.MAX_CONNECTIONS keeps its default of 100 under every limit. A
 default derived of the memory was considered, and lost, since the
 benches and the suite run 256 clients near the defaults and a lower
 default would refuse them where memory alone now holds them. Under 512
-MiB, 256 connections log in with the pool at its 128 MiB and 32 copies
-a thread. SERVER shows MAX_CONNECTIONS, CONNECTIONS_CHARGED,
+MiB, 256 connections log in, the pool yielding to them (D3912), and the
+copies shrunk. SERVER shows MAX_CONNECTIONS, CONNECTIONS_CHARGED,
 the bytes of the floors and copies, and COPIES_PER_THREAD.
 
 The quarter of the limit the budget leaves (D2961) was measured with
@@ -47711,8 +47710,8 @@ room left (`memory/limit/tests.rs`). Another admits logins to a budget of
 way once they are gone, a login refused once the floors fill the budget,
 and the pool and copies grow back as connections leave. A test of the
 server under a limit of 512 MiB logs 256 connections in, none refused,
-the pool kept and the copies shrunk. One under 128 MiB finds the copies
-shrink, then the pool give way, then a login refused, counted and told,
+the pool yielded and the copies shrunk. One under 128 MiB finds the
+copies shrink and the pool yield, then a login refused, counted and told,
 and the copies and pool grow back as connections end
 (`server/test/memory_limit.rs`).
 
@@ -47745,6 +47744,81 @@ database at FILES.MAX_OPEN 1 and with no bound, counting the opens of
 its files as it closes, and finds the bounded close open each file no
 more than twice beyond the unbounded one (`file_manager.rs`). It opened
 57 against 1 before.
+
+#### D3912. Under a limit the pool yields to the most its sessions may hold, and to the system's cache as the control group stalls on memory
+
+A server under a limit of 2 GiB on two processors, its defaults derived
+of the limit (D3701), fell at 256 clients, and a pool of three eighths
+of its derived size gained at 256 and 64 clients but lost at 16. The process's resident memory at 256 clients
+with the derived pool came near three quarters of the limit, and the
+control group reclaimed its memory twice as often as with the smaller
+pool. The reclaim takes the system's cache of the database's files,
+which serves every read the pool misses, so the pool's misses at many
+clients went to the disk. At 16 clients the sessions held little, the
+cache kept the files, and the larger pool won. So no pool fixed in
+advance is right at both counts of clients, and the pool must follow
+what the sessions hold and what the system's cache needs.
+
+The published work sizes the buffer pool by its use against the other
+consumers of the same memory. Brown, Carey and Livny (VLDB 1993) and
+Davison and Graefe (SIGMOD 1995), which the budget follows (D3910), move
+memory between classes as each needs it. Storm, Garcia-Arellano,
+Lightstone, Diao and Surendra (self-tuning memory, VLDB 2006) size each
+buffer pool and the memory of sessions against one another within one
+limit, by the benefit each gives and the memory each needs, and give
+way to the system as it needs memory. Weiner, Agarwal, Schatzberg and others ("TMO: Transparent
+Memory Offloading in Datacenters", ASPLOS 2022) size a control group's
+memory by its pressure stall, the time its tasks waited on memory, held
+against a small target, shrinking while the stall is under it and
+growing past it. Turborel's pool yields in two parts, both within the
+budget.
+
+The sessions first. Each connection may hold its floor and the most
+copies its thread keeps (D3910), `SESSION_BYTES`, 3.5 MiB. The pool
+keeps the share of itself the budget keeps once that much for each
+connection counted in is taken off, its size times what is left over
+the budget, down to a work area's sixteenth (`pool_beside`,
+`memory/limit/connections.rs`). At 16 clients under 2 GiB it keeps
+nearly all its size, and at 256 it falls near the smaller pool that won
+there, of the sessions' own charge and no measured share. The share
+follows the connections each second, as the job that follows the limit
+holds the pool to it.
+
+Then the system's cache. On Linux the kernel tells the time a group's
+tasks stalled on memory, reclaiming it or reading again pages it
+dropped, as pressure stall information, the total of `some` in the
+group's `memory.pressure` in microseconds, and the system's in
+`/proc/pressure/memory`. Each second the job reads the total again.
+Past a stall of a thousandth of the second, a millisecond, a few reads
+again of a disk that serves one in a tenth of a millisecond, the pool
+yields an eighth of what it may still yield, up to half the budget, so
+it halves in about five seconds of stall. Under half the target a
+sixty-fourth of the budget comes back each second, so the most yielded
+comes back within a minute. Between the two it holds. These are
+additive growth and a geometric approach to the bound, the shape of the
+controller of the TMO paper, its target the one the paper's Senpai holds
+a group's stall under. What is yielded is a standing reservation of the
+budget, `the system's cache` (`memory/limit/pressure.rs`), so the work
+grants and the copies see the budget less it, as well as the pool.
+
+The group's count of reclaims at its limit, `max` in `memory.events`,
+was considered as the signal and lost. A group whose cache fills to its
+limit reclaims at every read past it, the cache's oldest pages, which
+cost nothing, so the count climbs whether the reads stall or not. The
+stall counts only the time a reclaim or a read again cost the tasks.
+
+Only a limit read of the group or the machine yields to the stall, as
+the stall is of that group. A limit set (MEMORY.LIMIT_BYTES) is the
+operator's word on what the process holds, and the group around it may
+stall of other processes. Off Linux, where no stall is told, nothing is
+yielded, and the pool yields to the sessions alone.
+
+The unit tests size the pool beside the sessions and a yield, read the
+stall of the group or the system, step the yield past the target,
+between and under it, and hold it as a standing reservation of the
+budget (`memory/limit/tests.rs`, `memory/limit/pressure.rs`). The server
+tests find the pool yield to 256 connections under 512 MiB and grow back
+as they end under 128 MiB (`server/test/memory_limit.rs`).
 
 #### D3960. A checkpoint comes due once CHECKPOINT.AFTER_MS has passed since the last ended with something logged since, two minutes by default, and the checkpoint thread looks again on its own while the database is still
 

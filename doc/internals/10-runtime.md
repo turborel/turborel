@@ -185,10 +185,18 @@ logs in, and stands as a pool does. The copies of pages its thread
 keeps are elastic. The work grants share half of what the standing
 reservations leave, and every thread may keep as many copies as are free
 of the other half. The copies of a database's connections are one
-reservation, sized again as each comes and goes. A login whose floor
-does not fit takes the copies' room first, then the pool's, which is
-held beside the floors down to a work area's sixteenth of the budget.
+reservation, sized again as each comes and goes. The pool keeps the
+share of itself the budget keeps once the most each connection may hold
+is taken off, down to a work area's sixteenth of the budget, so a login
+whose floor does not fit takes the copies' room and then the pool's.
 Only a floor that fits after both is refused.
+
+The pool yields to the system's cache too (D3912). Under a limit read of
+the control group or the machine, the job that follows the limit reads
+the group's pressure stall each second and steps a standing reservation
+of the budget against a target, as a feedback controller sizes a
+group's memory by its stall. The pool, the work grants and the copies
+then see the budget less it.
 
 ## 10.4 The program's allocator
 

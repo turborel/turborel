@@ -38,7 +38,7 @@ mod limit;
 
 pub use limit::{
     CONNECTION_CHARGE, COPIES_CHARGE, COPY_BYTES, Contained, FLOOR_BYTES, Followed, GivenLimit, LimitSource, Machine, MemoryShown,
-    SOURCE_CONTAINER, SOURCE_MEMORY, SOURCE_NONE, SOURCE_PROGRAM, SOURCE_SETTING, contained,
+    SESSION_BYTES, SOURCE_CONTAINER, SOURCE_MEMORY, SOURCE_NONE, SOURCE_PROGRAM, SOURCE_SETTING, YIELD_CHARGE, contained,
 };
 pub(crate) use limit::{Claim, Follow, Sizes, applied, defaults_of, pool_beside};
 

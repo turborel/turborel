@@ -89,15 +89,21 @@ fn connected(port: u16, said: &std::path::Path) -> Connection<std::net::TcpStrea
     }
 }
 
-/// The limit, its source, the budget and the pool SERVER shows, by commas.
+/// The limit, its source, the budget and whether the pool is within the
+/// third of the budget and the sixteenth it yields down to, as SERVER
+/// shows them, by commas. The pool yields to the connection and to the
+/// stall the machine reads now (RULES.md D3912), so only its bounds are
+/// known, shown as 1 where it is within them.
 fn shown(c: &mut Connection<std::net::TcpStream>) -> String {
-    rows(&c.query("SELECT MEMORY_LIMIT, MEMORY_LIMIT_SOURCE, MEMORY_BUDGET, POOL_BYTES FROM INFORMATION_SCHEMA.SERVER").unwrap()).concat()
+    let sql = "SELECT MEMORY_LIMIT, MEMORY_LIMIT_SOURCE, MEMORY_BUDGET, \
+        CASE WHEN POOL_BYTES BETWEEN MEMORY_BUDGET / 16 AND MEMORY_BUDGET / 3 THEN 1 ELSE 0 END FROM INFORMATION_SCHEMA.SERVER";
+    rows(&c.query(sql).unwrap()).concat()
 }
 
 /// What SERVER shows of a container's limit of `limit` bytes.
 fn of(limit: u64) -> String {
     let budget = (limit >> 2_u32) * 3;
-    format!("{limit},CONTAINER,{budget},{}", budget.checked_div(3).unwrap())
+    format!("{limit},CONTAINER,{budget},1")
 }
 
 /// Waits until SERVER shows `want`, and says whether it did in time.

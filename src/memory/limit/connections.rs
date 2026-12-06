@@ -17,10 +17,11 @@
 //! sized again as each connection comes and goes. A thread holding more
 //! drops the rest at its next read.
 //!
-//! A login whose floor does not fit takes room from the copies first, then
-//! from the buffer pool, which is then held beside the floors of the
-//! connections in and one work area's share of the budget, down to that
-//! share (D3701). Only a floor that fits after both is refused. Brown, Carey and Livny, "Managing
+//! The pool keeps the share of itself the budget keeps once the most each
+//! connection may hold is taken off, down to one work area's share of the
+//! budget (D3701, D3912). A login whose floor does not fit takes room from
+//! the copies first, then from the pool, held to the connections then.
+//! Only a floor that fits after both is refused. Brown, Carey and Livny, "Managing
 //! Memory to Meet Multiclass Workload Response Time Goals", VLDB 1993, and
 //! Davison and Graefe, "Dynamic Resource Brokering for Multi-User Query
 //! Execution", SIGMOD 1995, broker memory between consumers the same way,
@@ -47,21 +48,31 @@ pub const FLOOR_BYTES: usize = 512 << 10_u32;
 /// \[DESIGN\] The bytes a copy of a page is charged, a page of the default
 /// size.
 pub const COPY_BYTES: usize = 8 << 10_u32;
+/// \[DESIGN\] The most a connection holds of the budget, its floor and
+/// the most copies its thread keeps (RULES.md D3912).
+pub const SESSION_BYTES: usize = FLOOR_BYTES + MOST_COPIES * COPY_BYTES;
 /// What a connection's floor is listed as in the budget's reservations.
 pub const CONNECTION_CHARGE: &str = "connection";
 /// What the copies of a database's connections are listed as.
 pub const COPIES_CHARGE: &str = "connections' copies";
-/// \[DESIGN\] The pool of `pool` bytes held under `limit` beside the
-/// floors of `connections` connections and a work area's share of the
-/// budget, and down to that share at least (RULES.md D3701, D3910). Under
-/// no limit it is as given.
-pub(crate) fn pool_beside(limit: Option<usize>, budget: usize, pool: usize, connections: usize) -> usize {
+/// \[DESIGN\] The pool of `pool` bytes held under `limit` beside
+/// `connections` connections and the `yielded` bytes, down to a work
+/// area's share of the budget at least (RULES.md D3701, D3910). It is the
+/// share of `pool` that the budget keeps once the most the connections
+/// hold, `SESSION_BYTES` each, and what is yielded are taken off the top,
+/// so the pool gives way to the sessions and to the system's cache
+/// together (RULES.md D3912). A pool is held to half the budget, so it
+/// then leaves the floors and a work area beside it. Under no limit it is
+/// as given.
+pub(crate) fn pool_beside(limit: Option<usize>, budget: usize, pool: usize, (connections, yielded): (usize, usize)) -> usize {
     if limit.is_none() {
         return pool;
     }
     let work = super::work_share(budget);
-    let floors = connections.saturating_mul(FLOOR_BYTES);
-    pool.min(budget.saturating_sub(floors).saturating_sub(work).max(work))
+    let left = budget.saturating_sub(connections.saturating_mul(SESSION_BYTES)).saturating_sub(yielded);
+    let scaled = u128::try_from(pool).unwrap_or(u128::MAX).saturating_mul(u128::try_from(left).unwrap_or(0));
+    let share = scaled.checked_div(u128::try_from(budget).unwrap_or(u128::MAX)).map_or(pool, |s| usize::try_from(s).unwrap_or(pool));
+    pool.min(share).max(work)
 }
 
 /// \[DESIGN\] The copies each of `connections` connections may keep when
@@ -121,7 +132,7 @@ impl Drop for Admission {
 impl Admission {
     /// \[DESIGN\] Reserves a connection's floor of `budget`, the copies
     /// giving way first, and counts it in. `pool_gives` is asked to hold
-    /// the pool beside the connections then counted in `budget` if the
+    /// the pool to the connections then counted in `budget` if the
     /// floor still does not fit. It also says whether the copies each
     /// keeps fell.
     ///
@@ -187,6 +198,13 @@ impl Admission {
                 self.pool_given.store(false, Ordering::Release);
             }
         }
+        self.size(&mut held, budget);
+    }
+
+    /// Sizes the copies' reservation of `budget` again, as what the pool
+    /// yields moved (RULES.md D3912).
+    pub(crate) fn resize(&self, budget: &Arc<MemoryBudget>) {
+        let mut held = lock_builtin(&self.held);
         self.size(&mut held, budget);
     }
 

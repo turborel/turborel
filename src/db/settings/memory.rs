@@ -31,8 +31,8 @@ use super::super::{Database, State};
 use crate::diagnostics::Event;
 use crate::error::Result;
 use crate::memory::{
-    CONNECTION_CHARGE, COPIES_CHARGE, Claim, Followed, LimitSource, MemoryShown, Reservation, SOURCE_NONE, SOURCE_SETTING, Sizes, applied,
-    defaults_of, pool_beside,
+    CONNECTION_CHARGE, COPIES_CHARGE, Claim, Followed, LimitSource, MemoryShown, Reservation, SOURCE_NONE, SOURCE_SETTING, Sizes,
+    YIELD_CHARGE, applied, defaults_of, pool_beside,
 };
 use crate::settings::{
     self, MEMORY_BUDGET_BYTES, MEMORY_LIMIT_BYTES, MEMORY_WORK_BYTES, POOL_BYTES, STORAGE_CACHE_BYTES, SYSTEM_CACHE_BYTES,
@@ -43,29 +43,30 @@ use crate::value::{Decimal, Value};
 impl State {
     /// MEMORY.BUDGET_BYTES, STORAGE.POOL_BYTES and STORAGE.CACHE_BYTES as
     /// held to the limit followed (`memory::applied`).
-    /// The pool is held beside the connections' floors too (RULES.md
-    /// D3910).
+    /// The pool is held to the connections and the yield too (RULES.md
+    /// D3910, D3912).
     pub(crate) fn memory_sizes(&self) -> Sizes {
         let bytes = |key| settings::pool_bytes(self.settings.get(key));
         let budget = settings::budget_bytes(self.settings.get(MEMORY_BUDGET_BYTES));
         let limit = self.memory.followed().limit;
         let held = applied(limit, Sizes { budget, pool: bytes(POOL_BYTES), cache: bytes(STORAGE_CACHE_BYTES) });
-        Sizes { pool: pool_beside(limit, held.budget, held.pool, self.connections_counted()), ..held }
+        Sizes { pool: pool_beside(limit, held.budget, held.pool, self.sessions()), ..held }
     }
 
     /// The pool's or cache's bytes, `before` and `after`, as held to the
-    /// limit followed under the budget's limit now, the pool beside the
-    /// connections' charges.
+    /// limit followed under the budget's limit now, the pool held to the
+    /// connections and the yield.
     pub(super) fn held_sizes(&self, before: usize, after: usize) -> (usize, usize) {
         let limit = self.memory.followed().limit;
         let held = applied(limit, Sizes { budget: self.memory.limit(), pool: before, cache: after });
-        (pool_beside(limit, held.budget, held.pool, self.connections_counted()), held.cache)
+        (pool_beside(limit, held.budget, held.pool, self.sessions()), held.cache)
     }
 
-    /// The connections of a server counted in, whose floors the pool is
-    /// held beside (RULES.md D3910).
-    fn connections_counted(&self) -> usize {
-        self.memory.connections()
+    /// The connections of a server counted in, whose floors and copies the
+    /// pool is held beside, and the bytes it yields to the system's cache
+    /// (RULES.md D3910, D3912).
+    fn sessions(&self) -> (usize, usize) {
+        (self.memory.connections(), self.memory.reserved_for(YIELD_CHARGE))
     }
 
     /// The limit followed and what is sized of it now (RULES.md D2963).
@@ -339,8 +340,9 @@ impl Database {
     }
 
     /// Settles what the last fall of the limit left. Its grace ends once
-    /// every transaction open as it fell has ended. Memory is given back
-    /// while a pool lets frames go, and once after.
+    /// every transaction open as it fell has ended. The pool's yield is
+    /// stepped (RULES.md D3912). Memory is given back while a pool lets
+    /// frames go, and once after.
     fn memory_settled(&self, st: &State) {
         let follow = &self.background().follow;
         if st.memory.grace() > 0 {
@@ -350,10 +352,35 @@ impl Database {
                 st.memory.end_grace();
             }
         }
+        self.yield_to_pressure(st);
         let settling = st.pools_settling();
         let was = follow.settling.swap(settling, Ordering::AcqRel);
         if was || settling {
             self.give_back();
+        }
+    }
+
+    /// \[DESIGN\] Steps what the pool yields to the system's cache on the
+    /// stall the source reads now, and holds the pool and the connections'
+    /// copies to it and to the connections counted in when the pool's
+    /// bound moves (RULES.md D3912). Only a limit read of the source
+    /// yields, as the stall is of the group whose limit that is. A limit
+    /// set is the operator's word on what the process holds, and the
+    /// group's stall may be of others. The yield's reservation is taken
+    /// before the pool lets its frames go, and given back before it grows.
+    fn yield_to_pressure(&self, st: &State) {
+        let follow = &self.background().follow;
+        let followed = st.memory.followed();
+        let read = followed.limit.is_some() && followed.source != SOURCE_SETTING;
+        let stalled = follow.source().filter(|_| read).and_then(|s| s.stalled());
+        follow.yielding.step(&st.memory, stalled, std::time::Instant::now());
+        let pool = st.memory_sizes().pool;
+        if follow.pool_held.swap(pool, Ordering::AcqRel) != pool {
+            if self.hold_pool().is_err() {
+                // A growth the budget refuses is tried again next second.
+                follow.pool_held.store(0, Ordering::Release);
+            }
+            follow.admission.resize(&st.memory);
         }
     }
 

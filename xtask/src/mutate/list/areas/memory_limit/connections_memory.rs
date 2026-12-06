@@ -4,8 +4,10 @@
 //! uncharged, the copies sized as if the budget were empty, a floor that
 //! does not fit taking nothing from the copies, the pool never asked to
 //! give way or to grow back, and a thread keeping copies past what it may
-//! now, of inner nodes and of leaves. Of the commit, each run written as
-//! it is read.
+//! now, of inner nodes and of leaves. Of the pool's yield (D3912), the
+//! pool held as if no session were in, a stall that yields nothing, a
+//! quiet that takes nothing back, a yield never reserved, and the group's
+//! stall never read. Of the commit, each run written as it is read.
 
 use super::super::super::{Mutation, Package};
 
@@ -17,10 +19,16 @@ const ADMITTED: &str = "memory::limit::tests::logins_are_admitted_the_copies_giv
 const REFUSED: &str = "memory_limit::logins_past_what_the_memory_holds_are_refused";
 /// The server's test of 256 connections under 512 MiB.
 const MANY: &str = "memory_limit::many_connections_shrink_the_copies_and_are_admitted";
+/// The pool's yield to the system's cache.
+const PRESSURE: &str = "src/memory/limit/pressure.rs";
+/// The unit test of the steps of the yield.
+const STEPS: &str = "memory::limit::pressure::tests::a_stall_yields_and_quiet_takes_back";
+/// The unit test of the yield's reservation.
+const YIELD_HELD: &str = "memory::limit::pressure::tests::the_yield_is_reserved_of_the_budget";
 
 /// Each mechanism of the connections' memory and the commit's gathering
 /// broken alone, and the tests that fail.
-pub const CONNECTIONS_MEMORY: [Mutation; 8] = [
+pub const CONNECTIONS_MEMORY: [Mutation; 13] = [
     Mutation {
         name: "connection-floor-uncharged",
         package: Package::Core,
@@ -90,6 +98,56 @@ pub const CONNECTIONS_MEMORY: [Mutation; 8] = [
         replacement: "",
         integration: &[],
         unit: &["engine::tree::tests::leaf_copies::a_leaf_copy_past_what_a_thread_may_keep_is_dropped"],
+    },
+    Mutation {
+        name: "pool-sessions-untaken",
+        package: Package::Core,
+        breaks: "the pool keeps the share the budget keeps once the sessions and the yield are taken off (RULES.md D3912)",
+        file: CONNECTIONS,
+        original: "    let left = budget.saturating_sub(connections.saturating_mul(SESSION_BYTES)).saturating_sub(yielded);\n",
+        replacement: "    let left = budget;\n",
+        integration: &[MANY],
+        unit: &["memory::limit::tests::the_connections_the_memory_holds_are_sized_of_it"],
+    },
+    Mutation {
+        name: "pool-stall-unyielded",
+        package: Package::Core,
+        breaks: "a stall past the target yields an eighth of what may still be yielded (RULES.md D3912)",
+        file: PRESSURE,
+        original: "        yielded.saturating_add(left.checked_div(SHRINK_PART).unwrap_or(0)).min(most)\n",
+        replacement: "        yielded.min(most)\n",
+        integration: &[],
+        unit: &[STEPS, YIELD_HELD],
+    },
+    Mutation {
+        name: "pool-yield-kept",
+        package: Package::Core,
+        breaks: "a second under half the target takes back a sixty-fourth of the budget (RULES.md D3912)",
+        file: PRESSURE,
+        original: "        yielded.saturating_sub(budget.checked_div(GROW_PART).unwrap_or(0))\n",
+        replacement: "        yielded\n",
+        integration: &[],
+        unit: &[STEPS],
+    },
+    Mutation {
+        name: "pool-yield-unreserved",
+        package: Package::Core,
+        breaks: "what the pool yields is a standing reservation of the budget (RULES.md D3912)",
+        file: PRESSURE,
+        original: "            reservation.resize_anyway(after);\n",
+        replacement: "",
+        integration: &[],
+        unit: &[YIELD_HELD],
+    },
+    Mutation {
+        name: "pool-group-stall-unread",
+        package: Package::Core,
+        breaks: "the stall is the group's own where it can be read, the system's only else (RULES.md D3912)",
+        file: PRESSURE,
+        original: "    own.or_else(|| read(SYSTEM_PRESSURE))",
+        replacement: "    own.and(None).or_else(|| read(SYSTEM_PRESSURE))",
+        integration: &[],
+        unit: &["memory::limit::pressure::tests::the_stall_is_read_of_the_group_or_the_system"],
     },
     Mutation {
         name: "shadow-runs-ungathered",

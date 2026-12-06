@@ -11,7 +11,7 @@
 //!
 //! What follows the limit is sized here (RULES.md D2961, D3701). The
 //! budget's default is three quarters of it and the buffer pool's a third
-//! of the budget, a quarter of the limit. A store's cache's is an eighth
+//! of the budget, a quarter of the limit. A store's cache's is a sixth
 //! of the budget, a sort's or a join's work area's a sixteenth, and the
 //! system's cache the planner prices is what the budget leaves of the
 //! limit. A value set stands over a default, but is held to what the
@@ -135,6 +135,12 @@ pub trait LimitSource: Send + Sync {
     /// Gives back to the system what the process freed. By default it does
     /// nothing.
     fn give_back(&self) {}
+    /// The microseconds the process's group has stalled on memory since
+    /// the system started, which the pool yields to (RULES.md D3912), or
+    /// none where it is not told. By default none.
+    fn stalled(&self) -> Option<u64> {
+        None
+    }
 }
 
 /// \[DESIGN\] The container's limit, the least of version 2's
@@ -150,6 +156,10 @@ impl LimitSource for Contained {
 
     fn kind(&self) -> &'static str {
         SOURCE_CONTAINER
+    }
+
+    fn stalled(&self) -> Option<u64> {
+        pressure::stalled()
     }
 }
 
@@ -265,6 +275,10 @@ pub(crate) struct Follow {
     ended: Condvar,
     /// What admits a server's connections (RULES.md D3910).
     pub(crate) admission: Admission,
+    /// What the pool yields to the system's cache (RULES.md D3912).
+    pub(crate) yielding: Yielding,
+    /// The pool's bytes as last held to the connections and the yield.
+    pub(crate) pool_held: AtomicUsize,
 }
 
 /// \[DESIGN\] A thread's claim to follow the limit, ended as it is
@@ -443,10 +457,13 @@ fn refused(why: &str) -> SqlError {
 
 mod connections;
 mod machine;
+mod pressure;
 
 pub(crate) use connections::{Admission, pool_beside};
-pub use connections::{CONNECTION_CHARGE, COPIES_CHARGE, COPY_BYTES, FLOOR_BYTES};
+pub use connections::{CONNECTION_CHARGE, COPIES_CHARGE, COPY_BYTES, FLOOR_BYTES, SESSION_BYTES};
 pub use machine::Machine;
+pub use pressure::YIELD_CHARGE;
+pub(crate) use pressure::Yielding;
 
 #[cfg(test)]
 mod tests;

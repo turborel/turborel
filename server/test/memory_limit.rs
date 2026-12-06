@@ -74,11 +74,12 @@ fn charges(db: &Database) -> Vec<usize> {
     read(db, CHARGES).split(',').map(|n| n.parse().unwrap()).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D3910. Under a limit of 512 MiB, 256
-/// connections all log in. SERVER.MAX_CONNECTIONS keeps its default of
-/// 100 under the limit. Their floors are charged, the copies each thread
-/// may keep shrink to fit what the budget leaves, the pool keeps its size,
-/// and no login is refused.
+/// Verifies: [DESIGN] RULES.md D3910, D3912. Under a limit of 512 MiB,
+/// 256 connections all log in. SERVER.MAX_CONNECTIONS keeps its default
+/// of 100 under the limit. Their floors are charged, the copies each
+/// thread may keep shrink to fit what the budget leaves, the pool yields
+/// to the most they may hold, down to a work area's sixteenth, and no
+/// login is refused.
 #[test]
 fn many_connections_shrink_the_copies_and_are_admitted() {
     let kept = Kept::default();
@@ -89,20 +90,19 @@ fn many_connections_shrink_the_copies_and_are_admitted() {
     most_connections(&home, 300);
     let held: Vec<_> = (0..256).map(|_| connection::connect(server.address, "X", &mut Trust).unwrap()).collect();
     let [charged, copies, refused, pool] = charges(&home)[..] else { panic!("four columns") };
-    assert_eq!((refused, pool), (0, 128 * MIB), "none refused, the pool kept");
+    assert_eq!((refused, pool), (0, 24 * MIB), "none refused, the pool yielded");
     assert!(copies < MOST_COPIES, "the copies shrunk to {copies}");
     assert_eq!(charged, 256 * FLOOR_BYTES + 256 * copies * COPY_BYTES, "the floors and the copies");
     drop(held);
 }
 
-/// Verifies: [DESIGN] RULES.md D3910. Under a limit of 128 MiB, a budget
-/// of 96 MiB, the copies each thread may keep shrink as connections log
-/// in, the pool keeping its quarter of the limit. Past what the copies
-/// give back, the pool gives way to the connections' floors, down to a
-/// work area's sixteenth of the budget. A login whose floor does not fit even then is
-/// refused (SQLSTATE 08004), never taken, counted, shown and told. As
-/// connections end, the copies and the pool grow back, and another logs
-/// in.
+/// Verifies: [DESIGN] RULES.md D3910, D3912. Under a limit of 128 MiB, a
+/// budget of 96 MiB, the copies each thread may keep shrink as connections
+/// log in, and the pool yields to the most they may hold, down to a work
+/// area's sixteenth of the budget. A login whose floor does not fit even
+/// then is refused (SQLSTATE 08004), never taken, counted, shown and told.
+/// As connections end, the copies and the pool grow back, and another
+/// logs in.
 #[test]
 fn logins_past_what_the_memory_holds_are_refused() {
     let kept = Kept::default();
@@ -113,7 +113,7 @@ fn logins_past_what_the_memory_holds_are_refused() {
     assert_eq!(charges(&home), [0, MOST_COPIES, 0, 32 * MIB], "a quarter of the limit");
     let mut held: Vec<_> = (0..64).map(|_| connection::connect(server.address, "X", &mut Trust).unwrap()).collect();
     let [_, copies, refused, pool] = charges(&home)[..] else { panic!("four columns") };
-    assert!(copies < MOST_COPIES && (refused, pool) == (0, 32 * MIB), "the copies first: {copies} {refused} {pool}");
+    assert!(copies < MOST_COPIES && (refused, pool) == (0, 6 * MIB), "the copies and the pool: {copies} {refused} {pool}");
     let refusal = loop {
         match connection::connect(server.address, "X", &mut Trust) {
             Ok(c) => held.push(c),
@@ -124,13 +124,13 @@ fn logins_past_what_the_memory_holds_are_refused() {
     assert_eq!(state(&refusal).0, "08004");
     assert!(refusal.message.contains("as many connections as its memory holds"), "{}", refusal.message);
     let [charged, copies, refused, pool] = charges(&home)[..] else { panic!("four columns") };
-    assert!(held.len() > 128 && (6 * MIB..32 * MIB).contains(&pool), "the pool gave way: {} {pool}", held.len());
+    assert!(held.len() > 128 && pool == 6 * MIB, "the pool gave way: {} {pool}", held.len());
     assert_eq!((charged, copies, refused), (held.len() * FLOOR_BYTES, 0, 1));
     assert_eq!(kept.of("ConnectionsOverMemory").len(), 1, "told");
     held.truncate(8);
     let grown = (0..500).any(|_| {
         std::thread::sleep(std::time::Duration::from_millis(20));
-        charges(&home)[1] > 0 && charges(&home)[3] == 32 * MIB
+        charges(&home)[1] > 0 && charges(&home)[3] > 6 * MIB
     });
     assert!(grown, "the copies and the pool grow back: {:?}", charges(&home));
     assert!(connection::connect(server.address, "X", &mut Trust).is_ok(), "a floor given back makes room");
