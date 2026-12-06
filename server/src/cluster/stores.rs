@@ -41,6 +41,9 @@ use super::pages::{range_path, store_of};
 use crate::settings;
 use crate::settings::cluster::RANGE_STORES;
 
+/// Opens the store a location names.
+type Opener<'a> = &'a dyn Fn(&str) -> Result<Arc<dyn BackupTarget>>;
+
 /// \[EXTENSION\] What parts the sets of CLUSTER.RANGE_STORES.
 pub const SETS: char = ';';
 /// \[EXTENSION\] What parts a set's ranges from its store's location.
@@ -204,7 +207,7 @@ impl RangeStores {
         plan: &mut Plan,
         text: &str,
         location: &str,
-        (default, open): (&Arc<dyn BackupTarget>, &dyn Fn(&str) -> Result<Arc<dyn BackupTarget>>),
+        (default, open): (&Arc<dyn BackupTarget>, Opener<'_>),
     ) -> Result<bool> {
         let named = sets(text, location)?;
         let wanted: BTreeMap<u64, &str> = named.iter().flat_map(|(ranges, at)| ranges.iter().map(move |r| (*r, at.as_str()))).collect();
@@ -231,18 +234,17 @@ impl RangeStores {
             anew.push(range);
         }
         let mut sets = BTreeMap::new();
-        for (ranges, at) in &named {
-            let index = match plan.stores.iter().position(|(l, _)| l == at) {
-                Some(index) => index,
-                None => {
-                    plan.stores.push((at.clone(), open(at)?));
-                    plan.stores.len().saturating_sub(1)
-                }
+        for (set, at) in &named {
+            let index = if let Some(index) = plan.stores.iter().position(|(l, _)| l == at) {
+                index
+            } else {
+                plan.stores.push((at.clone(), open(at)?));
+                plan.stores.len().saturating_sub(1)
             };
-            sets.extend(ranges.iter().map(|r| (*r, index)));
+            sets.extend(set.iter().map(|r| (*r, index)));
         }
         plan.sets = sets;
-        plan.text = text.to_owned();
+        text.clone_into(&mut plan.text);
         plan.refused = None;
         Ok(!anew.is_empty())
     }
@@ -336,7 +338,7 @@ impl BackupTarget for RangeStores {
         // A prefix within a range's space past its slash names objects of
         // that range alone.
         let within = |range: &u64| prefix.strip_prefix(&space_name(&range_path(*range))).is_some_and(|rest| rest.starts_with('/'));
-        if range_of(prefix).filter(within).is_some() {
+        if range_of(prefix).is_some_and(|range| within(&range)) {
             return self.store(self.keeper(prefix)?)?.list(prefix);
         }
         let count = self.read_plan()?.stores.len();
