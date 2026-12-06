@@ -65,7 +65,7 @@ const ASCII_LAST: u8 = 0x7F;
 /// \[DESIGN\] (RULES.md D4031) The first octet that begins a character
 /// of two octets or more in UTF-8 (RFC 3629 §4). 0xC0 and 0xC1 would
 /// begin one of ASCII written long, which UTF-8 never holds, so neither
-/// is a lead, though `lead_range` reads them as leads of ASCII.
+/// is a lead.
 const FIRST_LEAD: u32 = 0xC2;
 
 /// The last octet that begins a character in UTF-8. Those past it would
@@ -176,16 +176,20 @@ fn bounds(ascii: u128) -> (u8, u8) {
 }
 
 /// The code points a character whose first octet in UTF-8 is `lead` may
-/// have, if it begins one of two, three or four octets.
+/// have, if it begins one of two, three or four octets. \[DESIGN\]
+/// (RULES.md D4031) A character of each length is past every one the
+/// shorter lengths hold (RFC 3629 §3), so 0xE0 begins none below U+0800
+/// and 0xF0 none below U+10000, and 0xC0 and 0xC1 begin none.
 fn lead_range(lead: u32) -> Option<(u32, u32)> {
-    let (bits, shift) = match lead {
-        0xC0..=0xDF => (lead & 0x1F, 6),
-        0xE0..=0xEF => (lead & 0x0F, 12),
-        0xF0..=0xF7 => (lead & 0x07, 18),
+    let (bits, shift, least) = match lead {
+        0xC0..=0xDF => (lead & 0x1F, 6, 0x80),
+        0xE0..=0xEF => (lead & 0x0F, 12, 0x800),
+        0xF0..=0xF7 => (lead & 0x07, 18, 0x1_0000),
         _ => return None,
     };
     let first = bits.checked_shl(shift)?;
-    Some((first, first.saturating_add(1_u32.checked_shl(shift)?.saturating_sub(1))))
+    let last = first.saturating_add(1_u32.checked_shl(shift)?.saturating_sub(1));
+    (first.max(least) <= last).then_some((first.max(least), last))
 }
 
 /// The loop of `insts` that takes the rest of a text, if they have one.
