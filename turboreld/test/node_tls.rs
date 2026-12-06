@@ -147,6 +147,9 @@ fn stop(node: Running) {
 /// refused `tls/ca.pem`, so no member could be seeded from such a primary.
 /// Regression test (R-TEST-7): the log was read as soon as member 2
 /// showed the rows, and under load `state_installed` was not written yet.
+/// Regression test (R-TEST-7): the first's port was let go as its command
+/// line was made, long before the change of members made it listen there,
+/// and under load another test process took it meanwhile.
 #[test]
 fn a_member_fetches_the_database_of_a_primary_with_its_own_certificates() {
     let scratch = Scratch::new("turboreld-node-tls-transfer");
@@ -163,6 +166,8 @@ fn a_member_fetches_the_database_of_a_primary_with_its_own_certificates() {
     assert!(done_at(&first, "CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER NOT NULL UNIQUE)"));
     assert!(done_at(&first, "INSERT INTO T VALUES (1), (2)") && done_at(&first, "COMMIT WORK"));
     let members = ports.iter().enumerate().map(|(k, p)| format!("{}=localhost:{p}", k + 1)).collect::<Vec<_>>().join(",");
+    // Its port is let go as it is about to listen there (RULES.md D3230).
+    turborel_test_support::ports::release(ports[0]);
     let mut owner = connect(&first, "OWNER");
     owner.query(&format!("ALTER DATABASE REPLICATION MEMBERS '{members}'")).unwrap();
     drop(owner.terminate());

@@ -41810,6 +41810,13 @@ on its port could lose it so too, free in the system's range while it
 was down and clients of the cluster connected. They now take their ports
 from the same place, each let go as its node is about to listen there.
 
+`turboreld`'s tests let a member's port go as the configuration that
+starts it is made (`release_own`), not as its command line is made. Let
+go there, a port was free for as long as a test took to reach its
+member's start, which under load was seconds, and another test process
+took it. A database made a member in place lets its port go just before
+the change of members that makes it listen there.
+
 #### D3231. A member started again binds its own port with SO_REUSEADDR where the system means by it a port left in TIME_WAIT, and never SO_REUSEPORT
 
 A member stopped and started again listens on the port its group knows
