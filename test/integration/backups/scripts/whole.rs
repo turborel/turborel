@@ -81,7 +81,7 @@ fn a_script_of_named_schemas_holds_theirs_alone() {
     db.create_user("BOB", b"x").unwrap();
     made(&db, &["CREATE SCHEMA S", "CREATE TABLE S.T (K INTEGER)", "CREATE SCHEMA R", "CREATE TABLE R.U (K INTEGER)"]);
     let found = script_rows(&db.session(OWNER), "SCHEMA R");
-    assert!(!found.is_empty());
+    assert!(found.iter().any(|row| row[2] == "R"), "R is written: {found:?}");
     for row in &found {
         assert!(row[2] == "R" || row[2] == "NULL", "of R alone: {row:?}");
         assert!(!row[4].contains("USER"), "no user: {row:?}");

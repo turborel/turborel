@@ -7,6 +7,7 @@
 //! where they stood.
 
 use turborel::db::Database;
+use turborel::error::Code;
 
 use super::{OWNER, owned, replay, same, script};
 use crate::common::rows;
@@ -65,7 +66,7 @@ const OBJECTS: [&str; 39] = [
 fn each(db: &Database, who: &str, statements: &[&str]) {
     let s = db.session(who);
     for sql in statements {
-        s.direct(sql).map(drop).unwrap_or_else(|e| panic!("{sql}: {e:?}"));
+        s.direct(sql).map_or_else(|e| panic!("{sql}: {e:?}"), drop);
         s.commit().unwrap();
     }
 }
@@ -137,4 +138,35 @@ fn a_rich_database_round_trips() {
     assert_eq!(first.len(), second.len(), "as many statements");
     same(&db, &copy, &[OWNER, "BOB"]);
     assert_eq!(drawn_next(&db), drawn_next(&copy), "each generator goes on alike");
+}
+
+/// Verifies: [EXTENSION] RULES.md D4179. A node's identity is given a row
+/// only by OVERRIDING SYSTEM VALUE, and only if it is one of the table's
+/// own, not a node of another table. A self-referencing column's
+/// generator is restarted in its family's maximal supertable alone, and a
+/// node table's by RESTART alone, as the script restarts each.
+#[test]
+fn drawn_values_are_given_and_restarted_as_a_script_does() {
+    let db = owned();
+    each(&db, OWNER, &OBJECTS[..15]);
+    each(&db, OWNER, &["INSERT INTO S.FOLK VALUES ('ann')"]);
+    let s = db.session(OWNER);
+    let folk = rows(&s, "SELECT $NODE_ID FROM S.FOLK").unwrap();
+    let not_overridden = format!("INSERT INTO S.CITIES ($NODE_ID, NAME) VALUES ('{}', 'x')", folk[0]);
+    assert!(rows(&s, &not_overridden).is_err(), "a node's identity is given only by OVERRIDING SYSTEM VALUE");
+    s.rollback().unwrap();
+    let foreign = format!("INSERT INTO S.CITIES ($NODE_ID, NAME) OVERRIDING SYSTEM VALUE VALUES ('{}', 'x')", folk[0]);
+    assert_eq!(rows(&s, &foreign), Err(Code::Data), "the identity of another table's node");
+    s.rollback().unwrap();
+    each(
+        &db,
+        OWNER,
+        &["ALTER TABLE S.CITIES ALTER COLUMN $NODE_ID RESTART WITH 40", "ALTER TABLE S.PEOPLE ALTER COLUMN PID RESTART WITH 7"],
+    );
+    let sub = "ALTER TABLE S.CLERKS ALTER COLUMN PID RESTART WITH 9";
+    assert!(rows(&s, sub).is_err(), "a subtable's is restarted in its maximal supertable");
+    s.rollback().unwrap();
+    each(&db, OWNER, &["INSERT INTO S.CITIES VALUES ('new')"]);
+    let city = rows(&s, "SELECT $NODE_ID FROM S.CITIES WHERE NAME = 'new'").unwrap();
+    assert!(city[0].ends_with(":40}"), "{city:?} goes on from 40");
 }
