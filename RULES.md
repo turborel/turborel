@@ -46055,8 +46055,9 @@ the changes stopped. After the n-th failed try in a row the ceiling is
 from the seventh on, 64 seconds, and the wait is drawn evenly, to the
 millisecond, from `FLOOR`, 0.1 s, to the ceiling (`standby/alone.rs`).
 No wait is shorter than 0.1 s, so a draw near nothing does not try again
-at once, nor longer than 64 s, and a wait is about half its ceiling on average, so a disk freed
-is found sooner than by waiting the whole ceiling. Full jitter was taken
+at once, nor longer than 64 s, and a wait is about half its ceiling on
+average, so a disk freed is found sooner than by waiting the whole
+ceiling. Full jitter was taken
 over drawing only the upper half of the ceiling, which spreads the tries
 less, and over a wait decorrelated from the last, whose bounds are
 harder to state. The job looks again at the time of the next try when it
