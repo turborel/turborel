@@ -6,13 +6,17 @@
 //! lost, as when a member's old address drops every packet. A member made
 //! again at a new address is pointed at (`point`), and the connections
 //! to its old one stay silent. `silence` makes every connection through it
-//! silent at once, both ways.
+//! silent at once, both ways. `delay` holds each byte it carries, both
+//! ways, for a while before it is passed on, as a link between distant
+//! members does (RULES.md D4060).
 
 use std::io::{Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 /// A relay listening at a port of the loopback address.
 pub struct Relay {
@@ -31,6 +35,8 @@ struct Shared {
     silenced: AtomicU64,
     /// Whether the relay is dropped.
     stopped: AtomicBool,
+    /// The milliseconds each byte read is held before it is passed on.
+    delay: AtomicU64,
 }
 
 impl Relay {
@@ -39,7 +45,13 @@ impl Relay {
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
         let shared =
-            Arc::new(Shared { to: Mutex::new(to), held: Mutex::default(), silenced: AtomicU64::new(0), stopped: AtomicBool::new(false) });
+            Arc::new(Shared {
+            to: Mutex::new(to),
+            held: Mutex::default(),
+            silenced: AtomicU64::new(0),
+            stopped: AtomicBool::new(false),
+            delay: AtomicU64::new(0),
+        });
         let taking = Arc::clone(&shared);
         let accepting = std::thread::spawn(move || take_all(&listener, &taking));
         Relay { port, shared, accepting: Some(accepting) }
@@ -59,6 +71,14 @@ impl Relay {
     /// held open. Those taken after are forwarded.
     pub fn silence(&self) {
         self.shared.silenced.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// Holds each byte read from now on for `delay` before it is passed
+    /// on, both ways, on every connection through it. Bytes are passed on
+    /// in the order read, so a connection's throughput is kept and only its
+    /// round trip grows, by twice `delay`.
+    pub fn delay(&self, delay: Duration) {
+        self.shared.delay.store(u64::try_from(delay.as_millis()).unwrap(), Ordering::SeqCst);
     }
 }
 
@@ -92,24 +112,43 @@ fn take_all(listener: &TcpListener, shared: &Arc<Shared>) {
         let Ok(back) = TcpStream::connect(to) else { continue };
         shared.held.lock().unwrap().push(back.try_clone().unwrap());
         for (from, into) in [(front.try_clone().unwrap(), back.try_clone().unwrap()), (back, front)] {
-            let pumping = Arc::clone(shared);
-            std::thread::spawn(move || pump(from, into, &pumping, generation));
+            let (pumping, passing) = (Arc::clone(shared), Arc::clone(shared));
+            let (held, due) = channel();
+            std::thread::spawn(move || pump(from, &held, &pumping, generation));
+            std::thread::spawn(move || pass(into, &due, &passing, generation));
         }
     }
 }
 
-/// Copies what `from` sends to `into`, until either fails or ends, or the
-/// relay silences the connection. Neither end is closed.
-fn pump(mut from: TcpStream, mut into: TcpStream, shared: &Shared, generation: u64) {
+/// Reads what `from` sends and holds it in `held`, each read with when it
+/// is due to be passed on, until it fails or ends, or the relay silences
+/// the connection. Neither end is closed.
+fn pump(mut from: TcpStream, held: &Sender<(Instant, Vec<u8>)>, shared: &Shared, generation: u64) {
     let mut bytes = [0_u8; 16 * 1024];
     loop {
         let Ok(read) = from.read(&mut bytes) else { return };
-        let silenced = shared.silenced.load(Ordering::SeqCst) > generation;
-        if read == 0 || silenced || shared.stopped.load(Ordering::SeqCst) {
+        if read == 0 || silent(shared, generation) {
             return;
         }
-        if into.write_all(bytes.get(..read).unwrap_or_default()).is_err() {
+        let due = Instant::now().checked_add(Duration::from_millis(shared.delay.load(Ordering::SeqCst))).unwrap();
+        if held.send((due, bytes.get(..read).unwrap_or_default().to_vec())).is_err() {
             return;
         }
     }
+}
+
+/// Passes what `due` holds on to `into`, each once it is due, until a
+/// write fails, the reading ends, or the relay silences the connection.
+fn pass(mut into: TcpStream, due: &Receiver<(Instant, Vec<u8>)>, shared: &Shared, generation: u64) {
+    while let Ok((at, bytes)) = due.recv() {
+        std::thread::sleep(at.saturating_duration_since(Instant::now()));
+        if silent(shared, generation) || into.write_all(&bytes).is_err() {
+            return;
+        }
+    }
+}
+
+/// Whether a connection of `generation` is silenced, or the relay dropped.
+fn silent(shared: &Shared, generation: u64) -> bool {
+    shared.silenced.load(Ordering::SeqCst) > generation || shared.stopped.load(Ordering::SeqCst)
 }

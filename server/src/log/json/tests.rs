@@ -174,6 +174,10 @@ fn a_replicas_events_are_lines_of_json() {
             r#""level":"warning","event":"replica","change":"sends_dropped","member":2,"bound":4096,"dropped":7}"#,
         ),
         (
+            ReplicaChange::SlowLink { member: 2, measured: "round trip", millis: 301, tick_ms: 100 },
+            r#""level":"warning","event":"replica","change":"slow_link","member":2,"measured":"round trip","ms":301,"tick_ms":100}"#,
+        ),
+        (
             ReplicaChange::ConnectionRefused { peer: "10.0.0.9:4000".into(), why: "no hello".into() },
             r#""level":"warning","event":"replica","change":"connection_refused","peer":"10.0.0.9:4000","why":"no hello"}"#,
         ),

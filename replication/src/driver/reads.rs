@@ -153,22 +153,44 @@ impl Driver {
     pub fn confirmed_view(&self) -> Option<u64> {
         self.serving().filter(|_| self.confirms_reads())
     }
+
+    /// \[DESIGN\] Why its transport's links fail to keep up with its
+    /// ticks, if they do (`Transport::slow_links`, RULES.md D4061).
+    pub fn slow_links(&self) -> Option<String> {
+        self.transport.slow_links()
+    }
 }
 
 /// The failure of a read its primary's lease does not confirm. It is a
 /// connection's (SQLSTATE 08006), so its client connects again, to the
-/// group's primary of the view now.
-pub(super) fn unconfirmed() -> SqlError {
-    SqlError::new(
-        Code::Connection,
-        "[DESIGN] RULES.md D1417: this primary has not lately confirmed that a quorum of its group follows its view, so it serves no read",
-    )
-    .with_state(SqlState::CONNECTION_FAILURE)
+/// group's primary of the view now. It names the links' `cause`, if its
+/// transport tells one, as links slower than the ticks allow keep a quorum
+/// from confirming any lease (RULES.md D4061).
+pub(super) fn unconfirmed(cause: Option<String>) -> SqlError {
+    let unconfirmed = "[DESIGN] RULES.md D1417: this primary has not lately confirmed that a quorum of its group follows its view, so it serves no read";
+    let message = cause.map_or_else(|| unconfirmed.to_owned(), |cause| format!("{unconfirmed}. {cause}"));
+    SqlError::new(Code::Connection, message).with_state(SqlState::CONNECTION_FAILURE)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Verifies: [DESIGN] RULES.md D1417, D4061. A read its lease does not
+    /// confirm is refused as a connection lost, SQLSTATE 08006, and the
+    /// refusal names the cause its transport tells, links slower than the
+    /// ticks allow, after the lease's own rule. A transport that tells none
+    /// leaves the refusal as it was.
+    #[test]
+    fn a_refusal_names_the_links_slow_for_the_ticks() {
+        let plain = unconfirmed(None);
+        assert_eq!(plain.state, Some(SqlState::CONNECTION_FAILURE));
+        assert!(plain.msg.starts_with("[DESIGN] RULES.md D1417") && plain.msg.ends_with("so it serves no read"), "{}", plain.msg);
+        let slow = unconfirmed(Some("[DESIGN] RULES.md D4061: slow".to_owned()));
+        assert_eq!((slow.code, slow.state), (Code::Connection, Some(SqlState::CONNECTION_FAILURE)));
+        assert!(slow.msg.starts_with("[DESIGN] RULES.md D1417"), "{}", slow.msg);
+        assert!(slow.msg.ends_with("serves no read. [DESIGN] RULES.md D4061: slow"), "{}", slow.msg);
+    }
 
     /// Verifies: [DESIGN] RULES.md D1417, D1429. Ticks taken but not all
     /// stepped, as a journal failing part way leaves them, are caught up,
