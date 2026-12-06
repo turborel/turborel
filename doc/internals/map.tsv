@@ -562,12 +562,12 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	item	src/storage/table.rs#TableStorage::durable_through	d4e00e3da775e2ca	
 08-log	item	src/txn/capabilities.rs#Persistence	c0441cf8bbb737a8	
 08-log	tree	src/backup	201d502fff4d6702	src/backup and src/db/backup add the check of a target against BACKUP.TARGETS before it is opened, and the log, its archive and its backups are as they were
-08-log	tree	src/db/backup		
+08-log	tree	src/db/backup	f76f27cc4df7cacf	src/db/backup adds the store journal kept beside the database and ended as it closes or as a restore in place is decided, which chapter 9 describes, and the log, its archive and its backups are as they were
 08-log	tree	src/db/checkpoint	49f0484458448a4c	
 08-log	tree	src/db/recovery	01fa9a63d5b1aa50	
 08-log	tree	src/log	09c217566312adfc	
 08-log	tree	src/log/file	65aec4e60f539c53	
-09-storage	chapter	-		
+09-storage	chapter	-	b310ccc3a17d780e	
 09-storage	decision	D1122	521a50a69d762520	
 09-storage	decision	D1136	9145eb52141596ee	
 09-storage	decision	D1139	3447b581ea0d4101	
@@ -625,8 +625,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D3594	564e9741fc11001b	
 09-storage	decision	D3595	608ceb9f4be688f6	
 09-storage	decision	D3596	47880a2116708e9b	
-09-storage	decision	D3752		
-09-storage	decision	D3755		
+09-storage	decision	D3752	b7a81d9f6c79f0e4	
+09-storage	decision	D3755	a34b05902e6313a2	
 09-storage	decision	D38	2274628ff1bacfe1	
 09-storage	decision	D3840	71a27d455d5f85d4	
 09-storage	decision	D3842	ba1af140f1f72394	
@@ -1030,7 +1030,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-14-cluster	chapter	-	409c0b1f5626542f	
+14-cluster	chapter	-	a513ab8ddc2e7d63	
 14-cluster	decision	D1621	6217a09a0a92a91a	
 14-cluster	decision	D25	fb05accf539590b7	
 14-cluster	decision	D3100	02fcb24980f0bc6d	
@@ -1093,7 +1093,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3752	b7a81d9f6c79f0e4	
 14-cluster	decision	D3753	9422170344b4194d	
 14-cluster	decision	D3754	c81b47af79cd9731	
-14-cluster	decision	D3755		
+14-cluster	decision	D3755	a34b05902e6313a2	
 14-cluster	decision	D3760	3dea06a538756e7c	D3760 names the SQLCODE a refusal carries (D3720), which the chapter does not state
 14-cluster	decision	D3761	ad179c9d6ae762ea	
 14-cluster	decision	D3762	01f142136132867f	

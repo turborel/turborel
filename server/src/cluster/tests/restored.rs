@@ -17,7 +17,7 @@ use super::super::follower::{FollowConfig, FollowerNode};
 use super::super::logs::LogNode;
 use super::super::pages::PageNode;
 use super::super::pages::restore_cut::{self, Step};
-use super::nodes::{LogNodes, compute, compute_config, page_node_of};
+use super::nodes::{LogNodes, TICK, compute, compute_config, page_node_of};
 use super::{addresses, eventually, listening_at, log_node, node_ports};
 
 /// Three log nodes and a page node keeping one range, its store in its
@@ -91,6 +91,13 @@ impl Cluster {
         let db = super::configured(&[(crate::settings::REPLICATION_TLS, "OFF")]);
         let config = compute_config(self.range, &self.log_nodes, &self.listen);
         (FollowerNode::start(&db, &config, (&FollowConfig::default(), None)).unwrap(), db)
+    }
+
+    /// What the range's log and its page node say of it, as a failure
+    /// tells it.
+    fn told(&self) -> String {
+        let client = super::super::client::LogClient::new(self.range, &self.log_nodes, None, (std::time::Duration::from_secs(5), TICK));
+        format!("the log {:?}, the page node through {:?}", client.status(), self.pages.replayed(self.range))
     }
 
     /// Stops every node.
@@ -286,6 +293,19 @@ fn a_restore_across_a_change_of_bounds_is_refused() {
     c.stop();
 }
 
+/// Checks the page node of `c` holds `values` in APP.T within the time a
+/// writer is given to join, as `what` is committed.
+fn reaches(c: &Cluster, values: &[i64], what: &str) {
+    let has = || c.pages.database(c.range).is_some_and(|p| held(&p) == Some(as_held(values)));
+    assert!(
+        within(JOINING, has),
+        "{what} reaches the page node: {:?}, {}, {:?}",
+        c.pages.database(c.range).map(|p| held(&p)),
+        c.told(),
+        c.failed()
+    );
+}
+
 /// Verifies: [EXTENSION] RULES.md D3752. A restore cut short at each step
 /// once it was decided, as a crash there leaves it, is finished whole: cut
 /// once its intent was put, the range stays whole as it was until the page
@@ -304,19 +324,10 @@ fn a_restore_cut_short_is_finished_whole() {
         let epoch = one.0.epoch();
         committed(&one.1, false, &[n]);
         expected.push(n);
-        let page_has_n = || c.pages.database(33).is_some_and(|p| held(&p) == Some(as_held(&expected)));
-        assert!(
-            within(JOINING, page_has_n),
-            "{step:?}: {n} reaches the page node: {:?}, claims {epoch} {}, {:?}",
-            c.pages.database(33).map(|p| held(&p)),
-            one.0.epoch(),
-            c.failed()
-        );
+        reaches(&c, &expected, &format!("{step:?}: {n}, the writer's claims {epoch} {}", one.0.epoch()));
         one.1.create_restore_point(&format!("P{n}")).unwrap();
         committed(&one.1, false, &[100 + n]);
-        let before = as_held(&[expected.as_slice(), &[100 + n]].concat());
-        let page_has = || c.pages.database(33).is_some_and(|p| held(&p) == Some(before.clone()));
-        assert!(within(JOINING, page_has), "{step:?}: the page node follows the writer: {:?}", c.pages.database(33).map(|p| held(&p)));
+        reaches(&c, &[expected.as_slice(), &[100 + n]].concat(), &format!("{step:?}: {}", 100 + n));
         restore_cut::at(33, step);
         let began = std::time::Instant::now();
         let done = restore(&one.1, 33, &format!("RESTORE POINT P{n}"));
