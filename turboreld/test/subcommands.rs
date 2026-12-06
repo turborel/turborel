@@ -62,7 +62,9 @@ fn the_commands_run_as_a_process() {
 /// authority's file is. The server then serves over TLS, and a client
 /// that names no `tls_mode`, so `verify-full`, trusting that file,
 /// connects as its owner by name or by address. Run again, it refuses,
-/// as the files are there. It refuses a database kept in memory.
+/// as the files are there. It refuses a database kept in memory. Asked
+/// for certificates of no years (RULES.md D3927), it refuses, saying so,
+/// and makes no file.
 #[test]
 fn tls_init_lets_the_first_connection_verify_the_server() {
     let scratch = Scratch::new("turboreld-tls-init");
@@ -70,6 +72,9 @@ fn tls_init_lets_the_first_connection_verify_the_server() {
     let at = dir.display().to_string();
     let added = program(&["--dir", &at, "user", "add", "ANN", "--owner"], "ann's\n");
     assert!(added.status.success(), "{:?}", said(&added));
+    let none = program(&["--dir", &at, "tls", "init", "--valid-years", "0"], "");
+    assert!(!none.status.success() && said(&none).1.contains("--valid-years takes a whole number of years from 1, not 0"), "{:?}", said(&none));
+    assert!(turboreld::files(&dir).iter().all(|file| !file.exists()), "no file made");
     let made = program(&["--dir", &at, "tls", "init"], "");
     assert!(made.status.success(), "{:?}", said(&made));
     let [authority, chain, key] = turboreld::files(&dir);

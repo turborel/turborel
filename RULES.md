@@ -1533,6 +1533,8 @@ as the core of its verification approach (§8).
 | D3842 | A read of a shadow file looks each granule up once, and reads the blocks of a page's granules lying end to end in a side file with one read |
 | D3832 | A statement waiting for a lock gives its worker's permit up and takes it again after, so waiters as many as the workers never leave the holder without one to end its transaction |
 | D3851 | Each morsel finds the groups of frozen rows it reads by binary search of the directory, not by a filter of every group |
+| D3926 | A checkpoint comes due under STORAGE.MAX_BYTES once what it gives back is as much as the room the limit leaves free, and retention keeps no more of the log than that room |
+| D3927 | `tls init` makes certificates that hold two years unless `--valid-years` gives the whole years, by the cryptoperiod of a private authentication key |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -46003,6 +46005,101 @@ of several widths and gaps cut at several steps, both ways
 spans grow from a few hundred to sixteen thousand and checks that the
 reads stay within four binary searches, so a search made a scan of the
 groups again fails it.
+
+#### D3926. A checkpoint comes due under STORAGE.MAX_BYTES once what it gives back is as much as the room the limit leaves free, and retention keeps no more of the log than that room
+
+D3420 made a checkpoint due once the log since the last and the side
+files, counted thrice, took a quarter of the limit, and D3421 held
+retention to an eighth of it. Neither fraction was derived. Each split
+the limit between the data and the log by a choice, and the best split
+moves with how much of the limit the data takes. A database whose data
+was small checkpointed four times as often as its room needed, and one
+whose data nearly filled the limit, with less than a quarter given back
+since the last checkpoint and no room left, had its changes refused while
+no checkpoint came due to give the room back.
+
+The work on reclaiming room while writers go on was read first. An
+incremental collector must finish its cycle before the program it
+serves takes the free space left, and Baker (List processing in real
+time on a serial computer, CACM 21(4), 1978) paces it so that its work
+is done by the time the free space is gone, its work bounded by what it
+reclaims. Rosenblum and Ousterhout (The design and implementation of a
+log-structured file system, ACM TOCS 10(1), 1992) show the cost of
+reclaiming rising as the disk fills, as each pass then frees less, so a
+fixed share of the disk for the cleaner is wrong at both ends. The
+optimal checkpoint interval of Young (CACM 17(9), 1974) and Daly (FGCS
+22(3), 2006) weighs a checkpoint's cost against the work a failure
+loses. It was weighed and not taken, as under a limit the binding cost
+is room, not recovery time, which CHECKPOINT.AFTER_BYTES and
+AFTER_CHANGES already bound as the operator says.
+
+So a checkpoint is now due once what it gives back, the side files
+thrice and the log since the last, is some and at least the room the
+limit leaves free beside the files and the reserve
+(`Registry::checkpoint_owed`). The log grows in the room, so the rule
+has a checkpoint begin when half of the room free after the last is
+taken, and the writes that go on while it runs have as much room again
+as those that made it due. A checkpoint takes no longer than the
+writes before it took to fill their half, as it writes no more than
+those writes made dirty. A database with little data so checkpoints
+rarely, up to the operator's CHECKPOINT.AFTER_BYTES, and one whose data
+nearly fills the limit checkpoints as soon as it gives anything back, as
+only a checkpoint makes room there. That is the cost the log-structured
+work shows near a full disk, paid as checkpoints rather than as
+refusals. The reserve still holds what a checkpoint writes before it
+frees anything (D1482), so a checkpoint due always completes.
+
+Retention keeps the least of REPLICATION.RETAIN_BYTES and the room the
+limit leaves free as the checkpoint ends, measured while the log before
+it is still held (`Space::retained`). Once the log past what is kept is
+let go, at least as much room stays free as the log retained, so the
+log kept for members behind never takes more of the limit than it
+leaves for new data, and gives way first as the data grows. Together
+the two rules split the room the data leaves into the log retained, the
+log since the checkpoint and room left free, each bounded by the others,
+with no fraction of the limit chosen. Neither is a setting. The split
+follows the data, which is what the best value depended on, and the
+operator's bytes of CHECKPOINT.AFTER_BYTES and REPLICATION.RETAIN_BYTES
+stay the knobs, which the room only holds down. A share as a setting was
+weighed and not taken, as it would be a third knob over the same bytes
+whose best value still moved with the data. The unit tests make a
+checkpoint owed as what it gives back reaches the room free and not a
+byte before, none owed when nothing is given back though nothing is
+free, and retention held to the room left, none past the limit
+(`files/room/scratch/tests.rs`). The test of D3420 fills a database and
+sees a checkpoint taken within the limit, and that of D3421 sees
+retention held to a room of 20 bytes and told
+(`turborel-replication`'s `test/storage_bounds.rs`).
+
+#### D3927. `tls init` makes certificates that hold two years unless `--valid-years` gives the whole years, by the cryptoperiod of a private authentication key
+
+`turboreld tls init` made the authority's certificate and the server's
+hold ten years, a span chosen to spare a renewal with no source. The
+span is the site's policy, so `tls init` takes `--valid-years N`, a
+whole number from 1, and a value of 0, a negative one or none is
+refused, saying what it takes, before any file is made. A span that
+would end past 9999 is refused too, as a certificate's GeneralizedTime
+writes four digits of year (RFC 5280 §4.1.2.5.2).
+
+The default follows NIST SP 800-57 Part 1 Rev. 5, §5.3.6 and its
+Table 1, which suggest a cryptoperiod of one to two years for a private
+authentication key. The server's key is one, kept on its disk and used
+in every handshake. The authority's key signs once and is never written,
+so it bounds nothing, and the server's key sets the span. Two years, the
+longer end, is taken, as a database's own authority is renewed by hand,
+by removing its directory `tls` and running `tls init` again, and its
+file handed to clients again. The CA/Browser Forum's Baseline
+Requirements for publicly trusted server certificates, whose §1.2.2
+holds them to 200 days from 2026-03-15, falling to 47 by 2029, were
+weighed and not taken. They are for authorities that
+browsers trust and that renew by automation, not for an authority that
+a database's own clients trust by its file. A unit test sees the
+certificates' notAfter move with the years given, the default of two,
+the 28th kept for a day a month lacks, and the years past 9999 refused,
+and another the option parsed and its wrong values refused
+(`turboreld/src/certificates.rs`). The process test of `tls init` is
+refused years of 0 and makes no file (`turboreld`'s
+`test/subcommands.rs`).
 
 ## 2. Project layout
 

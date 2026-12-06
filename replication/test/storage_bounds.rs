@@ -11,7 +11,6 @@ use turborel::db::{Database, OpenOptions, Standby, StateSource};
 use turborel::diagnostics::{Diagnostics, Event, StorageBound};
 use turborel::disk::io::FileSystem;
 use turborel::disk::memory::MemoryFileSystem;
-use turborel::files::RETAINED_SHARE;
 use turborel::log::Lsn;
 use turborel_replication::driver::Unwatched;
 use turborel_replication::{Consensus, Driver, Fetching, Input, Output, PageDifferences, ReplicaId, StateTransfer, WholeFiles};
@@ -63,27 +62,30 @@ impl Consensus for Retained {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D3421, retention held to its share of the
-/// limit. Asked to keep 99 bytes of four records of 10 before the
-/// checkpoint, under a limit whose `RETAINED_SHARE` is 20 bytes, a
-/// checkpoint keeps two, as a retention of 20 does, and the database is
-/// told once, with what was kept and asked. A second checkpoint under the
+/// Verifies: [DESIGN] RULES.md D3421, D3926, retention held to the room
+/// the limit leaves free. Asked to keep 99 bytes of four records of 10
+/// before the checkpoint, under a limit that leaves 20 bytes free beside
+/// the database's files and reserve, a checkpoint keeps two, as a
+/// retention of 20 does, and the database is told once, with what was
+/// kept and asked. A second checkpoint under the
 /// same bound tells nothing more. Regression test (R-TEST-7).
 /// REPLICATION.RETAIN_BYTES, 256 MiB by default, was kept whatever the
 /// limit, so a member's log alone could fill it.
 #[test]
-fn retention_keeps_its_share_of_the_limit_and_says_so() {
+fn retention_keeps_the_room_left_free_and_says_so() {
     let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
     let told = Told::default();
-    let max = 20 * RETAINED_SHARE;
-    let db = capped(&fs, "/db", &told, max);
+    let db = capped(&fs, "/db", &told, 0);
+    let space = db.space().unwrap();
+    let max = space.used + space.reserve + 20;
+    db.set_setting("STORAGE.MAX_BYTES", &number(max)).unwrap();
     let kept = Arc::new(Mutex::new(Vec::new()));
     let mut held = parts(Box::new(Retained(Arc::clone(&kept))), Arc::new(Stepping), Arc::new(Unwatched));
     (held.records, held.retain_bytes) = (vec![turborel_replication::Record::from(vec![0_u8; 10]); 4], 99);
     let driver = Driver::new(held);
     driver.share_room(&db);
     driver.log().truncate_before(Lsn(5)).unwrap();
-    assert_eq!(*kept.lock().unwrap(), vec![Lsn(2)], "the records past the share let go");
+    assert_eq!(*kept.lock().unwrap(), vec![Lsn(2)], "the records past the room let go");
     driver.share_room(&db);
     assert_eq!(told.bounds(), vec![StorageBound::Retained { kept: 20, asked: 99, max }]);
     driver.log().truncate_before(Lsn(5)).unwrap();
