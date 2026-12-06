@@ -9,8 +9,8 @@
 //! groups read in place and its strings' ASCII read once a vector
 //! (D1347), the patterns matched as steps (D1444), the rest of a loop
 //! that stops among them (D4030), the scan of a word at a time for
-//! where such a loop stops (D4031), and its test of a word for the leads
-//! it stops at (D4032).
+//! where such a loop stops (D4031), its test of a word for the leads it
+//! stops at (D4032), and the walk of the steps in one loop (D4033).
 
 use super::{Mutation, Package};
 
@@ -65,8 +65,11 @@ const STOPS: &str = "regex::dfa::tests::a_scan_that_can_match_nothing_more_stops
 /// The unit test of a program of few ways.
 const FEW_WAYS: &str = "regex::bounded::tests::a_program_of_few_ways_keeps_no_mark_and_finds_the_same";
 
+/// The unit test of the walk of literals and optional groups.
+const WALKED: &str = "regex::onepass::tests::literals_and_optional_groups_are_walked_as_the_matcher_of_threads_takes_them";
+
 /// The mutations of regular expression functions over vectors, in the order they run.
-pub const REGEX_VECTORS: [Mutation; 56] = [
+pub const REGEX_VECTORS: [Mutation; 60] = [
     Mutation {
         name: "regex-entries-translated-unread",
         package: Package::Core,
@@ -626,5 +629,45 @@ pub const REGEX_VECTORS: [Mutation; 56] = [
         replacement: "    word.wrapping_sub(ONES) & HIGHS",
         integration: &[],
         unit: &[WORD_MARKED],
+    },
+    Mutation {
+        name: "regex-steps-literal-word-unchecked",
+        package: Package::Core,
+        breaks: "a literal of a word or less is taken wherever the text holds a word, its octets never compared (D4033)",
+        file: "src/regex/onepass.rs",
+        original: "        if u64::from_le_bytes(*word) & literal.mask != literal.head {",
+        replacement: "        if false {",
+        integration: &[],
+        unit: &[WALKED],
+    },
+    Mutation {
+        name: "regex-steps-literal-past-a-word-unread",
+        package: Package::Core,
+        breaks: "a literal longer than a word is taken of its first word alone (D4033)",
+        file: "src/regex/onepass.rs",
+        original: "        if literal.octets.len() <= WORD {",
+        replacement: "        if literal.octets.len() <= WORD.saturating_add(4) {",
+        integration: &[],
+        unit: &[WALKED],
+    },
+    Mutation {
+        name: "regex-steps-way-not-kept",
+        package: Package::Core,
+        breaks: "an optional group taken keeps no way to come back to, so a step that fails after it fails the match (D4033)",
+        file: "src/regex/onepass.rs",
+        original: "                                *way = (n, at);\n                                kept = kept.saturating_add(1);",
+        replacement: "                                *way = (n, at);",
+        integration: &[],
+        unit: &[WALKED],
+    },
+    Mutation {
+        name: "regex-steps-group-kept-past-going-back",
+        package: Package::Core,
+        breaks: "a group passed over on going back keeps the bounds it was taken with (D4033)",
+        file: "src/regex/onepass.rs",
+        original: "            if let Some(Step::Maybe(steps)) = self.steps.get(maybe) {\n                unset(steps, slots);\n            }",
+        replacement: "            let _ = maybe;",
+        integration: &[],
+        unit: &[WALKED],
     },
 ];

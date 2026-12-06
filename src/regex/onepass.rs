@@ -34,6 +34,13 @@
 //!   matches, as each stops before that character, where `$` fails.
 //! - `Save`: a group's bound, at the position.
 //!
+//! \[DESIGN\] (RULES.md D4033) The steps are walked in one loop, a step
+//! and a position its state. An optional group taken keeps its step and
+//! position as a way to come back to, at most `MAYBES` of them, and a
+//! step that fails goes back to the last kept and passes over its group.
+//! A literal's first eight octets are compared with a word of the text at
+//! once (`Literal`).
+//!
 //! It is the one-pass matcher of RE2 (Cox, "Regular Expression Matching
 //! in the Wild", 2010), whose next octet tells the one way on, and the
 //! acceleration of a state that loops on all but a few octets by a
@@ -79,7 +86,7 @@ enum Step {
     /// `$` of the string.
     End,
     /// These octets.
-    Octets(Vec<u8>),
+    Octets(Literal),
     /// These steps, `Octets` and `Save` alone, or none.
     Maybe(Vec<Step>),
     /// A loop of every character but these octets, at least one if
@@ -92,6 +99,33 @@ enum Step {
     /// The position kept in this slot.
     Save(usize),
 }
+
+/// The octets of a literal, and its first eight or fewer as a word to
+/// compare at once (`taken`), with a mask of the octets they fill.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Literal {
+    /// Its octets.
+    octets: Vec<u8>,
+    /// Its first octets, up to `WORD`, as a word read in order of octets,
+    /// the rest 0.
+    head: u64,
+    /// Each octet of `head` its literal fills all ones, the rest 0.
+    mask: u64,
+}
+
+impl Literal {
+    /// The literal of `octets`.
+    fn of(octets: Vec<u8>) -> Literal {
+        let (mut head, mut mask) = ([0_u8; WORD], [0_u8; WORD]);
+        for ((h, m), &octet) in head.iter_mut().zip(mask.iter_mut()).zip(&octets) {
+            (*h, *m) = (octet, u8::MAX);
+        }
+        Literal { head: u64::from_le_bytes(head), mask: u64::from_le_bytes(mask), octets }
+    }
+}
+
+/// The octets of a word compared at once.
+const WORD: usize = 8;
 
 /// A pattern compiled to steps (see the module).
 #[derive(Debug, Clone)]
@@ -132,81 +166,100 @@ impl OnePass {
     /// As reading `text` fails.
     pub(super) fn search<T: Text + ?Sized>(&self, (text, octets): (&T, &[u8]), from: usize, slots: &mut [Option<usize>]) -> Result<bool> {
         slots.fill(None);
-        Ok(from == 0 && self.from(0, (&Read { text, octets }, 0), slots)?)
+        Ok(from == 0 && self.walk(&Read { text, octets }, slots)?)
     }
 
-    /// Whether the steps from `first` match `read` at `at`.
-    fn from<T: Text + ?Sized>(&self, first: usize, (read, mut at): (&Read<'_, T>, usize), slots: &mut [Option<usize>]) -> Result<bool> {
+    /// \[DESIGN\] (RULES.md D1444, D4033) Whether the steps match `read`
+    /// from its start. They are walked in one loop, each step once a way.
+    /// An optional group is taken where its octets are next, and the step
+    /// and position kept, so a later step that fails goes back to the last
+    /// group taken and passes over it, its bounds unset. That is a way of
+    /// the matcher that goes back, kept as state of the walk rather than
+    /// as a call, and at most `MAYBES` are kept at once.
+    fn walk<T: Text + ?Sized>(&self, read: &Read<'_, T>, slots: &mut [Option<usize>]) -> Result<bool> {
         let text = read.octets;
-        for (n, step) in self.steps.iter().enumerate().skip(first) {
-            match step {
-                Step::Start => {
-                    if at != 0 {
-                        return Ok(false);
+        let mut ways = [(0_usize, 0_usize); MAYBES];
+        let mut kept = 0_usize;
+        let (mut n, mut at) = (0_usize, 0_usize);
+        loop {
+            let Some(step) = self.steps.get(n) else { return Ok(true) };
+            let held = match step {
+                Step::Start => at == 0,
+                Step::End => at == text.len(),
+                Step::Octets(literal) => {
+                    if let Some(after) = taken(literal, text, at) {
+                        at = after;
+                        true
+                    } else {
+                        false
                     }
                 }
-                Step::End => {
-                    if at != text.len() {
-                        return Ok(false);
+                Step::Maybe(steps) => {
+                    match took(steps, text, at, slots) {
+                        Some(after) => {
+                            if let Some(way) = ways.get_mut(kept) {
+                                *way = (n, at);
+                                kept = kept.saturating_add(1);
+                            }
+                            at = after;
+                        }
+                        None => unset(steps, slots),
                     }
+                    true
                 }
-                Step::Octets(octets) => match taken(octets, text, at) {
-                    Some(after) => at = after,
-                    None => return Ok(false),
-                },
-                Step::Maybe(steps) => return self.maybe((steps, n), (read, at), slots),
                 Step::Run { stops, least } => {
                     let end = run(stops, text.get(at..).unwrap_or_default()).map_or(text.len(), |past| at.saturating_add(past));
-                    if *least && end == at {
-                        return Ok(false);
-                    }
+                    let fits = !(*least && end == at);
                     at = end;
+                    fits
                 }
                 Step::Rest { stops, least } => {
-                    if !rests(read, at, (stops.as_ref(), *least))? {
-                        return Ok(false);
-                    }
+                    let fits = rests(read, at, (stops.as_ref(), *least))?;
                     at = text.len();
+                    fits
                 }
-                Step::Save(slot) => set(slots, *slot, Some(at)),
-            }
-        }
-        Ok(true)
-    }
-
-    /// Whether the optional `steps`, the `n`th, and the steps after it
-    /// match `read` at `at`. They are taken first, then passed over.
-    fn maybe<T: Text + ?Sized>(
-        &self,
-        (steps, n): (&[Step], usize),
-        (read, at): (&Read<'_, T>, usize),
-        slots: &mut [Option<usize>],
-    ) -> Result<bool> {
-        let next = n.saturating_add(1);
-        let mut after = Some(at);
-        for step in steps {
-            after = after.and_then(|here| match step {
-                Step::Octets(octets) => taken(octets, read.octets, here),
                 Step::Save(slot) => {
-                    set(slots, *slot, Some(here));
-                    Some(here)
+                    set(slots, *slot, Some(at));
+                    true
                 }
-                Step::Start | Step::End | Step::Maybe(_) | Step::Run { .. } | Step::Rest { .. } => None,
-            });
-        }
-        let taken = match after {
-            Some(after) => self.from(next, (read, after), slots)?,
-            None => false,
-        };
-        if taken {
-            return Ok(true);
-        }
-        for step in steps {
-            if let Step::Save(slot) = step {
-                set(slots, *slot, None);
+            };
+            if held {
+                n = n.saturating_add(1);
+                continue;
             }
+            let Some(back) = kept.checked_sub(1) else { return Ok(false) };
+            let Some(&(maybe, was)) = ways.get(back) else { return Ok(false) };
+            if let Some(Step::Maybe(steps)) = self.steps.get(maybe) {
+                unset(steps, slots);
+            }
+            (kept, n, at) = (back, maybe.saturating_add(1), was);
         }
-        self.from(next, (read, at), slots)
+    }
+}
+
+/// Where the optional `steps` end in `text` if they are taken at `at`,
+/// the bounds they keep set in `slots`.
+fn took(steps: &[Step], text: &[u8], at: usize, slots: &mut [Option<usize>]) -> Option<usize> {
+    let mut after = at;
+    for step in steps {
+        after = match step {
+            Step::Octets(literal) => taken(literal, text, after)?,
+            Step::Save(slot) => {
+                set(slots, *slot, Some(after));
+                after
+            }
+            Step::Start | Step::End | Step::Maybe(_) | Step::Run { .. } | Step::Rest { .. } => return None,
+        };
+    }
+    Some(after)
+}
+
+/// Unsets the bounds the optional `steps` keep in `slots`.
+fn unset(steps: &[Step], slots: &mut [Option<usize>]) {
+    for step in steps {
+        if let Step::Save(slot) = step {
+            set(slots, *slot, None);
+        }
     }
 }
 
@@ -244,10 +297,21 @@ fn set(slots: &mut [Option<usize>], slot: usize, at: Option<usize>) {
     }
 }
 
-/// Where `octets` end in `text` if they are there at `at`.
-fn taken(octets: &[u8], text: &[u8], at: usize) -> Option<usize> {
-    let end = at.checked_add(octets.len())?;
-    (text.get(at..end)? == octets).then_some(end)
+/// \[DESIGN\] (RULES.md D4033) Where `literal` ends in `text` if it is
+/// there at `at`. Its first octets, up to a word of eight, are compared at
+/// once with a word of the text where the text holds one, and any past
+/// them then one by one, so a short literal costs no call.
+fn taken(literal: &Literal, text: &[u8], at: usize) -> Option<usize> {
+    let end = at.checked_add(literal.octets.len())?;
+    if let Some(word) = text.get(at..).and_then(<[u8]>::first_chunk::<WORD>) {
+        if u64::from_le_bytes(*word) & literal.mask != literal.head {
+            return None;
+        }
+        if literal.octets.len() <= WORD {
+            return Some(end);
+        }
+    }
+    (text.get(at..end)? == literal.octets.as_slice()).then_some(end)
 }
 
 /// Where in `text` the first of `stops` is.
@@ -315,9 +379,11 @@ fn octets(c: char, steps: &mut Vec<Step>) {
     let mut utf8 = [0_u8; 4];
     let encoded = c.encode_utf8(&mut utf8).as_bytes();
     if let Some(Step::Octets(last)) = steps.last_mut() {
-        last.extend_from_slice(encoded);
+        let mut octets = std::mem::take(&mut last.octets);
+        octets.extend_from_slice(encoded);
+        *last = Literal::of(octets);
     } else {
-        steps.push(Step::Octets(encoded.to_vec()));
+        steps.push(Step::Octets(Literal::of(encoded.to_vec())));
     }
 }
 
@@ -356,7 +422,7 @@ fn alone(steps: &[Step], at: usize) -> bool {
     let next = steps.iter().skip(at.saturating_add(1)).find(|step| !matches!(step, Step::Save(_)));
     match steps.get(at) {
         Some(Step::Run { stops, .. }) => match next {
-            Some(Step::Octets(octets)) => octets.first().is_some_and(|first| stops.contains(first)),
+            Some(Step::Octets(literal)) => literal.octets.first().is_some_and(|first| stops.contains(first)),
             Some(Step::End) | None => true,
             Some(Step::Rest { least, .. }) => !*least,
             Some(Step::Start | Step::Maybe(_) | Step::Run { .. } | Step::Save(_)) => false,

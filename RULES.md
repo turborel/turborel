@@ -1574,6 +1574,7 @@ as the core of its verification approach (§8).
 | D4030 | A greedy loop of any class before the string's end is a step of a pattern matched in one pass, taking the rest if no later character is one the class leaves out |
 | D4031 | The scan for a character a loop stops at reads its octets a word of eight at a time, judging one at a time only a word that may hold one |
 | D4032 | A word is judged an octet at a time for a character past ASCII a loop stops at only if it holds one of at most four leads of such characters, each found by a test for a byte equal to it |
+| D4033 | The steps of a pattern matched in one pass are walked in one loop, an optional group taken kept as a way to come back to, and a literal's first word compared at once |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -47537,6 +47538,44 @@ without. The scan's test of D4031 holds its stops to one a character at
 a time over texts of every newline and characters past ASCII. Mutations
 test no lead, take a set of five leads as few, and leave the complement
 out of the test for a zero octet.
+
+#### D4033. The steps of a pattern matched in one pass are walked in one loop, an optional group taken kept as a way to come back to, and a literal's first word compared at once
+
+The steps of D1444 were walked by a call for the steps from a position,
+which called itself for the steps after an optional group, first with
+the group taken and then passed over. Each text of a link's pattern so
+went two calls deep, and each literal was compared by a call to compare
+memory, for a literal of three or four octets.
+
+The one-pass matcher (Cox, "Regular Expression Matching in the Wild",
+2010) runs as a loop whose state is where it is in the program and in
+the text, and needs no stack, as its next octet tells the one way on. An
+optional group of these steps is not quite so, as it may overlap a loop
+after it, so the matcher that goes back (D1188) is kept, its ways kept as
+state of the loop rather than as calls. The walk is one loop over the
+steps, a step and a position its state. An optional group taken where
+its octets are next keeps its step and the position before it, and a
+step that fails goes back to the last kept, unsets the group's bounds and
+passes over it. No more than `MAYBES` are ever kept (D3938), so they sit
+in an array of that many and the walk allocates nothing. What it finds,
+and every group, is what the calls found, the way that takes a group
+tried first.
+
+A literal now keeps its first eight octets as a word and a mask of the
+octets they fill (`Literal`). Where the text holds a word from the
+position, the word is read and compared under the mask at once, and a
+literal of eight octets or fewer needs no more. A longer one compares
+the rest as before, and so does a text that ends within a word.
+
+The unit test finds literals of one to twelve octets with a word of the
+text past them and short of one, and fails them where any one octet
+differs or the text ends within them. It holds the walk to the matcher
+of threads on optional groups that must be passed over, one after
+another and the last taken first. The tests of D1444 and D4030 hold the
+steps to that matcher over their patterns and texts and over 3000 made
+at random. Mutations take a short literal unread, read a long one by its
+first word alone, keep no way to come back to, and keep a group's bounds
+when it is passed over on going back.
 
 ## 2. Project layout
 
