@@ -66,7 +66,7 @@ pub(super) struct Unit {
 /// not in the order of their first rows.
 enum Piece {
     Run(Run),
-    Second(Made),
+    Second(Box<Made>),
     Unordered,
 }
 
@@ -246,7 +246,7 @@ fn sub_merged(grouping: &Grouping, (held, wave): (Option<&Arc<Made>>, &[Arc<Made
     }
     let Some(outer) = grouping.outer.as_ref().filter(|outer| outer.tabled(&table)) else { return Ok(Piece::Unordered) };
     let second = outer.sub_table(table, (runner, &grouping.seed))?;
-    second.ok_or_else(|| broken("a second grouping made in a table reads no batch"))?.frozen().map(Piece::Second)
+    second.ok_or_else(|| broken("a second grouping made in a table reads no batch"))?.frozen().map(|made| Piece::Second(Box::new(made)))
 }
 
 /// Each partition's groups finished, of the `pieces` its `units` gave
@@ -290,7 +290,7 @@ fn partition_run(
     for piece in pieces {
         match piece {
             Piece::Run(run) => return Ok(run),
-            Piece::Second(made) => seconds.push(made),
+            Piece::Second(made) => seconds.push(*made),
             Piece::Unordered => return merged_whole(grouping, unit.part, (taken, wave), runner),
         }
     }

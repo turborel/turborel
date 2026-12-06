@@ -102,6 +102,7 @@ mod join_estimates;
 mod join_table;
 mod joins;
 mod kernels;
+mod key_rows;
 mod lane_parse;
 mod late;
 mod lateral_steps;

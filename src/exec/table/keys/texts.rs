@@ -43,6 +43,54 @@ const FIRST: usize = 1 << 10;
 /// much text.
 const MOST: usize = 1 << 20;
 
+/// \[DESIGN\] (RULES.md D3900) The octets of a text its words hold
+/// whole, four beside its length and eight in the second word, as the
+/// strings of Neumann and Freitag (CIDR 2020) keep a short string in
+/// place and the prefix of a long one. Texts compared no longer than this are equal
+/// as their words are, and no chunk is read. Of a longer one the words
+/// tell most texts apart before their chunks are read.
+pub(super) const INLINE: usize = 12;
+
+/// The octets of a text the first word holds beside its length.
+const PREFIX: usize = 4;
+
+/// The bits a text's length is shifted by in its first word.
+const LENGTH_SHIFT: u32 = 32;
+
+/// `octets` as strings compare padded, without their trailing spaces
+/// [X3.135-1986 §5.11 GR5].
+pub(super) fn unspaced(octets: &[u8]) -> &[u8] {
+    let end = octets.iter().rposition(|&octet| octet != b' ').map_or(0, |last| last.saturating_add(1));
+    octets.get(..end).unwrap_or(octets)
+}
+
+/// The words of `octets`, as `header` gives them of octets compared as
+/// they are.
+pub(super) fn header_of(octets: &[u8]) -> [u64; 2] {
+    let word = |from: usize, to: usize| {
+        let mut bytes = [0_u8; 8];
+        let part = octets.get(from..to.min(octets.len())).unwrap_or_default();
+        bytes.iter_mut().zip(part).for_each(|(byte, &octet)| *byte = octet);
+        u64::from_le_bytes(bytes)
+    };
+    let length = u64::try_from(octets.len()).unwrap_or(u64::MAX).checked_shl(LENGTH_SHIFT).unwrap_or(0);
+    [length | word(0, PREFIX), word(PREFIX, INLINE)]
+}
+
+/// \[DESIGN\] (RULES.md D3900) The words of `text` in a row: the length
+/// of the octets it is compared by, those of a lane compared unpadded or
+/// else without its trailing spaces, beside their first four, then the
+/// next eight. Octets past its length are 0.
+pub(super) fn header(text: &str, unpadded: bool) -> [u64; 2] {
+    let octets = if unpadded { text.as_bytes() } else { unspaced(text.as_bytes()) };
+    header_of(octets)
+}
+
+/// The length of the octets a text's first word tells.
+pub(super) fn compared_len(first: u64) -> usize {
+    usize::try_from(first.checked_shr(LENGTH_SHIFT).unwrap_or(0)).unwrap_or(usize::MAX)
+}
+
 /// Where a group's text lies, by its chunk and from where to where in it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 struct Span {
@@ -85,10 +133,24 @@ impl Chunks {
         texts
     }
 
-    /// Group `g`'s text.
+    /// Group `g`'s text. An empty one reads no chunk.
     pub(super) fn get(&self, g: usize) -> Option<&str> {
         let span = self.spans.get(g)?;
+        if span.from == span.to {
+            return Some("");
+        }
         self.buffers.get(index(span.chunk))?.get(index(span.from)..index(span.to))
+    }
+
+    /// \[DESIGN\] (RULES.md D3900) Group `g`'s text as its octets. A span
+    /// is of a text written whole, so where its characters begin is not
+    /// tested, and an empty one reads no chunk.
+    pub(super) fn octets(&self, g: usize) -> Option<&[u8]> {
+        let span = self.spans.get(g)?;
+        if span.from == span.to {
+            return Some(&[]);
+        }
+        self.buffers.get(index(span.chunk))?.as_bytes().get(index(span.from)..index(span.to))
     }
 
     /// Appends `text` as a new group's, and returns whether the lane can tell

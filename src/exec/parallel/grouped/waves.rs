@@ -146,7 +146,7 @@ type Frozen = Arc<Vec<Mutex<Option<Kept>>>>;
 /// rows, for the statement's thread to merge, or split among the
 /// partitions.
 enum Handed {
-    Whole(Made),
+    Whole(Box<Made>),
     Parted(Arc<Made>),
 }
 
@@ -327,7 +327,7 @@ fn grouped(
         // Entries written by partition lie in no order of their first rows, so none is frozen whole (RULES.md D1325).
         let few = apart.is_none() && few(still.load(Ordering::Relaxed), (table.len(), table.taken), degree);
         if forced.map_or(few, |named| named(m)) {
-            return table.frozen().map(Handed::Whole);
+            return table.frozen().map(|made| Handed::Whole(Box::new(made)));
         }
         table.made_by(PARTS, making.lanes(), fine_of(&making)).map(|made| Handed::Parted(Arc::new(made)))
     })

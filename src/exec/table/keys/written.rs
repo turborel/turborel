@@ -17,6 +17,7 @@ use crate::value::codec::{put_value, value};
 use crate::value::datetime::Moment;
 use crate::value::{Datetime, Value};
 
+use super::lane::NO_DATETIME;
 use super::{Chunks, Data, Keys, Lane};
 
 /// The tags of a lane's types, as written.
@@ -84,19 +85,21 @@ fn at<T: Copy>(items: &[T], g: usize, missing: T) -> T {
     items.get(g).copied().unwrap_or(missing)
 }
 
-impl Lane {
-    /// Appends the groups at `places`, and returns whether it could write
-    /// them.
-    fn put_groups(&self, places: &[u32], out: &mut Vec<u8>) -> bool {
+impl Keys {
+    /// Appends the `lane`th lane's groups at `places`, and returns whether
+    /// it could write them.
+    fn put_lane(&self, lane: usize, places: &[u32], out: &mut Vec<u8>) -> bool {
+        let Some(held) = self.lanes.get(lane) else { return false };
         let groups = || places.iter().map(|&i| crate::storage::mask::index(i));
-        out.put_u8(u8::from(self.unpadded));
-        groups().for_each(|g| out.put_u8(u8::from(self.is_null(g))));
-        match &self.data {
+        let word = |g: usize| if self.rows.is_null(g, lane) { 0 } else { self.rows.words_at(g, held.at).first().copied().unwrap_or(0) };
+        out.put_u8(u8::from(held.unpadded));
+        groups().for_each(|g| out.put_u8(u8::from(self.rows.is_null(g, lane))));
+        match &held.data {
             Data::Unset => out.put_u8(UNSET),
-            Data::Ints { units, scale } => {
+            Data::Ints { scale } => {
                 out.put_u8(INTS);
                 out.put_u32(*scale);
-                groups().for_each(|g| out.put_u64(at(units, g, 0).cast_unsigned()));
+                groups().for_each(|g| out.put_u64(word(g)));
             }
             Data::Floats(numbers) => {
                 out.put_u8(FLOATS);
@@ -104,11 +107,11 @@ impl Lane {
             }
             Data::Datetimes(datetimes) => {
                 out.put_u8(DATETIMES);
-                groups().for_each(|g| put_datetime(out, &at(datetimes, g, super::NO_DATETIME)));
+                groups().for_each(|g| put_datetime(out, &at(datetimes, g, NO_DATETIME)));
             }
-            Data::Bools(bools) => {
+            Data::Bools => {
                 out.put_u8(BOOLS);
-                groups().for_each(|g| out.put_u8(u8::from(at(bools, g, false))));
+                groups().for_each(|g| out.put_u8(u8::from(word(g) != 0)));
             }
             Data::Texts(texts) => {
                 out.put_u8(TEXTS);
@@ -127,37 +130,50 @@ impl Lane {
         }
         true
     }
+}
 
-    /// Reads a lane of `len` groups `put_groups` wrote.
-    fn read(reader: &mut Reader<'_>, len: usize) -> Result<Lane> {
-        let unpadded = reader.u8()? != 0;
-        let nulls = (0..len).map(|_| reader.u8().map(|b| b != 0)).collect::<Result<Vec<_>>>()?;
-        let data = match reader.u8()? {
-            UNSET => Data::Unset,
-            INTS => {
-                let scale = reader.u32()?;
-                Data::Ints { units: (0..len).map(|_| reader.u64().map(u64::cast_signed)).collect::<Result<_>>()?, scale }
+/// A lane read back, its nulls and the words of its integers or truth
+/// values, before the keys' rows are made of it.
+struct Read {
+    lane: Lane,
+    nulls: Vec<bool>,
+    words: Vec<u64>,
+}
+
+/// Reads a lane of `len` groups `put_lane` wrote.
+fn read_lane(reader: &mut Reader<'_>, len: usize) -> Result<Read> {
+    let unpadded = reader.u8()? != 0;
+    let nulls = (0..len).map(|_| reader.u8().map(|b| b != 0)).collect::<Result<Vec<_>>>()?;
+    let mut words = Vec::new();
+    let data = match reader.u8()? {
+        UNSET => Data::Unset,
+        INTS => {
+            let scale = reader.u32()?;
+            words = (0..len).map(|_| reader.u64()).collect::<Result<_>>()?;
+            Data::Ints { scale }
+        }
+        FLOATS => Data::Floats((0..len).map(|_| reader.u64().map(f64::from_bits)).collect::<Result<_>>()?),
+        DATETIMES => Data::Datetimes((0..len).map(|_| datetime(reader)).collect::<Result<_>>()?),
+        BOOLS => {
+            words = (0..len).map(|_| reader.u8().map(u64::from)).collect::<Result<_>>()?;
+            Data::Bools
+        }
+        TEXTS => Data::Texts(texts(reader, len)?),
+        VALUES => {
+            let (mut values, mut keys, mut ends) = (Vec::with_capacity(len), Vec::new(), Vec::with_capacity(len));
+            for _ in 0..len {
+                values.push(value(reader)?);
+                keys.extend_from_slice(reader.bytes()?);
+                ends.push(keys.len());
             }
-            FLOATS => Data::Floats((0..len).map(|_| reader.u64().map(f64::from_bits)).collect::<Result<_>>()?),
-            DATETIMES => Data::Datetimes((0..len).map(|_| datetime(reader)).collect::<Result<_>>()?),
-            BOOLS => Data::Bools((0..len).map(|_| reader.u8().map(|b| b != 0)).collect::<Result<_>>()?),
-            TEXTS => Data::Texts(texts(reader, len)?),
-            VALUES => {
-                let (mut values, mut keys, mut ends) = (Vec::with_capacity(len), Vec::new(), Vec::with_capacity(len));
-                for _ in 0..len {
-                    values.push(value(reader)?);
-                    keys.extend_from_slice(reader.bytes()?);
-                    ends.push(keys.len());
-                }
-                Data::Values { values, keys, ends }
-            }
-            tag => return Err(reader.corrupt(&format!("no lane of keys has tag {tag}"))),
-        };
-        let nulled = nulls.contains(&true);
-        let mut lane = Lane { unpadded, data, nulls, nulled, heap: 0, room: 0 };
-        lane.heap = lane.held();
-        Ok(lane)
-    }
+            Data::Values { values, keys, ends }
+        }
+        tag => return Err(reader.corrupt(&format!("no lane of keys has tag {tag}"))),
+    };
+    let nulled = nulls.contains(&true);
+    let mut lane = Lane { unpadded, data, nulled, ..Lane::default() };
+    lane.heap = lane.held();
+    Ok(Read { lane, nulls, words })
 }
 
 /// \[DESIGN\] (RULES.md D1255) Reads the texts of `len` groups as
@@ -197,17 +213,50 @@ impl Keys {
     /// whether every lane could write them.
     pub(in crate::exec) fn put_groups(&self, places: &[u32], out: &mut Vec<u8>) -> bool {
         out.put_u32(u32::try_from(self.lanes.len()).unwrap_or(u32::MAX));
-        self.lanes.iter().all(|lane| lane.put_groups(places, out))
+        (0..self.lanes.len()).all(|lane| self.put_lane(lane, places, out))
     }
 
-    /// Reads the keys of `len` groups `put_groups` wrote.
+    /// Reads the keys of `len` groups `put_groups` wrote, their rows made
+    /// of the lanes read.
     ///
     /// # Errors
     ///
     /// SQLCODE -916 if the bytes are not keys so written.
     pub(in crate::exec) fn read(reader: &mut Reader<'_>, len: usize) -> Result<Keys> {
         let width = crate::storage::mask::index(reader.u32()?);
-        Ok(Keys { lanes: (0..width).map(|_| Lane::read(reader, len)).collect::<Result<_>>()? })
+        let read = (0..width).map(|_| read_lane(reader, len)).collect::<Result<Vec<_>>>()?;
+        let mut keys = Keys::new(width);
+        let mut lanes = Vec::with_capacity(width);
+        let mut loose = Vec::with_capacity(width);
+        for Read { lane, nulls, words } in read {
+            lanes.push(lane);
+            loose.push((nulls, words));
+        }
+        keys.lanes = lanes;
+        keys.reformed();
+        keys.rows.grown(len);
+        for (lane, (nulls, words)) in loose.iter().enumerate() {
+            let Some(held) = keys.lanes.get(lane) else { continue };
+            let (at, count) = (held.at, held.form().words());
+            for g in 0..len {
+                if nulls.get(g).copied().unwrap_or(false) {
+                    keys.rows.set_null(g, lane);
+                    continue;
+                }
+                let row = words.get(g).map_or_else(
+                    || {
+                        let mut derived = [0_u64; 2];
+                        held.derived(g, &mut derived);
+                        derived
+                    },
+                    |&word| [word, 0],
+                );
+                for (n, &word) in row.iter().enumerate().take(count) {
+                    keys.rows.set(g, at.saturating_add(n), word);
+                }
+            }
+        }
+        Ok(keys)
     }
 }
 

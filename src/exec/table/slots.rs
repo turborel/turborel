@@ -90,6 +90,14 @@ impl Slots {
         Probe { found: None, length }
     }
 
+    /// \[DESIGN\] (RULES.md D3901) The group the first slot of `hash`'s
+    /// probe names, if any, read ahead of its probe so the line is on its
+    /// way while earlier probes run (`touch.rs`).
+    pub(super) fn first_of(&self, hash: u64) -> Option<u32> {
+        let slot = usize::try_from(self.start(hash)).ok().and_then(|at| self.slots.get(at)).copied()?;
+        (slot != EMPTY).then(|| u32::try_from(slot & u64::from(u32::MAX)).unwrap_or(0).wrapping_sub(1))
+    }
+
     /// Places group `group` of `hash`, the slots grown first if more than
     /// half of them would be full, each group placed again by `hashes`. It
     /// returns the probe's length.

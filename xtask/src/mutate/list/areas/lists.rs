@@ -48,7 +48,7 @@ pub(super) fn first() -> [&'static [Mutation]; 37] {
 
 /// The areas run after `last`, in order, in a list of their own as `last`
 /// holds no more.
-pub(super) fn closing() -> [&'static [Mutation]; 45] {
+pub(super) fn closing() -> [&'static [Mutation]; 46] {
     [
         &super::parameter_defaults::PARAMETER_DEFAULTS,
         &super::call_modes::CALL_MODES,
@@ -63,6 +63,7 @@ pub(super) fn closing() -> [&'static [Mutation]; 45] {
         &super::late::LATE,
         &super::group_table::GROUP_TABLE,
         &super::text_lanes::TEXT_LANES,
+        &super::key_rows::KEY_ROWS,
         &super::join_table::JOIN_TABLE,
         &super::join_build::JOIN_BUILD,
         &super::xxhash::XXHASH,

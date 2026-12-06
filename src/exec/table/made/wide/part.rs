@@ -16,6 +16,7 @@
 
 use super::super::super::slots::{MAX_PROBE, Slots};
 use super::super::super::{GroupTable, Key, Seed, narrow};
+use super::super::AHEAD;
 use super::{OWN, Segment, made_of};
 use crate::error::Result;
 use crate::exec::broken;
@@ -199,7 +200,11 @@ impl Part<GroupTable> {
     pub(super) fn looked_up(&mut self, rows: &[Handed], pass: &mut Pass<'_>) -> Result<()> {
         let mut slots = self.placed(rows.len(), pass);
         let (width, segments) = (self.own.keys.width(), pass.segments);
-        for &(hash, segment, place) in rows {
+        let mut touched = 0_u64;
+        for (n, &(hash, segment, place)) in rows.iter().enumerate() {
+            if let Some(&(ahead, ..)) = rows.get(n.saturating_add(AHEAD)).filter(|_| !*pass.keyed) {
+                touched ^= self.touch(&slots, ahead, segments);
+            }
             let made = made_of(segments, segment).ok_or_else(|| broken("a wave's Made a wide partition does not hold"))?;
             let key = Key::Group(&made.keys, index(place));
             let placed = pass.placed_by(hash, key, width);
@@ -215,7 +220,19 @@ impl Part<GroupTable> {
                 None => self.list(&mut slots, (hash, key), (segment, place), pass),
             }
         }
+        std::hint::black_box(touched);
         Ok(())
+    }
+
+    /// \[DESIGN\] (RULES.md D3901) Reads the slot a key of `hash` probes
+    /// first, where the group it names lies, and the first word of its row,
+    /// so the probe `AHEAD` keys later finds those lines on their way.
+    fn touch(&self, slots: &Slots, hash: u64, segments: &[Segment]) -> u64 {
+        let Some(&(segment, place)) = slots.first_of(hash).and_then(|g| self.lies.get(index(g))) else { return 0 };
+        if segment == OWN {
+            return self.own.keys.touched(index(place));
+        }
+        made_of(segments, segment).map_or(0, |made| made.keys.touched(index(place)))
     }
 
     /// \[DESIGN\] (RULES.md D1301) Itself split among the sub-parts that

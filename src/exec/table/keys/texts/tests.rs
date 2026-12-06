@@ -6,11 +6,10 @@
 
 use super::*;
 use crate::bytes::Reader;
-use crate::exec::table::keys::{Data, Keys, Lane};
+use crate::exec::table::keys::{Data, Keys};
 use crate::exec::table::{GroupTable, Key, Made, Seed, hash_values, narrow};
 use crate::functions::Registry;
 use crate::logical::AggCall;
-use crate::storage::Cell;
 use crate::value::Value;
 
 /// Where group `g`'s text lies in memory.
@@ -320,29 +319,29 @@ fn texts_read_back_lie_in_one_chunk_and_bytes_that_are_none_are_refused() {
 fn lanes_of_texts_are_appended_and_gathered_as_their_groups_were() {
     let mut scratch = Vec::new();
     let made = || {
-        let mut lane = Lane::default();
+        let mut keys = Keys::new(1);
         for g in 0_usize..50 {
             let text = format!("t{g} ");
-            lane.push(if g % 5 == 2 { Cell::Null } else { Cell::Text(&text) });
+            keys.push(Key::Values(&[if g % 5 == 2 { Value::Null } else { Value::Char(text.into()) }]));
         }
-        lane
+        keys
     };
     let (from, places) = (made(), [49_u32, 2, 0, 7, 31]);
-    let mut into = Lane::default();
-    into.push(Cell::Text("first"));
+    let mut into = Keys::new(1);
+    into.push(Key::Values(&[Value::Char("first".into())]));
     into.extend(&from, &places, false);
-    assert!(matches!(into.data, Data::Texts(_)));
+    assert!(matches!(into.lanes[0].data, Data::Texts(_)));
     let gathered = made().gathered(&places);
     for (at, &g) in places.iter().enumerate() {
-        let held = from.value(index(g));
-        assert_eq!(format!("{:?}", into.value(at.saturating_add(1))), format!("{held:?}"), "group {g} appended at {at}");
-        assert_eq!(format!("{:?}", gathered.value(at)), format!("{held:?}"), "group {g} gathered at {at}");
-        assert!(into.equal(at.saturating_add(1), Cell::Value(&held), &mut scratch) && gathered.equal(at, Cell::Value(&held), &mut scratch));
+        let held = from.values(index(g));
+        assert_eq!(format!("{:?}", into.values(at.saturating_add(1))), format!("{held:?}"), "group {g} appended at {at}");
+        assert_eq!(format!("{:?}", gathered.values(at)), format!("{held:?}"), "group {g} gathered at {at}");
+        assert!(into.equal(at.saturating_add(1), Key::Values(&held), &mut scratch) && gathered.equal(at, Key::Values(&held), &mut scratch));
     }
-    assert_eq!((into.nulls.len(), gathered.nulls.len()), (6, 5));
-    assert!(into.is_null(2) && !into.is_null(1), "the null appended is told");
-    assert!(gathered.is_null(1) && !gathered.is_null(0));
-    assert!(!into.equal(2, Cell::Text(""), &mut scratch), "a null is not the empty text in its place");
+    assert_eq!((into.rows.len, gathered.rows.len), (6, 5));
+    assert!(into.rows.is_null(2, 0) && !into.rows.is_null(1, 0), "the null appended is told");
+    assert!(gathered.rows.is_null(1, 0) && !gathered.rows.is_null(0, 0));
+    assert!(!into.equal(2, Key::Values(&[Value::Char(String::new().into())]), &mut scratch), "a null is not the empty text in its place");
 }
 
 /// Verifies: [DESIGN] (RULES.md D1411) Texts appended with their chunks shared

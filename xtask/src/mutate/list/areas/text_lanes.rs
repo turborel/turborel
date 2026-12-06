@@ -93,10 +93,10 @@ pub const TEXT_LANES: [Mutation; 8] = [
         name: "text-lane-null-not-told",
         package: Package::Core,
         breaks: "a lane of texts that takes a null from another lane does not tell that a group's may be null, so the null group reads as the empty text in its place (RULES.md D1255, D1274)",
-        file: "src/exec/table/keys.rs",
-        original: "            self.nulled |= other.nulled;",
+        file: "src/exec/table/keys/moved.rs",
+        original: "        self.nulled |= other.nulled;",
         replacement: "",
         integration: &[],
-        unit: &["exec::table::keys::texts::tests::lanes_of_texts_are_appended_and_gathered_as_their_groups_were", PATHS],
+        unit: &["exec::table::counted::tests::a_count_of_distinct_values_on_several_threads_is_that_of_its_rows"],
     },
 ];

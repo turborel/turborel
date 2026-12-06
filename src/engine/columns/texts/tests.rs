@@ -243,3 +243,40 @@ fn octets_that_are_no_text_give_no_column() {
     assert!(gathered(&TEXT, &[(&coded, Asked::Run(0, 40))]).is_none(), "a code of no entry");
     assert!(gathered(&TEXT, &[(&coded, Asked::At(&[39]))]).is_none(), "a code of no entry, read alone");
 }
+
+/// Texts alike in their parts, every tenth one text, which repeats.
+fn alike_repeating(n: u32) -> Vec<Value> {
+    values(n, |k| if k % 10 == 0 { "repeated@mail.example.com".to_owned() } else { format!("customer{k}@mail{}.example.com", k % 7) })
+}
+
+/// Verifies: [DESIGN] RULES.md D3902, texts coded by symbols decoded once
+/// a run. A chunk of texts coded by symbols whose rows repeat a text
+/// gives every row its text, the rows of one code string one entry, and
+/// the run codes from the first repeat on, rows before it their own
+/// entries still. A chunk none of whose rows repeats stays texts. Two
+/// chunks of one table share their entries across the run; two of tables
+/// apart share none, though their codes may be the same octets. MC/DC of
+/// a row's codes met before (entry shared) against not (decoded), and of
+/// the table kept against another.
+#[test]
+fn texts_coded_by_symbols_are_decoded_once_a_run() {
+    let repeating = chunk_of(&TEXT, &alike_repeating(300), (true, FSST));
+    let apart_rows = chunk_of(&TEXT, &alike(300), (true, FSST));
+    let once = gathered(&TEXT, &[(&repeating, Asked::Run(0, 300))]).unwrap();
+    let rows = read(&TEXT, &repeating, Asked::Run(0, 300));
+    assert_eq!(shown(&once), rows);
+    assert_eq!(entries(&once), Some(distinct(&rows).saturating_add(1)), "one entry a text, and the empty one of the nulls before");
+    let never = gathered(&TEXT, &[(&apart_rows, Asked::Run(0, 300))]).unwrap();
+    assert!(never.coded.is_none(), "no row repeats, so no codes");
+    // One table twice in a run: the second chunk's rows meet the first's.
+    let twice = gathered(&TEXT, &[(&apart_rows, Asked::Run(0, 50)), (&apart_rows, Asked::Run(0, 50))]).unwrap();
+    let both: Vec<String> = [read(&TEXT, &apart_rows, Asked::Run(0, 50)), read(&TEXT, &apart_rows, Asked::Run(0, 50))].concat();
+    assert_eq!(shown(&twice), both);
+    assert_eq!(entries(&twice), Some(50), "the second chunk's rows are the first's entries");
+    // Two tables apart, each chunk read whole: no entry is shared across them.
+    let other = chunk_of(&TEXT, &alike(300), (true, FSST));
+    let two = gathered(&TEXT, &[(&apart_rows, Asked::Run(0, 40)), (&other, Asked::At(&[1, 2, 3]))]).unwrap();
+    let expected: Vec<String> = [read(&TEXT, &apart_rows, Asked::Run(0, 40)), read(&TEXT, &other, Asked::At(&[1, 2, 3]))].concat();
+    assert_eq!(shown(&two), expected);
+    assert!(two.coded.is_none(), "rows of another table are decoded as their own");
+}

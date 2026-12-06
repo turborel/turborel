@@ -28,6 +28,8 @@
 
 use std::sync::Arc;
 
+mod alike;
+
 use super::encoded::{Body, between};
 use super::fsst::PAD;
 use super::packed::{dense, get, unpack_words};
@@ -110,6 +112,9 @@ pub(super) struct Gathered {
     /// left here, or nothing, is told by its place, and nothing is
     /// cleared from chunk to chunk.
     given: Vec<u32>,
+    /// \[DESIGN\] (RULES.md D3902) The codes of a table of symbols the run
+    /// has decoded, and the entry each was given (`alike.rs`).
+    seen: alike::Seen,
 }
 
 /// Adds `field` to `octets`, then spaces up to `pad` characters if given,
@@ -422,20 +427,21 @@ impl Chunk<'_> {
 
     /// \[DESIGN\] (RULES.md D1252, D1317) Adds the rows `asked` of texts
     /// coded by a table of symbols, each decoded through one block
-    /// (`fsst::Decoder`), added after the octets gathered and an entry of
-    /// its own. They are VARCHAR texts alone (`columns.rs`), so none is
+    /// (`fsst::Decoder`) and added after the octets gathered as an entry
+    /// of its own, but a row whose codes the run met before, which is
+    /// given their entry (`alike.rs`, RULES.md D3902). They are VARCHAR texts alone (`columns.rs`), so none is
     /// padded, and one asked padded gives none.
     fn symbols(&self, coded: &super::fsst::Coded<'_>, asked: Asked<'_>, pad: Option<usize>, into: &mut Gathered) -> Option<()> {
         if pad.is_some() {
             return None;
         }
         let mut decoder = coded.decoder();
+        into.seeing(coded, asked.count());
         asked.each(|n| {
             if self.is_null(n) {
                 return into.null();
             }
-            decoder.decode(coded.codes_of(n)?, &mut into.octets)?;
-            into.own()
+            into.coded_once(&mut decoder, coded.codes_of(n)?)
         })
     }
 }

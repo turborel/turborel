@@ -3,8 +3,10 @@
 
 use super::*;
 use crate::storage::mask::mask_of;
-use crate::storage::{Column, Ints};
+use crate::storage::{Column, Ints, Texts};
+use crate::value::Datetime;
 use crate::value::Decimal;
+use crate::value::datetime::Moment;
 
 /// The exact number of `units` at `scale`.
 fn exact(units: i128, scale: u32) -> Value {
@@ -49,22 +51,39 @@ fn key_of(v: &Value) -> Vec<u8> {
     out
 }
 
-/// Verifies: [DESIGN] (RULES.md D356) A lane holding any value finds it equal to
-/// another exactly as their keys' bytes are equal: 1, 1.0 and 1.00 alike, -0 as
-/// 0, two displacements of one instant alike, texts without their trailing
-/// spaces, a null equal to a null alone, values of two types never; and gives
-/// each group's value as it was first given.
+/// Keys of one lane, a group each of `values`.
+fn lane_of(values: &[Value]) -> Keys {
+    let mut keys = Keys::new(1);
+    for v in values {
+        keys.push(Key::Values(std::slice::from_ref(v)));
+    }
+    keys
+}
+
+/// Whether group `g` of `keys` equals `cell`, given as the one value of a key.
+fn equal_to(keys: &Keys, g: usize, cell: Cell<'_>, scratch: &mut Vec<u8>) -> bool {
+    keys.equal(g, Key::Values(&[cell.to_value()]), scratch)
+}
+
+/// Verifies: [DESIGN] (RULES.md D356, D3900) A lane holding any value finds it
+/// equal to another exactly as their keys' bytes are equal: 1, 1.0 and 1.00
+/// alike, -0 as 0, two displacements of one instant alike, texts without their
+/// trailing spaces, a null equal to a null alone, values of two types never;
+/// compared as a value, as a group of another table and as a group of keys of
+/// the same form by their rows; and gives each group's value as it was first
+/// given.
 #[test]
 fn lanes_equal_as_their_keys_bytes() {
     let values = tried();
     let mut scratch = Vec::new();
     for first in &values {
-        let mut lane = Lane::default();
-        lane.push(Cell::Value(first));
-        assert_eq!(format!("{:?}", lane.value(0)), format!("{first:?}"), "kept as given");
+        let lane = lane_of(std::slice::from_ref(first));
+        assert_eq!(format!("{:?}", lane.values(0)[0]), format!("{first:?}"), "kept as given");
         for other in &values {
-            let equal = lane.equal(0, Cell::Value(other), &mut scratch);
-            assert_eq!(equal, key_of(first) == key_of(other), "{first:?} against {other:?}");
+            let expected = key_of(first) == key_of(other);
+            assert_eq!(equal_to(&lane, 0, Cell::Value(other), &mut scratch), expected, "{first:?} against {other:?}");
+            let theirs = lane_of(std::slice::from_ref(other));
+            assert_eq!(lane.equal(0, Key::Group(&theirs, 0), &mut scratch), expected, "{first:?} against the group {other:?}");
         }
     }
 }
@@ -76,22 +95,17 @@ fn lanes_equal_as_their_keys_bytes() {
 #[test]
 fn a_lane_widens_to_values_once() {
     let mut scratch = Vec::new();
-    let mut lane = Lane::default();
-    for v in [Value::Null, exact(5, 0), exact(150, 2), Value::Char("x".into())] {
-        lane.push(Cell::Value(&v));
-    }
-    assert!(matches!(lane.data, Data::Values { .. }));
-    assert!(lane.equal(0, Cell::Null, &mut scratch));
-    assert!(lane.equal(1, Cell::Exact(5, 0), &mut scratch));
-    assert!(lane.equal(1, Cell::Exact(500, 2), &mut scratch));
-    assert!(lane.equal(2, Cell::Exact(15, 1), &mut scratch));
-    assert!(lane.equal(3, Cell::Text("x  "), &mut scratch));
-    assert_eq!(format!("{:?}", lane.value(2)), format!("{:?}", exact(150, 2)));
-    let mut ints = Lane::default();
-    ints.push(Cell::Null);
-    ints.push(Cell::Exact(7, 0));
-    assert!(matches!(ints.data, Data::Ints { scale: 0, .. }));
-    assert!(ints.equal(0, Cell::Null, &mut scratch) && !ints.equal(1, Cell::Null, &mut scratch));
+    let lane = lane_of(&[Value::Null, exact(5, 0), exact(150, 2), Value::Char("x".into())]);
+    assert!(matches!(lane.lanes[0].data, Data::Values { .. }));
+    assert!(equal_to(&lane, 0, Cell::Null, &mut scratch));
+    assert!(equal_to(&lane, 1, Cell::Exact(5, 0), &mut scratch));
+    assert!(equal_to(&lane, 1, Cell::Exact(500, 2), &mut scratch));
+    assert!(equal_to(&lane, 2, Cell::Exact(15, 1), &mut scratch));
+    assert!(equal_to(&lane, 3, Cell::Text("x  "), &mut scratch));
+    assert_eq!(format!("{:?}", lane.values(2)[0]), format!("{:?}", exact(150, 2)));
+    let ints = lane_of(&[Value::Null, exact(7, 0)]);
+    assert!(matches!(ints.lanes[0].data, Data::Ints { scale: 0 }));
+    assert!(equal_to(&ints, 0, Cell::Null, &mut scratch) && !equal_to(&ints, 1, Cell::Null, &mut scratch));
 }
 
 /// Verifies: [DESIGN] (RULES.md D356) A lane kept to its first groups gives back
@@ -100,24 +114,16 @@ fn a_lane_widens_to_values_once() {
 #[test]
 fn a_lane_truncated_keeps_its_first_groups() {
     let mut scratch = Vec::new();
-    for values in [vec!["a", "bb", "ccc"], vec!["a", "bb", "ccc"]] {
-        let mut texts = Lane::default();
-        for t in &values {
-            texts.push(Cell::Text(t));
-        }
-        texts.truncate(2);
-        assert!(texts.equal(1, Cell::Text("bb"), &mut scratch));
-        texts.push(Cell::Text("d"));
-        assert!(texts.equal(2, Cell::Text("d"), &mut scratch));
-    }
-    let mut held = Lane::default();
-    held.push(Cell::Value(&Value::Approx(1.5)));
-    held.push(Cell::Value(&exact(1, 0)));
-    held.push(Cell::Value(&Value::Char("long text".into())));
+    let mut texts = lane_of(&[Value::Char("a".into()), Value::Char("bb".into()), Value::Char("ccc".into())]);
+    texts.truncate(2);
+    assert!(equal_to(&texts, 1, Cell::Text("bb"), &mut scratch));
+    texts.push(Key::Values(&[Value::Char("d".into())]));
+    assert!(equal_to(&texts, 2, Cell::Text("d"), &mut scratch));
+    let mut held = lane_of(&[Value::Approx(1.5), exact(1, 0), Value::Char("long text".into())]);
     let before = held.bytes();
     held.truncate(1);
     assert!(held.bytes() < before);
-    assert!(held.equal(0, Cell::Approx(1.5), &mut scratch));
+    assert!(equal_to(&held, 0, Cell::Approx(1.5), &mut scratch));
 }
 
 /// Keys of one lane, a group each of `units` at `scale`, a null of none.
@@ -189,4 +195,133 @@ fn a_groups_hash_of_its_lanes_is_that_of_their_values() {
     }
     assert_eq!(keys.hash_of(0, &[0], &seed), keys.hash_of(3, &[1], &seed));
     assert_ne!(keys.hash_of(0, &[0], &seed), keys.hash_of(3, &[0], &seed));
+}
+
+/// Texts around the twelve octets a row's words hold whole, with and
+/// without trailing spaces, a null among them.
+fn texts_tried() -> Vec<Option<&'static str>> {
+    vec![
+        Some(""),
+        Some(" "),
+        Some("ab"),
+        Some("ab   "),
+        Some("abcdefghijkl"),
+        Some("abcdefghijkl "),
+        Some("abcdefghijkX"),
+        Some("abcdefghijklm"),
+        Some("abcdefghijklm   "),
+        Some("abcdefghijklX"),
+        Some("abcdXfghijklm"),
+        Some("é long text past twelve"),
+        None,
+    ]
+}
+
+/// Keys of one lane of the texts of `texts`, compared `unpadded` or not.
+fn texts_of(texts: &[Option<&str>], unpadded: bool) -> Keys {
+    let mut keys = Keys::new(1);
+    keys.lanes[0].unpadded = unpadded;
+    keys.reformed();
+    for text in texts {
+        keys.push(Key::Values(&[text.map_or(Value::Null, |t| Value::Char(t.into()))]));
+    }
+    keys
+}
+
+/// Verifies: [DESIGN] (RULES.md D3900, D1183) [X3.135-1986 §5.11 GR5] Texts
+/// are equal as they compare, padded without their trailing spaces and
+/// unpadded by every octet, whichever way a key is compared: by the words of
+/// two rows of one form, the twelve octets they hold whole and the octets
+/// past them read, by the words of one lane against a group's of the same
+/// form beside a lane of values, by its words against a batch's text, and by
+/// its cell against a value or a group whose lane holds values. Texts of
+/// twelve octets or fewer and longer ones that differ in their first twelve,
+/// in the thirteenth, and in their trailing spaces alone, the empty text and
+/// a null, are tried in each pair, so each condition of the compare of
+/// words, of lengths and of octets past twelve decides the answer alone.
+#[test]
+fn texts_compare_by_their_words_and_their_octets() {
+    let tried = texts_tried();
+    let mut scratch = Vec::new();
+    for unpadded in [false, true] {
+        let keys = texts_of(&tried, unpadded);
+        // Beside a lane of values, a row is compared a lane at a time, the
+        // texts by their own words.
+        let mut paired = Keys::new(2);
+        paired.lanes[0].unpadded = unpadded;
+        paired.reformed();
+        for text in &tried {
+            paired.push(Key::Values(&[text.map_or(Value::Null, |t| Value::Char(t.into())), exact(i128::MAX, 0)]));
+        }
+        let mut widened = texts_of(&tried, unpadded);
+        widened.push(Key::Values(&[exact(1, 0)]));
+        assert!(matches!(widened.lanes[0].data, Data::Values { .. }));
+        let text: String = tried.iter().map(|t| t.unwrap_or("")).collect();
+        let ends = tried.iter().scan(0, |end, t| {
+            *end += t.unwrap_or("").len();
+            Some(*end)
+        });
+        let nulls: Vec<bool> = tried.iter().map(Option::is_none).collect();
+        let column = Texts::new(text, ends.collect(), mask_of(&nulls));
+        let batch = Batch { columns: vec![Column::Texts(column)], rows: tried.len() };
+        for (g, mine) in tried.iter().enumerate() {
+            for (i, theirs) in tried.iter().enumerate() {
+                let expected = match (mine, theirs) {
+                    (None, None) => true,
+                    (Some(a), Some(b)) if unpadded => a == b,
+                    (Some(a), Some(b)) => a.trim_end_matches(' ') == b.trim_end_matches(' '),
+                    _ => false,
+                };
+                let case = format!("{mine:?} against {theirs:?}, unpadded {unpadded}");
+                assert_eq!(keys.equal(g, Key::Group(&keys, i), &mut scratch), expected, "rows: {case}");
+                assert_eq!(paired.equal(g, Key::Group(&paired, i), &mut scratch), expected, "lanes: {case}");
+                assert_eq!(keys.equal(g, Key::Row(&batch, &[0], i), &mut scratch), expected, "batch: {case}");
+                assert_eq!(keys.equal(g, Key::Group(&widened, i), &mut scratch), expected, "values: {case}");
+                assert_eq!(widened.equal(g, Key::Group(&keys, i), &mut scratch), expected, "of values: {case}");
+                let given = widened.values(i);
+                assert_eq!(keys.equal(g, Key::Values(&given), &mut scratch), expected, "a value: {case}");
+            }
+        }
+    }
+}
+
+/// Verifies: [DESIGN] (RULES.md D3900) A key of several lanes is one row of
+/// words, laid out again as a lane takes its type or turns into values, each
+/// other lane's words kept; and keys moved by rows, appended and gathered,
+/// hold every group's values and compare as they did. A lane of nulls alone
+/// has no words, and one that takes a type after its nulls holds them still.
+#[test]
+fn rows_are_laid_out_again_as_lanes_take_their_types() {
+    let rows = [
+        vec![Value::Null, exact(1, 0), Value::Char("first text past twelve".into()), Value::Approx(-0.0)],
+        vec![Value::Null, exact(2, 0), Value::Char("x".into()), Value::Approx(2.5)],
+        vec![instant(60, 0), exact(3, 0), Value::Null, Value::Bool(true)],
+        vec![instant(60, 120), exact(4, 0), Value::Char("x ".into()), Value::Null],
+    ];
+    let mut keys = Keys::new(4);
+    for row in &rows {
+        keys.push(Key::Values(row));
+    }
+    assert!(matches!(keys.lanes[3].data, Data::Values { .. }), "a number then a truth value");
+    let mut scratch = Vec::new();
+    for (g, row) in rows.iter().enumerate() {
+        assert_eq!(format!("{:?}", keys.values(g)), format!("{row:?}"), "group {g} as given");
+        assert!(keys.equal(g, Key::Values(row), &mut scratch));
+    }
+    let places = [3_u32, 1, 0, 2, 1];
+    let mut moved = Keys::new(4);
+    moved.extend(&keys, &places, false);
+    let mut again = Keys::new(4);
+    again.extend(&keys, &[0, 1, 2, 3], false);
+    let gathered = again.gathered(&places);
+    for (n, &i) in places.iter().enumerate() {
+        let i = usize::try_from(i).unwrap();
+        assert_eq!(format!("{:?}", moved.values(n)), format!("{:?}", rows[i]), "appended {n}");
+        assert_eq!(format!("{:?}", gathered.values(n)), format!("{:?}", rows[i]), "gathered {n}");
+        assert!(gathered.equal(n, Key::Group(&moved, n), &mut scratch), "gathered {n} as appended");
+        for j in 0..rows.len() {
+            assert_eq!(moved.equal(n, Key::Group(&keys, j), &mut scratch), i == j, "appended {n} against group {j}");
+        }
+    }
+    assert!(keys.equal(3, Key::Values(&[instant(60, 0), exact(4, 0), Value::Char("x".into()), Value::Null]), &mut scratch));
 }

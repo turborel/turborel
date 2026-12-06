@@ -21,9 +21,13 @@ fn keys_of(rows: usize, columns: usize, value: impl Fn(usize, usize) -> Value) -
     keys
 }
 
-/// What a lane holds, every bit of it, as a string.
-fn held(lane: &Lane) -> String {
-    format!("{} {:?} {:?}", lane.unpadded, lane.nulls, lane.data)
+/// What the `lane`th lane of `keys` holds, every bit of it and its words in
+/// each row, as a string.
+fn held(keys: &Keys, lane: usize) -> String {
+    let Some(of) = keys.lanes.get(lane) else { return String::new() };
+    let nulls: Vec<bool> = (0..keys.rows.len).map(|g| keys.rows.is_null(g, lane)).collect();
+    let words: Vec<&[u64]> = (0..keys.rows.len).map(|g| &keys.rows.words_at(g, of.at)[..of.form().words()]).collect();
+    format!("{} {nulls:?} {:?} {words:?}", of.unpadded, of.data)
 }
 
 /// The value of column `c` of row `n`: of each type a lane holds, a null
@@ -67,6 +71,7 @@ fn every_lane_is_read_back_as_written() {
     if let Some(lane) = keys.lanes.get_mut(4) {
         lane.unpadded = true;
     }
+    keys.reformed();
     let places: Vec<u32> = (0..300).collect();
     let mut read: Option<Keys> = None;
     for piece in places.chunks(128) {
@@ -75,15 +80,20 @@ fn every_lane_is_read_back_as_written() {
         let mut reader = Reader::new(&out, "keys");
         let back = Keys::read(&mut reader, piece.len()).unwrap();
         reader.finish().unwrap();
-        let empty = || Keys { lanes: back.lanes.iter().map(|lane| Lane { unpadded: lane.unpadded, ..Lane::default() }).collect() };
+        let empty = || {
+            let mut fresh = Keys::new(back.width());
+            fresh.lanes.iter_mut().zip(&back.lanes).for_each(|(lane, theirs)| lane.unpadded = theirs.unpadded);
+            fresh.reformed();
+            fresh
+        };
         let whole = read.get_or_insert_with(empty);
         whole.extend(&back, &(0..u32::try_from(piece.len()).unwrap()).collect::<Vec<_>>(), false);
     }
     let read = read.unwrap();
     assert!(matches!(keys.lanes.get(5).map(|l| &l.data), Some(Data::Values { .. })), "a number past 64 bits made values");
     assert!(matches!(keys.lanes.get(6).map(|l| &l.data), Some(Data::Unset)), "a lane of nulls alone");
-    for (c, (lane, back)) in keys.lanes.iter().zip(&read.lanes).enumerate() {
-        assert_eq!(held(back), held(lane), "lane {c}");
+    for c in 0..keys.width() {
+        assert_eq!(held(&read, c), held(&keys, c), "lane {c}");
     }
     let mut out = Vec::new();
     assert!(keys.put_groups(&[5, 9], &mut out));

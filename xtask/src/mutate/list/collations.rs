@@ -252,11 +252,14 @@ pub const COLLATIONS: [Mutation; 54] = [
         name: "unpadded-key-equal",
         package: Package::Core,
         breaks: "a grouping's table compares the strings of a column grouped unpadded as padded (D1183)",
-        file: "src/exec/table/keys.rs",
-        original: "            return mine == theirs;",
-        replacement: "            return trimmed(mine) == trimmed(theirs);",
+        file: "src/exec/table/keys/texts.rs",
+        original: "let octets = if unpadded { text.as_bytes() } else { unspaced(text.as_bytes()) };",
+        replacement: "let octets = unspaced(text.as_bytes());",
         integration: &["unpadded_collations::grouping_and_extremes_are_unpadded_8_2"],
-        unit: &["exec::table::tests::keys_grouped_unpadded_tell_trailing_spaces_apart"],
+        unit: &[
+            "exec::table::tests::keys_grouped_unpadded_tell_trailing_spaces_apart",
+            "exec::table::keys::tests::texts_compare_by_their_words_and_their_octets",
+        ],
     },
     Mutation {
         name: "unpadded-read-of-any",

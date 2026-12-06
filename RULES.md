@@ -1521,6 +1521,9 @@ as the core of its verification approach (§8).
 | D3840 | XXH3's checksums run their stripes on the kernels a database registers, of files, spill areas and pages kept in memory, digests unchanged |
 | D3841 | A missed page is read over the frame's reused buffer, checked there and its content moved to the front, so a miss allocates and copies nothing more |
 | D3842 | A read of a shadow file looks each granule up once, and reads the blocks of a page's granules lying end to end in a side file with one read |
+| D3900 | A table's grouping keys are rows of words, a text's length and first twelve octets among them, compared and moved a row at once |
+| D3901 | A merge reads the slot and the key row a probe reads first some keys ahead of it |
+| D3902 | A run's texts coded by one table of symbols are decoded once for each distinct code string |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -30536,6 +30539,117 @@ partitions take of it, that a lane never writes to a chunk it shares,
 and that partitions holding shared chunks are spilled and read back
 whole. Mutations keep every chunk whatever is taken of it, and count
 no octet into the wave's sums.
+
+#### D3900. A table's grouping keys are rows of words, a text's length and first twelve octets among them, compared and moved a row at once
+
+A table's keys were held a lane a column (D356), each lane a vector of
+its type and a vector of null flags. A merge of a morsel's groups into a
+partition (D1275, D1301) compares each key it meets with a group's of
+the partition, so a key of three columns read three vectors of the
+group, each a line of its own, and each text was read where it lies in
+its chunk to be compared at all. Of a grouping of many groups, past the
+caches, each read is a miss. A profile of the high-cardinality queries
+of the analytic benchmark put the merge's compares of keys and the
+first reads of their texts at the top. Most of those texts are empty,
+and the empty text was read from its chunk too.
+
+Now a table's keys are rows of words (`keys/rows.rs`). A row begins with
+a bit a column, set where the group's value of it is null, and then
+holds each column's words in the columns' order. An integer takes one
+word, its units, and so do an approximate number, its canonical bits as
+D357 hashes them, a datetime, its instant, and a truth value. A text
+takes two. The first holds its length as compared, without its trailing
+spaces unless the lane groups unpadded (D1183), and its first four
+octets; the second holds its next eight. This is the inline prefix of
+the strings of Neumann and Freitag (CIDR 2020), which tells most texts
+apart, and
+the empty text whole, with no read of where the text lies. A lane of
+values (D356) or of nulls alone takes no word. A null's words are 0.
+So two rows of one form whose words are equal hold equal keys but for
+the octets of their texts past twelve, which are compared where they
+lie, with no check of a character's bounds, as octets equal are texts
+equal. Row-major keys follow the hash tables of vectorized and compiled
+engines alike (Kersten et al., "Everything You Always Wanted to Know
+About Compiled and Vectorized Queries But Were Afraid to Ask", VLDB
+2018) and the row layout of morsel-driven aggregation (Leis et al.,
+SIGMOD 2014). A probe that meets a group reads one line for its key.
+
+A key of a group of another table of the same form is compared a row at
+once (`keys/equal.rs`). A merge, whose Made and partition hold keys of
+one query, meets that case alone. A batch's row is compared a lane at a
+time, an integer of the lane's scale by its word (D1274) and a text by
+the two words its octets give. Any other is compared by its cell, as
+before. Rows of one form are moved whole (`keys/moved.rs`), appended
+from another table's, put in another order, or placed (D1313). What a
+lane holds beside its words moves with them, texts in chunks (D1255,
+D1411), approximate numbers and datetimes as their values, and values
+as they are.
+
+A lane's form is set by its first value not null, and a lane turns into
+values once (D356). Each change lays the rows out anew (`Rows::relaid`),
+every other lane's words moved as they are and the changed lane's
+written of what it holds. So a table lays its rows out at most twice a
+lane. The format a spill writes keys in is unchanged (D1226). The words
+are written of what each lane holds, and read back into rows.
+
+Rejected. Keeping lanes and adding a hash compare before the keys, as
+the hash already is. A probe compares a group's key only once their
+hashes' high halves match (D1275), so the compares left are those of
+equal keys, which must be read. A pointer to a text in its chunk in the
+row, beside its length, would save no read of the texts long enough to
+pass the prefix and would make each key a word longer.
+
+#### D3901. A merge reads the slot and the key row a probe reads first some keys ahead of it
+
+A merge probes each key's slots (D1275) and compares the key of the
+group a slot names. Of a table past the caches both are misses, one
+after the other, and a probe waits on each in turn. Group prefetching
+(Chen, Ailamaki, Gibbons and Mowry, "Improving Hash Join Performance
+through Prefetching", ICDE 2004) hides those misses behind the work of
+the probes between. So a merge reads, `AHEAD` keys before it probes a
+key, the slot its probe reads first and the first word of the row of
+the group that slot names (`Slots::first_of`, `Keys::touched`). The
+partition of a wide merge (D1301) reads where that group lies as well.
+By the time the probe comes, those lines are in the cache or on their
+way.
+
+The core forbids `unsafe` (R-SAFE-1), so a prefetch instruction is not
+issued. The reads are loads whose values are folded into one word kept
+by `black_box`, so the compiler keeps them. A load that misses does not
+stall the probes after it, as nothing they do waits on its value, so
+the effect is that of a prefetch while the core's window holds the
+loads between. Sixteen keys ahead keep enough misses in flight to fill
+a core's line fill buffers, and few enough that their lines are still
+cached when read. A key whose first slot is empty, or names a group
+appended by the merge itself, reads no row. A table placed by keyed
+hashes (D357) reads nothing ahead, as its slots are found by hashes
+made in the probe.
+
+#### D3902. A run's texts coded by one table of symbols are decoded once for each distinct code string
+
+A scan that gives a column of texts coded by symbols (D31, D1342) to a
+grouping or a filter decoded every row (D1252). Of a column whose texts
+repeat, as a column of phrases or addresses grouped by does, most rows
+decode a text the run decoded before. FSST (Boncz, Neumann and Leis,
+VLDB 2020) codes a text by one rule of its table, so two rows whose code
+strings are the same octets of the same table hold the same text, and
+equality holds on the compressed form. Operating on compressed data
+before it is decoded is the gain Abadi, Madden and Ferreira ("Integrating
+Compression and Execution in Column-Oriented Database Systems", SIGMOD
+2006) measure for operators that meet a value many times.
+
+So a run's reader keeps the code strings it met (`texts/alike.rs`,
+`Seen`), found by their XXH3 hash in slots, while the chunks it reads
+are of one table, which a group's chunks share. A row whose code string
+was met before is read as the entry of that text, as a dictionary's
+rows read theirs (D1316), and its text is not decoded. What reads the
+run's entries then meets each text once too. The table is held while
+its codes are kept, so its address is never another's. Rows are
+entries of their own until a row meets codes met before. Only then is
+the run given entries, so a run of texts that never repeat is read as
+it was, with the cost of its hashes alone. Two code strings may still
+decode to one text, and those are two entries of one text, as rows of
+two chunks are.
 
 #### D1413. A following database opens through the records its group knows committed, and a session of a service ended is a connection lost
 
