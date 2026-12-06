@@ -285,6 +285,13 @@ pub fn parse_displacement(text: &str) -> Option<i16> {
     displacement(text.as_bytes())
 }
 
+/// `parse_displacement` of the octets of a string. A displacement is
+/// written in ASCII alone, so the octets are read as they are, with no
+/// check that they are UTF-8 first.
+pub fn displacement_of(octets: &[u8]) -> Option<i16> {
+    displacement(octets)
+}
+
 /// The range of time zone displacements in words, `from -12:59 to
 /// +14:00`, as a message tells it. It is made of the bounds, so it never
 /// disagrees with them.

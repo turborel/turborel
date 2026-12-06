@@ -23,11 +23,13 @@ mod memory;
 mod node;
 mod plugins;
 mod seen_by;
+mod sizes;
 mod spread;
 mod started;
 mod storage;
 mod vector;
 mod words;
+mod zone;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -73,9 +75,13 @@ pub use plugins::{
     PLUGINS_MEMORY_BYTES, PLUGINS_PROCESSES, PLUGINS_REQUIRE_SIGNED, PLUGINS_TRUSTED_KEYS,
 };
 pub use seen_by::SeenBy;
+pub use sizes::{batch_bytes, budget_bytes, held_bytes, pool_bytes, work_bytes};
 pub use spread::{EXECUTOR_SPREAD_MEMBERS, EXECUTOR_SPREAD_MORSEL_COST, EXECUTOR_SPREAD_WORKERS};
 pub use started::{Started, read_as_opened};
-pub use storage::{STORAGE_CACHE_BYTES, STORAGE_FENCE_CHECK_MS, STORAGE_RETAIN_SECONDS, STORAGE_STORE};
+pub use storage::{
+    STORAGE_CACHE_BYTES, STORAGE_FENCE_CHECK_MS, STORAGE_JOURNAL, STORAGE_JOURNAL_BYTES, STORAGE_JOURNAL_FLUSH_MS, STORAGE_RETAIN_SECONDS,
+    STORAGE_STORE,
+};
 pub use vector::{
     BUILD_MEMORY_BYTES, VECTOR_APPROX_DEFAULT, VECTOR_APPROX_FALLBACK, VECTOR_BEAM_WIDTH, VECTOR_BUILD_MEMORY_BYTES, VECTOR_SEARCH_LIST,
 };
@@ -153,58 +159,6 @@ pub struct Listed {
     /// Of one taken as what reads it starts (`Effect::Start`), the value it
     /// started with, if it did. Any other value waits for a restart.
     pub started: Option<Value>,
-}
-
-/// The bytes a value of MEMORY.BUDGET_BYTES says.
-pub fn budget_bytes(value: &Value) -> usize {
-    bytes(value, crate::memory::DEFAULT_BUDGET)
-}
-
-/// The bytes a value of STORAGE.POOL_BYTES says.
-pub fn pool_bytes(value: &Value) -> usize {
-    bytes(value, crate::db::POOL_BYTES)
-}
-
-/// The bytes a value of MEMORY.WORK_BYTES says.
-pub fn work_bytes(value: &Value) -> usize {
-    bytes(value, crate::spill::DEFAULT_WORK_MEMORY)
-}
-
-/// \[DESIGN\] (RULES.md D298) The bytes held in memory by what holds rows
-/// apart from a query's operators, of a value of MEMORY.WORK_BYTES. A
-/// cursor's read ahead and a change's chosen rows are such holders. They
-/// hold at most `WORK_FLOOR`, because they take no grant.
-pub fn held_bytes(value: &Value) -> usize {
-    work_bytes(value).min(crate::spill::WORK_FLOOR)
-}
-
-/// The bytes a value of SPILL.BATCH_BYTES says.
-pub fn batch_bytes(value: &Value) -> usize {
-    bytes(value, crate::spill::DEFAULT_SPILL_BATCH)
-}
-
-/// The bytes a whole number `value` says, or `default` if it is not one.
-fn bytes(value: &Value, default: usize) -> usize {
-    match value {
-        Value::Exact(d) => usize::try_from(d.units).unwrap_or(usize::MAX),
-        Value::Approx(_)
-        | Value::DecFloat(_)
-        | Value::Char(_)
-        | Value::Null
-        | Value::Binary(_)
-        | Value::Lob(_)
-        | Value::Bool(_)
-        | Value::Datetime(_)
-        | Value::Interval(_)
-        | Value::Array(_)
-        | Value::Multiset(_)
-        | Value::Structured(_)
-        | Value::Reference(_)
-        | Value::Row(_)
-        | Value::Json(_)
-        | Value::Extension(_)
-        | Value::Xml(_) => default,
-    }
 }
 
 /// An error of a setting, an API misuse (SQLCODE -910).
@@ -528,14 +482,15 @@ impl Settings {
     }
 }
 
-/// A session's own values of the settings it may set for itself, and its
+/// A session's own values of the settings it may set for itself, its
 /// transform group names [ISO/IEC 9075-2:2023 §4.45.3], which SET
-/// TRANSFORM GROUP sets [§19.9].
+/// TRANSFORM GROUP sets [§19.9], and its time zone displacement parsed as
+/// it was set, if it set one (`settings/zone.rs`, RULES.md D3861).
 #[derive(Debug, Clone, Default)]
-pub struct Own(Vec<(Key, Value)>, TransformNames);
+pub struct Own(Vec<(Key, Value)>, TransformNames, Option<i16>);
 
 /// No values of one's own, as of a statement of no session's.
-pub static NONE: Own = Own(Vec::new(), TransformNames { default: String::new(), for_type: Vec::new() });
+pub static NONE: Own = Own(Vec::new(), TransformNames { default: String::new(), for_type: Vec::new() }, None);
 
 impl Own {
     /// Whether it set no value.
@@ -583,10 +538,12 @@ impl Own {
         if !definition.per_session {
             return Err(misuse(&format!("{} is the database's: a session does not set it for itself", definition.name)));
         }
+        // A value refused leaves the one set before, as SET TIME ZONE sets a
+        // displacement only if it is accepted [ISO/IEC 9075-2:2023 §19.4 GR1b] (RULES.md D3861).
+        let set = value.map(|v| accepted(&definition.name, &definition.kind, v)).transpose()?;
         self.0.retain(|(k, _)| *k != key);
-        if let Some(v) = value {
-            self.0.push((key, accepted(&definition.name, &definition.kind, v)?));
-        }
+        self.0.extend(set.map(|v| (key, v)));
+        self.zone_set(key);
         Ok(())
     }
 }

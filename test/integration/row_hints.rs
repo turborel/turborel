@@ -193,16 +193,10 @@ fn an_index_made_and_a_delete_undone_keep_the_leaves() {
     answered_at_hints(&s, ("S", "T"), "DELETE undone");
 }
 
-/// Verifies: [DESIGN] RULES.md D3717, D3718. Rows made ten times longer
-/// split their leaves, and the rows moved by a split after their own
-/// update read through stale hints, counted as HINTS_MOVED or
-/// HINTS_MISSED. An update of each such row by its key, which keeps its
-/// entry, finds it in another leaf than its hint and gives the entry the
-/// row's leaf, after which its read is answered at the hint. Regression
-/// test (R-TEST-7). Without the fix a kept entry was never given its
-/// row's new leaf.
-#[test]
-fn an_update_of_a_moved_row_gives_its_kept_entry_the_leaf() {
+/// T of `ROWS` rows, each made ten times longer after they were all in,
+/// so their leaves split and rows the splits moved after their own update
+/// are read through stale hints.
+fn split_by_updates() -> Database {
     let db = table();
     let s = db.session("S");
     let short: Vec<String> = (0..ROWS).map(|k| format!("({k}, 0, 'v')")).collect();
@@ -211,19 +205,129 @@ fn an_update_of_a_moved_row_gives_its_kept_entry_the_leaf() {
     s.run(&format!("UPDATE T SET V = '{}'", "y".repeat(100))).unwrap();
     s.commit().unwrap();
     db.maintain().unwrap();
-    let stale: Vec<i64> = sampled()
-        .filter(|&k| {
-            let [_, moved, missed, _] = counted(&s, ("S", "T"), |s| read_key(s, "T", k));
-            moved + missed > 0
-        })
-        .collect();
-    assert!(!stale.is_empty(), "splits left some hints stale");
-    for &k in &stale {
-        s.run(&format!("UPDATE T SET N = N + 1 WHERE K = {k}")).unwrap();
+    db
+}
+
+/// Verifies: [DESIGN] RULES.md D3717, D3718. After rows split their
+/// leaves, an update of each sampled row by its key makes it three times
+/// longer again, so many move to another leaf as their own update splits
+/// theirs. The update keeps its entry and gives it the leaf it put the row
+/// in, after which its read is answered at the hint. Regression test
+/// (R-TEST-7). Without the fix a kept entry was never given its row's new
+/// leaf.
+#[test]
+fn an_update_of_a_moved_row_gives_its_kept_entry_the_leaf() {
+    let db = split_by_updates();
+    let s = db.session("S");
+    let longer = "z".repeat(300);
+    for k in sampled() {
+        s.run(&format!("UPDATE T SET N = N + 1, V = '{longer}' WHERE K = {k}")).unwrap();
         s.commit().unwrap();
         let [found, moved, missed, absent] = counted(&s, ("S", "T"), |s| read_key(s, "T", k));
         assert_eq!((found, moved, missed, absent), (1, 0, 0, 0), "{k}: its entry took its leaf");
     }
+}
+
+/// Verifies: [DESIGN] RULES.md D3870, D3718. After rows split their leaves,
+/// the first read of each sampled row by its key that meets a stale hint
+/// finds the row past it and gives the entry the row's leaf. So a second
+/// read of every one is answered at its hint, none moved or missed. Of
+/// direct statements, read by a search, and of a prepared one, read by the
+/// index's own probe of a whole key. Regression test (R-TEST-7). Without
+/// the fix a hint stale after a split stayed stale until its row was
+/// written again, and every read of the row followed a link or went down
+/// the tree.
+#[test]
+fn a_read_past_a_stale_hint_mends_it() {
+    let direct = |s: &Session, k: i64| read_key(s, "T", k);
+    let db = split_by_updates();
+    mended(&db.session("S"), &sampled().collect::<Vec<_>>(), direct);
+    let db = split_by_updates();
+    let s = db.session("S");
+    let read = s.prepare("SELECT K FROM T WHERE K = ?").unwrap();
+    mended(&s, &sampled().collect::<Vec<_>>(), |s, k| {
+        let mut cursor = s.open_prepared(&read, &[int(k)]).unwrap();
+        assert!(cursor.fetch().unwrap().is_some(), "{k}");
+    });
+}
+
+/// Verifies: [DESIGN] RULES.md D3870, D3718. Every row of T but those
+/// sampled is deleted and collected, so the leaves left sparse are taken
+/// out and the rows kept are moved into others. A read of each kept row
+/// whose hint names a leaf taken out goes down the tree, counted missed,
+/// and gives its entry the row's leaf, so a second read is answered at
+/// its hint. Regression test (R-TEST-7). Without the fix a hint left by
+/// deletes was missed by every read of its row until the row was written
+/// again.
+#[test]
+fn a_read_past_a_hint_deletes_left_mends_it() {
+    let db = table();
+    let s = db.session("S");
+    let rows: Vec<String> = (0..ROWS).map(|k| format!("({k}, 0, '{}')", "v".repeat(100))).collect();
+    s.run(&format!("INSERT INTO T VALUES {}", rows.join(", "))).unwrap();
+    s.commit().unwrap();
+    s.run("DELETE FROM T WHERE MOD(K, 97) <> 0").unwrap();
+    s.commit().unwrap();
+    db.maintain().unwrap();
+    db.maintain().unwrap();
+    mended(&s, &sampled().collect::<Vec<_>>(), |s, k| read_key(s, "T", k));
+}
+
+/// Verifies: [DESIGN] RULES.md D3870, D3871, D3718. Two sessions on
+/// threads of their own insert rows one at a time by turns, as order entry
+/// does, each row's entry taking the leaf its row went into. Each thread's
+/// rows go to the right edge of the range of row ids it was given, and the
+/// turns break the run of inserts a leaf keeps, so the leaf both ranges
+/// begin in splits by halves and moves the rows above its middle right of
+/// their hints. A read of each row past its stale hint gives its entry the
+/// row's leaf, so a second read of every row is answered at its hint.
+/// Regression test (R-TEST-7). Without the fix a hint left stale by
+/// appends stayed stale until its row was written again.
+#[test]
+fn a_read_past_a_hint_appends_left_mends_it() {
+    let db = table();
+    let turns = std::sync::Barrier::new(2);
+    std::thread::scope(|scope| {
+        for part in 0..2_i64 {
+            let (db, turns) = (&db, &turns);
+            scope.spawn(move || by_turns(db, turns, part));
+        }
+    });
+    let every: Vec<i64> = (0..ROWS).collect();
+    mended(&db.session("S"), &every, |s, k| read_key(s, "T", k));
+}
+
+/// Inserts the rows of T whose keys leave `part` over two, one at a time
+/// in a session of its own, by `turns` with the other part, part 0 first
+/// in each turn.
+fn by_turns(db: &Database, turns: &std::sync::Barrier, part: i64) {
+    let s = db.session("S");
+    for k in (part..ROWS).step_by(2) {
+        if part == 0 {
+            insert_one(&s, k);
+        }
+        turns.wait();
+        if part == 1 {
+            insert_one(&s, k);
+        }
+        turns.wait();
+    }
+}
+
+/// Inserts row `k` of T in `s` and commits it.
+fn insert_one(s: &Session, k: i64) {
+    s.run(&format!("INSERT INTO T VALUES ({k}, 0, '{}')", "a".repeat(60))).unwrap();
+    s.commit().unwrap();
+}
+
+/// Shows the rows of T of `keys` read twice by `read`, the first time some
+/// past stale hints and the second all at their hints.
+fn mended(s: &Session, keys: &[i64], read: impl Fn(&Session, i64)) {
+    let [_, moved, missed, _] = counted(s, ("S", "T"), |s| keys.iter().for_each(|&k| read(s, k)));
+    assert!(moved + missed > 0, "splits left some hints stale");
+    let [found, moved, missed, absent] = counted(s, ("S", "T"), |s| keys.iter().for_each(|&k| read(s, k)));
+    assert_eq!((moved, missed, absent), (0, 0, 0), "each stale hint mended by the read before");
+    assert!(found >= u64::try_from(keys.len()).unwrap(), "{found}");
 }
 
 /// Verifies: [DESIGN] RULES.md D3716, D25. A database crashed after its

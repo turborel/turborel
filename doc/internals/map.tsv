@@ -37,10 +37,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	replication/src	a3df365d013e8854	the client's range commands and the log service's member add parts chapters 12 and 14 describe, and the outline here stays true
 01-system	tree	server/src	945204e2529a9c1b	the server tree gained the permit a commit gives up while it waits for the log sync, which this outline of the system does not describe
 01-system	tree	src/db	bec02297b478648c	src/db and turboreld/src gain owner recovery, a member taken out, schema object set grants, the grants a new object takes, the directory kind record and a module of remarks; the chapter names no module of the database it would have to add
-01-system	tree	turboreld/src	45ed550e3302b168	turboreld/src gains the certificates of tls init and the memory source it follows beside the modules main merged, which the chapter names already, and the outline stands
+01-system	tree	turboreld/src	0bd06750a48857fd	src/db, server/src and turboreld/src add the store journal, its job, its event and the command that gives a journal up, which chapter 9 describes, beside what main merged, and the system is as it was
 02-invariants	chapter	-	104b9e28b9bb2e34	
 02-invariants	decision	D15	8de599b9a4a0325a	
-02-invariants	decision	D1640	d3a8b10576fe9764	
+02-invariants	decision	D1640	380352dcafd3a842	D1640 now names the one known bit; the chapter already says readers are safe by feature sets
 02-invariants	decision	D185	41f14794fa562d92	D185 gains the capability database among the others, and the protocol stays version 1 growing by capabilities as the chapter says
 02-invariants	decision	D19	e3562c4d5bfc3b70	
 02-invariants	decision	D220	79999babea857988	
@@ -298,9 +298,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	tree	src/catalog	14eed9eeb6c464f0	
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
-05-catalog	tree	src/settings	d6a8d77a9d0c63fe	settings now choose who sees their values, USERS gains PINNED and a monitor's rows, SERVER the client authorities taken (D3520 to D3525), which the chapter does not describe, so what it says stays true
+05-catalog	tree	src/settings	e319e9d1564c276a	the byte sizes of memory settings moved to settings/sizes.rs unchanged
 05-catalog	tree	src/system	5b04d1877af7d990	the tree gained INFORMATION_SCHEMA.STATEMENT_LOG and a USERS column, system tables made from state as the chapter describes
-06-tables	chapter	-	aa5ce1fcf79d8d04	
+06-tables	chapter	-	d6b8cda3650cd2da	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	578b3b62b53f7fca	D106 now says the XML stored form grows only compatibly at version 1, which the chapter does not describe
 06-tables	decision	D1092	d857f726d54ec0b0	
@@ -371,13 +371,15 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D3715	243d16b98b0494e8	
 06-tables	decision	D3716	7c67b13820a8a58d	
 06-tables	decision	D3717	f5ac1757d422707d	D3717 now names the write that notes the leaf an update compares, which leaves what the chapter says of an update that moves its row true
-06-tables	decision	D3718	85478ac01e97161e	
+06-tables	decision	D3718	1d60bd9c5f4d99da	D500, D3718 and D3870 now name the repair by reads of D3870 and D3871 and the paper behind it in words, which the chapter states already
 06-tables	decision	D3719	9142490148ecaa3d	
 06-tables	decision	D38	2274628ff1bacfe1	
+06-tables	decision	D3870	acc571a2deea9e5e	D500, D3718 and D3870 now name the repair by reads of D3870 and D3871 and the paper behind it in words, which the chapter states already
+06-tables	decision	D3871	b5adf8c8674bc0be	
 06-tables	decision	D39	3f7a3ce993de1b04	
 06-tables	decision	D443	eb54451e918e4289	
 06-tables	decision	D49	17ecdb5ecfb99ff2	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-06-tables	decision	D500	aa7dd3ee53cc6539	
+06-tables	decision	D500	6929f64813e348f4	D500, D3718 and D3870 now name the repair by reads of D3870 and D3871 and the paper behind it in words, which the chapter states already
 06-tables	decision	D532	c583a67b23e81ea8	
 06-tables	decision	D533	9b0c61c3471082b1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -465,7 +467,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	057d70e9b0612890	src/txn gains a commit wait that gives its worker up, the hints its index entries carry, a service end kept with its transactions that its files watch, and a session that makes each transaction in the object of its last; the log, storage, index and session texts tell each, and the transaction rules this chapter tells are unchanged
-08-log	chapter	-	7545561ead65d273	
+08-log	chapter	-	d4c5aec0c92fe57d	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -530,11 +532,13 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D3470	28f58cd34c0744ee	
 08-log	decision	D3591	c6da4fd154372007	
 08-log	decision	D38	2274628ff1bacfe1	
-08-log	decision	D3820	34eec2d6d1a65b28	
+08-log	decision	D3820	33b6d6cffc4089b1	
 08-log	decision	D3821	b0eeeddd45b6249f	
 08-log	decision	D3822	687cd63db7a033f5	
 08-log	decision	D3823	fabefd999c98cfec	
 08-log	decision	D3824	b9bd9c389525deb1	
+08-log	decision	D3825	2b24cd1b1de97f5c	
+08-log	decision	D3826	61a9065288f20a6a	
 08-log	decision	D3827	2c73397c61aeb2b3	
 08-log	decision	D3830	42fbf692f43fba08	D3830 now names the wait seam that also tells lock waits (LongWait, threads/waits.rs); what this chapter says of the group's sync and the worker given up for it stays true
 08-log	decision	D3831	93a8206dd2801337	
@@ -557,12 +561,12 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	item	src/storage/table.rs#TableStorage::durable_through	d4e00e3da775e2ca	
 08-log	item	src/txn/capabilities.rs#Persistence	c0441cf8bbb737a8	
 08-log	tree	src/backup	201d502fff4d6702	src/backup and src/db/backup add the check of a target against BACKUP.TARGETS before it is opened, and the log, its archive and its backups are as they were
-08-log	tree	src/db/backup	b87cd81c8705600b	
+08-log	tree	src/db/backup	a86e01f43d4dfba2	src/db/backup and src/db/checkpoint add the store journal kept beside the database and ended as it closes, which chapter 9 describes, and the log, its archive and its backups are as they were
 08-log	tree	src/db/checkpoint	49f0484458448a4c	
 08-log	tree	src/db/recovery	01fa9a63d5b1aa50	
 08-log	tree	src/log	09c217566312adfc	
 08-log	tree	src/log/file	65aec4e60f539c53	
-09-storage	chapter	-	94145fa55f1642fe	
+09-storage	chapter	-	7716d57c1bc1bb8f	
 09-storage	decision	D1122	521a50a69d762520	
 09-storage	decision	D1136	9145eb52141596ee	
 09-storage	decision	D1139	3447b581ea0d4101	
@@ -574,7 +578,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D1530	e7b40a01de25992d	
 09-storage	decision	D1531	d1be68f74f3aa361	
 09-storage	decision	D1532	c9c1351fb6de232a	
-09-storage	decision	D1533	4c8acbbb958ac249	
+09-storage	decision	D1533	82a41e6e725371d9	D1533 now names the journal exception; the chapter already says unless a journal acknowledges it
 09-storage	decision	D1534	17861ffae3e245b2	
 09-storage	decision	D1535	9df4b2618a8795e5	
 09-storage	decision	D1536	ca673d53b2089323	
@@ -584,7 +588,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D1628	c248b00672d10a21	
 09-storage	decision	D1630	5c19cd9546d1d398	
 09-storage	decision	D1631	5d7a6eadfb8acf4e	
-09-storage	decision	D1640	d3a8b10576fe9764	
+09-storage	decision	D1640	380352dcafd3a842	D1533 now names the journal exception; the chapter already says unless a journal acknowledges it
 09-storage	decision	D1641	4a45e2070aacbf47	
 09-storage	decision	D1642	4adea9197757045f	
 09-storage	decision	D1645	6789f7bbab3c59d1	
@@ -615,9 +619,14 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D3540	da1d1369af7a1638	
 09-storage	decision	D3541	d59ecd285e5a67f0	
 09-storage	decision	D3591	c6da4fd154372007	
+09-storage	decision	D3592	e33eb7351c4bf550	D3592 adds that STORAGE.JOURNAL is the owner alone to see, and src/settings with it, which the chapter does not describe, and what it says of the journal stays true
+09-storage	decision	D3593	c1d5ce43579b3b05	
+09-storage	decision	D3594	564e9741fc11001b	
+09-storage	decision	D3595	608ceb9f4be688f6	
+09-storage	decision	D3596	47880a2116708e9b	
 09-storage	decision	D38	2274628ff1bacfe1	
 09-storage	decision	D3840	71a27d455d5f85d4	
-09-storage	decision	D3842	d67f9308111e65e2	
+09-storage	decision	D3842	ba1af140f1f72394	
 09-storage	decision	D460	073e3b1a27e53ee4	
 09-storage	decision	D471	0726c7c7b36372c0	
 09-storage	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -1017,7 +1026,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-14-cluster	chapter	-	380f0bd8c9628d87	
+14-cluster	chapter	-	54dc7ba3b5db2a9b	
 14-cluster	decision	D1621	6217a09a0a92a91a	
 14-cluster	decision	D25	fb05accf539590b7	
 14-cluster	decision	D3100	02fcb24980f0bc6d	
@@ -1076,9 +1085,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3744	444e59e5019859ae	
 14-cluster	decision	D3745	98476ad45368e99e	
 14-cluster	decision	D3760	3dea06a538756e7c	D3760 names the SQLCODE a refusal carries (D3720), which the chapter does not state
-14-cluster	decision	D3761	648156998a43e72f	
+14-cluster	decision	D3761	cc3d7bc6241fbbc3	
 14-cluster	decision	D3762	01f142136132867f	
 14-cluster	decision	D3763	279853089caed7b4	
+14-cluster	decision	D3880	4e623b0074d3142d	
+14-cluster	decision	D3881	603cba3a5739f789	
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	
 14-cluster	tree	client/src/ranges	c0d57b30ba0e6e32	
