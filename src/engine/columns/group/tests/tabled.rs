@@ -246,7 +246,7 @@ fn a_group_holds_a_table_for_each_block_of_its_texts() {
     assert!(tables.len() >= 2, "a table of each block, {} of them", tables.len());
     let zones = group.zones(1).unwrap().unwrap();
     let mut seen: Vec<&Arc<Symbols>> = Vec::new();
-    for zone in zones.iter() {
+    for zone in zones {
         let table = zone.table.as_ref().expect("each chunk coded by its block's table");
         if !seen.last().is_some_and(|last| Arc::ptr_eq(last, table)) {
             assert!(seen.iter().all(|t| !Arc::ptr_eq(t, table)), "a block's chunks one after another");
@@ -259,9 +259,9 @@ fn a_group_holds_a_table_for_each_block_of_its_texts() {
     assert_eq!(read_tables.len(), tables.len());
     assert!(read_tables.iter().zip(&tables).all(|(a, b)| ***a == ***b), "the same symbols, block by block");
     let shared = |g: &Group| {
-        let all = g.tables(1);
-        let zones = g.zones(1).unwrap().unwrap();
-        zones.iter().map(|z| z.table.as_ref().and_then(|t| all.iter().position(|a| Arc::ptr_eq(a, t)))).collect::<Vec<_>>()
+        let held = g.tables(1);
+        let chunks = g.zones(1).unwrap().unwrap();
+        chunks.iter().map(|z| z.table.as_ref().and_then(|t| held.iter().position(|a| Arc::ptr_eq(a, t)))).collect::<Vec<_>>()
     };
     assert_eq!(shared(&back), shared(&group), "each chunk reads its block's table");
     assert_eq!(read_rows(&back, &pages).unwrap(), shown(&all));
