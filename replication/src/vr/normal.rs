@@ -20,9 +20,7 @@ impl Vr {
         if self.lead.handing.is_some() {
             return;
         }
-        // \[DESIGN\] A primary fallen silent takes none, as its PREPARE
-        // would be heard as the primary it no longer is (RULES.md D4180).
-        if !self.lead.serving || self.reconfiguring() || self.lapsed() {
+        if !self.lead.serving || self.reconfiguring() {
             out.push(Output::Event(ReplicaEvent::AppendRefused));
             return;
         }
@@ -48,8 +46,14 @@ impl Vr {
         }
         self.persist(op, record.clone(), out);
         self.own.insert(op, record.clone());
-        let prepare = Message::Prepare(Prepare { view: self.view, record, op, commit: self.commit, mark });
-        self.broadcast(&prepare, out);
+        // \[DESIGN\] A primary fallen silent keeps the record and sends no
+        // PREPARE, which a backup would hear as the primary it no longer
+        // is. Its heartbeats send it again once a quorum answers (RULES.md
+        // D4180).
+        if !self.lapsed() {
+            let prepare = Message::Prepare(Prepare { view: self.view, record, op, commit: self.commit, mark });
+            self.broadcast(&prepare, out);
+        }
     }
 
     /// [VRR §4.1 step 4] reads "Backups process PREPARE messages in order: a

@@ -53,13 +53,13 @@ fn changed(group: &Group, ids: &[ReplicaId], from: &[usize]) -> bool {
 /// Verifies: [DESIGN] RULES.md D4180, D4181 [VRR §4.2]. The partition of a
 /// group of four in which the primary reaches only the fourth member,
 /// while the third reaches the second and the fourth. The primary's lease
-/// lapses, and after a view timeout with no quorum's echo it falls silent
-/// and takes no record. The fourth then stops hearing it and is willing,
+/// lapses, and after a view timeout with no quorum's echo it falls silent,
+/// sending no PREPARE of a record it takes. The fourth then stops hearing it and is willing,
 /// so the third, which reaches a quorum, has a view formed within `BOUND`
 /// view timeouts, the second member sending its DOVIEWCHANGE on the one
 /// STARTVIEWCHANGE it hears, f of a group of four. A record appended there
 /// commits. Healed, the old primary follows the new view and holds every
-/// record committed, each once. Regression test (R-TEST-7). A backup that
+/// record committed, each once, the record it kept unsent gone. Regression test (R-TEST-7). A backup that
 /// still heard the primary kept the view change from ever forming.
 #[test]
 fn a_member_reaching_a_quorum_replaces_a_primary_that_reaches_none() {
@@ -68,8 +68,8 @@ fn a_member_reaching_a_quorum_replaces_a_primary_that_reaches_none() {
     group.settle();
     let (formed, primary) = until_served(&mut group, &[TWO, THREE, FOUR], &FOUR_PARTED, BOUND * VIEW_TIMEOUT).expect("a view forms");
     assert_eq!(primary, THREE, "the member reaching a quorum serves, after {formed} ticks");
-    let refused = group.step(ONE, Input::Append(record("x")));
-    assert!(refused.contains(&Output::Event(ReplicaEvent::AppendRefused)), "the silent primary takes no record");
+    let kept = group.step(ONE, Input::Append(record("x")));
+    assert!(!kept.iter().any(|o| matches!(o, Output::Send { .. })), "the silent primary sends no PREPARE");
     let before = group.node(THREE).outputs.len();
     group.step(THREE, Input::Append(record("b")));
     run_parted(&mut group, 2, &FOUR_PARTED);

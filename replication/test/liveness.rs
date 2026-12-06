@@ -185,13 +185,30 @@ fn driven(consensus: Box<dyn Consensus>, ticker: Arc<dyn Ticker>, transport: Arc
 }
 
 /// The heartbeats replica 1, primary of view 0, sends replica 2 over a
-/// pause, one each two ticks.
+/// pause, one each two ticks. Replica 3 answers each, so a quorum echoes
+/// the primary and it never falls silent (RULES.md D4180).
 fn heartbeats() -> Vec<Vec<u8>> {
     let mut primary = Vr::new(&group(), ReplicaId(1_u32), options()).unwrap();
+    let mut answering = Vr::new(&group(), ReplicaId(3_u32), options()).unwrap();
+    answering.step(Input::Opened(Lsn(0_u64)), &mut Vec::new());
     let mut out = Vec::new();
     primary.step(Input::Opened(Lsn(0_u64)), &mut out);
     for _ in 0..PAUSE {
+        let from = out.len();
         primary.step(Input::Tick, &mut out);
+        let to_three: Vec<Vec<u8>> = out[from..]
+            .iter()
+            .filter_map(|o| if let Output::Send { to: ReplicaId(3_u32), frame } = o { Some(frame.to_vec()) } else { None })
+            .collect();
+        let mut answers = Vec::new();
+        for frame in to_three {
+            answering.step(Input::Received { from: ReplicaId(1_u32), frame }, &mut answers);
+        }
+        for answer in answers {
+            if let Output::Send { to: ReplicaId(1_u32), frame } = answer {
+                primary.step(Input::Received { from: ReplicaId(3_u32), frame: frame.to_vec() }, &mut Vec::new());
+            }
+        }
     }
     out.into_iter().filter_map(|o| if let Output::Send { to: ReplicaId(2_u32), frame } = o { Some(frame.to_vec()) } else { None }).collect()
 }
@@ -307,10 +324,12 @@ fn a_replica_hears_its_primary_while_its_database_opens_again() {
         thread::spawn(move || carried.carry_out(&*standby))
     };
     promotion.begun();
-    for _ in 0..PAUSE {
+    // No backup answers it, so it beats for a view timeout less a tick, and
+    // then falls silent (RULES.md D4180).
+    for _ in 1..options().view_timeout_ticks {
         primary.move_on().unwrap();
     }
-    assert!(sent.to(2) >= 15 && sent.to(3) >= 15, "a heartbeat each two ticks while it was promoted");
+    assert!(sent.to(2) >= 4 && sent.to(3) >= 4, "a heartbeat each two ticks while it was promoted");
     promotion.let_go();
     promoting.join().unwrap().unwrap();
     assert_eq!(primary.serving(), Some(0_u64));

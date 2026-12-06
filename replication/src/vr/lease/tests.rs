@@ -25,29 +25,32 @@ fn heartbeats(vr: &mut Vr, ticks: u64, counted: bool) -> usize {
         .count()
 }
 
-/// Whether `vr` refuses a record appended now.
-fn refuses(vr: &mut Vr) -> bool {
+/// Whether `vr` takes a record appended now, and whether it sends a
+/// PREPARE of it.
+fn appended(vr: &mut Vr) -> (bool, bool) {
     let mut out = Vec::new();
     vr.append(Record::from(&b"r"[..]), &mut out);
-    out.contains(&Output::Event(ReplicaEvent::AppendRefused))
+    let prepared =
+        out.iter().any(|o| matches!(o, Output::Send { frame, .. } if matches!(Message::decode(frame).unwrap().1, Message::Prepare(_))));
+    (!out.contains(&Output::Event(ReplicaEvent::AppendRefused)), prepared)
 }
 
 /// Verifies: [DESIGN] RULES.md D4180. A primary of three that no backup
-/// answers beats on through a view timeout less a tick, taking records,
-/// and falls silent at the view timeout, sending no COMMIT and refusing
-/// records. MC/DC of beating, a beat due and not lapsed: lapsed alone
-/// stops it. Of appending, lapsed alone refuses where serving and no
-/// reconfiguration take.
+/// answers beats on through a view timeout less a tick, preparing records,
+/// and falls silent at the view timeout, sending no COMMIT and no PREPARE
+/// though it still takes records. MC/DC of beating, a beat due and not
+/// lapsed: lapsed alone stops it. Of preparing, lapsed alone stops it.
 #[test]
 fn a_primary_no_quorum_answers_falls_silent_at_a_view_timeout() {
     let mut vr = primary(3);
     let timeout = vr.options.view_timeout_ticks;
     assert!(heartbeats(&mut vr, timeout - 1, true) > 0, "it beats before the timeout");
-    assert!(!vr.lapsed() && !refuses(&mut vr), "it takes a record before the timeout");
+    assert!(!vr.lapsed(), "not lapsed before the timeout");
+    assert_eq!(appended(&mut vr), (true, true), "it takes and prepares a record before the timeout");
     assert_eq!(heartbeats(&mut vr, 1, true), 0, "no COMMIT at the timeout");
     assert!(vr.lapsed(), "lapsed at the view timeout");
     assert_eq!(heartbeats(&mut vr, 3 * timeout, true), 0, "silent after it");
-    assert!(refuses(&mut vr), "it takes no record");
+    assert_eq!(appended(&mut vr), (true, false), "it takes a record and prepares none");
 }
 
 /// Verifies: [DESIGN] RULES.md D4180, D1624. Ticks taken late, as after a
@@ -80,5 +83,6 @@ fn a_group_of_one_never_falls_silent() {
     let mut vr = primary(1);
     let ticks = 5 * vr.options.view_timeout_ticks;
     heartbeats(&mut vr, ticks, true);
-    assert!(!vr.lapsed() && !refuses(&mut vr));
+    assert!(!vr.lapsed());
+    assert_eq!(appended(&mut vr), (true, false), "a group of one has none to prepare");
 }

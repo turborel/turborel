@@ -229,8 +229,15 @@ fn links_heard_from_no_more_are_made_again() {
         let node = group.nodes[index].as_ref().unwrap();
         std::thread::sleep(Duration::from_millis(TICK * 3));
         let hears = || rows(&node.db.session("OWNER"), &recent) == Ok(vec!["2".to_owned()]);
+        let links = "SELECT MEMBER, IS_CONNECTED, LAST_HEARD_MS, ROUND_TRIP_MS FROM INFORMATION_SCHEMA.REPLICAS WHERE IS_SELF = 'NO'";
         while !hears() {
-            assert!(silenced.elapsed() <= view_timeout(), "member {} hears the others again within a view timeout", index + 1);
+            let seen = || group.up().iter().map(|n| rows(&n.db.session("OWNER"), links)).collect::<Vec<_>>();
+            assert!(
+                silenced.elapsed() <= view_timeout(),
+                "member {} hears the others again within a view timeout: {:?}",
+                index + 1,
+                seen()
+            );
             std::thread::sleep(Duration::from_millis(10));
         }
         on_primary_of(&group, |db| {

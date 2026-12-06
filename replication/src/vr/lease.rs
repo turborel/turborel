@@ -19,8 +19,8 @@
 //!
 //! A primary no quorum answered for a view timeout of the ticks it took in
 //! time, since a quorum last echoed a beat or since it entered its view,
-//! falls silent (RULES.md D4180). It sends no heartbeat and takes no
-//! record until a quorum's echo moves again or it leaves the view, as a
+//! falls silent (RULES.md D4180). It sends no heartbeat and no PREPARE
+//! until a quorum's echo moves again or it leaves the view, as a
 //! leader that misses a majority's answers for an election timeout steps
 //! down in Ongaro's "Consensus: Bridging Theory and Practice", section 6.2.
 //! A backup that hears only it then stops hearing it, and so no longer
