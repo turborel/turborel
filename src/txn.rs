@@ -118,6 +118,7 @@ pub(crate) use pending::HELD_BYTES;
 use pending::{First, LogPos, Pending};
 pub use reading::{ReadMode, Reading};
 pub(crate) use reuse::Begins;
+use stop::Stops;
 pub(crate) use stop::Window;
 pub use stop::{
     Activity, BUCKETS, CPU_EVERY, Counted, MAX_NOTES, Now, Served, SessionCounts, Spent, Stop, Tallied, Tallies, Tally, Waiting, bucket_of,
@@ -303,9 +304,11 @@ pub(crate) struct Transactions {
     /// The tables of assertions' kept totals with rows to fold
     /// (`db/assertions/fold.rs`).
     folds: Mutex<BTreeSet<QualifiedName>>,
-    /// Each open transaction, with what cancels its statements, for a
-    /// plan's scans to look at (`txn/stop.rs`), and its end, which waiters
-    /// for its rows queue on (`txn/row_waits.rs`, RULES.md D3860).
+    /// What cancels the statements of each open transaction, for a plan's
+    /// scans to look at (`txn/stop.rs`).
+    stops: Stops,
+    /// The end of each open transaction, which waiters for its rows queue
+    /// on (`txn/row_waits.rs`).
     ends: row_waits::Ends,
     /// The lock of each name a transaction defines, grants privileges on or
     /// revokes them on, a table's or a view's (`db/definitions.rs`). Once a
@@ -330,13 +333,13 @@ impl Transactions {
 
     /// What cancels the statements of open transaction `tx`, if it is one.
     pub(crate) fn stop_of(&self, tx: TxId) -> Option<Arc<Stop>> {
-        self.ends.stop_of(tx)
+        self.stops.of(tx)
     }
 
     /// The transactions open now, in no order, as a memory limit's grace
     /// waits for them (RULES.md D2962).
     pub(crate) fn open(&self) -> Vec<TxId> {
-        self.ends.open()
+        self.stops.open()
     }
 }
 
@@ -373,6 +376,7 @@ impl Default for Transactions {
             noted: AtomicBool::new(false),
             maintenance_asked: AtomicBool::new(false),
             folds: Mutex::new(BTreeSet::new()),
+            stops: Stops::default(),
             ends: row_waits::Ends::default(),
             names: Mutex::new(HashMap::new()),
             group: group::Group::default(),

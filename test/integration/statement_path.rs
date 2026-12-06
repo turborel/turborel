@@ -1,5 +1,5 @@
 //! What each statement does about its transaction, made lighter (RULES.md
-//! D3710 to D3714, D3860). A prepared query run in a transaction of its own,
+//! D3710 to D3714). A prepared query run in a transaction of its own,
 //! as a server runs a statement that ends its transaction, still keeps
 //! what each isolation level promises [ISO/IEC 9075:1992 §4.28, §14.1
 //! GR5]. Each such statement reads every commit before it and no change

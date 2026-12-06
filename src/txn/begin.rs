@@ -156,10 +156,11 @@ impl Origin {
     }
 
     /// Registers transaction `id`, at `snapshot`, canceled by `stop`, with
-    /// the open transactions of the coordinator.
+    /// the stops and the ends of the coordinator.
     pub(super) fn register(&self, id: TxId, snapshot: Timestamp, stop: &Arc<Stop>) {
+        self.shared.stops.insert(id, Arc::clone(stop));
         stop.reads_at(id, snapshot);
-        self.shared.ends.begin(id, Arc::clone(stop));
+        self.shared.ends.begin(id);
     }
 }
 

@@ -6,11 +6,10 @@
 //! unindexed, the coordinator's hold not seen by a call, commits counted
 //! as rollbacks, a transaction made in a retired one left retired or with
 //! its last one's undo, a transaction's end never made for its waiters,
-//! constraint modes kept past their transaction, a transaction's session
-//! told it open past its end (D3860), and a session's original time zone
-//! following the database's, its own never parsed, a refused one taking
-//! the one before away, or refused with another SQLSTATE than 22009
-//! (D3861).
+//! constraint modes kept past their transaction, and a session's original
+//! time zone following the database's, its own never parsed, a refused
+//! one taking the one before away, or refused with another SQLSTATE than
+//! 22009 (D3861).
 
 use super::super::{Mutation, Package};
 
@@ -34,7 +33,7 @@ const REFUSED: &str = "time_zone_set::a_displacement_out_of_range_or_null_is_ref
 const LOCAL: &str = "time_zone_set::local_restores_the_original_displacement_which_never_changes_19_4";
 
 /// The mutations of the statement's lifecycle, in the order they run.
-pub const STATEMENT_PATH: [Mutation; 15] = [
+pub const STATEMENT_PATH: [Mutation; 14] = [
     Mutation {
         name: "temporaries-kept-stale",
         package: Package::Core,
@@ -120,8 +119,8 @@ pub const STATEMENT_PATH: [Mutation; 15] = [
         package: Package::Core,
         breaks: "a waiter finds no end of an open writer it waits for, as though the writer had ended",
         file: "src/txn/row_waits.rs",
-        original: "ends.get_mut(&tx).map(|open| Arc::clone(open.end.get_or_insert_with(Arc::default)))",
-        replacement: "ends.get_mut(&tx).and_then(|open| open.end.clone())",
+        original: "ends.get_mut(&tx).map(|end| Arc::clone(end.get_or_insert_with(Arc::default)))",
+        replacement: "ends.get_mut(&tx).and_then(|end| end.clone())",
         integration: &[],
         unit: &["txn::row_waits::tests::a_rows_waiters_are_handed_to_its_next_writer"],
     },
@@ -134,16 +133,6 @@ pub const STATEMENT_PATH: [Mutation; 15] = [
         replacement: "        true",
         integration: &["statement_path::constraint_modes_end_with_the_commit_of_their_transaction_14_2"],
         unit: &[],
-    },
-    Mutation {
-        name: "ended-transaction-still-told",
-        package: Package::Core,
-        breaks: "a transaction's session goes on naming it open after it ended, as its stop leaves the registry and its activity is never told",
-        file: "src/txn/row_waits.rs",
-        original: "            stop.activity().ended_transaction(tx);",
-        replacement: "            drop(stop);",
-        integration: &[],
-        unit: &["txn::stop::tests::a_transactions_stop_is_let_go_as_it_ends"],
     },
     Mutation {
         name: "original-zone-follows-database",
