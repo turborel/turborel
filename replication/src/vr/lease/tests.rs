@@ -62,7 +62,7 @@ fn late_ticks_and_a_quorums_echo_keep_a_primary_beating() {
     let timeout = vr.options.view_timeout_ticks;
     assert!(heartbeats(&mut vr, 3 * timeout, false) > 0, "late ticks count nothing");
     assert!(!vr.lapsed());
-    for round in 0..3 {
+    for round in 0_u32..3 {
         vr.echoed(ReplicaId(2), vr.timers.now);
         assert!(heartbeats(&mut vr, timeout - 1, true) > 0, "answered in round {round}, it beats");
         assert!(!vr.lapsed(), "round {round}");
