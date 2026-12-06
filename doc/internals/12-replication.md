@@ -396,11 +396,11 @@ fetcher refused an export before its journal is served the next time,
 though the group writes nothing (D3805).
 
 A database whose journal lacks records its last checkpoint needs, as
-when `log/` was removed, keeps its files and opens none of them. It
+when `log/` is removed, keeps its files and opens none of them. It
 holds the log through 0, serves nothing, and its driver never promotes
 it, so its replica fetches the state and installs it whole as a new
 member does. Given the group's whole log instead, it is made anew in
-its directory then. Until one comes its files stay as they were, and a
+its directory then. Until one comes its files stay as found, and a
 group with no member to give the state serves no empty database
 (D3806).
 

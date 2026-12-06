@@ -19,7 +19,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	decision	D39	3f7a3ce993de1b04	
 01-system	decision	D42	cc8e00fdc785667a	D42 now says a refused connection is closed as every connection is, its client read a bounded while first (D3090), which this outline of the server does not describe
 01-system	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-01-system	decision	D57	dfa75bb7172cc318	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
+01-system	decision	D57	87f1e2e2a0d31475	a database whose log was lost now keeps its files and awaits its group state, and Standby gained a checkpoint asked and a test of that wait (D3805, D3806), which this chapter does not describe
 01-system	item	src/disk/io.rs#FileSystem	809adfc3f32e7c74	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	item	src/index.rs#IndexMethod	b8dce227456d5e88	
 01-system	item	src/index/structure.rs#Index	ba3b649b2725d64f	
@@ -64,7 +64,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 02-invariants	decision	D470	7d0c387cd246d57f	
 02-invariants	decision	D54	e092ec8323932f02	
 02-invariants	decision	D55	1f02fdd3cdc4d082	
-02-invariants	decision	D57	dfa75bb7172cc318	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
+02-invariants	decision	D57	87f1e2e2a0d31475	a database whose log was lost now keeps its files and awaits its group state, and Standby gained a checkpoint asked and a test of that wait (D3805, D3806), which this chapter does not describe
 02-invariants	decision	D590	270b09d7907b30fd	D30 and D590 now say each granule is held once in a block of its own, which a capture goes over; the chapter tells only that writes go to a side file and pages are captured copy on write, so it stays true
 02-invariants	decision	D94	bc8ab98715fd1536	D94 now also says the planner reads a nearest read through a select list naming the vector and its distance, which changes no contract this chapter states of approximate reads, their rechecks or their order.
 02-invariants	item	src/clock.rs#Clock	1ee6edb3df401361	
@@ -282,7 +282,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	decision	D41	bdc5b861300a643d	
 05-catalog	decision	D47	fa678de7cafbcff0	
 05-catalog	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-05-catalog	decision	D57	dfa75bb7172cc318	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
+05-catalog	decision	D57	87f1e2e2a0d31475	a database whose log was lost now keeps its files and awaits its group state, and Standby gained a checkpoint asked and a test of that wait (D3805, D3806), which this chapter does not describe
 05-catalog	decision	D62	e0462b5475668864	
 05-catalog	decision	D64	afb0c724bef33c7f	
 05-catalog	decision	D780	494b43fc171d171c	
@@ -529,7 +529,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D530	1e6c31d2609e3fc5	
 08-log	decision	D533	9b0c61c3471082b1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-08-log	decision	D57	dfa75bb7172cc318	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
+08-log	decision	D57	87f1e2e2a0d31475	a database whose log was lost now keeps its files and awaits its group state, and Standby gained a checkpoint asked and a test of that wait (D3805, D3806), which this chapter does not describe
 08-log	decision	D590	270b09d7907b30fd	D30 and D590 now say each granule is held once in a block of its own, which a capture goes over; the chapter tells only that writes go to a side file and pages are captured copy on write, so it stays true
 08-log	decision	D62	e0462b5475668864	
 08-log	decision	D740	7161926bdf93d65e	
@@ -669,7 +669,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D54	e092ec8323932f02	
 10-runtime	decision	D55	1f02fdd3cdc4d082	
 10-runtime	decision	D56	450b654a7fedc868	
-10-runtime	decision	D57	dfa75bb7172cc318	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
+10-runtime	decision	D57	87f1e2e2a0d31475	a database whose log was lost now keeps its files and awaits its group state, and Standby gained a checkpoint asked and a test of that wait (D3805, D3806), which this chapter does not describe
 10-runtime	decision	D682	810cb625c20c2ff4	
 10-runtime	decision	D683	2e4a04c49c8a1791	
 10-runtime	decision	D746	736b5d3aa68a2e6a	
@@ -775,7 +775,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	bb59c9d7939a368e	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	ca9df5da4ec585d0	
+12-replication	chapter	-	fba5026ca1b3b34d	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
@@ -891,10 +891,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3500	d8a0c748e983586c	
 12-replication	decision	D3511	8fc51614194b34c2	The chapter states the member file as D3511 and D3670 to D3672 decide it
 12-replication	decision	D3560	05c1b2c35c791943	
-12-replication	decision	D3620	91a5b04b2a08f422	
+12-replication	decision	D3620	5fab22d0dec34d8f	
 12-replication	decision	D3621	d208dff5978bd92a	
 12-replication	decision	D3622	0186888b96e7534d	
-12-replication	decision	D3623	05a94f1aa34f6f65	D3623 now names the refusal of a state ending before the journal, which the chapter states with D3802
+12-replication	decision	D3623	227d1a3136dcfaa6	
 12-replication	decision	D3624	e2437ffa306e6258	
 12-replication	decision	D3640	329de0ab50ac96ca	its text on a replica started again was brought true in the change that maps the decision it cites
 12-replication	decision	D3641	d69917fedce1b883	
@@ -909,12 +909,12 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3800	af676a448821897c	
 12-replication	decision	D3801	4192ad6bfab8a9f2	
 12-replication	decision	D3802	50b65aece149caa8	
-12-replication	decision	D3804	d116bbd5996d1f7d	
-12-replication	decision	D3805	0000000000000000	
-12-replication	decision	D3806	0000000000000000	
+12-replication	decision	D3804	847f63a930d17b43	
+12-replication	decision	D3805	d26c0bbed7c2c8c6	
+12-replication	decision	D3806	380ed40e0445fd50	
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	
-12-replication	decision	D57	dfa75bb7172cc318	
+12-replication	decision	D57	87f1e2e2a0d31475	
 12-replication	decision	D926	6bf8a12bf4914104	
 12-replication	item	replication/src/consensus.rs#Consensus	535fabde468fb84e	
 12-replication	item	replication/src/journal.rs#Journal	411b6b296de15b1d	
