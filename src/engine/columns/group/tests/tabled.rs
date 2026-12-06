@@ -264,6 +264,6 @@ fn a_group_holds_a_table_for_each_block_of_its_texts() {
         chunks.iter().map(|z| z.table.as_ref().and_then(|t| held.iter().position(|a| Arc::ptr_eq(a, t)))).collect::<Vec<_>>()
     };
     assert_eq!(shared(&back), shared(&group), "each chunk reads its block's table");
-    assert_eq!(read_rows(&back, &pages).unwrap(), shown(&all));
+    assert_eq!(shown(&rows(&back, &pages, &KINDS, &[0, 1, 2], (0, 24_000)).unwrap()), shown(&all));
     assert_eq!(back.bytes(), untabled(&back).bytes() + tables.len() * size_of::<Symbols>(), "each counted once");
 }
