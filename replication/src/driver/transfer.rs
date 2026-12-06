@@ -190,8 +190,8 @@ impl Driver {
     /// database holds now, though no checkpoint was due, as in a group that
     /// writes nothing (RULES.md D3805).
     fn fresh_export(&self, db: &dyn Standby, from: ReplicaId) -> Result<Option<Served>> {
-        let wanted = std::mem::take(&mut self.core()?.checkpoint_wanted);
-        if wanted {
+        let wanted = self.core()?.checkpoint_wanted.take();
+        if wanted.is_some() {
             db.checkpoint_asked();
         }
         let mut source = db.export()?;
@@ -380,12 +380,12 @@ fn records_of(source: &mut dyn StateSource) -> Result<Option<(Lsn, Vec<Record>)>
 }
 
 impl Core {
-    /// \[DESIGN\] A fetcher asked for a checkpoint, its state refused as
-    /// before its journal begins. The export kept is let go, so the next
+    /// \[DESIGN\] Fetcher `from` asked for a checkpoint, its state refused
+    /// as before its journal begins. The export kept is let go, so the next
     /// request is served a fresh one, which the database takes a checkpoint
     /// for first (RULES.md D3805).
-    pub(super) fn checkpoint_wanted(&mut self) {
-        self.checkpoint_wanted = true;
+    pub(super) fn checkpoint_wanted(&mut self, from: ReplicaId) {
+        self.checkpoint_wanted = Some(from);
         self.source = None;
     }
 

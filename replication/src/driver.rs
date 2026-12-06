@@ -212,10 +212,10 @@ struct Core {
     source: Option<Served>,
     /// The exports taken to serve, counted.
     exports: u64,
-    /// \[DESIGN\] Whether a fetcher asked that the database take a
+    /// \[DESIGN\] The fetcher that asked that the database take a
     /// checkpoint before the next export, as the state served ended before
-    /// its journal begins (RULES.md D3805).
-    checkpoint_wanted: bool,
+    /// its journal begins, if one did (RULES.md D3805).
+    checkpoint_wanted: Option<ReplicaId>,
     /// Its failure, after which it takes nothing, because the consensus
     /// counted on what failed.
     failed: Option<SqlError>,
@@ -368,7 +368,7 @@ impl Driver {
                 Some(&REQUEST) => core.pending.push_back(Effect::Answer(from, frame)),
                 Some(&ANSWER) => core.took_answer(from, &frame)?,
                 Some(&ROOM) => core.rooms.heard(from, &frame),
-                Some(&CHECKPOINT_WANTED) => core.checkpoint_wanted(),
+                Some(&CHECKPOINT_WANTED) => core.checkpoint_wanted(from),
                 Some(_) | None => core.step(Input::Received { from, frame })?,
             }
         }
@@ -495,7 +495,7 @@ impl Core {
             refusal_told: None,
             source: None,
             exports: 0,
-            checkpoint_wanted: false,
+            checkpoint_wanted: None,
             failed: None,
             retired: false,
             removal_untold: false,
