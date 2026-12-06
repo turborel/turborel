@@ -64,13 +64,13 @@ impl Signal {
 }
 
 impl Worker {
-    /// Starts the thread, labelled `label`, doing `job` for `db`, unless it
-    /// is running. It returns whether it started one.
+    /// Starts the thread, labelled `label`, doing `job` for `db`, clocked by
+    /// `clocks`, unless it is running. It returns whether it started one.
     ///
     /// # Errors
     ///
     /// SQLCODE -915 if the thread cannot be started.
-    pub(super) fn start(&self, label: &str, db: WeakDatabase, job: Arc<Job>) -> Result<bool> {
+    pub(super) fn start(&self, label: &str, (db, clocks): (WeakDatabase, Arc<super::Clocks>), job: Arc<Job>) -> Result<bool> {
         let mut slot = lock_builtin(&self.thread);
         if slot.as_ref().is_some_and(|t| !t.is_finished()) {
             return Ok(false);
@@ -78,7 +78,11 @@ impl Worker {
         self.signal.set(|w| *w = Wake::default());
         let signal = Arc::clone(&self.signal);
         let thread = super::builder(label.into())
-            .spawn(move || run(&db, &signal, &job))
+            .spawn(move || {
+                // [EXTENSION] Clocked for its life (RULES.md D3570).
+                let _clocked = clocks.clocked();
+                run(&db, &signal, &job);
+            })
             .map_err(|e| SqlError::new(Code::Io, format!("[DESIGN] the thread {label} could not be started: {e}")))?;
         *slot = Some(thread);
         Ok(true)

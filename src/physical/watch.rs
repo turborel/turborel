@@ -79,8 +79,20 @@ impl Watching {
     }
 
     /// What each member told it did, by member, in the order first told.
+    #[cfg(test)]
     pub(crate) fn members(&self) -> Vec<(u64, Option<u64>)> {
         self.members.read()
+    }
+
+    /// Notes that the feed of `member` has taken in `bytes` bytes, the last
+    /// `micros` microseconds after it began (RULES.md D3575).
+    pub(crate) fn member_moved(&self, member: u64, moved: (u64, u64)) {
+        self.members.moved(member, moved);
+    }
+
+    /// What each member told and moved, in the order first told.
+    pub(crate) fn told(&self) -> Vec<crate::exec::progress::Told> {
+        self.members.told()
     }
 }
 
@@ -128,6 +140,14 @@ impl Count {
     pub(crate) fn member_counted(&self, member: u64, rows: Option<u64>) {
         if let Some(watching) = self.watching() {
             watching.member_counted(member, rows);
+        }
+    }
+
+    /// Notes that the feed of `member` has taken in `bytes` bytes, the last
+    /// `micros` microseconds after it began (RULES.md D3575).
+    pub(crate) fn member_moved(&self, member: u64, moved: (u64, u64)) {
+        if let Some(watching) = self.watching() {
+            watching.member_moved(member, moved);
         }
     }
 

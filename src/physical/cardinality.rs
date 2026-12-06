@@ -270,7 +270,10 @@ impl PhysicalPlanner<'_> {
         if self.est.is_some() {
             return self.build(logical, &[]).plan;
         }
-        super::plannings::counted();
+        // A plan made only to be shown is no statement's planning (RULES.md D3573).
+        if !self.shown {
+            super::plannings::counted();
+        }
         let estimates = Estimates::over(self.db, logical, self.values).seeing(seen);
         let plan = super::estimate::valued(self.values, || PhysicalPlanner { est: Some(&estimates), ..*self }.build(logical, &[]).plan);
         self.pruned(plan)

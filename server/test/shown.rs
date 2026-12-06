@@ -191,6 +191,35 @@ fn a_server_shows_the_targets_of_backups() {
     assert_eq!(rows(&other.query(shown).unwrap()), Vec::<String>::new(), "not the owner");
 }
 
+/// Verifies: [EXTENSION] RULES.md D3570. INFORMATION_SCHEMA.SERVER shows
+/// the database's owner the CPU time its own threads spent, which grows as
+/// a connection's statements run on its home, where the system tells a
+/// thread's CPU time, and is null where it does not. A user that may not
+/// monitor sees no row.
+#[test]
+fn a_server_shows_the_cpu_its_database_spent() {
+    let db = Database::new();
+    db.create_user("OWNER", b"x").unwrap();
+    db.set_owner("OWNER").unwrap();
+    db.schema("CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER)").unwrap();
+    let server = start(&db, &[]);
+    let mut owner = server.connect("OWNER");
+    let mut other = server.connect("X");
+    let cpu = "SELECT COALESCE(CPU_MICROS, -1) FROM INFORMATION_SCHEMA.SERVER";
+    let read =
+        |c: &mut connection::Connection<std::net::TcpStream>| rows(&c.query(cpu).unwrap()).first().map(|n| n.parse::<i64>().unwrap());
+    let before = read(&mut owner).unwrap();
+    other.query("INSERT INTO T SELECT A.K FROM (VALUES (1), (2), (3), (4), (5), (6), (7), (8)) AS A (K)").unwrap();
+    other.query("SELECT COUNT(*) FROM T A, T B, T C, T D, T E").unwrap();
+    let after = read(&mut owner).unwrap();
+    if cfg!(target_os = "linux") {
+        assert!(before >= 0 && after > before, "{before} {after}");
+    } else {
+        assert_eq!((before, after), (-1, -1), "not known");
+    }
+    assert_eq!(read(&mut other), None, "not the owner's");
+}
+
 /// Verifies: [DESIGN] RULES.md D3541, D3542. INFORMATION_SCHEMA.SERVER
 /// shows the owner of a database kept on a store that it holds its claim,
 /// HOLDING, and what the store counted, the objects put and listed and the

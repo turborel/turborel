@@ -124,6 +124,8 @@ The server's settings, beside the database's:
   SERVER.TRUST_LOCAL     OFF: every client proves who it is (default);
                          ON: trust a client of this machine as who it says
   SERVER.PASSWORD_ITERATIONS  PBKDF2 iterations of a password made (default 600000)
+  SERVER.LOGIN_EVENTS    ON: tell each login that succeeds as the event login;
+                         OFF: tell none (default), on this node alone
 
 The database's files, fixed when it is created: --set them as it is:
   STORAGE.PAGE_BYTES     the bytes of a page of its data file, a power of two (default 8192)

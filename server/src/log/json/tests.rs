@@ -303,6 +303,16 @@ fn a_servers_events_are_lines_of_json() {
     );
 }
 
+/// Verifies: [EXTENSION] RULES.md D3571. A login that succeeds is a line
+/// of JSON, information, with its user, peer and mechanism, and no
+/// password.
+#[test]
+fn a_login_is_a_line_of_json() {
+    let event = Event::Login { user: "ANN".into(), peer: "local".into(), mechanism: "password".into() };
+    let told = r#"{"time":"1970-01-01T00:00:00.000Z","level":"info","event":"login","user":"ANN","peer":"local","mechanism":"password"}"#;
+    assert_eq!(line(at(0, 0), &event), told);
+}
+
 /// Verifies: [DESIGN] RULES.md D2963. A change of the memory limit
 /// followed is a line of JSON, information, with the limit, null for none,
 /// its source, the budget and the pool. A limit that could not be read is
