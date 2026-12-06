@@ -9,8 +9,10 @@
 //! the default store, list another store's strays, keep a range's seed
 //! in the default store, or share a location or a range, a change of the
 //! stores as the node runs told again, moving a range placed, or never
-//! taken, and a follower that starts on a certificate of another role
-//! (RULES.md R-TEST-9, D3600, D3760, D3761, D3762, D3763).
+//! taken, a follower that starts on a certificate of another role, a
+//! standby that starts on a follower's alone, and FOLLOW or a part's link
+//! taken of any role (RULES.md R-TEST-9, D3600, D3743, D3760, D3761,
+//! D3762, D3763).
 
 use super::super::{Mutation, Package};
 
@@ -35,7 +37,7 @@ const NODE_APART: &str = "cluster::tests::apart::a_range_kept_apart_is_in_its_ow
 
 /// The mutations of roles, closed certificates and stores apart, in the
 /// order they run.
-pub const CERTIFICATE_ROLES: [Mutation; 20] = [
+pub const CERTIFICATE_ROLES: [Mutation; 23] = [
     Mutation {
         name: "roles-every-role",
         package: Package::Server,
@@ -148,6 +150,36 @@ pub const CERTIFICATE_ROLES: [Mutation; 20] = [
         replacement: "            roles::own_fits(db, roles::CertifiedRole::Compute, &ranges(db)?)?;",
         integration: &[],
         unit: &["cluster::tests::roled::a_follower_starts_only_on_a_certificate_of_its_role"],
+    },
+    Mutation {
+        name: "standby-role-unchecked",
+        package: Package::Server,
+        breaks: "a standby starts on a certificate of the role follower alone, and is refused as it claims",
+        file: "server/src/cluster.rs",
+        original: "            if follow.standby {",
+        replacement: "            if false && follow.standby {",
+        integration: &[],
+        unit: &["cluster::tests::roled::a_standby_starts_only_on_a_certificate_of_both_roles"],
+    },
+    Mutation {
+        name: "roles-follow-of-compute",
+        package: Package::Server,
+        breaks: "a compute node's certificate tells the log nodes it takes parts",
+        file: "server/src/cluster/roles.rs",
+        original: "        Request::Follow { .. } => (\"FOLLOW\", &[Follower]),",
+        replacement: "        Request::Follow { .. } => (\"FOLLOW\", &[Compute, Follower]),",
+        integration: &[],
+        unit: &[TABLE],
+    },
+    Mutation {
+        name: "roles-part-any",
+        package: Package::Server,
+        breaks: "a follower takes a part's link of any role",
+        file: "server/src/cluster/roles.rs",
+        original: "        self.refused(PART_ASKERS, group)",
+        replacement: "        self.bindings.refused(group)",
+        integration: &[],
+        unit: &[TABLE],
     },
     Mutation {
         name: "stores-strays-listed",
