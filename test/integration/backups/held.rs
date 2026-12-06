@@ -52,10 +52,10 @@ fn users(db: &Database) {
 /// Verifies: [EXTENSION] RULES.md D2530, D2531. RETAINED_HISTORY counts
 /// the archive's segments and the backups completed as a walk of the whole
 /// history does, at each step: archived, backed up, a segment removed past
-/// the retention, and a backup found gone. It is the same after the
-/// database is opened again. A database in no store counts no checkpoint
-/// or page version, the null value. The owner and a user granted MONITOR
-/// see its row, and any other user none.
+/// the retention, and a backup found gone. It is so after the database
+/// is closed, archiving as it closes, and opened again. A database in no
+/// store counts no checkpoint or page version, the null value. The owner
+/// and a user granted MONITOR see its row, and any other user none.
 #[test]
 fn the_archive_and_backups_are_counted_as_a_walk_finds() {
     let scratch = Scratch::new("retained-backups");
@@ -90,7 +90,9 @@ fn the_archive_and_backups_are_counted_as_a_walk_finds() {
     db.close().unwrap();
     drop(db);
     let db = open(&dir, &clock);
-    assert_eq!(retained(&db, "OWNER"), pruned, "after an opening");
+    // The close archived its checkpoint's record as a segment of its own
+    // (RULES.md D4150), so the history counts one more.
+    assert_eq!(retained(&db, "OWNER"), walked(&db), "after an opening");
     std::fs::remove_dir_all(scratch.path("target")).unwrap();
     std::fs::create_dir_all(scratch.path("target")).unwrap();
     db.rescan_target(&location).unwrap();

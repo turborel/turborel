@@ -133,8 +133,8 @@ pub const CERTIFICATE_ROLES: [Mutation; 23] = [
         package: Package::Server,
         breaks: "a range's seed is kept in the default store, not its range's",
         file: "server/src/cluster/stores.rs",
-        original: "    [range_path(range), seeding_path(range)].iter().any(|path| space_name(path) == space).then_some(range)",
-        replacement: "    [range_path(range)].iter().any(|path| space_name(path) == space).then_some(range)",
+        original: "    [range_path(range), seeding_path(range), owning_path(range)].iter().any(|path| space_name(path) == space).then_some(range)",
+        replacement: "    [range_path(range), owning_path(range)].iter().any(|path| space_name(path) == space).then_some(range)",
         integration: &[],
         unit: &[
             "cluster::stores::tests::a_range_kept_apart_abandons_and_removes_in_its_own_store",

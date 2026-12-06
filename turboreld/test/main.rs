@@ -30,6 +30,7 @@
               handle one variant, and flat lists of assertions (RULES.md R-TEST-4)"
 )]
 
+mod archived_at_stop;
 mod backup;
 // The files a process holds open are listed in Linux's /proc alone.
 #[cfg(target_os = "linux")]

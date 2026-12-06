@@ -29,6 +29,7 @@ mod held;
 mod kept;
 mod role;
 mod scripts;
+mod stopped;
 mod targets;
 
 /// A database kept in `dir`, its clock `clock`.

@@ -300,7 +300,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
 05-catalog	tree	src/settings	42c300f60cf56035	settings/checkpoint.rs added for CHECKPOINT.AFTER_MS, a setting like the others; nothing this chapter says changes
 05-catalog	tree	src/system	5b04d1877af7d990	the tree gained INFORMATION_SCHEMA.STATEMENT_LOG and a USERS column, system tables made from state as the chapter describes
-06-tables	chapter	-	834a6b999fb58774	
+06-tables	chapter	-	e219a8c06fd9e76a	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	578b3b62b53f7fca	D106 now says the XML stored form grows only compatibly at version 1, which the chapter does not describe
 06-tables	decision	D1092	d857f726d54ec0b0	
@@ -377,7 +377,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D3870	acc571a2deea9e5e	D500, D3718 and D3870 now name the repair by reads of D3870 and D3871 and the paper behind it in words, which the chapter states already
 06-tables	decision	D3871	b5adf8c8674bc0be	
 06-tables	decision	D39	3f7a3ce993de1b04	
-06-tables	decision	D3930	56f6283b2279ceac	
+06-tables	decision	D3930	7e39d447dffca479	
 06-tables	decision	D443	eb54451e918e4289	
 06-tables	decision	D49	17ecdb5ecfb99ff2	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D500	6929f64813e348f4	D500, D3718 and D3870 now name the repair by reads of D3870 and D3871 and the paper behind it in words, which the chapter states already
@@ -468,7 +468,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	057d70e9b0612890	src/txn gains a commit wait that gives its worker up, the hints its index entries carry, a service end kept with its transactions that its files watch, and a session that makes each transaction in the object of its last; the log, storage, index and session texts tell each, and the transaction rules this chapter tells are unchanged
-08-log	chapter	-	5b4543244501b226	
+08-log	chapter	-	e165dc867798b2a2	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -546,6 +546,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D3830	42fbf692f43fba08	D3830 now names the wait seam that also tells lock waits (LongWait, threads/waits.rs); what this chapter says of the group's sync and the worker given up for it stays true
 08-log	decision	D3831	93a8206dd2801337	
 08-log	decision	D4040	dac9d7938b93ca1f	the capture order is the storage chapter's matter; what this chapter says of the prepare and the image stays true
+08-log	decision	D4150	ca683460128302d9	D4150 gains that a restore or a copy closes the database it made with no archive, which this chapter does not describe
+08-log	decision	D4151	bc73f2fa9a8f7b0e	
+08-log	decision	D4152	4448d4355b6b7b61	
 08-log	decision	D441	3b308dd343859def	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D470	7d0c387cd246d57f	
 08-log	decision	D475	f72aea03d174303e	
@@ -565,7 +568,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	item	src/storage/table.rs#TableStorage::durable_through	d4e00e3da775e2ca	
 08-log	item	src/txn/capabilities.rs#Persistence	c0441cf8bbb737a8	
 08-log	tree	src/backup	201d502fff4d6702	src/backup and src/db/backup add the check of a target against BACKUP.TARGETS before it is opened, and the log, its archive and its backups are as they were
-08-log	tree	src/db/backup	f76f27cc4df7cacf	src/db/backup and src/db/checkpoint add the store journal kept beside the database and ended as it closes or as a restore in place is decided, which chapter 9 describes, and the log, its archive and its backups are as they were
+08-log	tree	src/db/backup	1839ddf562b6cf99	
 08-log	tree	src/db/checkpoint	7e46a1c88e2bc64e	checkpoint/due.rs added, when a checkpoint comes due moved there with the period of CHECKPOINT.AFTER_MS (D3960); nothing this chapter says changes
 08-log	tree	src/db/recovery	01fa9a63d5b1aa50	
 08-log	tree	src/log	09c217566312adfc	
@@ -658,7 +661,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	tree	src/disk/shadow	0b508c136bcbab20	
 09-storage	tree	src/files	94aa289a52c5b41d	a service opens its files through a view that makes none of the database own files once the service ended, which the log chapter tells; the account of the file manager stays true
 09-storage	tree	src/hash	3e4c3bbc1dafa1ec	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-10-runtime	chapter	-	3c3df8dcd10fb3b9	
+10-runtime	chapter	-	f60f628ca22e9134	
 10-runtime	decision	D1159	f300b252b1473303	
 10-runtime	decision	D1246	5c90a414a00969e1	
 10-runtime	decision	D1472	1dd0b5bd2666755a	D1472 now runs each stack case in a process of its own; one builder still gives every thread one measured stack
@@ -698,6 +701,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D3570	1d951ea18a236e6a	
 10-runtime	decision	D3579	af54891748f2259a	D3579 gains only the test of work run apart, and the CPU the chapter tells is unchanged
 10-runtime	decision	D38	2274628ff1bacfe1	
+10-runtime	decision	D3858	e95538547f62fc20	D3858 now names the module its test is in, which the chapter does not tell
 10-runtime	decision	D40	073ebb54372ea65e	D40 says a setting change is told once, a fact of the events the chapter does not state
 10-runtime	decision	D405	e3f01a47c7bf4bba	
 10-runtime	decision	D44	b9b90085ec7f7425	
@@ -712,7 +716,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D972	9abeb448cc6d092e	
 10-runtime	item	src/clock.rs#Clock	1ee6edb3df401361	
 10-runtime	item	src/diagnostics.rs#Diagnostics	7d40cec688cf776e	
-10-runtime	item	src/memory.rs#MemoryBudget	d3bb8e755a483bc8	
+10-runtime	item	src/memory.rs#MemoryBudget	538e3b289c198608	
 10-runtime	item	src/memory/limit.rs#LimitSource	32dd012cba70b8ff	
 10-runtime	item	src/spill.rs#Spill	a3908218fac64924	
 10-runtime	item	src/threads.rs#BackgroundJob	f9e61de344590bbb	
@@ -1041,7 +1045,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-14-cluster	chapter	-	676037185328efe0	
+14-cluster	chapter	-	0b8d8616d01d05b0	
 14-cluster	decision	D1621	6217a09a0a92a91a	
 14-cluster	decision	D25	fb05accf539590b7	
 14-cluster	decision	D3100	02fcb24980f0bc6d	
@@ -1083,8 +1087,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3619	be2c301259a71853	
 14-cluster	decision	D3642	8fbd30b3310e8821	
 14-cluster	decision	D3670	ef0c86a734489694	
-14-cluster	decision	D3730	4b1d115b1ff6fb64	
-14-cluster	decision	D3731	35b95853f497c339	
+14-cluster	decision	D3730	32d636fd782d6d7e	
+14-cluster	decision	D3731	2b4423c000cfd01b	
 14-cluster	decision	D3732	882b4bb5108f5c19	
 14-cluster	decision	D3733	76a4f1db6959e54f	
 14-cluster	decision	D3734	b8a2d32ee9b7fdf6	
@@ -1106,7 +1110,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3754	c81b47af79cd9731	
 14-cluster	decision	D3755	a34b05902e6313a2	
 14-cluster	decision	D3760	3dea06a538756e7c	D3760 names the SQLCODE a refusal carries (D3720), which the chapter does not state
-14-cluster	decision	D3761	ad179c9d6ae762ea	
+14-cluster	decision	D3761	5604cb2294509961	
 14-cluster	decision	D3762	01f142136132867f	
 14-cluster	decision	D3763	279853089caed7b4	
 14-cluster	decision	D3880	4e623b0074d3142d	
@@ -1116,6 +1120,12 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3980	4686123800432b70	
 14-cluster	decision	D3981	87306eb9005b8e60	
 14-cluster	decision	D4070	2fdf1585e53b6be0	
+14-cluster	decision	D4080	eee04b1f799df76e	
+14-cluster	decision	D4081	13a2a96ec1e19673	
+14-cluster	decision	D4082	d250bc354435dc8d	
+14-cluster	decision	D4100	f38441642a0a962f	
+14-cluster	decision	D4101	9a7cbd135c81d545	
+14-cluster	decision	D4102	75dda0425e70d6fb	
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	
 14-cluster	tree	client/src/ranges	d64f285c47d3aa9e	the client waits on held steps and hops back until its wait limit, which this chapter states only as asking again, so it stays true

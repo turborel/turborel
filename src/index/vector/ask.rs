@@ -17,6 +17,7 @@
 //! widened search (R9.3) multiplies the list and the probes, and a
 //! post-filter's selectivity divides the rows the engine is asked for.
 
+use crate::engine::ivf::Reach;
 use crate::index::{Approximation, FilterHint};
 
 /// A percentage's whole.
@@ -114,6 +115,19 @@ impl Ask {
         base.saturating_mul(self.widening()).clamp(1, lists.max(1))
     }
 
+    /// \[DESIGN\] (RULES.md D3930) What a search within a radius reads of
+    /// the IVF lists its covering radii leave open. It is the query's own
+    /// probes, widened, else the share its own accuracy below 100 asks,
+    /// else every one, so the search finds every row within the radius.
+    /// The index's TARGET_ACCURACY and NPROBE are of the nearest rows.
+    pub(crate) fn reach(&self) -> Reach {
+        match (self.probes, self.accuracy) {
+            (Some(probes), _) => Reach::Lists(usize::try_from(probes).unwrap_or(usize::MAX).saturating_mul(self.widening()).max(1)),
+            (None, Some(accuracy)) if usize::from(accuracy) < PERCENT => Reach::Share(accuracy),
+            (None, Some(_) | None) => Reach::All,
+        }
+    }
+
     fn widening(&self) -> usize {
         usize::try_from(self.widen).unwrap_or(usize::MAX)
     }
@@ -194,6 +208,21 @@ mod tests {
         assert_eq!(asked(None, Some(100), 8, FilterHint::None).probes(16, 7, &measured), 16);
         assert_eq!(asked(None, None, 1, FilterHint::None).of_index(Some(80)).probes(900, 7, &measured), 81);
         assert_eq!(asked(None, None, 1, FilterHint::None).of_index(None).probes(900, 7, &measured), 7);
+    }
+
+    /// Verifies: [DESIGN] RULES.md D3930. A search within a radius reads
+    /// every IVF list its covering radii leave open, whatever the index's
+    /// accuracy, unless the query asks its own probes, widened, or its own
+    /// accuracy below 100, as a share of them.
+    #[test]
+    fn a_range_reads_every_open_list_unless_the_query_asks_less() {
+        assert_eq!(asked(None, None, 1, FilterHint::None).reach(), Reach::All);
+        assert_eq!(asked(None, None, 1, FilterHint::None).of_index(Some(90)).reach(), Reach::All, "the index's accuracy");
+        assert_eq!(asked(None, Some(100), 1, FilterHint::None).reach(), Reach::All);
+        assert_eq!(asked(None, Some(90), 1, FilterHint::None).reach(), Reach::Share(90));
+        let mut a = asked(None, Some(90), 2, FilterHint::None);
+        a.probes = Some(3);
+        assert_eq!(a.reach(), Reach::Lists(6));
     }
 
     /// Verifies: [EXTENSION] vector_standard R13.2 A post-filter keeping a
