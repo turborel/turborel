@@ -220,6 +220,24 @@ fn a_server_shows_the_cpu_its_database_spent() {
     assert_eq!(read(&mut other), None, "not the owner's");
 }
 
+/// Verifies: [DESIGN] RULES.md D3708. INFORMATION_SCHEMA.SERVER shows the
+/// owner the soft limit of open files the server's process holds, as the
+/// system tells it as the row is read, and null where it tells none.
+#[test]
+fn a_server_shows_its_limit_of_open_files() {
+    let db = Database::new();
+    db.create_user("OWNER", b"x").unwrap();
+    db.set_owner("OWNER").unwrap();
+    let server = start(&db, &[]);
+    let mut owner = server.connect("OWNER");
+    let shown = rows(&owner.query("SELECT COALESCE(OPEN_FILES_LIMIT, -1) FROM INFORMATION_SCHEMA.SERVER").unwrap());
+    let held = turborel_os::open_files().ok().and_then(|limits| limits.soft.finite());
+    assert_eq!(shown, [held.map_or("-1".to_owned(), |n| n.to_string())]);
+    if cfg!(any(target_os = "linux", target_os = "macos")) {
+        assert!(held.is_some(), "told here");
+    }
+}
+
 /// Verifies: [DESIGN] RULES.md D3541, D3542. INFORMATION_SCHEMA.SERVER
 /// shows the owner of a database kept on a store that it holds its claim,
 /// HOLDING, and what the store counted, the objects put and listed and the

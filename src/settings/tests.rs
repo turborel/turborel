@@ -187,6 +187,24 @@ fn a_value_of_words_is_some_of_them_in_order() {
     assert_eq!(three.described(), "SOME OF A1, B2, C3, BY COMMAS");
 }
 
+/// Verifies: [DESIGN] RULES.md D36, D3708. A value of a word or a whole
+/// number is one of its words, upper case whatever case it is given in,
+/// or a number in its range, given as a number or as decimal digits, and
+/// kept as a number. A word not its own, a number past its range, a
+/// fraction or other text is refused. It is told as both.
+#[test]
+fn a_value_of_a_word_or_a_number_is_either() {
+    let limit = Kind::WordOrInteger { words: &["HARD", "KEEP"], min: 10, max: 100 };
+    let taken = |v: Value| accepted("X", &limit, &v).ok().map(|v| v.to_literal());
+    assert_eq!(taken(text(" keep ")), Some("'KEEP'".to_owned()));
+    assert_eq!(taken(whole(10)), Some("10".to_owned()));
+    assert_eq!(taken(text(" 100 ")), Some("100".to_owned()), "digits kept as a number");
+    for refused in [text("SOFT"), text("9"), whole(101), Value::Exact(Decimal::new(155, 1)), text("1e2"), text("")] {
+        assert!(accepted("X", &limit, &refused).is_err(), "{refused}");
+    }
+    assert_eq!(limit.described(), "ONE OF HARD, KEEP, OR AN INTEGER FROM 10 TO 100");
+}
+
 /// Verifies: [DESIGN] RULES.md D36. A value is taken only of its setting's
 /// kind and range, a whole number as one, a number of either kind, a word
 /// in any case. A value set before its setting is declared is its value

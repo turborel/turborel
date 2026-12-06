@@ -7,7 +7,7 @@ use std::fmt::Write as _;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use turborel::db::Opened;
-use turborel::diagnostics::{CheckpointTook, DatabaseChange, Event, Level, Overdue, ReplicaChange, StorageBound};
+use turborel::diagnostics::{CheckpointTook, DatabaseChange, Event, Level, OpenFilesLimit, Overdue, ReplicaChange, StorageBound};
 use turborel::error::{SqlError, SqlState};
 use turborel::threads::ThreadChange;
 use turborel::value::Value;
@@ -176,6 +176,7 @@ fn fields(json: &mut Json, event: &Event) {
         Event::MemoryLimit { limit, source, budget, pool, work, system_cache, refused } => {
             memory_limit(json, (*limit, source), [*budget, *pool, *work, *system_cache], refused.as_deref());
         }
+        Event::OpenFiles(limit) => open_files(json, limit),
         // An event of a later database than this sink knows is kept whole.
         other => json.texts(&[("event", "other"), ("debug", &format!("{other:?}"))]),
     }
@@ -219,6 +220,22 @@ fn memory_limit(json: &mut Json, (limit, source): (Option<u64>, &str), sized: [u
         json.number(name, bytes);
     }
     if let Some(why) = refused {
+        json.text("message", why);
+    }
+}
+
+/// \[DESIGN\] The limit of open files the server took as it started, and
+/// why what was asked was refused if it was (RULES.md D3708). A limit of
+/// none is null.
+fn open_files(json: &mut Json, limit: &OpenFilesLimit) {
+    json.texts(&[("event", "open_files"), ("asked", &limit.asked)]);
+    for (name, bound) in [("soft", limit.soft), ("hard", limit.hard)] {
+        match bound {
+            Some(n) => json.number(name, n),
+            None => json.raw(name, "null"),
+        }
+    }
+    if let Some(why) = &limit.refused {
         json.text("message", why);
     }
 }

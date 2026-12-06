@@ -1,64 +1,63 @@
 //! \[DESIGN\] The file descriptors a server's process may hold, and what is
-//! sized of them (RULES.md D3703). The system bounds the descriptors a
-//! process holds by its soft limit, and past it a file is not opened and a
-//! connection not taken. So the server sizes both of what is left of it.
+//! sized of them (RULES.md D3703, D3708). The system bounds the
+//! descriptors a process holds by its soft limit, and past it a file is
+//! not opened and a connection not taken. So the server takes the limit
+//! SERVER.OPEN_FILES_LIMIT asks as it starts, by default its hard limit
+//! (`descriptors/raise.rs`), and sizes both of what is left of it.
 //!
-//! A connection holds three. Its socket is one, and the copy its watch
-//! looks at for a client gone is another (`transport/watch.rs`). The
-//! thread that runs its statements reads its CPU time through a file
-//! opened once (`turborel::threads`), the third. The workers running
-//! statements apart and the logins being checked hold one each, of their
-//! threads. A few dozen more are the process's own, its standard streams,
-//! its listeners, its runtime's reactor, its log and the meters of the
-//! database's own threads (`RESERVE`). What is left is the database's
-//! files, shared equally by the databases served, each at least
-//! `LEAST_FILES`. FILES.MAX_OPEN's default is that share
-//! (`databases/descriptors.rs`).
+//! A connection holds two. Its socket is one, and the copy its watch looks
+//! at for a client gone is another (`transport/watch.rs`). The thread that
+//! runs its statements reads its CPU time of the system's clock of the
+//! thread, which holds no file (`turborel_os::thread_nanos`, RULES.md
+//! D3709), but on a Linux the system crate reads no such clock on, where
+//! it reads its file of scheduling counts, opened once, a third. The
+//! workers running statements apart and the logins being checked hold
+//! none but there, of their threads. A few dozen more are the process's
+//! own, its standard streams, its listeners, its runtime's reactor and its
+//! log (`RESERVE`). What is left is the database's files, shared equally
+//! by the databases served, each at least `LEAST_FILES`. FILES.MAX_OPEN's
+//! default is that share (`databases/descriptors.rs`).
 //!
 //! A connection past what the descriptors have room for beside the files
 //! and threads is refused at once (SQLSTATE 08004), as one past
 //! SERVER.MAX_CONNECTIONS is, so the server never runs out of descriptors
 //! as a connection arrives (`server.rs`).
 //!
-//! The soft limit is read of `/proc/self/limits` on Linux. Elsewhere it is
-//! not, and nothing is sized of it, as raising or reading it needs a call
-//! of the system the standard library does not make.
+//! The limit is read by `getrlimit` on Linux and macOS. Elsewhere it is
+//! not, and nothing is sized of it, as Windows bounds no files or sockets
+//! by such a limit.
 
-/// The descriptors a connection holds, its socket, its watch's copy and
-/// its thread's clock, as the module says.
-pub const PER_CONNECTION: usize = 3;
+mod raise;
+
+pub use raise::{HARD, KEEP, OPEN_FILES_LIMIT, OPEN_FILES_WORDS, UNLIMITED, take_limit};
+
+/// The descriptors a thread holds for its clock: none where the system
+/// crate reads its clock, and its file of scheduling counts on a Linux it
+/// reads none on.
+const PER_THREAD: usize = if turborel_os::THREAD_CLOCKS || !cfg!(target_os = "linux") { 0 } else { 1 };
+/// The descriptors a connection holds, its socket and its watch's copy,
+/// and its thread's clock's, as the module says.
+pub const PER_CONNECTION: usize = 2 + PER_THREAD;
 /// \[DESIGN\] The descriptors held apart from the connections, the
 /// statements' and logins' threads and the database's files. An idle
 /// server holds its standard streams, its listeners, its reactor, its log
-/// and a clock for each of its two dozen background threads, a few dozen
-/// in all. Twice that leaves room for a listener added and a file a
-/// backup opens beside them.
+/// and, on a Linux the system crate reads no clocks on, a file for each
+/// of its two dozen background threads, a few dozen in all. Twice that
+/// leaves room for a listener added and a file a backup opens beside
+/// them.
 pub const RESERVE: usize = 64;
 /// \[DESIGN\] The least FILES.MAX_OPEN sized of the descriptors. A database
 /// holds its data file, catalog, log and undo open at once, six files
 /// measured at any table count, and a statement's spill files beside
 /// them, so sixteen keep its work from waiting on each other's files.
 pub const LEAST_FILES: usize = 16;
+/// The least SERVER.OPEN_FILES_LIMIT, room for the reserve, a database's
+/// least files and one connection, so a server set to it still serves.
+pub const LEAST_LIMIT: usize = RESERVE + LEAST_FILES + PER_CONNECTION;
 
-/// Linux's account of the process's limits.
-const LIMITS: &str = "/proc/self/limits";
-/// The line of `LIMITS` that gives the soft and hard limit of descriptors.
-const OPEN_FILES: &str = "Max open files";
-
-/// \[DESIGN\] The soft limit of the descriptors the process may hold, if
-/// the system tells it and it is a number, as the module says.
-pub fn soft_limit() -> Option<usize> {
-    if !cfg!(target_os = "linux") {
-        return None;
-    }
-    std::fs::read_to_string(LIMITS).ok().and_then(|text| soft_of(&text))
-}
-
-/// The soft limit of descriptors `/proc/self/limits`'s text gives, none
-/// if it says none or no number.
-fn soft_of(limits: &str) -> Option<usize> {
-    let line = limits.lines().find_map(|l| l.strip_prefix(OPEN_FILES))?;
-    line.split_whitespace().next()?.parse().ok()
+/// \[DESIGN\] The definition of SERVER.OPEN_FILES_LIMIT (RULES.md D3708).
+pub fn definition() -> turborel::settings::Definition {
+    raise::definition(LEAST_LIMIT)
 }
 
 /// What a server's descriptors are shared by: the connections it takes,
@@ -78,7 +77,7 @@ impl Sharers {
     /// The descriptors the databases' threads hold, beside the
     /// connections'.
     fn threads(&self) -> usize {
-        self.threads.saturating_mul(self.databases.max(1))
+        self.threads.saturating_mul(self.databases.max(1)).saturating_mul(PER_THREAD)
     }
 }
 
@@ -106,44 +105,29 @@ mod tests {
     /// workers and 4 logins, one database.
     const ONE: Sharers = Sharers { connections: 100, threads: 12, databases: 1 };
 
-    /// Verifies: [DESIGN] RULES.md D3703. The soft limit is the first
-    /// number of `/proc/self/limits`'s line of open files, and none where
-    /// it says unlimited or the line is missing.
-    #[test]
-    fn the_soft_limit_is_read_of_the_limits() {
-        let text = "Limit                     Soft Limit           Hard Limit           Units\n\
-                    Max processes             63438                63438                processes\n\
-                    Max open files            1024                 1048576              files\n";
-        assert_eq!(soft_of(text), Some(1024));
-        assert_eq!(soft_of("Max open files            unlimited            unlimited            files\n"), None);
-        assert_eq!(soft_of("Max processes 10 10 processes\n"), None);
-        if cfg!(target_os = "linux") {
-            assert!(soft_limit().is_some_and(|n| n > 0), "Linux tells it");
-        } else {
-            assert_eq!(soft_limit(), None);
-        }
-    }
-
-    /// Verifies: [DESIGN] RULES.md D3703. Over a table of soft limits, a
-    /// shell's 1024, a hosted runner's 65536 and a service's 1048576, the
-    /// files of a database are what is left after the reserve, three for
-    /// each connection and one for each thread, shared by the databases,
-    /// and never fewer than `LEAST_FILES`. The connections that have room
-    /// beside those files then hold SERVER.MAX_CONNECTIONS, so the two
-    /// sizes fit the limit together.
+    /// Verifies: [DESIGN] RULES.md D3703, D3709. Over a table of soft
+    /// limits, a shell's 1024, a hosted runner's 65536 and a service's
+    /// 1048576, the files of a database are what is left after the
+    /// reserve and two for each connection, its threads holding none where
+    /// the tests run, as the system's clock of a thread is read with no
+    /// file, shared by the databases, and never fewer than `LEAST_FILES`.
+    /// The connections that have room beside those files then hold
+    /// SERVER.MAX_CONNECTIONS, so the two sizes fit the limit together.
     #[test]
     fn the_files_are_what_the_connections_and_threads_leave() {
-        let shapes = [(1024, 648), (65_536, 65_160), (1_048_576, 1_048_200)];
+        assert_eq!((PER_CONNECTION, PER_THREAD), (2, 0), "where the tests run");
+        let shapes = [(1024, 760), (65_536, 65_272), (1_048_576, 1_048_312)];
         for (soft, files) in shapes {
             assert_eq!(files_each(soft, ONE), files, "{soft}");
             assert_eq!(connections_within(soft, files, ONE), ONE.connections, "{soft}");
         }
         let two = Sharers { databases: 2, ..ONE };
-        assert_eq!(files_each(1024, two), 318, "shared by two databases");
-        assert_eq!(connections_within(1024, 2 * 318, two), 100);
-        let crowded = Sharers { connections: 400, ..ONE };
+        assert_eq!(files_each(1024, two), 380, "shared by two databases");
+        assert_eq!(connections_within(1024, 2 * 380, two), 100);
+        let crowded = Sharers { connections: 480, ..ONE };
         assert_eq!(files_each(1024, crowded), LEAST_FILES, "at least the least");
-        assert_eq!(connections_within(1024, LEAST_FILES, crowded), 310, "fewer than SERVER.MAX_CONNECTIONS");
+        assert_eq!(connections_within(1024, LEAST_FILES, crowded), 472, "fewer than SERVER.MAX_CONNECTIONS");
         assert_eq!(connections_within(1024, 2000, ONE), 0, "none past the limit");
+        assert_eq!(LEAST_LIMIT, 82, "the reserve, the least files and a connection");
     }
 }

@@ -27,6 +27,14 @@
 //! reads in its service, and a reader one a live thread, each about 5
 //! microseconds as RULES.md D2542 measured, and no statement pays any.
 //!
+//! A program may register a clock of its own (`ThreadClock`, RULES.md
+//! D3709), as a server does through `turborel-os`. A thread clocked from
+//! then asks it for its clock's id as it begins, and a reader reads its
+//! time of it by one call of the system, with no file held for the thread.
+//! It is the scheduler's count of the thread's time, as the file's is. A
+//! thread the clock cannot name is read of its file, as it is with no clock
+//! registered, so a thread that had a clock still has one.
+//!
 //! A live thread's time is kept as the most read, so a read that fails
 //! never takes it back, and the time a reader sees never falls. Where the
 //! system tells no thread's CPU time, or its file cannot be opened, there
@@ -36,6 +44,20 @@ use std::sync::{Arc, Mutex};
 
 use crate::sync::lock_builtin;
 
+/// \[EXTENSION\] A clock of a thread's CPU time a program registers in
+/// place of the scheduler's file (`Database::register_thread_clock`,
+/// RULES.md D3709). A program registers one only where it reads, as each
+/// thread it names then counts as told.
+pub trait ThreadClock: Send + Sync + std::fmt::Debug {
+    /// The id of the calling thread's clock, none if the clock gives none.
+    fn this_thread(&self) -> Option<u64>;
+
+    /// The nanoseconds of CPU the thread of clock `id` spent since it
+    /// began, none if it is not read. It is asked only while that thread
+    /// runs.
+    fn nanos(&self, id: u64) -> Option<u64>;
+}
+
 /// \[EXTENSION\] A database's clock of its threads' CPU time, as the module
 /// says.
 #[derive(Debug, Default)]
@@ -44,13 +66,74 @@ pub struct Clocks(Mutex<Kept>);
 /// The threads clocked now, by key, and the time of those ended.
 #[derive(Debug, Default)]
 struct Kept {
-    live: Vec<(u64, cpu::Thread)>,
+    live: Vec<(u64, Thread)>,
     /// The nanoseconds of the threads that ended.
     ended: u64,
     /// The key of the next thread clocked.
     next: u64,
     /// Whether a thread's clock could not be opened.
     absent: bool,
+    /// The clock registered, if one is.
+    given: Option<Arc<dyn ThreadClock>>,
+}
+
+/// A thread's clock, the one registered or the scheduler's file, the
+/// nanoseconds it read as it began, and the most it spent since, as read.
+#[derive(Debug)]
+struct Thread {
+    clock: Clock,
+    from: u64,
+    most: u64,
+}
+
+/// What a thread's time is read of.
+#[derive(Debug)]
+enum Clock {
+    /// The clock registered, and the thread's id of it.
+    Given(Arc<dyn ThreadClock>, u64),
+    /// The scheduler's file.
+    Read(cpu::Thread),
+}
+
+impl Clock {
+    /// The nanoseconds the thread spent since it began, if read.
+    fn nanos(&self) -> Option<u64> {
+        match self {
+            Clock::Given(clock, id) => clock.nanos(*id),
+            Clock::Read(file) => file.nanos(),
+        }
+    }
+}
+
+impl Thread {
+    /// The clock of this thread, from now, of `given` if it names it, else
+    /// of the scheduler's file if it opens and reads.
+    fn this(given: Option<Arc<dyn ThreadClock>>) -> Option<Thread> {
+        let named = given.and_then(|clock| {
+            let id = clock.this_thread()?;
+            let from = clock.nanos(id)?;
+            // The thread's statements read it too, with no file of their own.
+            super::meter::clock_given(Arc::clone(&clock), id);
+            Some((Clock::Given(clock, id), from))
+        });
+        let (clock, from) = match named {
+            Some(named) => named,
+            None => {
+                let file = cpu::Thread::this()?;
+                let from = file.nanos()?;
+                (Clock::Read(file), from)
+            }
+        };
+        Some(Thread { clock, from, most: 0 })
+    }
+
+    /// The nanoseconds it spent since it began, the most read.
+    fn spent(&mut self) -> u64 {
+        if let Some(now) = self.clock.nanos() {
+            self.most = self.most.max(now.saturating_sub(self.from));
+        }
+        self.most
+    }
 }
 
 /// \[EXTENSION\] A thread clocked, while it is held. Dropped on its thread,
@@ -65,7 +148,8 @@ impl Clocks {
     /// Clocks this thread, from now while the value returned is held. None
     /// where the system tells no thread's CPU time.
     pub fn clocked(self: &Arc<Self>) -> Option<Clocked> {
-        let thread = cpu::Thread::this();
+        let given = lock_builtin(&self.0).given.clone();
+        let thread = Thread::this(given);
         let mut kept = lock_builtin(&self.0);
         let Some(thread) = thread else {
             kept.absent = true;
@@ -75,6 +159,12 @@ impl Clocks {
         kept.next = key.wrapping_add(1);
         kept.live.push((key, thread));
         Some(Clocked { clocks: Arc::clone(self), key })
+    }
+
+    /// \[EXTENSION\] Reads the threads clocked from now by `clock`
+    /// (RULES.md D3709). Those clocked already keep theirs.
+    pub fn use_clock(&self, clock: Arc<dyn ThreadClock>) {
+        lock_builtin(&self.0).given = Some(clock);
     }
 
     /// \[EXTENSION\] Adds `nanos` the database's work took on another
@@ -89,7 +179,7 @@ impl Clocks {
     /// those live, none where it is not known.
     pub fn nanos(&self) -> Option<u64> {
         let mut kept = lock_builtin(&self.0);
-        if kept.absent || !cpu::TOLD {
+        if kept.absent || !(cpu::TOLD || kept.given.is_some()) {
             return None;
         }
         let ended = kept.ended;
@@ -119,37 +209,22 @@ mod cpu {
     /// The bytes read of it, more than its three numbers take.
     const LINE_BYTES: usize = 64;
 
-    /// A thread's clock, its file, the nanoseconds it read as it began, and
-    /// the most it spent since, as read.
+    /// A thread's file of its scheduling counts.
     #[derive(Debug)]
-    pub(super) struct Thread {
-        file: File,
-        from: u64,
-        most: u64,
-    }
+    pub(super) struct Thread(File);
 
     impl Thread {
-        /// The clock of this thread, from now, if its file opens and reads.
+        /// The file of this thread, if it opens.
         pub(super) fn this() -> Option<Thread> {
-            let file = File::open(SCHEDSTAT).ok()?;
-            let from = nanos(&file)?;
-            Some(Thread { file, from, most: 0 })
+            File::open(SCHEDSTAT).ok().map(Thread)
         }
 
-        /// The nanoseconds it spent since it began, the most read.
-        pub(super) fn spent(&mut self) -> u64 {
-            if let Some(now) = nanos(&self.file) {
-                self.most = self.most.max(now.saturating_sub(self.from));
-            }
-            self.most
+        /// The nanoseconds the thread ran, the first of its counts.
+        pub(super) fn nanos(&self) -> Option<u64> {
+            let mut line = [0_u8; LINE_BYTES];
+            let n = self.0.read_at(&mut line, 0).ok()?;
+            super::super::meter::first_number(line.get(..n)?)
         }
-    }
-
-    /// The nanoseconds `file`, a thread's scheduling counts, reads.
-    fn nanos(file: &File) -> Option<u64> {
-        let mut line = [0_u8; LINE_BYTES];
-        let n = file.read_at(&mut line, 0).ok()?;
-        super::super::meter::first_number(line.get(..n)?)
     }
 }
 
@@ -158,19 +233,23 @@ mod cpu {
     /// Whether the system tells a thread's CPU time. It is not read here.
     pub(super) const TOLD: bool = false;
 
-    /// A thread's clock, of which there is none here.
+    /// A thread's file, of which there is none here, so none is made and
+    /// its time is never read.
     #[derive(Debug)]
-    pub(super) struct Thread;
+    pub(super) struct Thread {
+        /// What it read, always none here.
+        read: Option<u64>,
+    }
 
     impl Thread {
-        /// None, as no clock is read here.
+        /// None, as no file is read here.
         pub(super) fn this() -> Option<Thread> {
             None
         }
 
-        /// None spent, as no clock is read here.
-        pub(super) fn spent(&mut self) -> u64 {
-            0
+        /// What it read, which is none.
+        pub(super) fn nanos(&self) -> Option<u64> {
+            self.read
         }
     }
 }
@@ -209,5 +288,62 @@ mod tests {
         let ended = clocks.nanos();
         assert!(before == Some(0) && after.unwrap() > 0, "{before:?} {after:?}");
         assert!(after <= live && live <= ended, "{after:?} {live:?} {ended:?}");
+    }
+
+    /// A clock a test registers. It names each thread that asks by the
+    /// next id, if it names any, and reads the time the test gives each.
+    #[derive(Debug, Default)]
+    struct Given {
+        names: bool,
+        times: Mutex<Vec<u64>>,
+    }
+
+    impl ThreadClock for Given {
+        fn this_thread(&self) -> Option<u64> {
+            let mut times = self.times.lock().unwrap();
+            times.push(100);
+            self.names.then(|| u64::try_from(times.len().saturating_sub(1)).unwrap())
+        }
+
+        fn nanos(&self, id: u64) -> Option<u64> {
+            self.times.lock().unwrap().get(usize::try_from(id).unwrap()).copied()
+        }
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D3709, D3570. A thread clocked once a
+    /// clock is registered is read of it, from what it read as the thread
+    /// began, while it runs and as it ends, and the database's time is told
+    /// on any system. A thread clocked before keeps the file it read, and
+    /// a clock that names no thread leaves each to its file, as with none
+    /// registered.
+    #[test]
+    fn a_clock_registered_reads_the_threads_clocked_after() {
+        let clocks = Arc::new(Clocks::default());
+        let before = if cpu::TOLD { clocks.clocked() } else { None };
+        let given = Arc::new(Given { names: true, ..Given::default() });
+        let registered: Arc<dyn ThreadClock> = Arc::clone(&given);
+        clocks.use_clock(registered);
+        let first = clocks.clocked();
+        assert!(first.is_some(), "named by the clock registered");
+        given.times.lock().unwrap()[0] = 350;
+        let live = clocks.nanos().unwrap();
+        assert!(live >= 250, "{live}: 250 of the clock, and the file's if one");
+        given.times.lock().unwrap()[0] = 400;
+        drop(first);
+        let ended = clocks.nanos().unwrap();
+        assert!(ended >= 300 && ended >= live, "{ended} after {live}");
+        drop(before);
+        assert_eq!(before_kept(&clocks), 0, "the thread clocked before ended too");
+        let unnamed = Arc::new(Clocks::default());
+        unnamed.use_clock(Arc::new(Given::default()));
+        let fallen = unnamed.clocked();
+        assert_eq!(fallen.is_some(), cpu::TOLD, "its file, where the system tells one");
+        drop(fallen);
+        assert_eq!(unnamed.nanos().is_some(), cpu::TOLD);
+    }
+
+    /// The threads `clocks` keeps live.
+    fn before_kept(clocks: &Clocks) -> usize {
+        lock_builtin(&clocks.0).live.len()
     }
 }

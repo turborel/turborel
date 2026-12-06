@@ -357,6 +357,22 @@ fn the_memory_limit_followed_is_a_line_of_json() {
     assert_eq!(line(at(0, 0), &unread), format!("{head}{unread_line}"));
 }
 
+/// Verifies: [DESIGN] RULES.md D3708. The limit of open files a server
+/// took as it started is a line of JSON, information, with what was
+/// asked, the soft and the hard limit, null for none. One that could not
+/// be set is a warning that says why.
+#[test]
+fn the_limit_of_open_files_is_a_line_of_json() {
+    let head = r#"{"time":"1970-01-01T00:00:00.000Z","#;
+    let taken = Event::OpenFiles(OpenFilesLimit { asked: "HARD".into(), soft: Some(1_048_576), hard: Some(1_048_576), refused: None });
+    let taken_line = r#""level":"info","event":"open_files","asked":"HARD","soft":1048576,"hard":1048576}"#;
+    assert_eq!(line(at(0, 0), &taken), format!("{head}{taken_line}"));
+    let refused =
+        Event::OpenFiles(OpenFilesLimit { asked: "UNLIMITED".into(), soft: Some(4096), hard: None, refused: Some("refused".into()) });
+    let refused_line = r#""level":"warning","event":"open_files","asked":"UNLIMITED","soft":4096,"hard":null,"message":"refused"}"#;
+    assert_eq!(line(at(0, 0), &refused), format!("{head}{refused_line}"));
+}
+
 /// Verifies: [DESIGN] RULES.md D40, D3421 to D3423. Where STORAGE.MAX_BYTES
 /// bound a file the database grows on its own is a warning line of JSON. A
 /// write refused gives the bytes counted, the limit, the file and SQLSTATE

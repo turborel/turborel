@@ -35,6 +35,7 @@ pub mod scram;
 pub mod server;
 pub mod settings;
 pub mod shown;
+mod thread_clock;
 pub mod tls;
 mod told;
 pub mod transport;

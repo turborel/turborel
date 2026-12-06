@@ -33,6 +33,8 @@ pub const JEMALLOC_DIR: &str = "jemalloc/src";
 /// The programs' icons, which their build scripts link into them on
 /// Windows (RULES.md D1601).
 pub const ICON_DIR: &str = "icon/src";
+/// The system's calls the standard library lacks (RULES.md D3708).
+pub const OS_DIR: &str = "os/src";
 /// Directories, relative to the workspace root, that hold the project's Rust code.
 pub const SOURCE_DIRS: &[&str] = &[
     LIBRARY_DIR,
@@ -57,6 +59,7 @@ pub const SOURCE_DIRS: &[&str] = &[
     "simd/examples",
     JEMALLOC_DIR,
     ICON_DIR,
+    OS_DIR,
     "support/src",
     "xtask/src",
 ];

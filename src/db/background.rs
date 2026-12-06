@@ -27,7 +27,7 @@ use crate::error::Result;
 use crate::error::{Code, SqlError};
 use crate::memory::Follow;
 use crate::settings::JOBS_POLICY;
-use crate::threads::{BackgroundJob, JobAsker, JobHandle, JobId, JobInfo, JobPolicy, Jobs, Turn, Work};
+use crate::threads::{BackgroundJob, JobAsker, JobHandle, JobId, JobInfo, JobPolicy, Jobs, ThreadClock, Turn, Work};
 use crate::value::Value;
 
 /// Nanoseconds in a microsecond.
@@ -358,6 +358,14 @@ impl Database {
     /// statement. None where the system tells no thread's CPU time.
     pub fn cpu_clocked(&self) -> Option<crate::threads::Clocked> {
         self.background().jobs.workers().clocks().clocked()
+    }
+
+    /// \[EXTENSION\] Reads the CPU time of the database's threads clocked
+    /// from now of `clock`, a program's own, in place of each thread's file
+    /// of its scheduling counts, as a server does (RULES.md D3709). A thread
+    /// `clock` names no id of is read of its file still.
+    pub fn register_thread_clock(&self, clock: Arc<dyn ThreadClock>) {
+        self.background().jobs.workers().clocks().use_clock(clock);
     }
 
     /// \[EXTENSION\] The microseconds of CPU the database's own threads

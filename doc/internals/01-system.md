@@ -49,6 +49,7 @@ turborel-replication      turborel-plugin (the SDK)
 beside the core   turborel-lz4, turborel-aes    encodings, as plug-ins
                   turborel-simd                 kernels on vector instructions
                   turborel-jemalloc             the server program's allocator
+                  turborel-os                   the server's calls of the system
 the build         turborel-icon                 the programs' icons, linked on Windows
 tools             xtask, turborel-test-support
 ```
@@ -61,7 +62,9 @@ never depends on it (12.2). The plug-in SDK depends on the core alone, so
 an author's program builds against the same frames the database reads
 (13.9). The programs' build scripts alone depend on the icon crate, which
 depends on nothing, and it puts each program's icon in its file on Windows
-without a tool of that system's (D1601).
+without a tool of that system's (D1601). The server alone depends on the
+system's crate, which makes the few calls of the system the standard
+library lacks, so the core keeps no unsafe code (D3708).
 
 The direction matters more than the list. Nothing below reaches up. The
 core knows nothing of a server, of a network or of replication, and each

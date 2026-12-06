@@ -252,7 +252,9 @@ where the system allows, so the connection's task makes it itself
 (D3704).
 
 The process's soft limit of descriptors bounds its files and its
-connections together. Each database's default bound on its open files is
+connections together. The server raises it as it starts, by default to
+the hard limit, or to what a setting asks, and what the system refuses is
+told and never stops it (D3708). Each database's default bound on its open files is
 a share of what the connections and threads leave, and a connection past
 what the files and threads leave room for is refused as one past the
 limit of connections is, so no descriptor runs out as a client arrives.

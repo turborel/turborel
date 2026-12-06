@@ -28,6 +28,17 @@ pub enum Kind {
     /// and none twice, each upper case whatever case it is given in
     /// (RULES.md D2757).
     Words(&'static [&'static str]),
+    /// \[DESIGN\] One of these words, upper case whatever case it is given
+    /// in, or a whole number from `min` to `max`, given as a number or in
+    /// decimal digits (RULES.md D3708).
+    WordOrInteger {
+        /// The words.
+        words: &'static [&'static str],
+        /// The least number.
+        min: i128,
+        /// The greatest number.
+        max: i128,
+    },
     /// The name of a registered storage engine.
     Engine,
     /// The name of a registered index method.
@@ -67,6 +78,7 @@ impl Kind {
             Kind::Number { min, max } => format!("NUMBER FROM {} TO {}", Value::Approx(*min), Value::Approx(*max)),
             Kind::Choice(words) => format!("ONE OF {}", words.join(", ")),
             Kind::Words(words) => format!("SOME OF {}, BY COMMAS", words.join(", ")),
+            Kind::WordOrInteger { words, min, max } => format!("ONE OF {}, OR AN INTEGER FROM {min} TO {max}", words.join(", ")),
             Kind::Engine => "A STORAGE ENGINE".to_owned(),
             Kind::IndexMethod => "AN INDEX METHOD".to_owned(),
             Kind::HashFunction => "A HASH FUNCTION".to_owned(),
@@ -77,6 +89,15 @@ impl Kind {
             Kind::Columns { most } => format!("AT MOST {most} OF THE TABLE'S COLUMNS, BY COMMAS"),
         }
     }
+}
+
+/// `value` as a value of `Kind::Integer` from `min` to `max`, if it is an
+/// exact number of no fraction in that range.
+pub(crate) fn integer(value: &Value, (min, max): (i128, i128)) -> Option<Value> {
+    let Value::Exact(d) = value else { return None };
+    let unit = crate::value::pow10(d.scale)?;
+    let n = d.units.checked_div(unit).filter(|n| n.checked_mul(unit) == Some(d.units))?;
+    (min..=max).contains(&n).then(|| super::builtin::whole(n))
 }
 
 /// `text` as a value of `Kind::Words`, of `words`, each upper case and

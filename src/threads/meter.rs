@@ -12,13 +12,18 @@
 //!
 //! It also times a wait, from its beginning to its end on one thread, for
 //! a session's waits by kind (`txn/stop/activity.rs`), and reads the
-//! thread's CPU time, for a statement's (`cpu_nanos`).
+//! thread's CPU time, for a statement's (`cpu_nanos`), of its file of
+//! scheduling counts, or of a program's clock of the thread where the
+//! database's clocks gave it one (RULES.md D3709).
 //!
 //! Its cells have no destructor, so a thread ending never finds them gone.
 //! The CPU clock's file has one, and is read only while the thread lives.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
+
+use super::ThreadClock;
 
 /// \[DESIGN\] What a thread counted, at one moment, or what it counted
 /// between two.
@@ -177,11 +182,29 @@ pub(crate) fn wait_ended() -> Option<Duration> {
 /// is one system call. The scheduler adds a running thread's time as it
 /// switches it out or as its tick comes, so a read is behind by less than
 /// a tick, and the time between two reads is exact over many statements.
-/// Elsewhere there is none.
+/// Elsewhere there is none. A thread a program's clock names reads that
+/// clock instead, with no file (`clock_given`, RULES.md D3709).
 pub(crate) fn cpu_nanos() -> Option<u64> {
     #[cfg(test)]
     CPU_READS.with(|r| r.set(r.get().saturating_add(1)));
-    cpu::nanos()
+    let given = GIVEN.try_with(|g| g.borrow().as_ref().and_then(|(clock, id)| clock.nanos(*id))).ok().flatten();
+    given.or_else(cpu::nanos)
+}
+
+std::thread_local! {
+    /// The clock a program registered that names this thread, and its id
+    /// of it (RULES.md D3709).
+    static GIVEN: RefCell<Option<(Arc<dyn ThreadClock>, u64)>> = const { RefCell::new(None) };
+}
+
+/// \[DESIGN\] Has this thread read its CPU time of `clock`, a program's,
+/// by its id `id`, from now, in place of its file of scheduling counts,
+/// which is closed if it was open (RULES.md D3709). It reads the same
+/// count, so a statement's time read across the change is right.
+pub(crate) fn clock_given(clock: Arc<dyn ThreadClock>, id: u64) {
+    // A thread ending has no cell left to set, and reads none after.
+    let _ = GIVEN.try_with(|g| g.replace(Some((clock, id))));
+    cpu::close();
 }
 
 #[cfg(test)]
@@ -230,6 +253,13 @@ mod cpu {
         CLOCK.try_with(|c| c.try_borrow_mut().ok().and_then(|mut c| read(&mut c))).ok().flatten()
     }
 
+    /// Closes this thread's file, if it is open, as a program's clock is
+    /// read in its place. It is not opened again.
+    pub(super) fn close() {
+        // A thread ending has no file left to close.
+        let _ = CLOCK.try_with(|c| c.try_borrow_mut().map(|mut c| *c = Clock::Absent));
+    }
+
     /// The nanoseconds `clock` reads, opening it first if it is not.
     fn read(clock: &mut Clock) -> Option<u64> {
         if matches!(clock, Clock::Unopened) {
@@ -263,6 +293,9 @@ mod cpu {
     pub(super) fn nanos() -> Option<u64> {
         None
     }
+
+    /// Nothing, as no file is held here.
+    pub(super) fn close() {}
 }
 
 #[cfg(test)]
@@ -322,5 +355,34 @@ mod tests {
         assert_eq!(first_number(b"99999999999999999999999 1"), None, "past a count");
         let first = cpu_nanos().unwrap();
         assert!(cpu_nanos().unwrap() >= first);
+    }
+
+    /// A program's clock that reads each thread as 42 nanoseconds in.
+    #[derive(Debug)]
+    struct Fixed;
+
+    impl ThreadClock for Fixed {
+        fn this_thread(&self) -> Option<u64> {
+            Some(7)
+        }
+
+        fn nanos(&self, id: u64) -> Option<u64> {
+            (id == 7).then_some(42)
+        }
+    }
+
+    /// Verifies: [DESIGN] RULES.md D3709. A thread a program's clock is
+    /// given to reads its CPU time of that clock from then, by its id, and
+    /// another thread reads its own as before.
+    #[test]
+    fn a_thread_given_a_clock_reads_it() {
+        std::thread::spawn(|| {
+            let before = cpu_nanos();
+            clock_given(Arc::new(Fixed), 7);
+            assert_eq!(cpu_nanos(), Some(42), "after {before:?}");
+        })
+        .join()
+        .unwrap();
+        assert_ne!(cpu_nanos(), Some(42), "this thread's own");
     }
 }

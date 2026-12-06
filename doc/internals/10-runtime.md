@@ -272,6 +272,9 @@ home, checks a login, or serves a part spread to it is counted while it
 does. Each registers as it starts and reads the scheduler's count of
 itself only when the database's CPU is read, so a statement pays
 nothing for it, and a thread that ends leaves its time behind (D3570).
+The count is read of a file the thread holds open, or of the system's
+clock of the thread where a program registers one, as a server does,
+which holds no file and costs one call (D3709).
 A member tells the CPU each morsel of a spread part took on it with the
 morsel's counts, and the asking node adds it as it takes the morsel's
 rows, so the asker's count holds its spread work too (D3579).

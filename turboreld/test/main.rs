@@ -53,6 +53,10 @@ mod keys;
 mod member_hangup;
 mod node_settings;
 mod node_tls;
+// A shell's ulimit lowers the soft limit the program starts under, and
+// Linux's hard limit is the one the tests know (RULES.md D3708).
+#[cfg(target_os = "linux")]
+mod open_files;
 mod password_file;
 // SIGHUP is Unix's.
 #[cfg(unix)]

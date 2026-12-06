@@ -18,12 +18,15 @@ use crate::settings::{MAX_CONNECTIONS, MAX_LOGINS, WORKERS, count};
 
 /// The setting of the most files of a database open at once.
 const FILES_MAX_OPEN: &str = "FILES.MAX_OPEN";
+/// FILES.MAX_OPEN's greatest value.
+const FILES_MOST: u32 = u32::MAX;
 
 impl Databases {
     /// \[DESIGN\] Sizes FILES.MAX_OPEN's default of the default database
     /// and of each served beside it, now and as each is served after, of
     /// `soft`, the soft limit of the process's descriptors, as `turboreld`
-    /// gives its own (RULES.md D3703).
+    /// gives the one it took (`descriptors::take_limit`, RULES.md D3703,
+    /// D3708), `usize::MAX` for none.
     ///
     /// # Errors
     ///
@@ -60,7 +63,9 @@ impl Databases {
     ///
     /// As setting the default database's default fails.
     fn size_files(&self, soft: usize) -> Result<()> {
-        let each = whole(descriptors::files_each(soft, self.sharers()));
+        // No more than the setting takes, as under no limit (RULES.md D3708).
+        let most = usize::try_from(FILES_MOST).unwrap_or(usize::MAX);
+        let each = whole(descriptors::files_each(soft, self.sharers()).min(most));
         for db in self.served_beside() {
             drop(db.set_setting_default(FILES_MAX_OPEN, &each));
         }

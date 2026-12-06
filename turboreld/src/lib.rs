@@ -449,8 +449,9 @@ async fn serve(
     *retaken.tls.lock().unwrap_or_else(PoisonError::into_inner) = endpoints.iter().find_map(|e| e.tls.clone());
     *retaken.databases.lock().unwrap_or_else(PoisonError::into_inner) = Some(server.databases());
     server.databases().follow_memory(memory::machine()).map_err(|e| e.to_string())?;
-    // The files and connections fit the process's descriptors (RULES.md D3703).
-    if let Some(soft) = turborel_server::descriptors::soft_limit() {
+    // The limit of open files taken, and the files and connections fit
+    // within it (RULES.md D3703, D3708).
+    if let Some(soft) = turborel_server::descriptors::take_limit(server.database()) {
         server.databases().follow_descriptors(soft).map_err(|e| e.to_string())?;
     }
     if let Some(begin) = begin {

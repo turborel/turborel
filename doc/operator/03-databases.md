@@ -302,31 +302,103 @@ a database whose CHECKPOINT.AFTER_CHANGES is 100,000.
 A database holds at most FILES.MAX_OPEN of its files open at once, or
 any number for 0, so a server stays within what the system allows a
 process, with room for its connections. A program that embeds Turborel
-has 512 by default. A server on Linux sizes the default of the soft
-limit of open files its process starts with, as `ulimit -n` shows it.
-Each connection holds three descriptors, its socket, a copy of it that
-is watched for its client gone, and the clock of its thread. Each worker
-and each login being checked holds one, and the server keeps 64 for its
-own. What is left is shared equally by the databases served, at least
-16 each. With the common soft limit of 1024 and the defaults on one
-processor, 100 connections, 8 workers and 4 logins, a database holds at
-most 648 files open.
+has 512 by default.
+
+A server first takes the limit of open files SERVER.OPEN_FILES_LIMIT
+asks, as it starts. A process inherits a soft limit, the descriptors it
+may hold, commonly 1024 from a shell, and a hard limit it may raise the
+soft one to, commonly far more. The server never waits on files by
+`select`, which is what a soft limit of 1024 is kept for, so by default,
+HARD, it raises its soft limit to the hard one, and on macOS to no more
+than `kern.maxfilesperproc`, as that system refuses more. UNLIMITED asks
+for no limit, which only a privileged process may have where the system
+allows it at all. A number sets the soft limit to it, raising the hard
+limit too if it is past it, which also takes privilege, or lowering the
+soft one. KEEP leaves the limit as the process got it, as from `ulimit
+-n` or a unit's `LimitNOFILE=`. The least number is 82, room for the
+server's own descriptors, a database's least files and one connection.
+
+What the system refuses never stops the server. It takes the nearest it
+may, the hard limit, and tells why as a warning. What it took is told as
+information ([Diagnostics](08-diagnostics.md)).
+
+```
+{"time":"2026-12-06T09:12:44.310Z","level":"info","event":"open_files","asked":"HARD","soft":1048576,"hard":1048576}
+{"time":"2026-12-06T09:14:02.118Z","level":"warning","event":"open_files","asked":"UNLIMITED","soft":1048576,"hard":1048576,"message":"the system refused UNLIMITED: Operation not permitted (os error 1)"}
+```
+
+INFORMATION_SCHEMA.SERVER shows its owner the soft limit the process
+holds as OPEN_FILES_LIMIT, null for none
+([Monitoring](11-monitoring.md#the-servers-counts)). A change of the
+setting waits for the next start.
+
+```sql
+COMMIT;
+SET DATABASE SERVER.OPEN_FILES_LIMIT = 65536;
+SELECT SETTING_NAME, SETTING_VALUE, STARTED_VALUE, IS_PENDING FROM INFORMATION_SCHEMA.SETTINGS
+    WHERE SETTING_NAME = 'SERVER.OPEN_FILES_LIMIT';
+COMMIT;
+SET DATABASE SERVER.OPEN_FILES_LIMIT = 'keep';
+SELECT SETTING_VALUE FROM INFORMATION_SCHEMA.SETTINGS WHERE SETTING_NAME = 'SERVER.OPEN_FILES_LIMIT';
+COMMIT;
+SET DATABASE SERVER.OPEN_FILES_LIMIT = DEFAULT;
+```
+
+```
+OK
+OK
+ SETTING_NAME                                                 | SETTING_VALUE                                                | STARTED_VALUE                                                | IS_PENDING
+--------------------------------------------------------------+--------------------------------------------------------------+--------------------------------------------------------------+------------
+ SERVER.OPEN_FILES_LIMIT                                      | 65536                                                        | HARD                                                         | YES
+(1 row)
+OK
+OK
+ SETTING_VALUE
+--------------------------------------------------------------
+ KEEP
+(1 row)
+OK
+OK
+```
+
+A number below the least, or a word it does not list, is refused, and
+the setting keeps its value.
+
+```
+turborel: SQLCODE -301 (SQLSTATE 22000): SERVER.OPEN_FILES_LIMIT takes ONE OF HARD, UNLIMITED, KEEP, OR AN INTEGER FROM 82 TO 4294967295, not 10
+```
+
+Windows has no such limit to raise. Its C runtime's limit of streams
+bounds the C library's files alone, which the server does not open, and
+its files and sockets are the system's handles, bounded by a table of
+about sixteen million a process. There the setting changes nothing, a
+number or UNLIMITED is told as a warning, OPEN_FILES_LIMIT is null, and
+nothing is sized of a limit.
+
+The server then sizes the default of FILES.MAX_OPEN of the soft limit it
+holds. Each connection holds two descriptors, its socket and a copy of
+it that is watched for its client gone. The CPU time of its thread is
+read of the system's clock of the thread, which holds no file, but on
+the few Linux systems the server reads no such clock on, where a third
+is the thread's file of scheduling counts, as each worker's and login's
+is.
+The server keeps 64 for its own. What is left is shared equally by the
+databases served, at least 16 each. With the common soft limit of 1024
+kept and the defaults on one processor, 100 connections, a database
+holds at most 760 files open.
 
 | Soft limit | Connections | FILES.MAX_OPEN | Connections it leaves room for |
 |---|---|---|---|
-| 1024 | 100 | 648 | 100 |
-| 65536 | 100 | 65160 | 100 |
-| 1024 | 400 | 16 | 310 |
+| 1024 | 100 | 760 | 100 |
+| 65536 | 100 | 65272 | 100 |
+| 1024 | 480 | 16 | 472 |
 
 A connection past what the descriptors leave room for beside the files
 and threads is refused at once (SQLSTATE 08004), with a message that
 names the limit of open files, as one past SERVER.MAX_CONNECTIONS is.
 So a server whose operator raises SERVER.MAX_CONNECTIONS past what its
 soft limit holds refuses the connections it cannot hold, and never runs
-out of descriptors as one arrives. The server does not raise its soft
-limit itself. Raise it before it starts, with `ulimit -n` up to the
-hard limit in the shell that starts it, or `LimitNOFILE=` in its
-service's unit.
+out of descriptors as one arrives.
 
 A checkpoint, and the flush as a database closes, write each file's
 pages together, so each file they write is opened once whatever the

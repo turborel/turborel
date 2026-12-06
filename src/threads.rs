@@ -34,7 +34,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-pub use clocks::{Clocked, Clocks};
+pub use clocks::{Clocked, Clocks, ThreadClock};
 pub(crate) use morsels::morsels;
 pub(crate) use parts::{beside, part_thread};
 pub(crate) use pipes::{pipe_reader, plugin_sender};

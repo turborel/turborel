@@ -243,6 +243,7 @@ pub fn definitions() -> Vec<Definition> {
     all.extend(node_settings());
     all.extend(protocol::definitions());
     all.push(crate::told::definition());
+    all.push(crate::descriptors::definition());
     all
 }
 
@@ -443,6 +444,8 @@ fn waits() -> [Definition; 5] {
 
 /// Declares the server's settings on `db` that are not declared already,
 /// as a database may be served again, with SERVER.WORKERS following (D2520).
+/// Its threads clocked from then are read of the system's clock of each
+/// thread where it is read, which holds no file (RULES.md D3709).
 ///
 /// # Errors
 ///
@@ -453,6 +456,7 @@ pub fn declare(db: &Database) -> Result<()> {
             db.declare_setting(definition)?;
         }
     }
+    crate::thread_clock::register(db);
     db.follow_processors(WORKERS, WORKERS_PER_PROCESSOR, MAX_WORKERS)
 }
 

@@ -44,6 +44,11 @@
 //! is (`threads/clocks.rs`). No statement reads a clock for it. A request
 //! that found no home, run on any free thread, is not counted. It is null
 //! where the system tells no thread's CPU time.
+//!
+//! \[DESIGN\] OPEN_FILES_LIMIT is the soft limit of descriptors the
+//! server's process holds, read as the row is, as the server took it by
+//! SERVER.OPEN_FILES_LIMIT (RULES.md D3708). It is null for no limit, and
+//! where the system bounds no files by such a limit, as Windows.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
@@ -137,6 +142,8 @@ impl SystemTable for Server {
         ]);
         // [EXTENSION] The CPU its own threads spent (RULES.md D3570).
         columns.push(counted_or_null("CPU_MICROS"));
+        // [DESIGN] The process's limit of open files (RULES.md D3708).
+        columns.push(counted_or_null("OPEN_FILES_LIMIT"));
         columns
     }
 
@@ -186,6 +193,7 @@ impl SystemTable for Server {
         row.extend(store_counts(work.store));
         row.extend(authorities(shown));
         row.push(or_null(self.2.cpu_micros()));
+        row.push(or_null(turborel_os::open_files().ok().and_then(|limits| limits.soft.finite())));
         Ok(vec![row])
     }
 }

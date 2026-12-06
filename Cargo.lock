@@ -774,6 +774,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "turborel-os"
+version = "0.1.0"
+
+[[package]]
 name = "turborel-plugin"
 version = "0.1.0"
 dependencies = [
@@ -807,6 +811,7 @@ dependencies = [
  "tokio-rustls",
  "turborel",
  "turborel-client",
+ "turborel-os",
  "turborel-protocol",
  "turborel-replication",
  "turborel-test-support",

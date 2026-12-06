@@ -205,7 +205,7 @@ pub(super) fn builtin() -> Vec<Definition> {
     all.push(defined(
         ("FILES.MAX_OPEN", Kind::Integer { min: 0, max: i128::from(u32::MAX) }, whole(i128::try_from(crate::files::DEFAULT_MAX_OPEN).unwrap_or(512))),
         DATABASE,
-        "The most files of the database open at once. Zero means no limit. A server on Linux sizes its default of the soft limit of open files, less what its connections and threads hold. Past it the one used least recently is closed (one with writes not yet synced last, and synced first), and opened again as it is next used.",
+        "The most files of the database open at once. Zero means no limit. A server sizes its default of the soft limit of open files it takes as it starts, less what its connections and threads hold. Past it the one used least recently is closed (one with writes not yet synced last, and synced first), and opened again as it is next used.",
     ));
     all.push(defined(
         ("DIAGNOSTICS.LEVEL", Kind::Choice(&crate::diagnostics::Level::WORDS), text("INFO")),

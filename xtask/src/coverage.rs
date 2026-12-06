@@ -30,7 +30,7 @@ use crate::files;
 use crate::json::{self, Json};
 
 /// The packages whose coverage is measured.
-pub const PACKAGES: [&str; 12] = [
+pub const PACKAGES: [&str; 13] = [
     "turborel",
     "turborel-protocol",
     "turborel-plugin",
@@ -43,9 +43,10 @@ pub const PACKAGES: [&str; 12] = [
     "turborel-replication",
     "turborel-simd",
     "turborel-icon",
+    "turborel-os",
 ];
 /// The measured sources, relative to the workspace root.
-const MEASURED_DIRS: [&str; 12] = [
+const MEASURED_DIRS: [&str; 13] = [
     files::LIBRARY_DIR,
     files::PROTOCOL_DIR,
     files::PLUGIN_DIR,
@@ -58,6 +59,7 @@ const MEASURED_DIRS: [&str; 12] = [
     files::REPLICATION_DIR,
     files::SIMD_DIR,
     files::ICON_DIR,
+    files::OS_DIR,
 ];
 /// Builds the example plug-in into the instrumented build directory, which
 /// a test build leaves out. The plug-in tests start it as a program of its

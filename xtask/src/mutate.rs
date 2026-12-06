@@ -53,6 +53,9 @@ pub enum Package {
     /// The programs' icons, `turborel-icon`, its unit tests alone (RULES.md
     /// D1601).
     Icon,
+    /// The system's calls, `turborel-os`, its unit tests alone (RULES.md
+    /// D3708).
+    Os,
     /// The server program, `turboreld`.
     Turboreld,
     /// The wire protocol, `turborel-protocol`, its unit tests alone.
@@ -81,6 +84,7 @@ impl Package {
             Package::Simd => "turborel-simd",
             Package::Jemalloc => "turborel-jemalloc",
             Package::Icon => "turborel-icon",
+            Package::Os => "turborel-os",
             Package::Turboreld => "turboreld",
             Package::Protocol => "turborel-protocol",
         }
@@ -89,9 +93,9 @@ impl Package {
     /// Its integration test binary.
     fn integration(self) -> &'static str {
         match self {
-            // The kernels', the allocator's, the icons' and the protocol's
-            // mutations name unit tests alone.
-            Package::Core | Package::Simd | Package::Jemalloc | Package::Icon | Package::Protocol => "integration",
+            // The kernels', the allocator's, the icons', the system's calls'
+            // and the protocol's mutations name unit tests alone.
+            Package::Core | Package::Simd | Package::Jemalloc | Package::Icon | Package::Os | Package::Protocol => "integration",
             Package::Replication => "replication",
             Package::Server | Package::Client | Package::Plugin => "server",
             Package::Cli => "cli",
@@ -152,6 +156,7 @@ impl Target {
                 | Package::Simd
                 | Package::Jemalloc
                 | Package::Icon
+                | Package::Os
                 | Package::Turboreld
                 | Package::Protocol => vec!["--test", package.integration()],
             },
@@ -165,6 +170,7 @@ impl Target {
                 | Package::Simd
                 | Package::Jemalloc
                 | Package::Icon
+                | Package::Os
                 | Package::Turboreld
                 | Package::Protocol => {
                     vec!["--lib"]
@@ -247,6 +253,7 @@ fn unmutated_problems(root: &Path, chosen: &[&Mutation]) -> Result<Vec<String>> 
         Package::Simd,
         Package::Jemalloc,
         Package::Icon,
+        Package::Os,
         Package::Turboreld,
         Package::Protocol,
     ] {

@@ -27,17 +27,19 @@
 //! failed. The database's DIAGNOSTICS.LEVEL is the least level told, and
 //! events below it are dropped before any sink sees them.
 
-use std::time::Duration;
-
+mod checkpoint;
+mod limits;
 mod replica;
 mod storage;
 
+pub use checkpoint::{CheckpointTook, Overdue};
+pub use limits::OpenFilesLimit;
 pub use replica::ReplicaChange;
 pub use storage::StorageBound;
 
 use crate::db::Opened;
 use crate::error::{Code, SqlError};
-use crate::threads::{JobPolicy, ThreadChange};
+use crate::threads::ThreadChange;
 use crate::value::Value;
 
 /// How much an event matters.
@@ -418,6 +420,9 @@ pub enum Event {
         /// Why the source could not give it, if it could not.
         refused: Option<String>,
     },
+    /// \[DESIGN\] The limit of open files a server took as it started, or
+    /// could not (RULES.md D3708).
+    OpenFiles(OpenFilesLimit),
 }
 
 /// \[EXTENSION\] What became of a database a server serves beside its
@@ -443,40 +448,6 @@ impl DatabaseChange {
     }
 }
 
-/// \[DESIGN\] What a checkpoint took (`Event::CheckpointTaken`, RULES.md
-/// D810), in microseconds. It tells the whole, and the steps writers feel.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct CheckpointTook {
-    /// From asked to taken.
-    pub micros: u64,
-    /// Writers held, from the gate asked shut to opened again. The engines'
-    /// capture is inside it (steps 1 and 2).
-    pub shut_micros: u64,
-    /// The checkpoint record logged and synced (step 4).
-    pub sync_micros: u64,
-    /// The captures made durable, the image recorded, the log truncated
-    /// (steps 5 to 7).
-    pub finish_micros: u64,
-    /// Pages written to the tables file while it was taken, written back
-    /// or captured.
-    pub pages: u64,
-}
-
-/// \[DESIGN\] Why checkpoints let the log grow (`Event::CheckpointOverdue`).
-#[derive(Debug, Clone)]
-pub enum Overdue {
-    /// Each is refused with this error. It is a damaged table (RULES.md
-    /// D19), a failed sync of the log (D25), or a failure of its own.
-    Refused(SqlError),
-    /// They are taken, but an open transaction keeps the log from its
-    /// first record, logged this long ago.
-    Transaction(Duration),
-    /// None is taken. JOBS.POLICY, as it is, leaves them to the program
-    /// (MANUAL) or to none (PAUSED). Or it is AUTOMATIC and its thread is
-    /// behind.
-    NotTaken(JobPolicy),
-}
-
 impl Event {
     /// How much the event matters.
     pub fn level(&self) -> Level {
@@ -498,6 +469,7 @@ impl Event {
             Event::Database { change, .. } => change.level(),
             Event::Replica { change } => change.level(),
             Event::MemoryLimit { refused, .. } => refused.as_ref().map_or(Level::Info, |_| Level::Warning),
+            Event::OpenFiles(limit) => limit.level(),
             Event::Failed(e) => worth(e.code).unwrap_or(Level::Warning),
             Event::Thread { change, .. } => match change {
                 ThreadChange::Started | ThreadChange::Stopped => Level::Info,

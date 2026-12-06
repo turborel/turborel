@@ -422,6 +422,7 @@ summed as SERVER is read, so no statement waits on another to count.
 | CLIENT_CA_AUTHORITIES | the authorities that file holds, or NULL |
 | CLIENT_CA_TAKEN | when the file was taken, as the server started or on a reload, or NULL |
 | CPU_MICROS | the microseconds of CPU the database's own threads spent since it was made, or NULL where the system tells no thread's CPU time |
+| OPEN_FILES_LIMIT | the soft limit of open files the server's process holds, read as the row is, as the server took it by SERVER.OPEN_FILES_LIMIT, or NULL for none and where the system has no such limit ([Open files](03-databases.md#open-files)) |
 
 The counts of rows, pages, the pool and the log begin at 0 as the
 database is made, and count on when it is opened again in place, as
@@ -460,7 +461,9 @@ thread of the server is counted as it runs, and so is a login's check.
 So a server serving several databases tells which one spends the
 processors. Each thread reads its clock as it begins and as it ends,
 and a reader of SERVER reads each live one, so a statement run at home
-pays nothing for it.
+pays nothing for it. A server reads each of the system's clock of the
+thread, one call with no file held, and the core alone of the thread's
+file of scheduling counts, which reads the same count.
 
 A part of a query spread to other members runs on their threads, which
 count it on their own rows. Each member also tells the node that asked

@@ -251,7 +251,7 @@ Each is described in a sentence.
 - EXECUTOR.SPREAD_MORSEL_COST. What each morsel a member gives back costs this member in the round trips of its link, in rows read, and a part's opening on its members as many as twenty morsels. The planner spreads a part only where the rows it reads outweigh its rows given back and these. The default is that of links between hosts of one network, and zero counts none, as of links that cost nothing. Its rows are the same either way.
 - EXECUTOR.SPREAD_WORKERS. The threads each member is asked to give a part spread to it, no more than its own EXECUTOR.WORKERS. Zero, the default, means as many as each member stated as its link opened, its own EXECUTOR.WORKERS then, or as many as the part runs on here of a member that stated none. The last member a part takes may be asked for fewer, as many as its morsels are still worth sending.
 - EXECUTOR.WORKERS. The executor's workers, threads shared by every statement of the database that runs in parallel. Zero, the default, means as many as the system says it runs at once.
-- FILES.MAX_OPEN. The most files of the database open at once. Zero means no limit. A server on Linux sizes its default of the soft limit of open files, less what its connections and threads hold. Past it the one used least recently is closed (one with writes not yet synced last, and synced first), and opened again as it is next used.
+- FILES.MAX_OPEN. The most files of the database open at once. Zero means no limit. A server sizes its default of the soft limit of open files it takes as it starts, less what its connections and threads hold. Past it the one used least recently is closed (one with writes not yet synced last, and synced first), and opened again as it is next used.
 - GQL.GRAPH. The property graph a GQL statement reads when it names none, as SESSION SET GRAPH sets it, named in the default schema if unqualified; empty for none.
 - GRAPH.DETERMINISTIC_PATHS. Whether a GRAPH_TABLE's selectors that keep some of equal paths, as ANY and ANY SHORTEST, keep the same ones each run, ON, ordered by the elements' identities; or any, OFF.
 - GRAPH.MAX_PATHS_PER_PARTITION. The most paths a GRAPH_TABLE's search finds between one start and one end. Zero means no limit. Reaching it does as GRAPH.ON_LIMIT says.
@@ -377,6 +377,7 @@ Each setting from OPTIMIZER.COMPUTE_AFTER_FETCH_FIRST to OPTIMIZER.UNNEST_SUBQUE
 | SERVER.MAX_MESSAGE_BYTES | 16777216 | INTEGER FROM 1024 TO 4294967295 | from the next connection |  |
 | SERVER.MAX_REFUSALS | 16 | INTEGER FROM 0 TO 4294967295 | at once |  |
 | SERVER.MAX_STATEMENTS | 1024 | INTEGER FROM 1 TO 4294967295 | at once |  |
+| SERVER.OPEN_FILES_LIMIT | HARD | ONE OF HARD, UNLIMITED, KEEP, OR AN INTEGER FROM 82 TO 4294967295 | at the next start |  |
 | SERVER.PASSWORD_ITERATIONS | 600000 | INTEGER FROM 10000 TO 4294967295 | at the next start |  |
 | SERVER.PORT | 7422 | INTEGER FROM 0 TO 65535 | at the next start |  |
 | SERVER.SCRAM_WITHOUT_TLS | OFF | ONE OF ON, OFF | from the next connection |  |
@@ -433,6 +434,7 @@ Each is described in a sentence.
 - SERVER.MAX_MESSAGE_BYTES. The longest message, in bytes, the server takes from a client, read as the client's connection is taken.
 - SERVER.MAX_REFUSALS. Connections past SERVER.MAX_CONNECTIONS the server refuses at once, each told why (SQLSTATE 08004) once its TLS, if any, is begun; one past these is closed at once, told nothing.
 - SERVER.MAX_STATEMENTS. Prepared statements a connection holds at once, at most.
+- SERVER.OPEN_FILES_LIMIT. The limit of open files the server takes as it starts. HARD raises it to the hard limit, UNLIMITED asks for none, a number sets it, raising the hard limit if it is past it, and KEEP leaves it as the process got it. What the system refuses is told, and the nearest it allows is taken.
 - SERVER.PASSWORD_ITERATIONS. The PBKDF2 iterations of a password's verifier made from the start on.
 - SERVER.PORT. The TCP port connections are taken at.
 - SERVER.SCRAM_WITHOUT_TLS. Whether SCRAM-SHA-256 is taken over plain TCP (ON), where an eavesdropper may guess the password from the exchange, or only over TLS, a Unix socket or a named pipe (OFF).

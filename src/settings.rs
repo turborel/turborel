@@ -35,7 +35,7 @@ use std::sync::Arc;
 use crate::catalog::TransformNames;
 use crate::error::{Code, Result, SqlError};
 use crate::txn::Policy;
-use crate::value::{Value, pow10};
+use crate::value::Value;
 
 pub use backup::{
     ARCHIVE_MODE, ARCHIVE_RETENTION_SECONDS, ARCHIVE_SEGMENT_BYTES, ARCHIVE_TARGET, ARCHIVE_TIMELINE, ARCHIVE_TIMEOUT_MS,
@@ -228,15 +228,7 @@ pub(crate) fn accepted(name: &str, kind: &Kind, value: &Value) -> Result<Value> 
     let refused = || misuse(&format!("{name} takes {}, not {}", kind.described(), value.to_literal()));
     let given = if let Value::Char(s) = value { Some(s.as_str()) } else { None };
     match kind {
-        Kind::Integer { min, max } => {
-            let Value::Exact(d) = value else { return Err(refused()) };
-            let unit = pow10(d.scale).ok_or_else(refused)?;
-            let n = d.units.checked_div(unit).filter(|n| n.checked_mul(unit) == Some(d.units)).ok_or_else(refused)?;
-            if n < *min || n > *max {
-                return Err(refused());
-            }
-            Ok(builtin::whole(n))
-        }
+        Kind::Integer { min, max } => kind::integer(value, (*min, *max)).ok_or_else(refused),
         // A character string is no number, so `as_f64` gives it none.
         Kind::Number { min, max } => {
             let x = value.as_f64().filter(|x| x.is_finite() && *x >= *min && *x <= *max).ok_or_else(refused)?;
@@ -247,6 +239,13 @@ pub(crate) fn accepted(name: &str, kind: &Kind, value: &Value) -> Result<Value> 
             Ok(Value::Char(word.into()))
         }
         Kind::Words(words) => given.and_then(|s| kind::some_of(s, words)).map(|w| Value::Char(w.into())).ok_or_else(refused),
+        Kind::WordOrInteger { words, min, max } => {
+            if let Some(word) = given.map(canonical).filter(|w| words.contains(&w.as_str())) {
+                return Ok(Value::Char(word.into()));
+            }
+            let digits = given.and_then(|s| s.trim().parse::<i128>().ok()).map(builtin::whole);
+            kind::integer(digits.as_ref().unwrap_or(value), (*min, *max)).ok_or_else(refused)
+        }
         Kind::Engine | Kind::IndexMethod | Kind::HashFunction => given.map(|s| Value::Char(s.trim().into())).ok_or_else(refused),
         Kind::Encodings => {
             let names: Vec<&str> = given.ok_or_else(refused)?.split(',').map(str::trim).filter(|n| !n.is_empty()).collect();
