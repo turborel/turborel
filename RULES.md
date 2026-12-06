@@ -45808,7 +45808,11 @@ full disk stopped together, several served by one server or several
 servers on one volume, then probed the disk and gave their files up in
 step, each try of each landing in the same second as the others', which
 is the contention the published analyses of retrying clients measure
-and the reason they draw the waits.
+and the reason they draw the waits. Metcalfe and Boggs drew each
+station's wait at random below a ceiling doubled after each collision
+("Ethernet: Distributed Packet Switching for Local Computer Networks",
+Communications of the ACM 19(7), 1976), and the job follows them with
+the ceiling held to a cap.
 
 The job now draws each wait. The first try comes as soon as the job sees
 the changes stopped. After the n-th failed try in a row the ceiling is
