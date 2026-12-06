@@ -45983,7 +45983,16 @@ the group after it committed and not joining it, or once it ends the
 directory and no load is under way, so a load's last groups are not
 merged again each time it adds one.
 
-A run is written again as one group is (D31). Every row keeps its id. Each
+A run is written as a load writes a group, an extent appended to a
+segment of the table (D1146), not through the pool to the table's file,
+so a table's file does not grow by what its merges rewrite. Merges append
+to segments made for them, and loads to segments of their own, so no
+merged group keeps a load's segment once the load's groups are merged.
+The segments of the groups it replaced are removed whole after the next checkpoint
+whose directory no longer names them, so once a load and its merges are
+settled and a checkpoint taken, the table takes about the space of its
+groups merged. A table with no segments, one in memory, has its merged
+groups written to its pages. Every row keeps its id. Each
 entry of the tree over the run's range committed at or before the cutoff
 is folded in as its row's newest state, and every snapshot sees those
 commits, so each sees every row as before. Entries committed later stay

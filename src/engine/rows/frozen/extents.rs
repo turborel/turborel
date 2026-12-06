@@ -177,6 +177,11 @@ pub(in crate::engine::rows) struct Segment {
     taken: AtomicBool,
     /// Whether it was appended to since it was last synced.
     dirty: AtomicBool,
+    /// \[DESIGN\] (RULES.md D3854) Whether it was made for the groups
+    /// merges write. Loads and merges each append to segments of their own
+    /// kind only, so a load's segment holds no merged group that would keep
+    /// it once its own groups are merged, and is removed whole.
+    merges: bool,
 }
 
 /// A table's segments.
@@ -348,27 +353,28 @@ impl RowTable {
         let options = BlockOptions::default();
         let (blocks, _) =
             BlockFile::open_from(&*place.fs, &place.path(*table, n), (&place.hashes, &[]), options, BlockId(valid.max(HEADER_LEN)))?;
-        Ok(Arc::clone(open.entry(n).or_insert(self.opened(n, blocks, false))))
+        Ok(Arc::clone(open.entry(n).or_insert(self.opened(n, blocks, (false, false)))))
     }
 
     /// Segment `n`, its file `blocks`, registered with the pool.
-    fn opened(&self, n: u64, blocks: BlockFile, taken: bool) -> Arc<Segment> {
+    fn opened(&self, n: u64, blocks: BlockFile, (taken, merges): (bool, bool)) -> Arc<Segment> {
         let blocks = Arc::new(blocks);
         let file = BufferPool::add_held_blocks(&self.pool, &blocks);
-        Arc::new(Segment { n, blocks, file, taken: AtomicBool::new(taken), dirty: AtomicBool::new(false) })
+        Arc::new(Segment { n, blocks, file, taken: AtomicBool::new(taken), dirty: AtomicBool::new(false), merges })
     }
 
     /// A segment for a stream to append extents of about `bytes` to, that
-    /// no other stream appends to. It is one with room, else a new one. None
-    /// if the table has no segments.
+    /// no other stream appends to. It is one with room, else a new one,
+    /// one made for merges if `merges` (`compact.rs`), else one that was
+    /// not. None if the table has no segments.
     ///
     /// # Errors
     ///
     /// SQLCODE -915 if a new one cannot be made.
-    pub(in crate::engine::rows) fn take_segment(&self, bytes: u64) -> Result<Option<Arc<Segment>>> {
+    pub(in crate::engine::rows) fn take_segment(&self, (bytes, merges): (u64, bool)) -> Result<Option<Arc<Segment>>> {
         let Some((place, table)) = self.frozen.extents.placed() else { return Ok(None) };
         let mut open = lock_builtin(&self.frozen.extents.open);
-        let room = |s: &Arc<Segment>| s.blocks.end().0.saturating_add(bytes) <= SEGMENT_BYTES;
+        let room = |s: &Arc<Segment>| s.merges == merges && s.blocks.end().0.saturating_add(bytes) <= SEGMENT_BYTES;
         for segment in open.values().filter(|s| room(s)) {
             let was_taken = segment.taken.swap(true, Ordering::AcqRel);
             if !was_taken {
@@ -377,7 +383,7 @@ impl RowTable {
         }
         let n = place.next.fetch_add(1, Ordering::AcqRel);
         let blocks = BlockFile::create(&*place.fs, &place.path(*table, n), place.hash(), Pipeline::none(), BlockOptions::default())?;
-        let made = self.opened(n, blocks, true);
+        let made = self.opened(n, blocks, (true, merges));
         open.insert(n, Arc::clone(&made));
         Ok(Some(made))
     }

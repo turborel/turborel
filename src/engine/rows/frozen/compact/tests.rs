@@ -9,7 +9,8 @@ use crate::disk::encoding::Pipeline;
 use crate::disk::memory::MemoryFileSystem;
 use crate::disk::pager::Pager;
 use crate::engine::rows::options::{Columns, LoadTo, Places};
-use crate::engine::rows::{RowTable, TableFiles, TableOptions};
+use crate::disk::io::FileSystem;
+use crate::engine::rows::{RowTable, SegmentPlace, TableFiles, TableOptions};
 use crate::hash::crc::{CRC32_ISCSI, Crc};
 use crate::log::MemoryLog;
 use crate::storage::{Loading, Row, RowId, TableStorage};
@@ -36,7 +37,26 @@ fn table() -> Arc<RowTable> {
     let pool = Arc::new(BufferPool::new(1024, Box::new(Clock::new(1024))).unwrap());
     let file = pool.add_pager(pager);
     let files = TableFiles::new(pool, file, Arc::new(MemoryLog::new()));
-    let options = TableOptions {
+    Arc::new(RowTable::create(&files, &TYPES, options()).unwrap())
+}
+
+/// A table as `table` makes, its loads' groups written to segments of
+/// its own in `fs`, and their place.
+fn segmented() -> (Arc<RowTable>, Arc<SegmentPlace>, Arc<MemoryFileSystem>) {
+    let fs = Arc::new(MemoryFileSystem::new());
+    let hash = Arc::new(Crc::new(CRC32_ISCSI).unwrap());
+    let pager = Arc::new(Pager::create(&*fs, std::path::Path::new("/rows"), hash.clone(), Pipeline::none(), 4096).unwrap());
+    let pool = Arc::new(BufferPool::new(1024, Box::new(Clock::new(1024))).unwrap());
+    let file = pool.add_pager(pager);
+    let fs_dyn: Arc<dyn FileSystem> = fs.clone();
+    let place = Arc::new(SegmentPlace::new(fs_dyn, std::path::PathBuf::from("/segments"), hash).unwrap());
+    let files = TableFiles::new(pool, file, Arc::new(MemoryLog::new())).segmented(Arc::clone(&place));
+    (Arc::new(RowTable::create(&files, &TYPES, options()).unwrap()), place, fs)
+}
+
+/// The column store's options of these tests.
+fn options() -> TableOptions {
+    TableOptions {
         columns: Some(Columns {
             group_rows: u32::try_from(GROUP).unwrap(),
             freeze_rows: 0,
@@ -51,8 +71,7 @@ fn table() -> Arc<RowTable> {
             load: LoadTo::Groups,
         }),
         ..TableOptions::default()
-    };
-    Arc::new(RowTable::create(&files, &TYPES, options).unwrap())
+    }
 }
 
 /// Transaction `tx`, begun at `at`, loads `batches` batches of `BATCH`
@@ -60,6 +79,13 @@ fn table() -> Arc<RowTable> {
 /// its load ended. Gives the rows' ids.
 fn loaded(table: &RowTable, tx: TxId, at: u64, (from, batches): (usize, usize)) -> Vec<RowId> {
     loaded_by(table, (tx, at), (from, batches, BATCH))
+}
+
+/// The segments in `fs`.
+fn segments(fs: &MemoryFileSystem) -> Vec<std::path::PathBuf> {
+    let mut all = fs.read_dir(std::path::Path::new("/segments")).unwrap();
+    all.sort();
+    all
 }
 
 /// As `loaded`, of batches of `size` rows.
@@ -70,7 +96,7 @@ fn loaded_by(table: &RowTable, (tx, at): (TxId, u64), (from, batches, size): (us
     for b in 0..batches {
         let first = b.checked_mul(size).and_then(|o| o.checked_add(from)).unwrap();
         let rows: Vec<Row> = (first..first.checked_add(size).unwrap()).map(|n| row(i128::try_from(n).unwrap())).collect();
-        ids.extend(table.insert_group(tx, &rows, false).unwrap().unwrap().ids);
+        ids.extend(table.insert_group(tx, &rows, true).unwrap().unwrap().ids);
     }
     let end = at.checked_add(1).unwrap();
     table.validate(tx, end).unwrap();
@@ -128,6 +154,30 @@ fn the_last_run_waits_while_a_load_is_under_way() {
     table.end_load(11);
     ended(&table, 3);
     assert_eq!(sizes(&table), [2048, 1024]);
+}
+
+/// Verifies: [DESIGN] (RULES.md D3854) the groups of a table placed in
+/// segments are merged into extents appended to a segment, as a load's
+/// groups are written, none to the table's pages. Once a checkpoint's
+/// capture finds the directory naming only the new segment, its sweep
+/// removes the segments of the groups replaced, and every row reads back
+/// as before.
+#[test]
+fn a_merge_writes_to_a_segment_and_frees_the_ones_it_replaced() {
+    let (table, place, fs) = segmented();
+    loaded(&table, 10, 1, (0, 8));
+    let before = seen(&table, NO_TRANSACTION);
+    let loads = segments(&fs);
+    assert!(!loads.is_empty());
+    ended(&table, 3);
+    assert_eq!(sizes(&table), [2048, 2048]);
+    assert!(table.groups().unwrap().groups.iter().all(|e| e.extent.is_some()), "each merged group in a segment");
+    place.capture();
+    place.sweep();
+    let after = segments(&fs);
+    assert!(after.iter().all(|p| !loads.contains(p)), "the load's segments removed, {loads:?} then {after:?}");
+    assert_eq!(after.len(), 1);
+    assert_eq!(seen(&table, NO_TRANSACTION), before);
 }
 
 /// Verifies: [DESIGN] (RULES.md D3854) while a load is under way each

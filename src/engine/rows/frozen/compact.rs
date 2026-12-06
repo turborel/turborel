@@ -18,8 +18,10 @@
 //! directory and no load is under way, so the groups a load is still
 //! adding are not merged again and again as it goes.
 //!
-//! A run merged is written again as a group is (`rewrite.rs`). Only
-//! groups committed before every snapshot are merged. Each row of the run
+//! A run merged is written as a load writes a group, an extent appended
+//! to a segment of the table (`extents.rs`), so the segments of the groups
+//! it replaced are removed whole once a checkpoint no longer names them.
+//! Only groups committed before every snapshot are merged. Each row of the run
 //! is kept with its id, and each entry of the tree over its range that is
 //! committed at or before the cutoff is folded in, its row's newest state,
 //! as a rewrite folds them. Every snapshot sees those commits, so each
@@ -40,7 +42,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::Entry;
 use super::records::group_of_records;
-use crate::engine::columns::group::Group;
+use crate::disk::pager::PageId;
+use crate::engine::columns::group::sink::Sink;
+use crate::engine::columns::group::{Pages, Placed, Summary};
 use crate::engine::columns::prepared::Prepared;
 use crate::engine::columns::scan::values;
 use crate::engine::rows::corrupt;
@@ -52,9 +56,9 @@ use crate::storage::lanes::{Records, set_null};
 use crate::storage::{Row, RowId};
 use crate::txn::Timestamp;
 
-/// A run merged, its group if any row is left, and the tree's entries
-/// folded into it.
-type Merged = (Option<Group>, Vec<(RowId, Vec<u8>)>);
+/// A run merged, the entry of its group, with its pages if on the table's,
+/// if any row is left, and the tree's entries folded into it.
+type Merged = (Option<(Arc<Entry>, Vec<PageId>)>, Vec<(RowId, Vec<u8>)>);
 
 /// The runs of `groups` to merge, each a range of their places. A group
 /// joins a run if it is committed before every snapshot and holds fewer
@@ -122,8 +126,8 @@ impl RowTable {
         };
         let mut merged = crate::threads::on_threads("compact", runs.len(), &merge)?.into_iter().flatten().collect::<Result<Vec<_>>>()?;
         merged.sort_by_key(|(first, _)| *first);
-        for (run, (_, (group, folded))) in runs.iter().zip(merged) {
-            self.publish((run, group), folded)?;
+        for (run, (_, (made, folded))) in runs.iter().zip(merged) {
+            self.publish_entry((run, made), folded)?;
         }
         Ok(true)
     }
@@ -187,9 +191,39 @@ impl RowTable {
             records.push(out);
         }
         let ids: Vec<RowId> = places.into_iter().map(|(id, _)| id).collect();
+        Ok((Some(self.written(ids, &records, columns)?), folded))
+    }
+
+    /// \[DESIGN\] (RULES.md D3854) The group of `ids` and their columns'
+    /// `records`, written as an extent appended to a segment of the table,
+    /// as a load writes its groups (RULES.md D1146), or on the table's pages
+    /// if it has no segments. So a merge writes no page of the table's file
+    /// through the pool, and the segments of the groups it replaced are
+    /// removed whole after the next checkpoint, once no group names them,
+    /// the space they took given back to the file system.
+    fn written(&self, ids: Vec<RowId>, records: &[Records], columns: &Columns) -> Result<(Arc<Entry>, Vec<PageId>)> {
+        let types = self.format.types();
         let (bloom, sketch) = (columns.bloom.places(), columns.sketch.places());
-        let group = group_of_records(&self.group_pages()?, types, (ids, &records), (&columns.order, &bloom, &sketch))?;
-        Ok((Some(group), folded))
+        let places = (&columns.order, bloom.as_slice(), sketch.as_slice());
+        let Some((place, _)) = self.frozen.extents.placed() else {
+            return self.made(group_of_records(&self.group_pages()?, types, (ids, records), places)?);
+        };
+        let sink = Sink::new(place.hash())?;
+        let mut group = group_of_records(&Pages { sink: Some(&sink), ..self.group_pages()? }, types, (ids, records), places)?;
+        let header = *group.header.first().ok_or_else(|| corrupt("a merged group has no header"))?;
+        let extent = sink.finish((group.first, group.last, group.rows), header)?;
+        let length = u64::try_from(extent.len()).unwrap_or(u64::MAX);
+        let Some(segment) = self.take_segment((length, true))? else {
+            return Err(corrupt("a table placed in segments gave none to a merge"));
+        };
+        let appended = segment.append(&extent);
+        segment.give_back();
+        let base = appended?;
+        let summary = Summary { extent: Some(Placed { segment: segment.n, base, length }), ..Summary::of(&group, header)? };
+        group.place = (segment.file, base);
+        let entry = self.entry_in(summary, Some((Arc::clone(&segment), base)));
+        self.headers.put(entry.header_key(), &entry.slot, &Arc::new(group));
+        Ok((entry, Vec::new()))
     }
 }
 

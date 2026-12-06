@@ -62,7 +62,7 @@ impl RowTable {
             let (_, done) = streams.swap_remove(at);
             done.give_back();
         }
-        let Some(taken) = self.take_segment(bytes)? else { return Ok(None) };
+        let Some(taken) = self.take_segment((bytes, false))? else { return Ok(None) };
         streams.push((tx, Arc::clone(&taken)));
         Ok(Some(taken))
     }
@@ -116,7 +116,7 @@ impl RowTable {
             return Ok(());
         }
         let length = u64::try_from(extent.len()).unwrap_or(u64::MAX);
-        match self.take_segment(length)? {
+        match self.take_segment((length, false))? {
             Some(segment) => {
                 let placed = segment.append(extent);
                 segment.give_back();

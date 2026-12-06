@@ -2,18 +2,21 @@
 //! R-TEST-9, D3852 to D3854) cover a directory written whole at each
 //! publish, its root's stamps read as none, its write taken under the lock
 //! readers wait on, a load's small groups never merged, the run a load is
-//! still adding merged as it goes, and a merge that folds in entries
-//! committed after the oldest snapshot.
+//! still adding merged as it goes, a merge that folds in entries
+//! committed after the oldest snapshot, and a merge written through the
+//! pool or to a load's segment.
 
 use super::super::{Mutation, Package};
 
 /// The unit test of the leaves a publish writes.
 const LEAVES: &str = "engine::rows::frozen::paged::tests::a_publish_writes_its_last_leaves_and_root_alone";
+/// The unit test of a merge written to a segment.
+const SEGMENTS: &str = "engine::rows::frozen::compact::tests::a_merge_writes_to_a_segment_and_frees_the_ones_it_replaced";
 /// The unit test of compaction's runs.
 const MERGED: &str = "engine::rows::frozen::compact::tests::a_loads_small_groups_are_merged_into_full_ones";
 
 /// Mechanisms of a load's groups whose removal must fail their tests.
-pub const LOADED_GROUPS: [Mutation; 6] = [
+pub const LOADED_GROUPS: [Mutation; 8] = [
     Mutation {
         name: "loaded-leaves-never-kept",
         package: Package::Core,
@@ -73,5 +76,25 @@ pub const LOADED_GROUPS: [Mutation; 6] = [
         replacement: "            if at > cutoff && at < cutoff {",
         integration: &[],
         unit: &["engine::rows::frozen::compact::tests::a_merge_keeps_what_each_snapshot_sees"],
+    },
+    Mutation {
+        name: "loaded-merge-written-to-pages",
+        package: Package::Core,
+        breaks: "a merge writes its group through the pool to the table's file, which grows by what it rewrites",
+        file: "src/engine/rows/frozen/compact.rs",
+        original: "        let Some((place, _)) = self.frozen.extents.placed() else {",
+        replacement: "        let Some((place, _)) = self.frozen.extents.placed().filter(|_| false) else {",
+        integration: &[],
+        unit: &[SEGMENTS],
+    },
+    Mutation {
+        name: "loaded-merge-shares-a-loads-segment",
+        package: Package::Core,
+        breaks: "a merge appends to a load's segment, which its merged group then keeps once the load's groups are gone",
+        file: "src/engine/rows/frozen/extents.rs",
+        original: "        let room = |s: &Arc<Segment>| s.merges == merges && s.blocks.end().0.saturating_add(bytes) <= SEGMENT_BYTES;",
+        replacement: "        let room = |s: &Arc<Segment>| s.blocks.end().0.saturating_add(bytes) <= SEGMENT_BYTES;",
+        integration: &[],
+        unit: &[SEGMENTS],
     },
 ];
