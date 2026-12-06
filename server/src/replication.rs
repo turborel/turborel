@@ -41,6 +41,7 @@ mod net;
 pub mod outcome;
 mod owner;
 mod parts;
+mod ranged;
 mod shown;
 pub mod staged;
 #[cfg(test)]
@@ -70,6 +71,7 @@ use turborel_replication::{
 pub use self::grouped::{GROUPING, Keep, adopt, adopt_named, offer_grouping};
 use self::member_tls::{PRESENTED, Security};
 pub use self::net::{Ask, Asking, Hub, LinkSeen, SERVICE_HELLO, Serve, TcpTransport, client_tls, members_of, own_certificate};
+pub use self::ranged::RangeParts;
 pub(crate) use self::shown::role_of;
 pub use self::shown::{Links, Replicas};
 use crate::settings::seeding::{SEED_ARCHIVE, SEED_BACKUP};
@@ -163,6 +165,10 @@ impl Watch for Telling {
         self.db.tell(&Event::Replica { change: ReplicaChange::TransferRefused { from: from.0, bytes, needs } });
     }
 
+    fn serve_waits(&self, view: u64, holds: Lsn, op: Lsn) {
+        self.db.tell(&Event::Replica { change: ReplicaChange::ServeWaits { view, holds: holds.0, op: op.0 } });
+    }
+
     /// The epoch, as the replica opens, which the links show. A
     /// reconfiguration tells it as an event too.
     fn epoch(&self, epoch: u64, configuration: &Configuration) {
@@ -198,6 +204,9 @@ fn refusal_text(refusal: &StateRefusal) -> String {
             format!("behind: its export's records end at {}, before its log begins after {}", through.0, first.0)
         }
         StateRefusal::NotWhole { why } => format!("not whole: {why}"),
+        StateRefusal::Before { through, first } => {
+            format!("before: the export's records end at {}, before this log begins after {}", through.0, first.0)
+        }
     }
 }
 

@@ -20,12 +20,21 @@
 //! (RULES.md D3540), it is noted, the `fenced` event is told once, and the
 //! database refuses every statement from then on, reads too, with SQLSTATE
 //! TBS01 (RULES.md D3541). A lock of a directory keeps its old meaning.
+//!
+//! \[DESIGN\] A database opened again in place, once its log failed,
+//! ends its service and opens its files again on the same handle, and so
+//! on the same registry (RULES.md D3820). A session or job of the service
+//! ended may still hold the old log and data file, and the log a write it
+//! holds in memory, which would reach the file over what the new service
+//! wrote. So the files of the service ended open then are fenced alone
+//! (`Registry::fence_open`), each changed no more, while those opened
+//! after are changed as ever (RULES.md D3821).
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{PoisonError, RwLock};
 
-use super::Registry;
+use super::{FileKind, Handle, Registry};
 use crate::diagnostics::Event;
 use crate::disk::io::Holding;
 use crate::error::{Code, Result, SqlError, SqlState};
@@ -78,6 +87,26 @@ impl Registry {
         let code = if self.shut.load(Ordering::Acquire) { Code::Api } else { Code::Io };
         let why = "its database is closed, or another opened its files since, so it changes them no more";
         Err(SqlError::new(code, format!("[DESIGN] RULES.md D56: {} is not changed: {why}", path.display())))
+    }
+
+    /// \[DESIGN\] Takes every file open now as synced, so closing it syncs
+    /// nothing, as a crash leaves it (RULES.md D3823). A write a failed sync
+    /// of the log left is so never made durable by a later sync, which the
+    /// system may grant though the write was lost (D25).
+    pub(crate) fn forget_unsynced(&self) {
+        for handle in self.locked().values().filter_map(std::sync::Weak::upgrade) {
+            handle.dirty.store(false, Ordering::Release);
+        }
+    }
+
+    /// \[DESIGN\] Fences each file open now whose kind `of` names, as the
+    /// module says (RULES.md D3821). Each is changed no more; a file opened
+    /// after is not fenced.
+    pub(crate) fn fence_open(&self, of: impl Fn(FileKind) -> bool) {
+        let handles: Vec<std::sync::Arc<Handle>> = self.locked().values().filter_map(std::sync::Weak::upgrade).collect();
+        for handle in handles.iter().filter(|h| of(FileKind::of(&h.path))) {
+            handle.ended.store(true, Ordering::Release);
+        }
     }
 
     /// \[EXTENSION\] Notes a store's claim lost, telling `fenced` the first
@@ -151,3 +180,24 @@ impl Registry {
         self.fenced(Path::new(".")).is_err()
     }
 }
+
+impl Handle {
+    /// Refuses a change of the file once its service ended in place
+    /// (RULES.md D3821), or once its registry's fence refuses one.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -915 once its service ended; as `Registry::fenced`.
+    pub(super) fn fenced(&self) -> Result<()> {
+        if self.ended.load(Ordering::Acquire) {
+            let why = "the service that opened it ended as the database was opened again in place, so it changes it no more";
+            return Err(SqlError::new(Code::Io, format!("[DESIGN] RULES.md D3821: {} is not changed: {why}", self.path.display())));
+        }
+        self.registry.fenced(&self.path)
+    }
+}
+
+// Unit tests of the fence of a service's files ended in place (RULES.md
+// R-TEST-1).
+#[cfg(test)]
+mod tests;

@@ -5,7 +5,8 @@
 //! it as a wrong password (28000), and counts no failure against its
 //! address. A login begun after the reopen is taken. A Hello's login and a
 //! ChangeUser's are tested alike, each driven message by message, so the
-//! reopen falls where the test puts it.
+//! reopen falls where the test puts it. One accepted is rejected alike if
+//! the reopen falls after its session is made.
 
 use std::io::Write;
 use std::net::{IpAddr, Ipv4Addr};
@@ -16,6 +17,7 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
 use turborel::db::{Database, LogStorage, OpenOptions, OpenedLog, Standby, StorePlace};
+use turborel::diagnostics::{Diagnostics, Event};
 use turborel::disk::io::FileSystem;
 use turborel::disk::memory::MemoryFileSystem;
 use turborel::error::Result;
@@ -137,8 +139,9 @@ impl Exchange for Twiced {
 
 /// A server of a database following a primary's log, given its records,
 /// which make the user ANN, password "ann's", proved by SCRAM-SHA-256
-/// over plain TCP. It is checkpointed, so opened again in place it holds
-/// ANN still.
+/// over plain TCP, the owner, and the user B, whose default role R is not
+/// granted it, so each session of B passes R over. It is checkpointed, so
+/// opened again in place it holds both still.
 fn following() -> (Database, Running) {
     following_by(|log| Box::new(Given(log)), vec![])
 }
@@ -151,6 +154,11 @@ fn following_by(storage: impl FnOnce(Arc<MemoryLog>) -> Box<dyn LogStorage>, mor
     primary.set_log(Arc::clone(&log) as Arc<dyn Log>).unwrap();
     let made = Pbkdf2::new(NonZeroU32::new(4096).unwrap());
     primary.create_user("ANN", made.make("ann's").unwrap().as_bytes()).unwrap();
+    primary.create_user("B", made.make("b's").unwrap().as_bytes()).unwrap();
+    let owner = primary.session("ANN");
+    owner.run("CREATE ROLE R").unwrap();
+    owner.commit().unwrap();
+    primary.set_default_role("B", Some("R")).unwrap();
     let db = Database::new();
     db.set_setting("JOBS.POLICY", &Value::Char("MANUAL".into())).unwrap();
     // Set before it follows, as it then takes no change (RULES.md D57).
@@ -338,6 +346,88 @@ fn a_change_user_taken_while_the_database_is_opened_again_is_rejected() {
     let Some(Reply::Error(rejected)) = reply else { panic!("taken while opened again: {reply:?}") };
     assert_eq!(state(&rejected), ("08T02", -919), "{}", rejected.message);
     assert!(raw.receive().is_none(), "closed after");
+}
+
+/// A sink of a database's events that deposes the database it is armed
+/// with and opens it again in place, once, as a session passes a default
+/// role over. A session does so as it is made, so the reopen falls after
+/// a login's session is made and before its service is checked.
+struct Reopening(Mutex<Option<Database>>);
+
+impl Diagnostics for Reopening {
+    fn event(&self, event: &Event) {
+        if !matches!(event, Event::RolePassedOver { .. }) {
+            return;
+        }
+        let armed = self.0.lock().unwrap().take();
+        // On a thread of its own, off the server's task that made the
+        // session, which waits for it.
+        if let Some(db) = armed {
+            std::thread::spawn(move || reopened(&db)).join().unwrap();
+        }
+    }
+}
+
+/// Logs in as B, trusted, the `way` given, its database opened again in
+/// place as the login's session is made, as
+/// `a_login_whose_session_was_made_before_a_reopen_is_rejected_by_hello`
+/// says.
+fn rejected_as_made(way: Way) {
+    let (db, server) = following();
+    db.set_diagnostics(Box::new(Reopening(Mutex::new(Some(db.clone()))))).unwrap();
+    let mut raw = server.raw();
+    raw.0.set_read_timeout(Some(HELD)).unwrap();
+    let hello = |user: &str, capabilities: Vec<String>| Request::Hello {
+        version: VERSION,
+        user: user.into(),
+        mechanism: "trust".into(),
+        initial: vec![],
+        capabilities,
+        attributes: vec![],
+        database: None,
+        role: None,
+    };
+    match way {
+        Way::Hello => raw.send(&hello("B", vec![])),
+        Way::ChangeUser => {
+            raw.send(&hello("X", vec![CHANGE_USER.to_owned()]));
+            assert!(matches!(raw.receive(), Some(Reply::Ready { .. })), "logged in as X first");
+            raw.send(&Request::ChangeUser { user: "B".into(), mechanism: "trust".into(), initial: vec![], role: None });
+        }
+    }
+    let reply = raw.receive();
+    let Some(Reply::Error(rejected)) = reply else { panic!("{way:?}: taken across the reopen: {reply:?}") };
+    assert_eq!(state(&rejected), ("08T02", -919), "{way:?}: {}", rejected.message);
+    assert!(rejected.message.contains("connect again"), "{}", rejected.message);
+    assert!(raw.receive().is_none(), "{way:?}: closed after");
+    let mut again = server.raw();
+    again.0.set_read_timeout(Some(HELD)).unwrap();
+    again.send(&hello("B", vec![]));
+    let ready = std::iter::from_fn(|| again.receive()).find(|r| matches!(r, Reply::Ready { .. } | Reply::Error(_)));
+    assert!(matches!(&ready, Some(Reply::Ready { authorization, .. }) if authorization == "B"), "{way:?}: after it, {ready:?}");
+}
+
+/// Verifies: [DESIGN] RULES.md D1427, D1413. A Hello's login, trusted,
+/// whose database, following, is deposed and opened again in place after
+/// its session is made and before the session's service is checked, is
+/// rejected as a login to make again (SQLSTATE 08T02, SQLCODE -919), the
+/// connection closed after. One made after it is taken. Regression test
+/// (R-TEST-7). The session, of the service before the reopen, was refused
+/// as a connection lost (08006), which a client does not take for a reopen
+/// to wait out, so a member's login failed now and then as it installed
+/// its group's state.
+#[test]
+fn a_login_whose_session_was_made_before_a_reopen_is_rejected_by_hello() {
+    rejected_as_made(Way::Hello);
+}
+
+/// Verifies: [DESIGN] RULES.md D1427, D1413, D189. As
+/// `a_login_whose_session_was_made_before_a_reopen_is_rejected_by_hello`,
+/// by a ChangeUser of a connection logged in first, trusted, as X.
+/// Regression test (R-TEST-7), as that one.
+#[test]
+fn a_login_whose_session_was_made_before_a_reopen_is_rejected_by_change_user() {
+    rejected_as_made(Way::ChangeUser);
 }
 
 /// The Query of `VALUES 1`, its own transaction.

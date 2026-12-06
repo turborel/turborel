@@ -142,6 +142,16 @@ pub struct Near {
     pub(crate) gone: Option<Timestamp>,
 }
 
+impl Near {
+    /// \[DESIGN\] (RULES.md D3716) The leaf its last read by row id ended in,
+    /// the row's if the read found it in the tree, or none of an engine
+    /// that keeps no leaves. An index entry written apart from its row's
+    /// write takes it as its hint.
+    pub(crate) fn leaf(&self) -> Option<u64> {
+        self.leaf.map(|(leaf, _)| leaf)
+    }
+}
+
 /// \[DESIGN\] Rows a table gives, with their ids, read as they are pulled.
 /// The iterator owns what it reads, so it can be kept between calls, and
 /// moved to another thread with the cursor reading it.
@@ -232,8 +242,36 @@ pub struct ColumnSizes {
     pub page_bytes: Option<u64>,
 }
 
+/// \[EXTENSION\] What a table's engine counted of its work since its
+/// storage was opened or made (`TableStorage::activity`, TABLE_ACTIVITY).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct EngineCounts {
+    /// Of its frozen groups, if it keeps its rows so (RULES.md D2682).
+    pub groups: Option<GroupCounts>,
+    /// Of its reads of rows by the hints of index entries, if it reads by
+    /// them (RULES.md D3718).
+    pub hints: Option<HintCounts>,
+}
+
+/// \[DESIGN\] (RULES.md D500, D3718) What a table's reads of rows through
+/// index entries made of the entries' hints, the leaf each names. Only a
+/// read that tried its hint counts, so one answered by the leaf its scan
+/// read last counts in none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct HintCounts {
+    /// The reads the hint answered, the leaf it names or one right of it.
+    pub found: u64,
+    /// Of those, the reads a leaf right of the one named answered, the row
+    /// moved right by a split since the entry was written.
+    pub moved: u64,
+    /// The reads whose hint could not answer, which descended.
+    pub missed: u64,
+    /// The reads through an entry with no hint, which descended.
+    pub absent: u64,
+}
+
 /// \[EXTENSION\] What a column store's scans and freezes did of its frozen
-/// groups since its storage was opened or made (`TableStorage::group_counts`,
+/// groups since its storage was opened or made (`EngineCounts`,
 /// TABLE_ACTIVITY, RULES.md D2682).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct GroupCounts {

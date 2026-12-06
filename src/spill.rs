@@ -58,6 +58,8 @@ use crate::disk::encoding::{LivePipeline, Pipeline};
 use crate::disk::io::FileSystem;
 use crate::disk::memory::MemoryFileSystem;
 use crate::error::Result;
+use crate::hash::HashFunction;
+use crate::hash::xxhash::Xxh3Hash;
 use crate::memory::MemoryBudget;
 use crate::storage::Row;
 use crate::value::Value;
@@ -336,6 +338,7 @@ impl WorkAreas {
         temp.clear()?;
         let mut place = self.place.write().unwrap_or_else(PoisonError::into_inner);
         temp.pipeline = Arc::clone(&place.1.pipeline);
+        temp.checksum = Arc::clone(&place.1.checksum);
         place.1 = Arc::new(temp);
         Ok(())
     }
@@ -366,6 +369,13 @@ impl WorkAreas {
         temp.pipeline.set(pipeline);
     }
 
+    /// Checksums the pager files of areas made from now on by `hash`,
+    /// XXH3-64 on a database's kernels (RULES.md D3840).
+    pub(crate) fn use_checksum(&self, hash: Arc<dyn HashFunction>) {
+        let temp = Arc::clone(&self.place.read().unwrap_or_else(PoisonError::into_inner).1);
+        *temp.checksum.write().unwrap_or_else(PoisonError::into_inner) = hash;
+    }
+
     /// Whether what spills is encrypted, as its encodings were last set: a
     /// compression alone hides nothing (RULES.md D1043).
     pub(crate) fn hidden(&self) -> bool {
@@ -390,6 +400,10 @@ pub struct TempFiles {
     dir: PathBuf,
     /// The encodings its files pass through (`WorkAreas::set_encodings`).
     pipeline: Arc<LivePipeline>,
+    /// What its pager files are checksummed by, XXH3-64, on the database's
+    /// kernels once it registers a set (`WorkAreas::use_checksum`, RULES.md
+    /// D3840). It is shared as the encodings are.
+    checksum: Arc<RwLock<Arc<dyn HashFunction>>>,
     /// Tells these files apart from other databases' of this process.
     prefix: String,
     next: AtomicU64,
@@ -402,7 +416,15 @@ impl TempFiles {
     /// Files in `dir` of `fs`.
     pub fn new(fs: Arc<dyn FileSystem>, dir: &Path) -> TempFiles {
         let prefix = format!("turborel-{}-{}", std::process::id(), MADE.fetch_add(1, Ordering::Relaxed));
-        TempFiles { fs, dir: dir.to_path_buf(), pipeline: Arc::default(), prefix, next: AtomicU64::new(0) }
+        let checksum: Arc<dyn HashFunction> = Arc::new(Xxh3Hash);
+        TempFiles {
+            fs,
+            dir: dir.to_path_buf(),
+            pipeline: Arc::default(),
+            checksum: Arc::new(RwLock::new(checksum)),
+            prefix,
+            next: AtomicU64::new(0),
+        }
     }
 
     /// \[DESIGN\] The encodings its files are written through, as a spill
@@ -423,6 +445,11 @@ impl TempFiles {
     /// The encodings its files pass through, as they change.
     pub fn live_pipeline(&self) -> &Arc<LivePipeline> {
         &self.pipeline
+    }
+
+    /// What a pager file made of it now is checksummed by (RULES.md D3840).
+    pub(crate) fn checksum(&self) -> Arc<dyn HashFunction> {
+        Arc::clone(&self.checksum.read().unwrap_or_else(PoisonError::into_inner))
     }
 
     /// Its file system.

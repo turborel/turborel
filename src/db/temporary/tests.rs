@@ -106,3 +106,30 @@ fn entries_not_made_complete_refuse_every_use() {
         assert_eq!(entries.rows(&key).unwrap(), vec![7], "{method}");
     }
 }
+
+/// Verifies: [DESIGN] RULES.md D3715, D3718. A temporary table's rows
+/// inserted together in its session's instance leave each entry of its
+/// unique key its row's leaf, so each read by the key is answered at its
+/// hint, as its instance's engine counts. Regression test (R-TEST-7).
+/// Without the fix all but the last sixteen rows' entries held no hint.
+#[test]
+fn an_instances_rows_inserted_together_carry_their_leaves() {
+    let db = Database::new();
+    db.schema(
+        "CREATE SCHEMA AUTHORIZATION APP
+           CREATE GLOBAL TEMPORARY TABLE T (K INTEGER NOT NULL UNIQUE, V CHAR(100)) ON COMMIT PRESERVE ROWS",
+    )
+    .unwrap();
+    let s = db.session("APP");
+    let each: Vec<String> = (0_i32..2000_i32).map(|k| format!("({k}, 'v{k}')")).collect();
+    s.run(&format!("INSERT INTO T VALUES {}", each.join(", "))).unwrap();
+    s.commit().unwrap();
+    let rows = instance(&s, "T").0.unwrap();
+    let before = rows.activity().hints.unwrap();
+    for k in (0_i32..2000_i32).step_by(97) {
+        assert!(s.open_cursor(&format!("SELECT K FROM T WHERE K = {k}")).unwrap().fetch().unwrap().is_some(), "{k}");
+    }
+    let after = rows.activity().hints.unwrap();
+    assert_eq!((after.missed - before.missed, after.absent - before.absent), (0, 0), "no hint missed or missing");
+    assert!(after.found - before.found >= 21, "each read answered at its hint, {after:?}");
+}

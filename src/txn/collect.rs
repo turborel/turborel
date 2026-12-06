@@ -355,8 +355,13 @@ impl Transactions {
     /// \[DESIGN\] Whether the pass collecting the tables awaiting collection
     /// is to be asked for (RULES.md D920). It is if some await and no pass
     /// has been asked for since the last began. It counts as asked from now.
+    /// Every transaction's end asks, so the flag is read before it is
+    /// swapped, and an end that finds a pass asked writes no line every
+    /// session shares (RULES.md D3713).
     pub(crate) fn ask_pass(&self) -> bool {
-        let asks = self.awaiting.load(Ordering::Acquire) && !self.pass_asked.swap(true, Ordering::AcqRel);
+        let asks = self.awaiting.load(Ordering::Acquire)
+            && !self.pass_asked.load(Ordering::Acquire)
+            && !self.pass_asked.swap(true, Ordering::AcqRel);
         if asks {
             *lock_builtin(&self.pass_since) = Some(Instant::now());
         }
@@ -391,9 +396,9 @@ impl Transactions {
 
     /// Whether the pass's job is to be asked for at once. It is if a pass
     /// was asked for at once and its job has not been since. It counts as
-    /// asked from now.
+    /// asked from now. As `ask_pass`, the flag is read before it is swapped.
     pub(crate) fn take_pass_soon(&self) -> bool {
-        self.pass_now.load(Ordering::Acquire) && !self.pass_told.swap(true, Ordering::AcqRel)
+        self.pass_now.load(Ordering::Acquire) && !self.pass_told.load(Ordering::Acquire) && !self.pass_told.swap(true, Ordering::AcqRel)
     }
 
     /// The pass begins. From now an end that leaves a table awaiting asks

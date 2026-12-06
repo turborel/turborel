@@ -12,9 +12,9 @@ pub const OLTP: [Mutation; 42] = [
         package: Package::Core,
         breaks: "a following database whose log was cut short of its checkpoint recovers from it, its open transactions not undone",
         file: "src/db/standby/reopen.rs",
-        original: "        let cut = log.log.end() < image.through;",
-        replacement: "        let cut = log.log.end() < Lsn(2);",
-        integration: &["following::a_following_database_whose_log_was_cut_is_made_again"],
+        original: "        Ok((ends < image.through).then_some(",
+        replacement: "        Ok((ends < Lsn(2)).then_some(",
+        integration: &["following::a_following_database_whose_log_was_cut_awaits_the_state"],
         unit: &[],
     },
     Mutation {
@@ -192,8 +192,8 @@ pub const OLTP: [Mutation; 42] = [
         package: Package::Core,
         breaks: "a granule read from its block in a side file is read from the block's head, so it reads the block's kind and number for its first bytes",
         file: "src/disk/shadow/side.rs",
-        original: "        blocks.read_payload_at(block, GRANULE_HEAD.saturating_add(within), out)?;",
-        replacement: "        blocks.read_payload_at(block, within, out)?;",
+        original: "file.read_payloads_at(blocks, GRANULE_PAYLOAD, (GRANULE_HEAD, within), out)",
+        replacement: "file.read_payloads_at(blocks, GRANULE_PAYLOAD, (0, within), out)",
         integration: &[],
         unit: &[
             "disk::shadow::tests::runs::a_page_written_whole_takes_a_block_for_each_granule",

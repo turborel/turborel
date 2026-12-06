@@ -16,10 +16,21 @@
 //!   after it (`cluster/service_log.rs`), and then writes, its log the
 //!   log service's. So a compute node is added, removed or replaced with
 //!   no data moved.
+//! - A follower serves one range's reads (`cluster/follower.rs`). It opens
+//!   the range as a compute node does, claims nothing, and follows the
+//!   log as it commits, refusing every change. The writer's queries spread
+//!   their parts over the followers, and a standby takes the range once
+//!   the writer falls silent (RULES.md D3740 to D3743).
+//!
+//! A page node's ranges are taken on, let go and dropped while it runs
+//! (`cluster/pages/live.rs`), and a range made new may be seeded from a
+//! backup and the archive (`cluster/pages/seeded.rs`).
 //!
 //! Each range has its own writer, so writes to different ranges commit on
 //! different compute nodes. A transaction over ranges is coordinated by its
-//! client (`turborel_client::ranges`, RULES.md D3108).
+//! client (`turborel_client::ranges`, RULES.md D3108). Any node sends a
+//! client naming a range to the range's writer (`cluster/routing.rs`,
+//! RULES.md D3610).
 //!
 //! Each node shows what it knows of the cluster in INFORMATION_SCHEMA's
 //! views CLUSTER_NODES and CLUSTER_RANGES, and a log node in
@@ -31,18 +42,28 @@
 //! (`turborel_replication::service`), protocol version 1. A node's
 //! certificate may bind it to ranges, and a link's requests are then taken
 //! only of a range both ends' certificates bind (`cluster/bound.rs`,
-//! RULES.md D3590).
+//! RULES.md D3590). It names its role too, and a request is taken only of
+//! a role that asks it. Unless CLUSTER.CERTIFICATES is OPEN, a certificate
+//! naming no role, or a compute node's naming no range, is taken by no
+//! node, and no node starts with plain links (`cluster/roles.rs`, RULES.md
+//! D3760, D3761). A page node may keep sets of its ranges in stores of
+//! their own (`cluster/stores.rs`, RULES.md D3762).
 
 pub mod bound;
 pub mod client;
 pub mod clock;
 pub mod compute;
 pub mod follow;
+pub mod follower;
 pub mod logs;
 pub mod pages;
 pub mod pages_target;
+pub mod roles;
+pub mod routing;
+mod seeding;
 pub mod service_log;
 pub mod shown;
+pub mod stores;
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -53,9 +74,12 @@ use turborel_replication::ReplicaId;
 
 use crate::replication::members_of;
 use crate::settings::cluster::{
-    ADDRESS, COMPUTE, KEEP_SECONDS, LISTEN, LOG, LOG_NODES, LOG_WAIT_MS, NODE, PAGE_NODES, PAGES, RANGES, ROLE, STORE,
+    ADDRESS, COMPUTE, DROP_RANGES, FOLLOWER, KEEP_SECONDS, LISTEN, LOG, LOG_NODES, LOG_WAIT_MS, NODE, PAGE_NODES, PAGES,
+    RANGE_KEEP_SECONDS, RANGE_STORES, RANGES, ROLE, STANDBY, STORE,
 };
 use crate::settings::{self, RETAIN_BYTES, TICK_MS};
+
+pub use self::seeding::seed_of;
 
 /// \[EXTENSION\] What a node is of the cluster.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,6 +92,8 @@ pub enum Role {
     Pages,
     /// A compute node.
     Compute,
+    /// A follower, serving one range's reads (RULES.md D3606).
+    Follower,
 }
 
 /// An error of a node's settings.
@@ -81,6 +107,7 @@ pub fn role(db: &Database) -> Role {
         LOG => Role::Log,
         PAGES => Role::Pages,
         COMPUTE => Role::Compute,
+        FOLLOWER => Role::Follower,
         _ => Role::None,
     }
 }
@@ -123,19 +150,69 @@ pub fn page_nodes(db: &Database) -> Result<Vec<String>> {
 ///
 /// SQLCODE -910 if one is not such a number, or none is named.
 pub fn ranges(db: &Database) -> Result<Vec<u64>> {
-    let text = settings::text(db, RANGES);
-    let mut ranges = Vec::new();
-    for part in text.split(',').map(str::trim).filter(|p| !p.is_empty()) {
-        let range =
-            part.parse::<u64>().ok().filter(|r| *r > 0).ok_or_else(|| refused(&format!("CLUSTER.RANGES names {part}, not a range")))?;
-        if !ranges.contains(&range) {
-            ranges.push(range);
-        }
-    }
+    let ranges = kept_ranges(db)?;
     if ranges.is_empty() {
         return Err(refused("CLUSTER.RANGES names no range"));
     }
     Ok(ranges)
+}
+
+/// \[EXTENSION\] The ranges CLUSTER.RANGES names, as `ranges` gives them,
+/// none among them, as a page node may keep none (RULES.md D3602).
+///
+/// # Errors
+///
+/// SQLCODE -910 if one is not a number from 1.
+pub fn kept_ranges(db: &Database) -> Result<Vec<u64>> {
+    named_ranges(db, RANGES)
+}
+
+/// \[EXTENSION\] The ranges CLUSTER.DROP_RANGES names (RULES.md D3603).
+///
+/// # Errors
+///
+/// SQLCODE -910 if one is not a number from 1.
+pub fn dropped_ranges(db: &Database) -> Result<Vec<u64>> {
+    named_ranges(db, DROP_RANGES)
+}
+
+/// The ranges the setting `name` names by commas, each once, in order.
+fn named_ranges(db: &Database, name: &str) -> Result<Vec<u64>> {
+    let text = settings::text(db, name);
+    let mut ranges = Vec::new();
+    for part in text.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+        let range = part.parse::<u64>().ok().filter(|r| *r > 0).ok_or_else(|| refused(&format!("{name} names {part}, not a range")))?;
+        if !ranges.contains(&range) {
+            ranges.push(range);
+        }
+    }
+    Ok(ranges)
+}
+
+/// \[EXTENSION\] Each range's own keep CLUSTER.RANGE_KEEP_SECONDS names,
+/// in seconds, by range (RULES.md D3733).
+///
+/// # Errors
+///
+/// SQLCODE -910 if a part is not a range from 1, =, and seconds from 1 to
+/// CLUSTER.KEEP_SECONDS's greatest, or names a range twice.
+pub fn range_keeps(db: &Database) -> Result<BTreeMap<u64, u64>> {
+    let text = settings::text(db, RANGE_KEEP_SECONDS);
+    let mut keeps = BTreeMap::new();
+    for part in text.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+        let parsed = part.split_once('=').and_then(|(range, seconds)| {
+            let range = range.trim().parse::<u64>().ok().filter(|r| *r > 0)?;
+            let seconds = seconds.trim().parse::<u64>().ok().filter(|s| (1..=u64::from(u32::MAX)).contains(s))?;
+            Some((range, seconds))
+        });
+        let (range, seconds) = parsed.ok_or_else(|| {
+            refused(&format!("{RANGE_KEEP_SECONDS} names {part}, not a range, =, and its seconds from 1 to {}", u32::MAX))
+        })?;
+        if keeps.insert(range, seconds).is_some() {
+            return Err(refused(&format!("{RANGE_KEEP_SECONDS} names range {range} twice")));
+        }
+    }
+    Ok(keeps)
 }
 
 /// \[EXTENSION\] The time between the ticks of `db`'s node
@@ -195,6 +272,8 @@ pub enum Node {
     Pages(pages::PageNode),
     /// A compute node.
     Compute(compute::ComputeNode),
+    /// A follower.
+    Follower(follower::FollowerNode),
 }
 
 impl Node {
@@ -208,6 +287,7 @@ impl Node {
             Node::Log(node) => node.stop(),
             Node::Pages(node) => node.stop(),
             Node::Compute(node) => node.stop(),
+            Node::Follower(node) => node.stop(),
         }
         Ok(())
     }
@@ -219,21 +299,36 @@ impl Node {
 ///
 /// # Errors
 ///
-/// SQLCODE -910 if the settings are wrong; SQLCODE -104, SQLSTATE 28T02,
-/// if a page or compute node's certificate does not bind its ranges
-/// (RULES.md D3590); as the node fails to start.
+/// SQLCODE -910 if the settings are wrong, CLUSTER.CERTIFICATES CLOSED
+/// with REPLICATION.TLS OFF among them (RULES.md D3760); SQLCODE -104,
+/// SQLSTATE 28T02, if the node's certificate does not serve its role or
+/// bind its ranges, a page or compute node's or a follower's (RULES.md
+/// D3590, D3761); as the node fails to start.
 pub fn start(db: &Database, dir: &std::path::Path, runtime: &tokio::runtime::Handle) -> Result<Option<Node>> {
     match role(db) {
         Role::None => Ok(None),
-        Role::Log => Ok(Some(Node::Log(logs::LogNode::start(db, runtime, log_config(db, dir)?)?))),
+        Role::Log => {
+            roles::own_fits(db, roles::CertifiedRole::Log, &[])?;
+            Ok(Some(Node::Log(logs::LogNode::start(db, runtime, log_config(db, dir)?)?)))
+        }
         Role::Pages => {
-            bound::own_binds(db, &ranges(db)?)?;
-            let store = pages::store_of(db, dir, &settings::text(db, STORE))?;
+            roles::own_fits(db, roles::CertifiedRole::Pages, &kept_ranges(db)?)?;
+            let store = stores::of(db, dir, (&settings::text(db, STORE), &settings::text(db, RANGE_STORES)))?;
             Ok(Some(Node::Pages(pages::PageNode::start(db, runtime, store, pages_config(db)?)?)))
         }
         Role::Compute => {
-            bound::own_binds(db, &ranges(db)?)?;
-            Ok(Some(Node::Compute(compute::ComputeNode::start(db, &compute_config(db)?)?)))
+            roles::own_fits(db, roles::CertifiedRole::Compute, &ranges(db)?)?;
+            let node = compute::ComputeNode::start(db, &compute_config(db)?)?;
+            node.spread(runtime)?;
+            Ok(Some(Node::Compute(node)))
+        }
+        Role::Follower => {
+            let follow = follow_config(db);
+            roles::own_fits(db, roles::CertifiedRole::Follower, &ranges(db)?)?;
+            if follow.standby {
+                roles::own_fits(db, roles::CertifiedRole::Compute, &ranges(db)?)?;
+            }
+            Ok(Some(Node::Follower(follower::FollowerNode::start(db, &compute_config(db)?, (&follow, Some(runtime)))?)))
         }
     }
 }
@@ -244,17 +339,31 @@ pub fn start(db: &Database, dir: &std::path::Path, runtime: &tokio::runtime::Han
 ///
 /// SQLCODE -910 if the settings are wrong.
 pub fn pages_config(db: &Database) -> Result<pages::PagesConfig> {
+    let (kept, dropped) = (kept_ranges(db)?, dropped_ranges(db)?);
+    if let Some(both) = kept.iter().find(|r| dropped.contains(r)) {
+        return Err(refused(&format!("range {both} is named by CLUSTER.RANGES and CLUSTER.DROP_RANGES both")));
+    }
+    range_keeps(db)?;
     Ok(pages::PagesConfig {
         listen: listen(db)?,
-        ranges: ranges(db)?,
+        ranges: kept,
         log_nodes: log_nodes(db)?,
         tick: tick(db),
         keep_seconds: u64::try_from(settings::count(db, KEEP_SECONDS)).unwrap_or(u64::MAX),
         cache_bytes: CACHE_BYTES,
+        seed: seed_of(db)?,
     })
 }
 
-/// \[EXTENSION\] How `db`'s settings make a compute node.
+/// \[EXTENSION\] What `db`'s settings have a follower do beside following
+/// (RULES.md D3740, D3743): take a part's links at CLUSTER.LISTEN, if it
+/// names an address, and stand by if CLUSTER.STANDBY is ON.
+pub fn follow_config(db: &Database) -> follower::FollowConfig {
+    let listen = Some(settings::text(db, LISTEN)).filter(|l| !l.is_empty());
+    follower::FollowConfig { listen, standby: settings::text(db, STANDBY) == turborel::settings::ON }
+}
+
+/// \[EXTENSION\] How `db`'s settings make a compute node, or a follower.
 ///
 /// # Errors
 ///

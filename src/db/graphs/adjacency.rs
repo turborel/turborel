@@ -74,15 +74,21 @@ impl Session {
 
     /// Commits the transaction, then gives each ENFORCED graph it created
     /// or replaced the adjacency indexes of its edge tables [GS §13.2]. An
-    /// index is built outside a transaction (RULES.md D34).
+    /// index is built outside a transaction (RULES.md D34). Only a
+    /// transaction that changed the definitions can have created one, so
+    /// the end of any other looks at no snapshot but its call's, and writes
+    /// no count every session shares (RULES.md D3712).
     ///
     /// # Errors
     ///
     /// Those of COMMIT, and of CREATE ADJACENCY INDEX.
     pub(in crate::db) fn committing(&self, st: &Arc<State>) -> Result<()> {
-        let published = self.db.snapshot()?;
-        let created: Vec<QualifiedName> =
-            st.catalog.graphs().into_iter().filter(|g| published.catalog.graph(&g.name) != Some(*g)).map(|g| g.name.clone()).collect();
+        let created: Vec<QualifiedName> = if self.inner.borrow().staged.is_some() {
+            let published = self.db.snapshot()?;
+            st.catalog.graphs().into_iter().filter(|g| published.catalog.graph(&g.name) != Some(*g)).map(|g| g.name.clone()).collect()
+        } else {
+            Vec::new()
+        };
         self.commit_in(st)?;
         if created.is_empty() {
             return Ok(());

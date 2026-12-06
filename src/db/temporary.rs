@@ -32,10 +32,10 @@ mod uses;
 pub(crate) use uses::Uses;
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
 use super::{Session, State, rule};
-use crate::catalog::{IndexDesc, QualifiedName, TableDesc, TemporaryKind};
+use crate::catalog::{Catalog, IndexDesc, QualifiedName, TableDesc, TemporaryKind};
 use crate::error::Result;
 use crate::index::Index;
 use crate::settings::{MEMORY_WORK_BYTES, held_bytes};
@@ -55,6 +55,11 @@ type Instances = Mutex<HashMap<(QualifiedName, u32), Instance>>;
 pub(super) struct Temporaries {
     made: Arc<Instances>,
     pub(super) declared: Mutex<super::declared::Declared>,
+    /// \[DESIGN\] The last catalog found to define no temporary table,
+    /// kept weakly so no other catalog takes its place in memory while it
+    /// is kept. Every statement looks, twice, and a catalog does not
+    /// change, so it is looked through once (RULES.md D3710).
+    plain: Mutex<Option<Weak<dyn Catalog>>>,
 }
 
 /// One instance, with its rows, its entries of each index, and its lock.
@@ -76,11 +81,17 @@ impl Session {
     /// (`Session::instance_place`).
     pub(super) fn with_temporaries(&self, published: Arc<State>) -> Arc<State> {
         let st = self.with_declared(published);
-        let temporary: Vec<TableDesc> = st.catalog.temporary_tables().into_iter().cloned().collect();
+        let mut plain = lock_builtin(&self.temporaries.plain);
+        let seen = plain.as_ref().is_some_and(|p| std::ptr::addr_eq(p.as_ptr(), Arc::as_ptr(&st.catalog)));
+        let temporary: Vec<TableDesc> = if seen { Vec::new() } else { st.catalog.temporary_tables().into_iter().cloned().collect() };
         if temporary.is_empty() {
+            if !seen {
+                *plain = Some(Arc::downgrade(&st.catalog));
+            }
             lock_builtin(&self.temporaries.made).clear();
             return st;
         }
+        drop(plain);
         st.temporaries.enlist(&self.temporaries.made);
         let altering = st.temporaries.altering();
         let place = self.instance_place(&st);

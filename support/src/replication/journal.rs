@@ -132,13 +132,9 @@ impl Journal {
     }
 
     /// `Retain { through }`, the records through `through` let go. Of a
-    /// position before the first, the journal begins again there, holding
-    /// none.
+    /// position at or before the first, nothing (RULES.md D3800).
     pub fn retain(&mut self, through: Lsn) {
         retain(&mut self.first, &mut self.records, through.0);
-        if through.0 < self.first {
-            self.marks.clear();
-        }
         self.marking = None;
         self.waiting.push_back(Write::Retain(through.0));
     }
@@ -176,9 +172,6 @@ impl Journal {
                 self.durable.delivered = self.durable.delivered.min(Lsn(after));
             }
             Write::Retain(through) => {
-                if through < self.durable.first.0 {
-                    self.durable.delivered = self.durable.delivered.min(Lsn(through));
-                }
                 let mut first = self.durable.first.0;
                 retain(&mut first, &mut self.durable.records, through);
                 self.durable.first = Lsn(first);
@@ -238,12 +231,7 @@ impl Journal {
 
 /// Lets the records of `records`, after `first`, through `through` go.
 fn retain(first: &mut u64, records: &mut Vec<Record>, through: u64) {
-    if through < *first {
-        records.clear();
-        *first = through;
-        return;
-    }
-    if through == *first {
+    if through <= *first {
         return;
     }
     let gone = usize::try_from(through - *first).unwrap().min(records.len());
