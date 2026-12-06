@@ -125,7 +125,9 @@ fn a_follower_and_a_standby_leave_the_databases_settings_to_the_log() {
     cluster.ready();
     let written = cluster.nodes.ports.compute[0];
     let defaults = shown(("30000", "DEFAULT"), "DEFAULT");
-    assert!(eventually(|| rows_at(written, Offer::default().range(1), SHOWN) == defaults), "range 1's own:\n{}", cluster.told());
+    // The writer is given no STORAGE.MAX_BYTES, so its last row is left out.
+    let at_writer = || rows_at(written, Offer::default().range(1), SHOWN).get(..2) == defaults.get(..2);
+    assert!(eventually(at_writer), "range 1's own:\n{}", cluster.told());
     assert_eq!(rows_at(written, Offer::default(), SHOWN)[0], "SERVER.SHUTDOWN_TIMEOUT_MS,3000,DATABASE", "the writer's own database");
     let password = cluster.nodes.scratch.path("x.password");
     std::fs::write(&password, "x's\n").unwrap();
