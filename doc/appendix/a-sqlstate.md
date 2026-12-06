@@ -187,7 +187,7 @@ A SIGNAL statement may raise any SQLSTATE a program chooses.
 | 27001 | Triggered data change violation: modify table modified by data change delta table, a referential action's change of the subject table of a FINAL TABLE |
 | 28000 | Invalid authorization specification |
 | 28T01 | Invalid authorization specification: a client's certificate, verified and of the user named, was issued before the user's certificate cutoff, ALTER USER ... REFUSE CERTIFICATES ISSUED BEFORE. SQLCODE -919 |
-| 28T02 | Invalid authorization specification: a cluster node's certificate binds it, or binds the node asked, to other ranges than the one a request or CLUSTER.RANGES names, names no role that asks the request or another role than the node's own, or, CLUSTER.CERTIFICATES CLOSED, names no role, or of a compute node or follower no range ([Cluster](../operator/14-cluster.md#certificates)). SQLCODE -104 |
+| 28T02 | Invalid authorization specification: a cluster node's certificate binds it, or binds the node asked, to other ranges than the one a request or CLUSTER.RANGES names, names no role that asks the request or another role than the node's own, asks as a page node's seed a claim of a range a writer has claimed or an append or sync under a claim no seed took there, or, CLUSTER.CERTIFICATES CLOSED, names no role, or of a compute node or follower no range ([Cluster](../operator/14-cluster.md#certificates)). SQLCODE -104 |
 | 2B000 | Dependent privilege descriptors still exist |
 | 2D000 | Invalid transaction termination: COMMIT or ROLLBACK while an ATOMIC compound statement runs |
 | 2E000 | Invalid connection name |
@@ -341,6 +341,7 @@ A SIGNAL statement may raise any SQLSTATE a program chooses.
 | TBR03 | A hand-over of a replica group's primacy, by ALTER DATABASE REPLICATION PRIMARY TO, is refused, its member no member, this node, or not caught up within a view timeout. The primary serves on. SQLCODE -910 |
 | TBR04 | A statement on a member removed from its replica group, which learned it entered an epoch that does not name it. Its database serves nothing, not even a read, until its server is stopped. A backup's refusal of a change is 25000. SQLCODE -917 |
 | TBS01 | A statement on a database kept in a store whose directory a newer opener took, which it learned by a commit or by its look each STORAGE.FENCE_CHECK_MS. Its database serves nothing, not even a read, until it is stopped. SQLCODE -917 |
+| TBS02 | An opening of a database kept in a store whose newest manifest names a journal that acknowledged commits since, which this opener has not, its STORAGE.JOURNAL empty or another directory. Nothing is changed. It opens with STORAGE.JOURNAL naming the journal's directory, or once `turboreld --discard-journal` gives the journal up by its id. SQLCODE -915 |
 
 An error of the rules of a statement's form, its names or its privileges
 is class 42, whether the statement is run directly or prepared, by

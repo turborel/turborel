@@ -10,6 +10,11 @@
 //! to take back. Recovery and undo are not changed. No change of an open
 //! transaction is taken back, and nothing a crash could lose is logged,
 //! as collection logs nothing.
+//!
+//! The same reads mend the hints of the entries they read rows through.
+//! An entry whose hint the read found stale, or none, is given the leaf
+//! that answered the read (RULES.md D3870), as no entry's key or row
+//! changes and nothing is logged, a pruning's terms.
 
 use std::sync::Arc;
 
@@ -51,6 +56,19 @@ impl Pruning {
         // An entry that cannot be taken back now stays collection's, as
         // every entry no scan meets is.
         self.index.remove(key, id).is_ok()
+    }
+
+    /// \[DESIGN\] (RULES.md D3870) Gives the entry of row `id` under `key`
+    /// the leaf the read that found the row found it in, if its hint was
+    /// stale or none (`Index::mend_hint`). As a pruning, it changes no
+    /// entry's key or row, and logs nothing.
+    pub(in crate::exec) fn mend(&self, key: &Key, id: RowId) {
+        self.index.mend_hint(key, id);
+    }
+
+    /// As `mend`, of an entry whose key is the bytes `key`.
+    pub(in crate::exec) fn mend_encoded(&self, key: &[u8], id: RowId) {
+        self.index.mend_hint_encoded(key, id);
     }
 
     /// As `prune`, of an entry whose key is the bytes `key` of columns of

@@ -3,7 +3,9 @@
 //! pseudorandom number generators", OOPSLA 2014). No clock and no
 //! operating-system randomness, so a seed gives the same codebook on
 //! every machine. A session's choice of the statements that read the CPU
-//! clock draws its countdowns from it too (`txn/stop/activity/sampling.rs`).
+//! clock draws its countdowns from it too (`txn/stop/activity/sampling.rs`),
+//! and the job that opens a database again draws its waits from it, seeded
+//! by the clock (`db/standby/alone.rs`, RULES.md D3825).
 
 /// SplitMix64's increment, the golden ratio's 64-bit fraction.
 const GAMMA: u64 = 0x9e37_79b9_7f4a_7c15;
