@@ -1,4 +1,5 @@
-//! \[EXTENSION\] A follower (RULES.md D3606). It serves one range's reads
+//! \[EXTENSION\] A follower of a range (RULES.md D3606, D4120). A node
+//! serves each of its ranges by one of these. It serves its range's reads
 //! and keeps no state of its own, as a compute node keeps none. It pins the
 //! newest checkpoint a page node keeps and opens the range's database from
 //! it to follow (`cluster/pages_target.rs`), its log the log service's, as

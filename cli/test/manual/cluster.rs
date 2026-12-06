@@ -171,11 +171,13 @@ fn the_cluster_examples_run_as_printed() {
         let Example::Sql { sql, shown: printed } = example else { continue };
         // A client of its own for each, as CREATE DATABASE COPY runs
         // outside a transaction a query before it would have begun. The
-        // views and settings are the node's, and a copy or a restore is
-        // of the range, asked in its database.
+        // views and settings are the node's, set and read in its own
+        // database, and a copy or a restore is of the range, asked in its
+        // database. The node serves no clients here, so the ranges it
+        // is set to write are not taken on.
         let of = if sql.contains("CLUSTER_LOG_GROUPS") {
             log_db
-        } else if sql.contains("INFORMATION_SCHEMA") {
+        } else if sql.contains("INFORMATION_SCHEMA") || sql.contains("CLUSTER.RANGES") {
             &compute.db
         } else {
             &range
@@ -184,7 +186,7 @@ fn the_cluster_examples_run_as_printed() {
         let shown = client.shown(sql);
         assert_eq!(Some(shown.as_str()), printed.as_deref(), "{page}, example {n}:\n{sql}");
     }
-    assert_eq!(all.iter().filter(|e| matches!(e, Example::Sql { .. })).count(), 6, "it shows its examples' output");
+    assert_eq!(all.iter().filter(|e| matches!(e, Example::Sql { .. })).count(), 7, "it shows its examples' output");
     for each in [compute, pages].into_iter().chain(logs) {
         each.node.stop(&each.db).unwrap();
         drop(each.db.close());

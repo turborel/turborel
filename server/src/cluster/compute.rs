@@ -1,4 +1,5 @@
-//! \[EXTENSION\] A compute node (RULES.md D3107). It writes one range and
+//! \[EXTENSION\] A compute node's writer of a range (RULES.md D3107, D4120).
+//! A node writes each of its ranges by one of these. It writes its range and
 //! keeps no state of its own: every file it writes is in memory, over the
 //! page nodes' objects, and its log is the log service's.
 //!

@@ -9,18 +9,23 @@
 //!   the range's log into a database in its own store, checkpoints it, and
 //!   serves the objects of its checkpoints to compute nodes. It tells the
 //!   log nodes the floor below which its checkpoints hold every record.
-//! - A compute node writes one range (`cluster/compute.rs`). It keeps no
+//! - A compute node writes a range (`cluster/compute.rs`). It keeps no
 //!   state of its own. It claims the range's log, fencing the writer before
 //!   it, opens the range's database from a page node's newest checkpoint,
 //!   read as it needs pages (`cluster/pages_target.rs`), and from the log
 //!   after it (`cluster/service_log.rs`), and then writes, its log the
 //!   log service's. So a compute node is added, removed or replaced with
 //!   no data moved.
-//! - A follower serves one range's reads (`cluster/follower.rs`). It opens
+//! - A follower serves a range's reads (`cluster/follower.rs`). It opens
 //!   the range as a compute node does, claims nothing, and follows the
 //!   log as it commits, refusing every change. The writer's queries spread
 //!   their parts over the followers, and a standby takes the range once
 //!   the writer falls silent (RULES.md D3740 to D3743).
+//!
+//! A compute node or follower writes or serves each range its
+//! CLUSTER.RANGES names, each a database of its own served beside the
+//! node's own database, which holds none, and takes the setting while it
+//! runs (`cluster/ranged.rs`, RULES.md D4120 to D4128).
 //!
 //! A page node's ranges are taken on, let go and dropped while it runs
 //! (`cluster/pages/live.rs`), and a range made new may be seeded from a
