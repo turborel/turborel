@@ -4,8 +4,8 @@
 //! of the matcher that marks (D1311), where a search stops or keeps no
 //! mark (D1312), and the classes a program reads the characters past
 //! ASCII in (D1345, D3650), the loop that takes the rest of a text up
-//! to a character it stops at (D3651), the call around the matcher
-//! (D1346), and the call's
+//! to a character it stops at (D3651) and the automaton's pass over it
+//! (D3850), the call around the matcher (D1346), and the call's
 //! groups read in place and its strings' ASCII read once a vector
 //! (D1347), and the patterns matched as steps (D1444).
 
@@ -30,6 +30,11 @@ const PAST_STEP: &str = "regex::dfa::tests::the_characters_past_ascii_share_a_st
 /// The unit test of a loop that takes the rest of a text up to where it stops.
 const REST_STOPS: &str = "regex::bounded::tests::the_rest_of_a_text_is_taken_up_to_a_character_its_loop_stops_at";
 
+/// The unit test of the automaton's pass over the rest of a text.
+const REST_PASSED: &str = "regex::dfa::tests::a_scan_passes_over_the_rest_a_loop_takes";
+/// The unit test of a searcher over the corpus.
+const CORPUS: &str = "regex::searcher::tests::over_a_corpus_a_searcher_finds_what_the_first_matchers_find";
+
 /// The file of the matcher that marks.
 const BOUNDED: &str = "src/regex/bounded.rs";
 /// The file of what a program knows of each instruction's step.
@@ -49,7 +54,7 @@ const STOPS: &str = "regex::dfa::tests::a_scan_that_can_match_nothing_more_stops
 const FEW_WAYS: &str = "regex::bounded::tests::a_program_of_few_ways_keeps_no_mark_and_finds_the_same";
 
 /// The mutations of regular expression functions over vectors, in the order they run.
-pub const REGEX_VECTORS: [Mutation; 38] = [
+pub const REGEX_VECTORS: [Mutation; 42] = [
     Mutation {
         name: "regex-entries-translated-unread",
         package: Package::Core,
@@ -359,6 +364,46 @@ pub const REGEX_VECTORS: [Mutation; 38] = [
         replacement: "            } else if false {",
         integration: &[],
         unit: &[REST_STOPS],
+    },
+    Mutation {
+        name: "regex-rest-first-stop-of-octets-at-the-end",
+        package: Package::Core,
+        breaks: "the first character a loop stops at, of a text read by its octets, is put at the end of the text (D3651, D3850)",
+        file: "src/regex/compile/rest.rs",
+        original: "            if stops {\n                return Ok(at);",
+        replacement: "            if stops {\n                return Ok(to);",
+        integration: &[],
+        unit: &[REST_STOPS, REST_PASSED],
+    },
+    Mutation {
+        name: "regex-rest-first-stop-of-characters-at-the-end",
+        package: Package::Core,
+        breaks: "the first character a loop stops at, of a text read one character at a time, is put at the end of the text (D3651, D3850)",
+        file: "src/regex/compile/rest.rs",
+        original: "            if !self.set.contains(c) {\n                return Ok(at);",
+        replacement: "            if !self.set.contains(c) {\n                return Ok(to);",
+        integration: &[],
+        unit: &[REST_PASSED],
+    },
+    Mutation {
+        name: "regex-automaton-rest-passed-to-the-end",
+        package: Package::Core,
+        breaks: "the automaton passes over the rest of a text to its end past a character the loop stops at (D3850)",
+        file: "src/regex/dfa.rs",
+        original: "map_or(Ok(len), |stops| stops.first(text, at, len))?;",
+        replacement: "map_or(Ok(len), |_| Ok(len))?;",
+        integration: &[],
+        unit: &[REST_PASSED],
+    },
+    Mutation {
+        name: "regex-automaton-rests-beside-another-thread",
+        package: Package::Core,
+        breaks: "a state that waits at the loop's set beside another thread passes over the rest, so that thread's match before the end is lost (D3850)",
+        file: "src/regex/dfa.rs",
+        original: "is_ok_and(|set| threads == [set])",
+        replacement: "is_ok_and(|set| threads.contains(&set))",
+        integration: &[],
+        unit: &[CORPUS],
     },
     Mutation {
         name: "regex-ascii-tail-unread",

@@ -1464,6 +1464,7 @@ as the core of its verification approach (§8).
 | D3672 | No backup, export or state transfer carries the member file, so a restore records a database kept alone, a seed a member, and an install keeps the member's own |
 | D3680 | A transaction's end takes every cursor opened in it out of its connection's table, so a Fetch fails as of a cursor closed with its transaction and an Execute opens it anew |
 | D3690 | The file manager reads each file's last use and unsynced writes once before it sorts the files to close one, so the sort sees a total order while other threads use them |
+| D3850 | The automaton passes over the characters the loop that takes the rest of a text holds once that loop's set is all its state waits at |
 
 ### The project
 
@@ -44392,6 +44393,49 @@ read stamping a file while another thread's eviction sorts, and all
 finish (`files/tests.rs`). The comparators of the other sorts were read
 for the same fault, a key read from state other threads change while
 the sort runs, and no other was found.
+
+#### D3850. The automaton passes over the characters the loop that takes the rest of a text holds once that loop's set is all its state waits at
+
+D3651 has the matcher that marks take a greedy loop of a set before `$`
+of the whole string at once, by a scan of the rest's octets for a
+character the set leaves out. A search that asks only whether there is a
+match never reaches that matcher. The automaton answers it (D1188), and
+it read the rest a character at a time, decoding each and taking its
+step, to the end where `$` holds. So a count of the texts that match a
+URL's pattern ending in `/.*$` without the flag `s` read every line to
+its end through the automaton, where with the flag its pattern is
+matched as steps (D1444) and the rest taken at once.
+
+A state whose threads are one waiting at the loop's set matches nowhere
+before the text's end, as no thread matches, and matches at it, as the
+loop's fork leads there. A character the set holds leads that thread
+back through the fork to the set and nowhere else before the end, and a
+new start adds at each later position no more than it added at the
+state's own, so the state it leads to has that one thread again and
+the same answer of whether a match was found before. A step depends on
+those alone. So the scan stays in that state and passes over the
+characters up to the first the set leaves out, found by the scan of
+D3651 (`compile/rest.rs`, `Stops::first`), and goes on stepping from
+there, or at the text's end judges the end of that state
+(`dfa.rs`, `Dfa::scan`).
+
+- A state is marked so when it is made, by its threads alone. The
+  loop's set is its third instruction. The loop of the wildcard of the
+  flag `s` has a fork there, at which no thread waits, so it is never
+  marked; its pattern is matched as steps where the text has octets.
+- A pattern begun anywhere waits at the set beside its new starts only
+  if they add nothing else, as of `[^b]*$`. One that waits beside
+  another thread, as `^a(?:\r|[^b]*$)` after its `a`, is stepped as
+  before, since the other thread may match before the end.
+- A search for what the groups captured asks the automaton first and
+  gains the same.
+
+What a search finds is unchanged. Unit tests show a URL's pattern
+without the flag read only to its host's `/` however long the line, a
+newline later in the line found as an LF, a CR before an LF and a
+newline past ASCII, read by octets and by characters, and a class begun
+anywhere passing over a character it leaves out; and the searcher held
+to the first matchers over a corpus with such patterns added.
 
 ## 2. Project layout
 

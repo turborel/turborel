@@ -1,4 +1,4 @@
-//! \[DESIGN\] (RULES.md D1188, D3651) Where a program takes the rest of a
+//! \[DESIGN\] (RULES.md D1188, D3651, D3850) Where a program takes the rest of a
 //! text. That is a greedy loop of one character, after which nothing is
 //! asked but that the string ends there. `.*$` is one, under the flag `s`
 //! or not, and so are the end of `(.+)$` and `[ab]*$`. From the loop's
@@ -9,7 +9,9 @@
 //! that goes back need not walk the characters: a loop of every character
 //! goes to the string's end at once, and one of a set goes there if none
 //! of the rest is a character the set leaves out, found by a scan of
-//! their octets (`Stops`, `regex/bounded.rs`).
+//! their octets (`Stops`, `regex/bounded.rs`). The automaton passes over
+//! the characters such a loop holds the same way (`regex/dfa.rs`, RULES.md
+//! D3850).
 
 use super::Inst;
 use crate::error::Result;
@@ -45,34 +47,42 @@ impl Stops {
     /// Whether a character of `text` from `from` to `to` is one the loop
     /// stops at.
     pub(in crate::regex) fn met<T: Text + ?Sized>(&self, text: &T, from: usize, to: usize) -> Result<bool> {
-        let Some(octets) = text.octets() else { return self.met_in_characters(text, from, to) };
+        Ok(self.first(text, from, to)? < to)
+    }
+
+    /// \[DESIGN\] (RULES.md D3651, D3850) Where the first character of
+    /// `text` from `from` to `to` is that the loop stops at, `to` if none
+    /// is.
+    pub(in crate::regex) fn first<T: Text + ?Sized>(&self, text: &T, from: usize, to: usize) -> Result<usize> {
+        let Some(octets) = text.octets() else { return self.first_in_characters(text, from, to) };
         for (at, &octet) in octets.get(from..to).unwrap_or_default().iter().enumerate() {
             let bit = 1_u128.checked_shl(u32::from(octet & 0x7F)).unwrap_or(0);
+            let at = from.saturating_add(at);
             let stops = if octet < PAST_ASCII {
                 self.ascii & bit != 0
             } else if self.leads & bit != 0 {
-                text.at(from.saturating_add(at))?.is_some_and(|c| !self.set.contains(c))
+                text.at(at)?.is_some_and(|c| !self.set.contains(c))
             } else {
                 false
             };
             if stops {
-                return Ok(true);
+                return Ok(at);
             }
         }
-        Ok(false)
+        Ok(to)
     }
 
-    /// `met` of a text read one character at a time.
-    fn met_in_characters<T: Text + ?Sized>(&self, text: &T, from: usize, to: usize) -> Result<bool> {
+    /// `first` of a text read one character at a time.
+    fn first_in_characters<T: Text + ?Sized>(&self, text: &T, from: usize, to: usize) -> Result<usize> {
         let mut at = from;
         while at < to {
-            let Some(c) = text.at(at)? else { return Ok(false) };
+            let Some(c) = text.at(at)? else { return Ok(to) };
             if !self.set.contains(c) {
-                return Ok(true);
+                return Ok(at);
             }
             at = text.after(at);
         }
-        Ok(false)
+        Ok(to)
     }
 }
 
