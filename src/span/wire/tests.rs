@@ -38,9 +38,7 @@ fn table() -> QualifiedName {
 /// savepoints and a rollback to one, rows, counts, a prepare time, a
 /// failure whose code, SQLSTATE and message survive, a fetch of row ids,
 /// an away with and without an end to the keys it names, an outcome asked
-/// and each decision, a definition and its answer, a match of columns'
-/// values in keys and of none, and the values of a sequence generator
-/// asked (RULES.md D3785, D3787).
+/// and each decision, and a definition and its answer.
 #[test]
 fn every_message_of_a_branch_reads_back_as_written() {
     let key = vec![int(7)];
@@ -81,14 +79,6 @@ fn every_message_of_a_branch_reads_back_as_written() {
         Message::Define(Define { sql: "CREATE TABLE T (K INTEGER)".into(), schema: "APP".into(), tags: vec![(table(), 1_u64 << 40_u32)] }),
         Message::Define(Define { sql: String::new(), schema: String::new(), tags: Vec::new() }),
         Message::Defined(0, 3),
-        Message::Match(Matched {
-            table: table(),
-            keys: Interval { low: vec![2], high: Some(vec![3]) },
-            columns: vec![1, 0],
-            values: row.clone(),
-        }),
-        Message::Match(Matched { table: table(), keys: Interval::every(), columns: Vec::new(), values: Vec::new() }),
-        Message::Next(table(), 32),
     ];
     for message in &all {
         let (bytes, back) = again(message);
@@ -100,6 +90,24 @@ fn every_message_of_a_branch_reads_back_as_written() {
         (failed.code, failed.state, failed.msg.as_str()),
         (Code::Constraint, Some(SqlState::INTEGRITY_CONSTRAINT_VIOLATION), "a second key")
     );
+}
+
+/// Verifies: [EXTENSION] RULES.md D3785, D3787. A match of columns'
+/// values in keys, a match of no column, and the values of a sequence
+/// generator asked read back as they were written.
+#[test]
+fn a_match_and_a_next_read_back_as_written() {
+    let keys = Interval { low: vec![2], high: Some(vec![3]) };
+    let values = vec![int(7), Value::Null];
+    let all = [
+        Message::Match(Matched { table: table(), keys, columns: vec![1, 0], values }),
+        Message::Match(Matched { table: table(), keys: Interval::every(), columns: Vec::new(), values: Vec::new() }),
+        Message::Next(table(), 32),
+    ];
+    for message in &all {
+        let (bytes, back) = again(message);
+        assert_eq!(back.encode(), bytes, "{message:?}");
+    }
 }
 
 /// Verifies: [EXTENSION] RULES.md D3788. A kind no message has, an

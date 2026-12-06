@@ -12,7 +12,7 @@ const UNIQUE: &str = "replicated_state::branches::constrained::a_unique_key_hold
 const ORPHAN: &str = "replicated_state::branches::constrained::an_orphan_child_is_refused_over_the_ranges";
 const DRAWN: &str = "replicated_state::branches::constrained::sequence_values_are_given_once_over_the_ranges";
 /// The wire's unit test.
-const READ_BACK: &str = "span::wire::tests::every_message_of_a_branch_reads_back_as_written";
+const READ_BACK: &str = "span::wire::tests::a_match_and_a_next_read_back_as_written";
 
 /// Each mechanism taken away, which its tests must then fail.
 pub const SPANNED_CONSTRAINTS: [Mutation; 5] = [
