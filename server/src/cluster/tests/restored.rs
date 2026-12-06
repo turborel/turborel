@@ -274,21 +274,26 @@ fn a_page_node_shows_its_range_restoring_until_it_opens_again() {
     owned(&c.page_db);
     assert_eq!(state_of(&c.page_db, 37), "SERVING");
     let done = AtomicBool::new(false);
-    let (paged, (written, computed)) = std::thread::scope(|scope| {
+    let (paged, (written, computed, read)) = std::thread::scope(|scope| {
         let paged = scope.spawn(|| changes_until(&done, || state_of(&c.page_db, 37)));
         let written = scope.spawn(|| changes_until(&done, || one.1.written_range()));
         let computed = scope.spawn(|| changes_until(&done, || state_of(&one.1, 37)));
+        let read = scope.spawn(|| {
+            changes_until(&done, || {
+                rows(&one.1.session("APP"), "SELECT COUNT(*) FROM T").map_or_else(|code| format!("{code:?}"), |n| n.join(","))
+            })
+        });
         std::thread::sleep(std::time::Duration::from_millis(50));
         restore(&one.1, 37, &format!("POSITION {}", two.0)).unwrap();
         let restored = eventually(|| held(&one.1) == Some(as_held(&[1, 2])));
         std::thread::sleep(std::time::Duration::from_millis(50));
         done.store(true, Ordering::Release);
         assert!(restored, "as of the position: {}, {:?}", unread(&one.1), c.failed());
-        (paged.join().unwrap(), (written.join().unwrap(), computed.join().unwrap()))
+        (paged.join().unwrap(), (written.join().unwrap(), computed.join().unwrap(), read.join().unwrap()))
     });
     assert_eq!(paged, ["SERVING", "RESTORING", "SERVING"], "the page node's states");
     assert_eq!(written, [Some(37), None, Some(37)], "the range the compute node writes");
-    eprintln!("PROBE the compute node's states {computed:?}");
+    eprintln!("PROBE the compute node's states {computed:?} reads {read:?}");
     one.0.stop();
     drop(one.1.close());
     c.stop();
