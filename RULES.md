@@ -1518,6 +1518,7 @@ as the core of its verification approach (§8).
 | D3822 | A transaction rolled back once its database's changes stopped appends no abort record, as recovery undoes it and its log may now be another service's |
 | D3823 | A database whose log failed closes with no checkpoint, as a crash leaves it, and gives its directory's lock up; the server closes so any database it cannot close cleanly |
 | D3824 | Each service of a database opens its files through a view of its own, which makes none of the database's own files once the service has ended or its changes stopped |
+| D3851 | Each morsel finds the groups of frozen rows it reads by binary search of the directory, not by a filter of every group |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -45626,6 +45627,33 @@ segment and makes no file, while a spill file is still made and a log
 through the next service's view begins its segments
 (`files/served/tests.rs`). Another sees the end reached as the changes
 stop (`txn/service/tests.rs`).
+
+#### D3851. Each morsel finds the groups of frozen rows it reads by binary search of the directory, not by a filter of every group
+
+A scan split into morsels (D290) hands each morsel the part of the
+directory it reads, the groups wholly within its row ids, or of a split
+cut where another member cut (D1508), every group its ids touch. Each
+morsel found them by testing every group of the directory, so a scan of
+g groups in m morsels made g times m tests, and as a morsel holds about
+as many rows however large the table, m grows with g and the scan's
+cost grew with the square of the table. On a large table the
+tests took most of a scan's time and kept its workers waiting.
+
+The groups of a directory are in row id order and disjoint, so those
+within a range or touching it are a run of them. Each morsel now finds
+that run by two binary searches of the groups' first and last ids
+(`within` in `rows/split.rs`, `touching` in `split/at.rs`), as a column
+store reads the minimum and maximum of each block from a zone map
+ordered by position (Moerkotte, "Small Materialized Aggregates", VLDB
+1998), and takes the run as a slice. A morsel so takes steps that grow
+with the log of the groups, and the split's parallel fill of an index
+(D1520) finds its groups the same way. A unit test compares the groups
+each morsel finds with those a filter of all of them finds, over spans
+of several widths and gaps cut at several steps, both ways
+(`split/tests.rs`). Another counts the ids each morsel reads as the
+spans grow from a few hundred to sixteen thousand and checks that the
+reads stay within four binary searches, so a search made a scan of the
+groups again fails it.
 
 ## 2. Project layout
 
