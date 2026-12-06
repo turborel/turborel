@@ -94,7 +94,7 @@ fn physical(s: &Session, sql: &str) -> String {
 /// District `d`'s next order number as a literal, NULL if it has none.
 fn literal_next(s: &Session, d: i64) -> String {
     let next = rows(s, &format!("SELECT COALESCE(CAST(D_NEXT_O_ID AS VARCHAR(12)), 'NULL') FROM DISTRICT WHERE D_W_ID = 1 AND D_ID = {d}"));
-    let next = next.unwrap().first().map(|n| n.trim().trim_matches('\'').to_owned()).unwrap_or_else(|| "NULL".to_owned());
+    let next = next.unwrap().first().map_or_else(|| "NULL".to_owned(), |n| n.trim().trim_matches('\'').to_owned());
     if next == "NULL" { "CAST(NULL AS INTEGER)".to_owned() } else { next }
 }
 
