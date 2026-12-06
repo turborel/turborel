@@ -193,3 +193,48 @@ fn a_schema_filter_writes_its_texts_alone() {
     assert!(only.iter().any(|s| s.starts_with("CREATE VIEW R.W")), "{only:?}");
     assert!(!only.iter().any(|s| s.contains("V1")), "{only:?}");
 }
+
+/// Verifies: [EXTENSION] RULES.md D4175. A distance function, of a
+/// specific name made for it and of one written, is made again of the
+/// same specific name, and measures as it did.
+#[test]
+fn distance_functions_keep_their_specific_names() {
+    let db = owned();
+    run(&db, &BASE);
+    let weighted = "CREATE VECTOR DISTANCE FUNCTION S.WEIGHTED (X VECTOR, Y VECTOR) RETURNS FLOAT64 DETERMINISTIC \
+                    PROPERTIES (SYMMETRIC, NON_NEGATIVE) VALID FORMATS (FLOAT32) LANGUAGE SQL \
+                    AS 'VECTOR_NORM(VECTOR_SUBTRACT(X, Y), ''NORM1'') * 2'";
+    let named = weighted.replace("S.WEIGHTED", "S.NAMED").replace("LANGUAGE SQL", "SPECIFIC NAMED_ONE LANGUAGE SQL");
+    run(&db, &[weighted, &named, "COMMIT"]);
+    let copy = copied(&db, &BASE, "");
+    let names = "SELECT SPECIFIC_SCHEMA, SPECIFIC_NAME, ROUTINE_NAME FROM INFORMATION_SCHEMA.ROUTINES \
+                 WHERE ROUTINE_NAME IN ('WEIGHTED', 'NAMED') ORDER BY ROUTINE_NAME";
+    let (was, is) = (rows(&db.session(OWNER), names).unwrap(), rows(&copy.session(OWNER), names).unwrap());
+    assert_eq!(was.len(), 2, "{was:?}");
+    assert_eq!(was, is);
+    let measured = "VALUES VECTOR_DISTANCE(CAST('[1, 2]' AS VECTOR(2)), CAST('[4, 0]' AS VECTOR(2)), S.WEIGHTED)";
+    assert_eq!(rows(&db.session(OWNER), measured).unwrap(), rows(&copy.session(OWNER), measured).unwrap());
+}
+
+/// Verifies: [EXTENSION] RULES.md D4174. A registered XML Schema whose
+/// document holds line ends, which no character string literal holds, is
+/// written as literals and line ends concatenated, and the copy keeps the
+/// same document, as its own script shows.
+#[test]
+fn an_xml_schema_of_line_ends_is_made_again() {
+    let db = owned();
+    run(&db, &BASE);
+    let line = "XMLCAST(XMLQUERY('codepoints-to-string(10)' RETURNING SEQUENCE BY REF EMPTY ON EMPTY) AS VARCHAR(1))";
+    let sql = format!(
+        "CREATE XML SCHEMA S.LINED AS '<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">' || {line} || \
+         '<xs:element name=\"n\" type=\"xs:integer\"/>' || {line} || '</xs:schema>'"
+    );
+    run(&db, &[&sql, "COMMIT"]);
+    let statements = texts_of(&db, "");
+    assert!(statements.iter().any(|s| s.contains("codepoints-to-string(10)")), "{statements:?}");
+    let copy = copied(&db, &BASE, "");
+    same(&db, &copy, &[OWNER]);
+    // The script writes the document, so the copy's is the same if its script's statement is.
+    let registered = |d: &Database| texts_of(d, "").into_iter().filter(|s| s.starts_with("CREATE XML SCHEMA")).collect::<Vec<_>>();
+    assert_eq!(registered(&db), registered(&copy));
+}

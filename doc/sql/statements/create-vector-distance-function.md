@@ -16,6 +16,7 @@ CREATE VECTOR DISTANCE FUNCTION: define a metric of vectors in SQL *(extension)*
     [ DETERMINISTIC ]
     [ PROPERTIES ( <distance property> [ , <distance property> ]... ) ]
     [ VALID FORMATS ( <format> [ , <format> ]... ) ]
+    [ SPECIFIC <specific name> ]
     LANGUAGE SQL
     AS <character string literal>
 
@@ -39,7 +40,13 @@ The function is an SQL-invoked function of a RETURN of its body, which
 returns null of a null argument and reads no SQL data, so it is listed
 in ROUTINES and dropped by
 [DROP VECTOR DISTANCE FUNCTION](drop-vector-distance-function.md). Its
-owner holds EXECUTE on it and may grant it to others.
+owner holds EXECUTE on it and may grant it to others. SPECIFIC names
+it as an SQL-invoked routine's `<specific name>` names one, in the
+function's own schema and of no other routine there
+([CREATE FUNCTION](create-function.md)). Without it the function is
+given a specific name of its name and its order of creation, which
+[SCRIPT DATABASE](script-database.md) writes in a SPECIFIC so that a copy
+names it alike.
 
 The properties say what the distance is. SYMMETRIC says it is the same
 in either order, and NON_NEGATIVE that it is never below zero.
