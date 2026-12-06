@@ -42,32 +42,39 @@ impl Shapes {
 /// A large object cannot be read; SQLCODE -900 if a structured value is
 /// of a type `shapes` has not.
 pub(in crate::db::direct::script) fn value_literal(v: &Value, t: &DataType, shapes: &Shapes) -> Result<String> {
-    match v {
-        Value::Lob(lob) => {
-            let octets = lob.bounded(u64::MAX)?.unwrap_or_default();
-            return Ok(match lob.kind() {
-                LobKind::Character => format!("'{}'", String::from_utf8_lossy(&octets).replace('\'', "''")),
-                LobKind::Binary => hex(&octets),
-            });
-        }
-        // A reference is the octets it is (RULES.md D4179).
-        Value::Reference(octets) => return Ok(format!("CAST({} AS {t})", hex(octets.bytes()))),
-        Value::Structured(s) => return constructed(s, shapes),
-        Value::Array(items) | Value::Multiset(items) if items.iter().any(unwritten) => {
-            let (word, element) = match t {
-                DataType::Array(a) => ("ARRAY", &a.element),
-                DataType::Multiset(m) => ("MULTISET", &m.element),
-                _ => return Err(unwritable(t)),
-            };
-            let written = items.iter().map(|e| value_literal(e, element, shapes)).collect::<Result<Vec<_>>>()?;
-            return Ok(format!("CAST({word}[{}] AS {t})", written.join(", ")));
-        }
-        Value::Row(fields) if fields.iter().any(unwritten) => {
-            let DataType::Row(r) = t else { return Err(unwritable(t)) };
-            let typed = fields.iter().zip(&r.fields).map(|(f, d)| value_literal(f, &d.data_type, shapes));
-            return Ok(format!("CAST(ROW({}) AS {t})", typed.collect::<Result<Vec<_>>>()?.join(", ")));
-        }
-        _ => {}
+    if let Value::Lob(lob) = v {
+        let octets = lob.bounded(u64::MAX)?.unwrap_or_default();
+        return Ok(match lob.kind() {
+            LobKind::Character => format!("'{}'", String::from_utf8_lossy(&octets).replace('\'', "''")),
+            LobKind::Binary => hex(&octets),
+        });
+    }
+    // A reference is the octets it is (RULES.md D4179).
+    if let Value::Reference(octets) = v {
+        return Ok(format!("CAST({} AS {t})", hex(octets.bytes())));
+    }
+    if let Value::Structured(s) = v {
+        return constructed(s, shapes);
+    }
+    if let Value::Array(items) | Value::Multiset(items) = v
+        && items.iter().any(unwritten)
+    {
+        let (word, element) = if let DataType::Array(a) = t {
+            ("ARRAY", &a.element)
+        } else if let DataType::Multiset(m) = t {
+            ("MULTISET", &m.element)
+        } else {
+            return Err(unwritable(t));
+        };
+        let written = items.iter().map(|e| value_literal(e, element, shapes)).collect::<Result<Vec<_>>>()?;
+        return Ok(format!("CAST({word}[{}] AS {t})", written.join(", ")));
+    }
+    if let Value::Row(fields) = v
+        && fields.iter().any(unwritten)
+    {
+        let DataType::Row(r) = t else { return Err(unwritable(t)) };
+        let typed = fields.iter().zip(&r.fields).map(|(f, d)| value_literal(f, &d.data_type, shapes));
+        return Ok(format!("CAST(ROW({}) AS {t})", typed.collect::<Result<Vec<_>>>()?.join(", ")));
     }
     let literal = v.to_literal();
     if v.is_null() || literal_is_typed(t) {
@@ -79,11 +86,13 @@ pub(in crate::db::direct::script) fn value_literal(v: &Value, t: &DataType, shap
 /// Whether `v` holds a value no literal writes, a structured value or a
 /// reference.
 fn unwritten(v: &Value) -> bool {
-    match v {
-        Value::Structured(_) | Value::Reference(_) => true,
-        Value::Array(items) | Value::Multiset(items) | Value::Row(items) => items.iter().any(unwritten),
-        _ => false,
+    if matches!(v, Value::Structured(_) | Value::Reference(_)) {
+        return true;
     }
+    if let Value::Array(items) | Value::Multiset(items) | Value::Row(items) = v {
+        return items.iter().any(unwritten);
+    }
+    false
 }
 
 /// `s` written as `NEW` of its most specific type, each attribute set by
