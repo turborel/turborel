@@ -283,7 +283,7 @@ they hold in their caches, and reads of others fail until it is back.
 A compute node lost leaves its range unwritten until another claims it.
 Its commits answered as synced are in the log, and those in
 flight are in doubt to their clients. A branch prepared whose
-coordinator was lost learns its decision from its anchor range, as
+coordinator is lost learns its decision from its anchor range, as
 14.13 tells.
 
 ## 14.8 How it is tested
