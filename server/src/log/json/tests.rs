@@ -191,6 +191,29 @@ fn a_replicas_events_are_lines_of_json() {
     }
 }
 
+/// Verifies: [DESIGN] RULES.md D40, D3806. A replica's database whose log
+/// was lost is a line of JSON, an error naming where the log ends and what
+/// its last checkpoint needs.
+#[test]
+fn a_log_lost_is_a_line_of_json() {
+    assert_eq!(
+        line(at(0, 0), &Event::Replica { change: ReplicaChange::LogLost { ends: 3, needs: 40 } }),
+        r#"{"time":"1970-01-01T00:00:00.000Z","level":"error","event":"replica","change":"log_lost","ends":3,"needs":40}"#
+    );
+}
+
+/// Verifies: [DESIGN] RULES.md D40, D3804. A primary waiting to serve is
+/// a replica's line of JSON, a warning naming the view, where its
+/// database holds the log and where the log it took over ends.
+#[test]
+fn a_primary_waiting_to_serve_is_a_line_of_json() {
+    let change = ReplicaChange::ServeWaits { view: 2, holds: 9, op: 12 };
+    assert_eq!(
+        line(at(0, 0), &Event::Replica { change }),
+        r#"{"time":"1970-01-01T00:00:00.000Z","level":"warning","event":"replica","change":"serve_waits","view":2,"holds":9,"op":12}"#
+    );
+}
+
 /// Verifies: [EXTENSION] RULES.md D40, D3624. A refused state transfer
 /// is a replica's line of JSON, a warning naming the member and why.
 #[test]
@@ -222,6 +245,19 @@ fn the_files_settled_are_a_line_of_json() {
     assert_eq!(
         line(at(0, 0), &settled),
         r#"{"time":"1970-01-01T00:00:00.000Z","level":"info","event":"formats_settled","encodings":"LZ4,AES-256-GCM:SPARE","checksum_key":"SPARE"}"#
+    );
+}
+
+/// Verifies: [EXTENSION] RULES.md D40, D3609. A range a page node seeded
+/// is a line of JSON at the info level, the event `restored`, with the
+/// range, the backup, why it was chosen, the records replayed, the last
+/// and the timeline begun.
+#[test]
+fn a_range_restored_is_a_line_of_json() {
+    let done = Restored { range: 2, backup: "B7".into(), chosen: "the newest backup".into(), records: 9, last: 40, timeline: 3 };
+    assert_eq!(
+        line(at(0, 0), &Event::Restored(done)),
+        r#"{"time":"1970-01-01T00:00:00.000Z","level":"info","event":"restored","range":2,"backup":"B7","chosen":"the newest backup","records":9,"last":40,"timeline":3}"#
     );
 }
 

@@ -319,7 +319,7 @@ fn settle(group: &[Member]) {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D3423, D3640, D3660, D3661. In a group of
+/// Verifies: [DESIGN] RULES.md D3423, D3640, D3660, D3661, D3805. In a group of
 /// three whose members keep no log before their last checkpoint, a backup
 /// cut off falls behind what the primary holds, and its STORAGE.MAX_BYTES
 /// is set to leave it 64 KiB. Linked again, it fetches a state transfer,
@@ -329,7 +329,9 @@ fn settle(group: &[Member]) {
 /// so no wait of its own can have it try again, and it stays behind while the
 /// limit stands. Its limit raised to the one told, it fetches again at
 /// once, installs the transfer with no restart, holds every row, and
-/// follows what the primary commits next. Regression test (R-TEST-7). A
+/// follows what the primary commits next. Asking again after a refused
+/// room asks no checkpoint, which would change the export the limit was
+/// told for. Regression test (R-TEST-7). A
 /// refused transfer was tried again only as its wait ran out, whatever the
 /// limit did, and the refusal told the operator only of a file, not what
 /// the transfer needed.

@@ -1318,6 +1318,30 @@ as the core of its verification approach (§8).
 | D3116 | A compute node whose try to serve again failed tries again at its next watch |
 | D3590 | A node's certificate naming ranges binds it to them, and a link serves only a range both ends' certificates bind |
 | D3591 | A restore into a store makes the database in place in its space, marked until it is whole |
+| D3600 | A range made new while CLUSTER.SEED_BACKUP is set is restored from that backup through CLUSTER.SEED_ARCHIVE, its restore's own records written to its log |
+| D3601 | A group may be made with its log beginning at a base, as though every record through it were delivered and let go |
+| D3602 | A page node takes CLUSTER.RANGES while it runs, a range no longer named let go with its pages and log kept |
+| D3603 | A range named by CLUSTER.DROP_RANGES is let go, removed from the store and dropped by every log node |
+| D3604 | A compute node pins a checkpoint before it claims its range |
+| D3605 | A compute node or follower whose range no log node holds stops |
+| D3606 | A follower serves one range's reads, following its log as it commits and claiming nothing |
+| D3607 | A page node tells each range it keeps as OPENING, SEEDING or KEPT |
+| D3608 | A seed stops where CLUSTER.SEED_UNTIL_TIME, SEED_UNTIL_LSN or SEED_UNTIL_POINT says, as a restore stops at its --until options, and at the archive's end with none set |
+| D3609 | A page node tells a range it seeded as the event `restored`, with what the restore did, as a restore by turboreld is reported |
+| D3760 | A cluster's nodes take only certificates naming their role, and a compute node's or follower's ranges, over TLS, unless CLUSTER.CERTIFICATES is OPEN |
+| D3761 | A node's certificate names its roles, and each request is taken only of a role its table names |
+| D3762 | A page node keeps the sets of ranges CLUSTER.RANGE_STORES names each in a store of its own |
+| D3763 | CLUSTER.RANGE_STORES is taken again as a page node runs, for the ranges not yet placed |
+| D3610 | A connection naming its range is sent on to the range's writer, never carried on |
+| D3611 | The range a connection names travels as a Hello attribute under the capability `range` |
+| D3612 | A range keeps its bounds in one row of BOUNDS, compared by bytes |
+| D3613 | A step on a key a range does not hold is sent on toward it, and the client learns |
+| D3614 | A split narrows the source before it copies, and serves the target after |
+| D3615 | A merge copies into the range below, widens it, and forwards the range merged away |
+| D3616 | A key being moved is held back by the target, never served twice |
+| D3617 | A range merged away is never given keys again |
+| D3618 | Splits and merges are calls of the ranges client, not SQL statements |
+| D3619 | A range that keeps bounds refuses a client that does not ask for `range` |
 | D3720 | A range a certificate does not bind is refused with SQLCODE -104, so class 28 with SQLCODE -919 always ends the connection |
 | D3200 | While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it |
 | D3201 | Statistics whose pass found no row are not given of a table holding rows |
@@ -1469,6 +1493,19 @@ as the core of its verification approach (§8).
 | D3712 | The end of a transaction that only read asks no setting of a read-only database and takes no snapshot of the graphs |
 | D3713 | No statement writes a line every session of the database writes, while nothing holds the database |
 | D3714 | A session makes each transaction in the object of its last, and a transaction's end for row waiters is made only when one waits |
+| D3740 | A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout |
+| D3741 | A range's writer spreads its queries' parts over the followers the log primary names, each part's link made to a follower's hub |
+| D3742 | The log primary notes when it last heard the range's writer, whose asking for the followers each tick tells it, and answers a follower how long ago |
+| D3743 | A follower whose CLUSTER.STANDBY is ON takes its range once the writer is unheard for twice the view timeout, claiming it and going on from its replay |
+| D3744 | A page node started again lets go a range CLUSTER.RANGES no longer names, and drops one CLUSTER.DROP_RANGES names as it starts |
+| D3745 | A page node shows no LOG_PRIMARY or LOG_VIEW_NUMBER in CLUSTER_RANGES |
+| D3800 | A journal opened again keeps every record its last retention kept, as a retention at or before where it begins tells nothing |
+| D3801 | An install lets the log go only through the state's position, keeps the log after it, and takes no state behind the window |
+| D3802 | A database takes the export's records its journal let go as it installs, so a state whose records begin before the journal is installed from where it begins, and one whose records end before it is refused |
+| D3803 | A group killed whole under load serves again with every acknowledged commit, as a test of real processes and a simulator plan check |
+| D3804 | A primary whose database holds less than the log it took over waits, told as `serve_waits`, and is promoted once given the rest |
+| D3805 | A fetcher that refuses a state as before its journal asks the member for a checkpoint, so it is served the next time |
+| D3806 | A database whose log was lost keeps its files, serves nothing and takes its group's state, never made anew over its files until the group's log or state is in hand |
 | D3830 | A commit waiting for the log's sync gives its worker's permit up and takes it again after, so the commits one sync makes durable are not bounded by SERVER.WORKERS |
 | D3831 | A group's leader wakes the next group's leader before the commits its sync covered, so the next sync never waits for a group's wake-ups |
 | D3715 | Rows inserted together keep the leaf each went into beside its id, and note it again just before its index entries go in |
@@ -1483,6 +1520,92 @@ as the core of its verification approach (§8).
 | D3824 | Each service of a database opens its files through a view of its own, which makes none of the database's own files once the service has ended or its changes stopped |
 | D3860 | A transaction's stop and its end for row waiters are held in one registry, and its stop is let go as it ends |
 | D3861 | A statement's time zone displacement is parsed once as SESSION.TIME_ZONE is set, and a session keeps the database's with the snapshot it read it of |
+
+#### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
+
+A follower whose CLUSTER.LISTEN names an address, or whose
+CLUSTER.STANDBY is ON, sends request FOLLOW to its range's log primary
+each tick, naming a number of its own and the address where it takes a
+part's links, empty if it takes none. The primary notes it in memory,
+never in the group's log, and offers it to the writer while it asked
+within the lease, the consensus's view timeout, as a primary not heard
+for that long is given up. A primary new to the group knows no follower
+until each asks again, within a tick. A follower naming no address is
+noted and offered to no writer. FOLLOW and its answer HEARD are new
+kinds of the service link, grown within version 1. A follower's hub at
+CLUSTER.LISTEN takes a part's links and no other request.
+
+#### D3741. A range's writer spreads its queries' parts over the followers the log primary names, each part's link made to a follower's hub
+
+A compute node started by `turboreld` asks its range's log primary each
+tick for the followers, by request FOLLOWERS naming its nonce, answered
+with their addresses, and registers a spreader over them, so
+EXECUTOR.SPREAD_MEMBERS asks parts of them as a replica asks the
+members of its group (D1511 to D1519). A follower keeps the number it
+was first given while the writer runs. A part's link is a connection to
+the follower's hub, secured by the member TLS of REPLICATION.TLS and
+bound as the certificates at its ends allow (D3590). It begins with the
+parts' hello, `TBPART`, and an offer naming the range, answered with the
+follower's own and the threads it states, and then carries the part as
+a member's link does. A follower serves a part at the part's snapshot
+once it replayed through the part's position, and else declines it,
+which the writer reads itself (D1512). A writer whose claim is not in
+force is refused FOLLOWERS as fenced.
+
+#### D3742. The log primary notes when it last heard the range's writer, whose asking for the followers each tick tells it, and answers a follower how long ago
+
+A writer's FOLLOWERS is its sign that it lives. The primary notes the
+time of each from the writer of the claim in force, and answers a
+follower's FOLLOW with HEARD, the milliseconds since. A claim the
+primary has not heard its writer under yet counts as heard when the
+primary first sees it, so a primary new to the group, or a claim new to
+it, gives its writer the whole wait before anyone takes it for lost. A
+writer's ask that fails is asked again at the next tick.
+
+#### D3743. A follower whose CLUSTER.STANDBY is ON takes its range once the writer is unheard for twice the view timeout, claiming it and going on from its replay
+
+A standby follower that is told HEARD of at least twice the view
+timeout in ticks takes the range. The view timeout is how long the log
+group takes to give up a silent primary, and a writer's asks wait out
+such a change, so the standby waits that long for the silence to mean
+anything and as long again for a change of the log's primary the writer
+waits on. It claims the range, which fences the writer, whose appends
+are then refused (D3107), replays the log from where it stands through
+its claim and is promoted. Its database is the one it followed, opened
+nowhere again, so the change costs the replay of what it had not
+replayed yet. It then writes and is watched as a compute node is,
+spreading over the followers if started by `turboreld`. A claim that
+fails leaves it following, to stand by again. A replay or promotion that
+fails after its claim leaves it to serve again at its next watch, as a
+compute node's failed log does (D3116). Two standbys may both take the
+range, and the later claim wins, the earlier stopping at its next
+commit as a writer fenced does. A transaction answered as committed by the writer before is in
+the log the standby replays, and one the writer commits after the claim
+is refused, so every committed transaction holds whole on the standby.
+The test runs transfers between accounts on the writer as it falls
+silent, and finds every transfer answered on either writer kept and
+every balance what the ledger moved (`cluster/tests/standby.rs`).
+
+#### D3744. A page node started again lets go a range CLUSTER.RANGES no longer names, and drops one CLUSTER.DROP_RANGES names as it starts
+
+A page node's CLUSTER.RANGES says which ranges it keeps, whether it
+changes while the node runs (D3602) or between two starts. A range it
+kept before and no longer names is let go, its group kept on the log
+nodes and its pages in the store, so this node or another takes it on
+later where it was. Only CLUSTER.DROP_RANGES drops a range, and a node
+started with it naming a range drops that range as it starts, its group
+on every log node and its pages in the store, as it would while running
+(D3603). So a setting mistyped at a start loses nothing.
+
+#### D3745. A page node shows no LOG_PRIMARY or LOG_VIEW_NUMBER in CLUSTER_RANGES
+
+A page node showed in CLUSTER_RANGES the log node that last gave it an
+answer only a primary gives, and that answer's view, which its manual
+said it does not know. It reads the log from whichever log node answers,
+and asks the primary only now and then, so what it last met may be long
+gone. It now shows both NULL, as its manual says.
+
+Regression test (R-TEST-7). A page node showed LOG_PRIMARY 1.
 
 ### The project
 
@@ -3663,10 +3786,10 @@ A database that follows a group refuses what it would log (SQLCODE
 (`Database::open_following`), since its log's later records may not be
 committed. It then follows at once the records its group knows committed
 (D1413). A log that lacks any record before that checkpoint's position,
-lost or cut back to where a state transfer left it, makes its files of no
-use, since the transactions open at the checkpoint cannot be undone
-without those records. The database is then made again from nothing and
-takes the group's state.
+as when it was lost, leaves its files unopenable, since the transactions
+open at the checkpoint cannot be undone without those records. The
+database then keeps its files, serves nothing, and takes the group's
+state (D3806).
 
 A deposed database is opened again in place from how it was first opened
 from its files, which it keeps from then on, whether it was created in
@@ -36592,11 +36715,13 @@ driver's own frames 0xF0 up, so neither meets the other as either
 grows. The tags are 1 to 12 for VR's messages, 13 and 14 for ASKCHANGE
 and CHANGEANSWER, 15 for a follower's ask for a run of an index's whole
 structure (D1584), 0xF0 to 0xF2 for a state transfer's request and
-answer and a member's room (D1483), 0xF3 for the offer, and 0xF4 for a
-member's ask that its primary log an owner recovery (D2913). A part's message kinds, 1 to 7, are
+answer and a member's room (D1483), 0xF3 for the offer, 0xF4 for a
+member's ask that its primary log an owner recovery (D2913), and 0xF5
+for a fetcher's ask of a checkpoint (D3805). A part's message kinds, 1 to 7, are
 listed there too. Each tag names the capability it needs, if any. The
 capabilities are asked view changes (bit 0), heartbeats (bit 1),
-whole runs (bit 2), offers (bit 3) and owner recoveries (bit 4). A test refuses any tag, kind or bit taken twice. A
+whole runs (bit 2), offers (bit 3), owner recoveries (bit 4),
+fragments (bit 5) and asked checkpoints (bit 6). A test refuses any tag, kind or bit taken twice. A
 later package adds a capability by one line of the registry and the
 tags that need it.
 
@@ -36607,7 +36732,9 @@ speak, as a frame lost, which the transport's contract allows (D57). So
 ASKCHANGE and CHANGEANSWER, tags 13 and 14, go only to a member whose
 link speaks asked view changes, the ask for a whole run, tag 15, only
 to one whose link speaks whole runs, the ask of an owner recovery, tag
-0xF4, only to one whose link speaks owner recoveries, and an empty frame only to one
+0xF4, only to one whose link speaks owner recoveries, the ask of a
+checkpoint, tag 0xF5, only to one whose link speaks asked checkpoints,
+and an empty frame only to one
 whose link speaks heartbeats. A frame of a tag the registry does not
 name needs nothing, as a plug-in consensus's frames are its own. A
 part's link withholds a message whose kind needs a capability it lacks
@@ -41426,6 +41553,304 @@ format grows compatibly. `turboreld --restore` takes STORAGE.STORE and
 STORAGE.CACHE_BYTES of `--set` and `--config`, beside PLUGINS.HOST, so
 the program restores into a store too.
 
+#### D3600. A range made new while CLUSTER.SEED_BACKUP is set is restored from that backup through CLUSTER.SEED_ARCHIVE, its restore's own records written to its log
+
+A database of its own is moved into a cluster as a range by seeding the
+range from its backup and archive. A group's log cannot hold the
+backup's and the archive's records, as a group numbers its records one
+by one and a file log's positions are not so (D3601 gives the rest). So
+a page node making a range new while CLUSTER.SEED_BACKUP names a target
+restores that target's newest backup, through the archive
+CLUSTER.SEED_ARCHIVE names to its end, from a database of nothing, so
+with the built-in encodings and targets alone. The restore makes the
+database in place in the store at the range's seeding path, its space
+marked until it is whole (D3591). The records the restore writes of its own, its
+recovery's and its last checkpoint's, are kept in memory numbered one by
+one past the archive's last (`Database::restore_kept`), and the database
+recovers from that checkpoint through them alone. The page node makes
+the group at a base two before the first of them, claims it with no
+address, which takes the position after the base, appends them at their
+own positions and syncs them, and only then renames the seeding path to
+the range's and opens the range as any. A failure drops the group and
+removes the seeding path. A group held with a seeding path and no
+range's path is a seed cut short, undone the same way and seeded anew.
+A restore records its directory standalone (D3670), and a following
+database refuses such a directory, so a restore whose records are kept
+for the range's log records the seeding path a member's once its own
+recovery is done. Pages in the store with no group are never seeded
+over. The seed settings are node settings taken at once, and apply to every range made
+new while they are set.
+
+#### D3601. A group may be made with its log beginning at a base, as though every record through it were delivered and let go
+
+A group made with request CREATEAT, its group and a base, begins its
+log after the base. Each member makes its consensus with its log, commit,
+durability and delivery at the base (`Vr::new_at`), its journal retained
+from and delivered through the base, and its relay's through at the
+base. A group so made is made once. A member reopened finds its journal
+and restarts from it as any does, whatever base it is given. CREATE is
+CREATEAT at base zero. The request is a new kind of the service link,
+which grows within version 1, as a node that does not know it refuses it
+as an unknown kind.
+
+#### D3602. A page node takes CLUSTER.RANGES while it runs, a range no longer named let go with its pages and log kept
+
+CLUSTER.RANGES of a page node is taken at once. The node's watch
+compares it and CLUSTER.DROP_RANGES with what it last brought the node
+to, and when either changed it takes on each range named and not kept,
+as one named at the start, and lets go each kept and not named. Letting
+go joins the range's thread and closes its database, and keeps its pages
+in the store and its group on the log nodes, so this node or another
+takes it on later where it was, as a page node restarted does. A range
+taken on or let go by `PageNode::keep` or `PageNode::let_go` stays so
+until the settings change. SIGHUP takes CLUSTER.RANGES, CLUSTER.DROP_RANGES
+and the seed settings again from the configuration file. CLUSTER.RANGES
+of a compute node or follower is still taken as it starts. As every
+CLUSTER setting is read as the node starts, `turboreld` sets each that
+`--set` or the configuration file gives before the node opens, those
+taken at once among them.
+
+Regression test (R-TEST-7). With CLUSTER.RANGES taken at once, the
+command line's value was set only after the node started, so a compute
+node named for range 2 wrote range 1, the default.
+
+#### D3603. A range named by CLUSTER.DROP_RANGES is let go, removed from the store and dropped by every log node
+
+A range is dropped by naming it in CLUSTER.DROP_RANGES of a page node,
+or by `PageNode::drop_range`. The node lets the range go, removes its
+space and any seeding space from its store, and sends request DROP to
+every log node, which stops the group's member and removes its journal.
+A log node that holds no such group answers done. A drop not answered by
+every log node is asked again at each tick, as every step is harmless
+twice, and once whole it is not asked again while the node runs. A range
+named by CLUSTER.RANGES and CLUSTER.DROP_RANGES both is refused, and the
+settings are not acted on until one is put right. DROP is a new kind of
+the service link, grown within version 1.
+
+#### D3604. A compute node pins a checkpoint before it claims its range
+
+A compute node pinned its checkpoint after claiming its range. A page
+node pins a range only once it is opened, and a range is opened only
+once seeded (D3600), so a compute node that pins first never claims a
+range while its seed writes the log, which its claim would fence. It
+claims once pinned, so the writer before it is fenced as before, and it
+replays the log through its claim from the checkpoint pinned.
+
+#### D3605. A compute node or follower whose range no log node holds stops
+
+A range dropped (D3603) leaves its compute node and followers with no
+log. A compute node asks every log node, every fifty watches and when
+its log failed, whether one holds its range, and a follower asks when a
+read of its log fails. Each stops the node, saying the range was
+dropped, once every log node answers and none holds the group. A log
+node that does not answer leaves the question open, so a node cut off
+from the log nodes is not stopped for it.
+
+#### D3606. A follower serves one range's reads, following its log as it commits and claiming nothing
+
+CLUSTER.ROLE FOLLOWER makes a node serving one range's reads. It waits
+for the range to be made, pins a checkpoint, and opens the range to
+follow from it over the page nodes with the service's log, as a compute
+node does, but never claims, so it fences no writer. Before it serves
+it replays the log through where the group tells it committed, so it
+holds every commit answered before it started, and then a watch replays
+what the group commits each tick. Its database stays following, so a
+change is refused as on a replica following, SQLSTATE 25000. It reads
+its pages as of its checkpoint, so it lives no longer than
+CLUSTER.KEEP_SECONDS after a newer one, as a compute node.
+
+#### D3607. A page node tells each range it keeps as OPENING, SEEDING or KEPT
+
+A page node tells each range it keeps by `PageNode::states`, and
+INFORMATION_SCHEMA.CLUSTER_RANGES shows a range being seeded as SEEDING,
+beside the states of D3552, one open as SERVING and one otherwise as
+WAITING. A range is
+SEEDING while its seed runs (D3600), KEPT once its database is open and
+followed, and OPENING otherwise, being made or opened or failing to be,
+as `PageNode::failure` says. A view of the cluster's ranges shows these
+names.
+
+#### D3608. A seed stops where CLUSTER.SEED_UNTIL_TIME, SEED_UNTIL_LSN or SEED_UNTIL_POINT says, as a restore stops at its --until options, and at the archive's end with none set
+
+A database moved into a cluster may have to go back to a point before a
+mistake, as a restore may (D164). So a seed (D3600) takes its target from
+three settings that mirror `turboreld --restore`'s options and read their
+values the same way. CLUSTER.SEED_UNTIL_TIME is a timestamp of UTC unless
+it writes its zone, CLUSTER.SEED_UNTIL_LSN a log position, 0 for none,
+and CLUSTER.SEED_UNTIL_POINT a restore point's name, taken in capitals.
+The seed chooses its backup for that target as a restore does (D1590)
+and recovers to it. At most one is set, and a time or a point needs
+CLUSTER.SEED_ARCHIVE, as a restore needs its archive for them. Settings
+that break this are refused before anything changes, as a page node
+starts or as its watch takes the settings, so a seed never runs to a
+place the operator did not name. They are live, as the other seed
+settings are, so a range is seeded to a point while its page node runs,
+the seed settings set first and CLUSTER.RANGES then naming the range.
+The time and the point are seen as the seed's backup and archive are,
+by the owner and a holder of BACKUP alone (D3520).
+
+#### D3609. A page node tells a range it seeded as the event `restored`, with what the restore did, as a restore by turboreld is reported
+
+A restore by `turboreld --restore` reports the backup it restored, why
+it was chosen, the records it replayed, the last of them and the
+timeline it began. A seed runs inside a page node with no terminal to
+report to, so the node tells the same facts through its sink as the
+event `Event::Restored`, with the range's number, once the range is
+renamed into place and before it opens. The JSON log writes it as the
+event `restored`. The restore records itself in the range's history as
+any restore does, so the range's own record and the operator's
+log agree on what was restored.
+
+#### D3610. A connection naming its range is sent on to the range's writer, never carried on
+
+A client of a cluster had to know which compute node wrote each range.
+A writer moves as compute nodes are started, stopped or replaced, so
+that knowledge went stale. Now a connection may name its range, and any
+compute node takes it. A node that writes the range serves it. Any other
+asks the log nodes for the range's claim, whose leader is the writer's
+CLUSTER.ADDRESS, and refuses the connection before sign-in with SQLSTATE
+08T03, SQLCODE -919, the address its detail. The client connects there.
+The node does not carry the session on to the writer itself. Each range
+is a database of its own, with its own users (D3108), a SCRAM proof
+binds the channel the client opened, and a node carrying every byte of
+another's sessions would double their path. A refusal costs one round
+trip, once, as the client keeps the writer it found. A server of no
+cluster refuses a connection naming a range with 08004, as one naming a
+database it does not serve. A follower of the range (D3606) sends the
+connection on too, since a client naming its range asks for the range's
+writer. The client library follows 08T03 by the
+connection setting `range`, at most three sends in a row, and by
+`ranges::through`, which keeps the writer it found for each range.
+
+#### D3611. The range a connection names travels as a Hello attribute under the capability `range`
+
+A new tag of Hello would be read by no server of an earlier release,
+which fails a connection carrying a tag it does not take. A Hello
+attribute is read by every server and shown, and a client asks for the
+capability `range` to say the attribute means a range. A server acts on
+the attribute only when the capability is asked, so a client of an
+earlier release that happened to send an attribute of that name is
+served as before. A client of this release asks for `range` by default,
+naming a range or not, as asking says too that it reads the bounds a
+range keeps (D3619). A server of an earlier release ignores the name it
+does not know. Protocol version 1 grows only so.
+
+#### D3612. A range keeps its bounds in one row of BOUNDS, compared by bytes
+
+A key's range was the client's `Route`, a function each client held, so
+no range could give keys away while clients ran. Now a range may keep
+its bounds in the table BOUNDS of the client's schema, one row of its
+state, its lowest key, the key past its last or none, the ranges below
+and above it, and the peer of a move. The states are S serving, I
+incoming, M merging and F forwarded. The row is a range's own, in its
+own database, so it changes with the range's own commits and the log
+nodes need know nothing of keys. Keys are compared as Rust compares
+strings, by their bytes, never by SQL's collation, which pads with
+spaces and may fold case, so a client, a move and a range agree on every
+key. A range that keeps no row holds what its client's `Route` sends it,
+as before bounds, and `bound` gives one range every key, from which
+splits divide them.
+
+#### D3613. A step on a key a range does not hold is sent on toward it, and the client learns
+
+Each step of a transaction over ranges reads BOUNDS inside its own
+SERIALIZABLE transaction, so certification orders every step against
+every change of the bounds (D3109). A step on a key the range does not
+hold runs nothing and answers the range toward the key, BELOW or ABOVE,
+and the bounds the range holds. The client notes them and asks there. A
+client so learns each range's bounds, and sends a key to the range it
+learned takes it, else to its `Route`. A key's range is reached in as
+many hops as there are ranges between, at most 64, past which the step
+fails with 08T03. A record of a transaction stays on its anchor, and a
+forwarded anchor sends its records on too. Every client of ranges that
+keep bounds must be of a release that reads them, since an earlier
+client would write a key where it no longer belongs, and a range of a
+cluster refuses one that does not (D3619).
+
+#### D3614. A split narrows the source before it copies, and serves the target after
+
+A split of range A at key k into range B, empty and keeping no bounds,
+marks B incoming, peer A, holding k up to A's end. It then ends A at k
+with B above it, copies A's rows from k up to B a batch at a time, marks
+B serving, removes the moved rows from A, and tells the range above A
+that B is below it now. From the moment A is narrowed it serves none of
+the moved keys, and B serves none until its copy is done, so no key is
+served by two ranges. A step that read A's old bounds and commits after
+the narrowing is refused by certification, as the narrowing wrote the
+row it read. Each batch is written in one transaction that removes rows
+of the same keys first, so a batch copied twice is copied once. Each
+change of bounds is made only if they are still those read. So a split
+cut off anywhere is finished by running it again, which finds where it
+stopped by the two ranges' bounds.
+A step of a move that conflicts with a transaction that read the
+bounds it changes is run again, for as long as a step held back by a
+move is asked again, ten seconds, as the bounds it set are the next
+run's start. So a move under concurrent writes fails only if conflicts
+outlast that.
+
+#### D3615. A merge copies into the range below, widens it, and forwards the range merged away
+
+A merge of range B into range A, the range next below it, marks B
+merging, peer A. It copies B's rows and B's records of transactions to
+A, widens A over B's keys with B's neighbor above, marks B forwarded,
+removes B's rows and records, and tells the range above B that A is
+below it now. While B is merging it serves nothing, and A serves B's
+keys only once widened, after every row is copied. A record goes with
+the rows, so a transaction anchored on B is decided at A, and a step on
+B's records is sent to A. A merge cut off is finished by running it
+again, as a split is.
+
+#### D3616. A key being moved is held back by the target, never served twice
+
+A step on a key whose range is incoming or merging runs nothing and is
+asked again a moment later, for ten seconds at most, after which it
+fails as a conflict to be run again. A move holds a key back for the
+copy of the batches before the move's next change of bounds, so a step
+waits briefly. Serving the key at both ranges while it moved, or at the
+source until the copy ended, would let two transactions each see a
+value the other overwrote.
+
+#### D3617. A range merged away is never given keys again
+
+An intent names its transaction's anchor by number, and a range that
+meets one asks the anchor's record. A range merged away forwards those
+asks to the range it merged into. If its number were given keys again,
+an intent naming it would be decided by a record that is not its own.
+So a range forwarded stays forwarded, refuses to be split into, and its
+page node keeps it. It is never named by CLUSTER.DROP_RANGES (D3603),
+as a dropped range answers no step and an intent anchored there could
+no longer be decided. It holds no row, so it costs its page node and
+the log nodes only an idle group.
+
+#### D3618. Splits and merges are calls of the ranges client, not SQL statements
+
+Bounds, splits and merges are those of the ranges client's keys, kept in
+its schema, so they are calls of that client, `bound`, `split`, `merge`
+and `bounds`, beside those that run its transactions. An SQL statement
+for them would need syntax of its own while the tables they move are
+the client's. An operator runs them by `turborel range`, a command of the
+client program that makes those calls, as `turborel admin` runs the
+server's administration. It takes the connection options of any
+session, so each range is reached over TLS of the mode given, every node
+verified for its own host, and the user proved by password or
+certificate, as the ranges client reaches each node as a `Reach` says. A range a split moves keys to is made first by
+its page node, as any range is.
+
+#### D3619. A range that keeps bounds refuses a client that does not ask for `range`
+
+A client of an earlier release reads no bounds. On a range that keeps
+them it would send a step on a key the range gave away to that range
+anyway, and write a key the range no longer holds. A client of this
+release asks for the capability `range` by default (D3611), so a
+compute node or a follower whose range keeps bounds refuses, before
+sign-in, a Hello that does not ask for it, with SQLSTATE 08T04, SQLCODE
+-919, which a client does not retry. A range keeps bounds when a table
+BOUNDS of some schema holds a row, which the node reads from its
+catalog, so no format changes and the client's schema need not be known.
+A range that keeps none, and a server of no cluster, serve such a client
+as before. A client of this release that writes the ranges' tables by
+plain SQL is the user's own doing, as for any table.
+
 #### D3720. A range a certificate does not bind is refused with SQLCODE -104, so class 28 with SQLCODE -919 always ends the connection
 
 An error of SQLSTATE class 28 with SQLCODE -919 is the connection's.
@@ -41455,6 +41880,123 @@ transaction with no record in the log, now stops the database's changes
 too, as one refused for room does, since a log that refuses the range
 takes no change of it anyway. Only the SQLCODE a server sends changes,
 so the protocol stays version 1.
+
+#### D3760. A cluster's nodes take only certificates naming their role, and a compute node's or follower's ranges, over TLS, unless CLUSTER.CERTIFICATES is OPEN
+
+A certificate that named no range served every range (D3590), and with
+REPLICATION.TLS OFF nothing was bound at all, so the binding failed open.
+The node setting CLUSTER.CERTIFICATES now says which links a node takes.
+CLOSED, a log or page node takes a request only of a certificate that
+names a role (D3761), and, when every role by which the asker may ask
+the request is a compute node's or a follower's, only if it names its
+ranges too. A page node's and a log node's certificates hold every
+range they are given, and need name none. A closed hub takes no plain
+link, so a closed node with REPLICATION.TLS OFF refuses to start with
+SQLCODE -910, saying how to open it, rather than start and refuse every
+request. Each node checks its own certificate the same way as it starts
+(D3761). OPEN, a certificate naming no role serves as any and one naming
+no range serves every range, and plain links are taken, as before.
+
+It is CLOSED by default, as a cluster's certificates decide who may
+write each range, and a default that serves every range to a
+certificate that forgot to name one is the failure the binding exists
+to stop. The default breaks the quick start of a cluster on one machine
+over plain links, which the operator's chapter now opens with
+`--set CLUSTER.CERTIFICATES=OPEN` beside `--set REPLICATION.TLS=OFF`,
+and a cluster whose certificates name no role, which is opened the same
+way or given certificates that name one. The quick start over TLS shows
+each node's certificate of its role. The setting is a node's, read as
+it starts, seen by every user, as it names no address. Any value but
+OPEN is taken as CLOSED, so a value not read refuses. The refusal of a
+request is UNBOUND, saying why, which the asker reports with SQLSTATE
+28T02 and SQLCODE -104 (D3720), so the protocol is unchanged.
+
+#### D3761. A node's certificate names its roles, and each request is taken only of a role its table names
+
+A certificate bound ranges but no role, so a range's compute certificate
+could open a member's link of the range's log group, tell the group its
+floor or make groups. A certificate now names the roles its holder
+serves as by subject alternative names that are uniform resource
+identifiers `turborel:role:NAME`, NAME one of `log`, `pages`, `compute`
+and `follower`, the scheme and the name of any case. One naming several
+serves as each, and one naming none serves as any while the cluster is
+OPEN and as none while it is CLOSED (D3760). A name of the scheme that
+is no role serves as nothing, so a mistake refuses rather than widens.
+
+The hub of a log or page node reads the asker's roles beside its ranges
+and checks each request against the table `cluster/roles.rs` holds and
+the operator's chapter prints, before the ranges. A member's link of a
+log group is a log node's alone. STATUS and READ are a compute node's, a
+follower's and a page node's. CREATE, CREATEAT, DROP and FLOOR are a
+page node's (D3601, D3603). CLAIM, APPEND and SYNC are a compute node's.
+PIN, UNPIN, GET, LIST and SIZE are a compute node's and a follower's.
+FOLLOW is a follower's, and FOLLOWERS and a part's link to a follower
+are a compute node's, the writer's (D3740, D3741, D3742). The table is
+a match over every request, so a request kind added later is given its
+roles where it is added. A request asked by a role the certificate does
+not name is answered UNBOUND, and a member's or a part's link so
+refused is closed, a member's told once. A node's own certificate naming other roles
+than its own, or, CLOSED, none, or of a compute node or follower naming
+no range, refuses its start with SQLSTATE 28T02, as one not binding its
+ranges does (D3590). A follower with CLUSTER.STANDBY ON claims and
+writes its range once it takes it (D3743), so it starts only if its own
+certificate serves as a compute node's too. The role is checked by the
+node asked, as the ranges are, and a client does not check the node it
+asks, which its authority's name check already ties to an address.
+
+#### D3762. A page node keeps the sets of ranges CLUSTER.RANGE_STORES names each in a store of its own
+
+A page node keeps every range in the one store CLUSTER.STORE names, so
+one credential of that store reads every range it keeps, whoever owns
+each. The node setting CLUSTER.RANGE_STORES names sets of ranges, each
+its ranges by commas, =, and a target's location, the sets apart by
+semicolons, as BACKUP.TARGETS separates its locations. Each set is kept
+in its own target, opened by its location as a backup's is, and so by
+the credential its provider takes from it. A range in no set is kept in
+CLUSTER.STORE. A range named twice, a set naming no range or no store,
+and a location named twice or the same as CLUSTER.STORE's are refused
+as the node starts, SQLCODE -910, as two sets in one store would share
+its credential. The setting names targets, so it is seen as
+CLUSTER.STORE is (D3520).
+
+The node sees one target that sends each object to the store of the
+range whose space holds it, as every object of a range's database is in
+its space (D1534), and every other object to CLUSTER.STORE's. The space
+a range is seeded at before it is renamed into its own (D3600) is the
+range's too, so a seed writes its range's store alone and its rename
+stays within it. An upload
+is kept with its store until it is finished or abandoned. A list whose
+prefix lies within one range's space asks that store alone, and any
+other asks each store and keeps of each the objects it keeps, so an
+object a store holds of a range it does not keep is never listed, and
+no store format changes. The setting is read as the node starts, as
+CLUSTER.STORE is, and again as it runs (D3763).
+
+#### D3763. CLUSTER.RANGE_STORES is taken again as a page node runs, for the ranges not yet placed
+
+A range a page node opens while it runs, as a later change of its
+ranges will bring, goes to the store the setting names then, not as it
+stood at the start. So the setting takes effect at once, never pending,
+and SIGHUP takes it again from the configuration file, as it takes
+BACKUP.TARGETS (D3054). The node's other cluster settings are read at
+the start, so this one is the first a page node takes as it runs. Each
+range's thread reads it at each tick, before it opens or follows its
+range, which is cheap beside the work of a tick, so a change is taken
+within a tick and no hook on the setting is needed.
+
+A range is placed as one of its objects is first named, in the store
+the setting then names, and stays there while the node runs. A change
+that would keep a range placed in another store is refused whole, and
+so is one moving a range not yet placed whose store holds objects of it
+already. Moving a range's objects between stores as it is followed would
+leave a checkpoint half in each, and a store's credential is the
+operator's to give, so a range moves only with the node stopped, its
+objects copied. The refusal names the range and both stores, SQLCODE
+-910, and is told once in the event log, as a change SIGHUP cannot take
+is, every range staying where it was. A store the change names is
+opened once and kept while the node runs, so an upload begun stays with
+its store. A malformed text or a store that cannot be opened is refused
+alike, told once.
 
 #### D3200. While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it
 
@@ -42101,7 +42643,7 @@ before it, and such a frame is queued whatever its size, as a view
 change waits on it. PREPARE is never replaced, as each carries another
 position. Nor is PREPAREOK, as one answering a PREPARE echoes no beat
 and would replace one echoing a COMMIT's beat, which the lease waits on
-(D1417). Nor are WHOLEWANTED, OWNERRECOVERY or OFFER.
+(D1417). Nor are WHOLEWANTED, OWNERRECOVERY, CHECKPOINTWANTED or OFFER.
 
 Every other frame counts against the link's bound and against QUEUE
 frames. The bound is one part in SENDS_PART (8) of the memory budget
@@ -43266,7 +43808,8 @@ TLS_KEY, SEED_BACKUP and SEED_ARCHIVE and CLUSTER.LOG_NODES, PAGE_NODES,
 LISTEN, ADDRESS and STORE. A holder of OPERATOR sees SERVER.TLS_CERTIFICATE,
 SERVER.TLS_KEY and SERVER.TLS_CLIENT_CA, the operator's settings it sets
 (D3003). A holder of BACKUP sees BACKUP.TARGETS and ARCHIVE.TARGET, where
-its backups and the archive go. SERVER.HOST, PORT, SOCKET and DATABASES,
+its backups and the archive go, and CLUSTER.SEED_BACKUP and SEED_ARCHIVE,
+where a range's seed comes from. SERVER.HOST, PORT, SOCKET and DATABASES,
 STORAGE.STORE and PLUGINS.DIRECTORIES, TRUSTED_KEYS and HOST are the
 owner's alone. MONITOR is no exception, as a monitor watches the work and
 never acts on the layout, which keeps FILES.PATH and REPLICAS.ADDRESS
@@ -44050,7 +44593,7 @@ first opening opened refuses to find no catalog there whatever its log
 storage tells (`Opening::in_place`), so a driver a host gives is covered
 too. A directory may still be made anew on purpose, where its state files
 were given up. Clearing them (`clear_state_files`), as an install and a
-start whose journal no longer holds what its files need both do, first
+database awaiting its group's state given the whole log both do (D3806), first
 writes the file `remade`, synced with its directory, a kind of its own
 (`FileKind::Remade`) no export copies. The mark holds the id of the
 database whose files go, where it is known. An opening that finds the
@@ -44123,6 +44666,9 @@ of it, and the fetcher asks again of a fresh export. That refusal is
 exact. The replica serving is the one a fetcher takes the log after the
 export from (VR's `source`), and it serves an export only if its journal
 holds every record after where the export's records end. A fetcher
+installing such an export behind its own journal is safe, as its
+database takes the records the journal let go (D3802). So the fetcher
+refuses nothing for its position but a gap. An earlier guess on the fetcher's side refused an export
 installing such an export behind its own journal is safe, since VR
 begins its window again at the export's position and fetches the log
 after it from the replica serving. So the fetcher refuses nothing for
@@ -44133,6 +44679,8 @@ one made anew, so it refused a current group's state and fetched again
 until the replica serving took a checkpoint, and it was taken out. The
 tests serve a database made anew against journals that let records go
 and that let none go, and install an empty group's state at once over a
+journal that let none go, refusing it over one that let records go
+(D3802, `turborel-replication`'s `test/installing.rs`).
 journal that let records go (`turborel-replication`'s
 `test/installing.rs`).
 
@@ -44434,6 +44982,163 @@ read stamping a file while another thread's eviction sorts, and all
 finish (`files/tests.rs`). The comparators of the other sorts were read
 for the same fault, a key read from state other threads change while
 the sort runs, and no other was found.
+#### D3800. A journal opened again keeps every record its last retention kept, as a retention at or before where it begins tells nothing
+
+A group killed whole under load lost commits its clients were told had
+committed, and then never served. Its members' journals, opened again,
+began past what their databases held. Each database's export then ended
+before its own journal began, so no member served one (D3623), and none
+could be given the records it lacked. A retention cuts the journal's log
+at the first record it keeps (D3500), and the retentions written after
+that record and before the last one stay in the log after the cut.
+Opened again, the journal read that record first, knew itself to begin
+just before it, and then read each such retention as behind where it
+began. A retention behind the journal's first was taken to begin the
+journal again, as an install once did, so every record went, those its
+database had not taken among them. Now a retention at or before where
+the journal begins tells nothing, opened again or not, and the driver's
+window and the simulator's journal agree. Nothing begins the log again
+before where it was let go (D3801). The test cuts a journal on files at
+a retention written after another and opens it again holding every
+record the last kept (`turborel-replication`'s `test/retention.rs`).
+
+#### D3801. An install lets the log go only through the state's position, keeps the log after it, and takes no state behind the window
+
+An install whose state was behind the replica's window began the window
+again at the state's position, and let the journal go with it. The
+records after the state were let go too, though they may have been
+acknowledged, and an elected primary whose database took such a state no
+longer held the log it took over, so it never served. A journal begun
+again so was also what a stale retention was read as (D3800). Now an
+install lets the log go only through the state's position, which its
+database then holds, and keeps the log after it, the exporter's
+records, committed, replacing what differs from them, as for a state
+within the window before. A state behind the window can no longer come
+of an export carrying records (D3802). One of a database whose export
+carries none, a modelled one's, leaves the log as it is, and the state
+is fetched again from the member it came from. The tests are D3802's,
+the simulator's (D3803) and VR's own of installs.
+
+#### D3802. A database takes the export's records its journal let go as it installs, so a state whose records begin before the journal is installed from where it begins, and one whose records end before it is refused
+
+An export carries its checkpoint and the records from where its database
+holds the log (D57). A replica whose journal begins later, as a primary
+elected with its database behind does, could not take them into its log
+without beginning it again (D3801). The driver now splits them. Those
+after where its journal begins go to the consensus as the state's
+records, the state told as held through where the journal begins, and
+are made durable before the database takes the export. Those before are
+given the database, by its one replay, once it took the export, so its
+database holds the log through where the journal begins. A crash between
+leaves a database behind its journal, which fetches again (D57). An
+export whose records end before the journal begins would leave a gap,
+so it is refused, told on the fetcher as `before` with where the
+records end and where the journal begins (D3624), and fetched again
+after `ROOM_WAIT_TICKS`. That replaces D3623's note that a fetcher
+installing an export behind its journal begins its window again, so an
+empty group's state is refused by a replica whose journal let records
+go, where it was installed at once, and the replica waits for a later
+checkpoint of the member serving. The test installs an export of a checkpoint taken with a transaction open
+on a replica whose journal begins in the midst of its records, and one
+whose journal begins past them (`turborel-replication`'s
+`test/installing.rs`).
+
+#### D3803. A group killed whole under load serves again with every acknowledged commit, as a test of real processes and a simulator plan check
+
+The operator's guide says a group whose members all stop at once serves
+again once a majority runs, with every change it committed. A test of
+three `turboreld` processes loads four clients committing ten rows of
+two thousand characters each, each client noting the commits that
+returned, kills the three at once, starts them again and checks that a
+member serves and holds every commit noted. It does so twice, its memory
+budget small so checkpoints and retentions come often
+(`turboreld`'s `test/whole_kill.rs`). The simulator crashes every
+replica up at once at a chance a plan sets (`Faults::whole`), and its
+`whole` plan, of real databases, meets that with little of the log kept,
+so states are fetched. Its checker asks that a primary serves at the end
+holding the committed log (`turborel-replication`'s
+`test/databases.rs`).
+
+#### D3804. A primary whose database holds less than the log it took over waits, told as `serve_waits`, and is promoted once given the rest
+
+A primary is promoted once its database holds the log it took over. One
+asked to serve while its database held less failed its driver, and
+nothing asked it again. Now its promotion waits. The driver's watch is
+told (`Watch::serve_waits`, by default nothing), a node tells it as the
+replica event `serve_waits`, a warning, with `view`, `holds` and `op`,
+and the promotion is asked again once a delivery or an install brings
+its database to the log's end, if it is still that view's primary. The
+tests are the event's line of JSON (`turborel-server`'s
+`log/json/tests.rs`), a primary promoted once a delivery gives it the
+rest (`turborel-replication`'s `test/driver/waiting.rs`) and once an
+install does (`test/installing.rs`), and the whole kill (D3803).
+
+#### D3805. A fetcher that refuses a state as before its journal asks the member for a checkpoint, so it is served the next time
+
+A fetcher whose journal let records go refuses a state whose records end
+before its journal begins (D3802), and fetches again from the same
+member after `ROOM_WAIT_TICKS`. The member serving lets its export go
+meanwhile and takes a fresh one, but a fresh export is of the last
+checkpoint. In a group that writes nothing no checkpoint comes due, so
+the fetcher was refused the same state at every try and never caught
+up. Four designs were weighed. A new journal entry that begins the
+fetcher's log again would let it take the old state, but it changes the
+journal contract plug-ins implement. A flag in the fetch's requests
+would ask the member for a checkpoint, but every transfer, the
+plug-ins' too, would need to carry it. A checkpoint whenever a replica
+asks again of a fresh export needs no frame, but a fetch refused room
+by STORAGE.MAX_BYTES asks again too, and the checkpoint would change
+the export the refusal told the limit for, so a limit raised to the one
+told (D3660, D3661) would be refused again. So the fetcher that refuses
+a state as before sends the member a frame of the driver's own,
+CHECKPOINTWANTED, tag 0xF5, which needs the capability asked
+checkpoints, bit 6 (D1680, D1681). The member's driver lets the export
+it keeps go and notes the ask (`Core::checkpoint_wanted`). Its database
+takes a checkpoint before the next export (`Standby::checkpoint_asked`,
+by default nothing), so the export holds what it holds now and the
+fetcher installs it. A checkpoint that fails is told as an event and
+the export of the last one is served. A member of a build without the
+capability is never sent the frame, as its link withholds it, and
+serves the fetcher once a checkpoint of its own comes due, as before.
+The protocol stays version 1, the frame growing it compatibly. The
+test serves a quiet member's state to a replica whose journal begins
+past its last checkpoint, which refuses it once and installs the next
+(`turborel-replication`'s `test/installing/lost.rs`), and a refused
+room still installs the export at the limit told
+(`test/transfer_room.rs`).
+
+#### D3806. A database whose log was lost keeps its files, serves nothing and takes its group's state, never made anew over its files until the group's log or state is in hand
+
+A replica's database whose journal holds less than its last checkpoint
+needs, as when `log/` was removed, cannot be recovered from its files.
+It was made anew over them as it opened, holding nothing. Its replica
+fetched the state if a member could give it, but meanwhile the node
+answered reads empty, a group of one served an empty database at once,
+and the files an operator could have restored from were gone. Now the
+opening keeps every file as it is and opens none (`Opening::awaited`),
+with the directory locked as an opened database's is. It is told as the
+replica event `log_lost`, an error, with where the log ends and what
+the checkpoint needs. The database holds the log through 0 and is held
+awaiting (`Held::Awaiting`), so it refuses reads and changes with
+SQLCODE -917, and its promotion is refused. Its driver asks
+`Standby::awaits_state` and waits to serve, told as `serve_waits`
+(D3804), though the log it took over is empty. Its replica fetches the
+state as for a database holding nothing (D57), and the install replaces
+its files whole, as a new member's. A member recovering from a primary
+whose log let nothing go is given the whole log instead, from its first
+record. The database is then made anew in its directory, the files
+given up and the directory marked made again first (D3620), and takes
+the log. Opened again in place meanwhile, it awaits still. If no member
+holds the state, the node stays so, serving nothing, its files kept, and
+the operator restores them from a backup or removes the directory so it
+joins as a new member. The simulator's lost journals keep the
+databases' files and count those that awaited the state, which its
+plan of databases must meet. The tests open a database whose journal
+was lost over its files, kept with its catalog unchanged and a read
+refused, then install the state, make one primary that waits and never
+serves, and give one the whole log (`turborel-replication`'s
+`test/installing/lost.rs`), and write the event's line of JSON
+(`turborel-server`'s `log/json/tests.rs`).
 
 #### D3710. A statement finds each table's storage, name and lock once as it joins the table, and a session looks through a catalog for temporary tables once
 

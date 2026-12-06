@@ -345,6 +345,13 @@ impl MemoryLog {
     pub fn new() -> MemoryLog {
         MemoryLog::default()
     }
+
+    /// \[EXTENSION\] An empty log whose first record takes the position
+    /// after `last`, as a restore's own records follow its seed's (RULES.md
+    /// D3600).
+    pub fn after(last: Lsn) -> MemoryLog {
+        MemoryLog { state: Mutex::new(MemoryState { last: last.0, ..MemoryState::default() }) }
+    }
 }
 
 impl Log for MemoryLog {

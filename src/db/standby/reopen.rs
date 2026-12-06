@@ -31,18 +31,19 @@
 //! from that same opening (RULES.md D57, D1429).
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
-use super::super::files::{Mode, OpenOptions};
+use super::super::files::{LOCK, Mode, OpenOptions};
 use super::super::formats::FileFormats;
 use super::super::image::Image;
 use super::super::recovery::{Definitions, Touched};
 use super::super::stores::StorePlace;
 use super::super::{Database, RecoveryReport, State, api};
+use crate::diagnostics::{Event, ReplicaChange};
 use crate::disk::block::DATABASE_ID_BYTES;
 use crate::disk::encoding::Pipeline;
-use crate::disk::io::FileSystem;
+use crate::disk::io::{FileLock, FileSystem};
 use crate::error::Result;
 use crate::log::record::{Change, Record};
 use crate::log::{Log, Lsn, sealed};
@@ -61,13 +62,57 @@ pub(in crate::db) struct Opening {
     /// opening of `dir` after it is one in place, which never makes the
     /// database anew unless the directory is marked so (RULES.md D3620).
     pub(in crate::db) opened: AtomicBool,
+    /// \[DESIGN\] What it awaits, its replica's log found lost, until it
+    /// takes its group's state or whole log (RULES.md D3806).
+    awaited: Mutex<Option<Awaited>>,
+}
+
+/// \[DESIGN\] A first opening that found its replica's log lost (RULES.md
+/// D3806). Its files are kept as found, none of them opened, and its
+/// directory is locked meanwhile, as an opened database's is.
+struct Awaited {
+    /// The id of the database its files hold, which the database made
+    /// there again takes, so the segments of its log still name it.
+    database: [u8; DATABASE_ID_BYTES],
+    /// The lock on its directory, given up as it is opened there.
+    _held: FileLock,
+}
+
+/// \[DESIGN\] What a first opening to follow found of a log lost
+/// (RULES.md D3806).
+struct LostLog {
+    /// The id of the database its files hold.
+    database: [u8; DATABASE_ID_BYTES],
+    /// Where the log its replica keeps ends.
+    ends: Lsn,
+    /// The position before which its last checkpoint needs every record.
+    needs: Lsn,
 }
 
 impl Opening {
     /// How a database is first opened from `dir` of `fs` with `options`,
     /// from `state`, not yet ended opened.
     pub(in crate::db) fn first(fs: Arc<dyn FileSystem>, dir: PathBuf, options: OpenOptions, state: Arc<State>) -> Opening {
-        Opening { fs, dir, options, state, opened: AtomicBool::new(false) }
+        Opening { fs, dir, options, state, opened: AtomicBool::new(false), awaited: Mutex::new(None) }
+    }
+
+    /// \[DESIGN\] Whether it awaits its group's state, its log lost
+    /// (RULES.md D3806).
+    pub(in crate::db) fn awaits(&self) -> Result<bool> {
+        Ok(lock(&self.awaited)?.is_some())
+    }
+
+    /// \[DESIGN\] The id of the database its files hold, if it awaits its
+    /// group's state (RULES.md D3806).
+    pub(in crate::db) fn awaited_database(&self) -> Result<Option<[u8; DATABASE_ID_BYTES]>> {
+        Ok(lock(&self.awaited)?.as_ref().map(|awaited| awaited.database))
+    }
+
+    /// \[DESIGN\] Awaits its group's state no more, as it is opened in its
+    /// directory now, the lock on it given up. Gives the id of the
+    /// database its files held, if it awaited the state (RULES.md D3806).
+    pub(in crate::db) fn end_awaiting(&self) -> Result<Option<[u8; DATABASE_ID_BYTES]>> {
+        Ok(lock(&self.awaited)?.take().map(|awaited| awaited.database))
     }
 
     /// Whether an opening of `dir` is one in place, after the first ended
@@ -91,15 +136,75 @@ impl Database {
     /// keeping state outside its directory and log, which no state transfer
     /// carries (RULES.md D57): it is then deposed. SQLCODE -910 if its
     /// member file records a database kept by no group (RULES.md D3670).
+    ///
+    /// \[DESIGN\] Where its replica's log was lost (`log_lost`), none of
+    /// its files is opened, nor any removed. It holds the log through 0
+    /// and serves nothing, not even reads, so its replica fetches the
+    /// group's state, which it installs whole, as a new member does. Given
+    /// the group's whole log instead, from its first record, it is made
+    /// anew in its directory then and takes it. Its files stay as they
+    /// were until then, and it is told as the replica event `log_lost`, with where
+    /// the log ends and what its last checkpoint needs. A group none of
+    /// whose members holds the state leaves it so, serving nothing, its
+    /// files kept for the operator (RULES.md D3806).
     pub fn open_following(&self, fs: &Arc<dyn FileSystem>, dir: &Path, options: &OpenOptions) -> Result<Lsn> {
-        // [EXTENSION] RULES.md D3670. Before its files are looked at, or
-        // cleared below, a directory holding a database kept alone is refused.
+        // [EXTENSION] RULES.md D3670. Before its files are looked at, a
+        // directory holding a database kept alone is refused.
         self.directory_awaited(&**fs, dir, Mode::Follow)?;
-        if let Some(id) = self.log_lost(fs, dir)? {
-            super::import::clear_state_files(&**fs, dir, Some(&id))?;
+        if let Some(lost) = self.log_lost(fs, dir)? {
+            return self.await_state(fs, dir, options, &lost);
         }
         self.open_files_to(fs, dir, options, Mode::Follow)?;
         self.follow_committed()
+    }
+
+    /// \[DESIGN\] Its first opening of `dir` of `fs`, whose replica's log
+    /// was lost as `lost` tells, kept with none of its files opened. It
+    /// awaits its group's state, as `open_following` tells (RULES.md D3806).
+    /// Returns the position it holds the log through, 0.
+    fn await_state(&self, fs: &Arc<dyn FileSystem>, dir: &Path, options: &OpenOptions, lost: &LostLog) -> Result<Lsn> {
+        let managed = self.first_opened(fs, dir, options)?;
+        let held = managed.lock(&dir.join(LOCK))?;
+        let opening = self.first_opening("awaits its group's state")?;
+        *lock(&opening.awaited)? = Some(Awaited { database: lost.database, _held: held });
+        self.snapshot()?.tx.hold(Some(Held::Awaiting));
+        self.emit(&Event::Replica { change: ReplicaChange::LogLost { ends: lost.ends.0, needs: lost.needs.0 } });
+        Ok(Lsn(0))
+    }
+
+    /// \[DESIGN\] Whether it awaits its group's state, its replica's log
+    /// lost (RULES.md D3806).
+    pub(in crate::db) fn state_awaited(&self) -> Result<bool> {
+        match self.opening()? {
+            Some(opening) => opening.awaits(),
+            None => Ok(false),
+        }
+    }
+
+    /// \[DESIGN\] Made anew in its directory, if it awaits its group's
+    /// state, as it is given the group's whole log from its first record
+    /// (RULES.md D3806). Its files are given up then, the directory marked
+    /// made again first with the id of the database they held (RULES.md
+    /// D3620), and it is opened there to follow, holding no record.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -915 if a file cannot be removed or written; as
+    /// `open_following`.
+    pub(in crate::db) fn take_whole_log(&self) -> Result<()> {
+        let Some(opening) = self.opening()? else { return Ok(()) };
+        if !opening.awaits()? {
+            return Ok(());
+        }
+        self.end_service(&opening, "it takes its group's whole log")?;
+        let database = opening.awaited_database()?;
+        super::import::clear_state_files(&*opening.fs, &opening.dir, database.as_ref())?;
+        opening.end_awaiting()?;
+        self.open_managed(&opening.fs, &opening.dir, &opening.options, Mode::Follow)?;
+        opening.opened.store(true, Ordering::Release);
+        self.stay_retired()?;
+        self.service_opened();
+        Ok(())
     }
 
     /// \[DESIGN\] The records of its log past where it holds the log,
@@ -126,16 +231,13 @@ impl Database {
 
     /// \[DESIGN\] Whether the files in `dir` hold a checkpoint while the
     /// log its replica keeps does not hold every record before the
-    /// checkpoint's position. The replica's journal was then lost, or cut
-    /// to where it held the log through when a state transfer was
-    /// installed, as a view change may replace the records after. With them
-    /// went the records that undo the transactions open at the checkpoint,
-    /// whose versions the checkpoint's pages hold. So the files are of no
-    /// use, and the database is made again from nothing and takes the
-    /// group's state (RULES.md D57). Only a database kept by a group, whose
-    /// log storage is set, is so. Returns the id of the database the files
-    /// hold, if they are so.
-    fn log_lost(&self, fs: &Arc<dyn FileSystem>, dir: &Path) -> Result<Option<[u8; DATABASE_ID_BYTES]>> {
+    /// checkpoint's position, as when `log/` was removed. With them went the
+    /// records that undo the transactions open at the checkpoint, whose
+    /// versions the checkpoint's pages hold. So the files cannot be opened,
+    /// and the database awaits the group's state, its files kept (RULES.md
+    /// D57, D3806). Only a database kept by a group, whose log storage is
+    /// set, is so. Returns what was found, if they are so.
+    fn log_lost(&self, fs: &Arc<dyn FileSystem>, dir: &Path) -> Result<Option<LostLog>> {
         let Some(logs) = self.log_storage_set()? else { return Ok(None) };
         let snapshot = self.snapshot()?;
         let reading = FileFormats {
@@ -153,8 +255,8 @@ impl Database {
         }
         let Some(log) = logs.open(&place)? else { return Ok(None) };
         // The checkpoint holds every record before its position.
-        let cut = log.log.end() < image.through;
-        Ok(cut.then_some(image.database))
+        let ends = log.log.end();
+        Ok((ends < image.through).then_some(LostLog { database: image.database, ends, needs: image.through }))
     }
 
     /// Once opened as `mode` says, from a checkpoint holding every record
@@ -218,6 +320,14 @@ impl Database {
     fn reopened_in_place(&self) -> Result<Lsn> {
         let opening = self.first_opening("is opened again")?;
         self.end_service(&opening, "it is opened again")?;
+        // [DESIGN] RULES.md D3806. Its log lost, it awaits its group's
+        // state still, none of its files opened.
+        if opening.awaits()? {
+            self.snapshot()?.tx.hold(Some(Held::Awaiting));
+            self.stay_retired()?;
+            self.service_opened();
+            return Ok(Lsn(0));
+        }
         self.open_managed(&opening.fs, &opening.dir, &opening.options, Mode::Follow)?;
         let holds = self.follow_committed()?;
         self.stay_retired()?;

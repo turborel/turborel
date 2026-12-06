@@ -2,6 +2,7 @@
 //! on a backup at random and holds its snapshot a while, so its following
 //! checkpoints wait for it.
 
+use turborel::db::Standby;
 use turborel::error::Code;
 
 use super::{READ_MOMENTS, Replicas, Violation};
@@ -11,13 +12,15 @@ impl Replicas {
     /// A reader begins on a backup's database, at random, if none is on
     /// it. Its read must be served, and its snapshot is held a while,
     /// during which the database's following checkpoints wait. A database
-    /// whose replica left the group serves no read.
+    /// whose replica left the group serves no read, nor does one awaiting
+    /// its group's state, its journal lost (RULES.md D3806).
     pub(super) fn read(&mut self) -> Result<(), Violation> {
         let index = self.rng.index(self.replicas());
         let (Some(db), Some(driver)) = (self.database(index), self.runner.driver(index)) else { return Ok(()) };
         if driver.serving().is_some()
             || self.runner.host.kept().readers.get(index).is_some_and(Option::is_some)
             || self.runner.world().left(index)
+            || Standby::awaits_state(&db)
         {
             return Ok(());
         }

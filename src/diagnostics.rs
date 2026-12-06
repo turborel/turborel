@@ -30,9 +30,11 @@
 use std::time::Duration;
 
 mod replica;
+mod restored;
 mod storage;
 
 pub use replica::ReplicaChange;
+pub use restored::Restored;
 pub use storage::StorageBound;
 
 use crate::db::Opened;
@@ -52,8 +54,7 @@ pub enum Level {
 }
 
 impl Level {
-    /// The words DIAGNOSTICS.LEVEL takes, most severe first, in the order
-    /// of the levels.
+    /// The words DIAGNOSTICS.LEVEL takes, most severe first, in the order of the levels.
     pub const WORDS: [&'static str; 3] = ["ERROR", "WARNING", "INFO"];
 
     /// The level `word` names, INFO for any other.
@@ -175,8 +176,7 @@ pub enum Event {
     },
     /// \[EXTENSION\] The group of replicas keeping the database was asked
     /// to reconfigure to `members`, and committed it (RULES.md D57). It
-    /// tells who asked, for an audit of who changes the members (RULES.md
-    /// D2954).
+    /// tells who asked, to audit who changes the members (RULES.md D2954).
     Reconfigured {
         /// The members, `number=host:port`, by commas.
         members: String,
@@ -259,6 +259,8 @@ pub enum Event {
     /// taken by another opener, so it serves nothing from now on, not even
     /// a read (RULES.md D3540, D3541). Told once.
     Fenced,
+    /// \[EXTENSION\] A page node seeded a range from a backup (RULES.md D3609).
+    Restored(Restored),
     /// \[DESIGN\] Every file of the database is in the formats
     /// STORAGE.ENCODINGS and STORAGE.CHECKSUM_KEY name, the sweep
     /// `turborel-rekey` done and a checkpoint taken after it (RULES.md
@@ -517,6 +519,7 @@ impl Event {
             | Event::Reconfigured { .. }
             | Event::HandedOver { .. }
             | Event::Registered { .. }
+            | Event::Restored(_)
             | Event::Listening { .. }
             | Event::Stopping { .. }
             | Event::TlsReloaded { .. }

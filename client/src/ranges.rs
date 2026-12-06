@@ -31,19 +31,35 @@
 //! decides. So every transaction committed is serializable in the order of
 //! its timestamp: a conflict on a key of any range orders the two
 //! transactions as their timestamps do, or one of them is refused.
+//!
+//! A range may keep bounds, the keys it holds (`ranges/bounds.rs`), and a
+//! step on a key it does not hold is sent on toward the range that does
+//! (`ranges/route.rs`, RULES.md D3612, D3613). So keys move between
+//! ranges while transactions run, a range split in two or two merged in
+//! one (`ranges/moves.rs`, D3614, D3615), and `through` reaches each
+//! range's writer through any node of a cluster, which sends it on to the
+//! writer (D3610).
 
+mod bounds;
+mod moves;
+mod route;
 mod steps;
+mod through;
 
 use std::collections::BTreeMap;
-use std::net::TcpStream;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::Failure;
-use crate::connection::Connection;
+use crate::agent::Connected;
+use bounds::{Away, Placed};
 
+pub use bounds::{Bounds, State};
 pub use steps::{SCHEMA_DEFAULT, Status};
+#[cfg(feature = "tls")]
+pub use through::secured;
+pub use through::{Proof, Reach, in_the_clear, through};
 
 /// \[DESIGN\] The bits of a timestamp below its microseconds that name the
 /// client, so no two clients take one timestamp.
@@ -56,6 +72,19 @@ const CLIENT_MASK: u64 = CLIENT_SPAN - 1;
 const PUSHES: u32 = 3;
 /// \[DESIGN\] The times a step resolves an intent before it gives up.
 const RESOLVES: u32 = 50;
+/// \[DESIGN\] The times a transaction's writes are sent on to other
+/// ranges as their keys move, before it is refused as a conflict.
+const SENT_ON: u32 = 16;
+
+/// What one preparation of every range written came to.
+enum Pass {
+    /// Every range is prepared.
+    Prepared,
+    /// A range read a key written past the timestamp, at most at this one.
+    Past(u64),
+    /// A key was another range's, so the writes are prepared again.
+    Sent,
+}
 
 /// \[EXTENSION\] Why a transaction over ranges failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,13 +112,13 @@ impl std::fmt::Display for RangeError {
 pub type Result<T> = std::result::Result<T, RangeError>;
 
 /// \[EXTENSION\] What connects to the writer of a range, given its number.
-pub type Connect = Arc<dyn Fn(u64) -> crate::connection::Result<Connection<TcpStream>> + Send + Sync>;
+pub type Connect = Arc<dyn Fn(u64) -> crate::connection::Result<Connected> + Send + Sync>;
 
 /// \[EXTENSION\] What says which range holds a key.
 pub type Route = Arc<dyn Fn(&str) -> u64 + Send + Sync>;
 
 /// A connection to one range's writer, opened when first needed.
-type Link = Arc<Mutex<Option<Connection<TcpStream>>>>;
+type Link = Arc<Mutex<Option<Connected>>>;
 
 /// \[EXTENSION\] A client of a cluster's ranges.
 pub struct Ranges {
@@ -107,6 +136,8 @@ pub struct Ranges {
     deadline: Duration,
     /// Transactions begun, for their names.
     begun: AtomicU64,
+    /// What it has learned of the ranges' bounds.
+    learned: Mutex<route::Learned>,
 }
 
 /// \[EXTENSION\] A transaction over ranges, begun.
@@ -114,11 +145,12 @@ pub struct Txn {
     ranges: Arc<Ranges>,
     name: String,
     at: u64,
-    /// The keys read, each with what it held, and the range holding it.
-    read: BTreeMap<String, (u64, Option<String>)>,
-    /// The writes held, by key, each with its range.
-    writes: BTreeMap<String, (u64, String)>,
-    /// The first range written, its anchor.
+    /// The keys read, each with what it held.
+    read: BTreeMap<String, Option<String>>,
+    /// The writes held, by key.
+    writes: BTreeMap<String, String>,
+    /// The range of the first key written, its anchor, until the anchor
+    /// records it, and then the range that did.
     anchor: Option<u64>,
     /// Whether it is prepared.
     prepared: bool,
@@ -143,7 +175,7 @@ impl Ranges {
     pub fn new(connect: Connect, route: Route, schema: &str, (me, deadline): (u64, Duration)) -> Ranges {
         let me = me & CLIENT_MASK;
         let (links, clock, begun) = (Mutex::default(), AtomicU64::new(0), AtomicU64::new(0));
-        Ranges { connect, route, schema: schema.to_owned(), links, clock, me, deadline, begun }
+        Ranges { connect, route, schema: schema.to_owned(), links, clock, me, deadline, begun, learned: Mutex::default() }
     }
 
     /// The next timestamp, past every one taken or seen.
@@ -164,7 +196,8 @@ impl Ranges {
         self.clock.fetch_max(at, Ordering::AcqRel);
     }
 
-    /// \[EXTENSION\] Makes each range's tables, of `ranges`, if not made.
+    /// \[EXTENSION\] Makes each range's tables, of `ranges`, if not made,
+    /// BOUNDS among them.
     ///
     /// # Errors
     ///
@@ -190,7 +223,7 @@ impl Ranges {
 
     /// Runs `step` on range `range`'s writer, its connection made if none
     /// is held, and dropped if the step fails as a connection does.
-    fn on<T>(&self, range: u64, step: impl FnOnce(&mut Connection<TcpStream>) -> Result<T>) -> Result<T> {
+    fn on<T>(&self, range: u64, step: impl FnOnce(&mut Connected) -> Result<T>) -> Result<T> {
         let link = {
             let mut links = self.links.lock().unwrap_or_else(PoisonError::into_inner);
             Arc::clone(links.entry(range).or_default())
@@ -210,18 +243,18 @@ impl Ranges {
     /// The status of transaction `tx` on its anchor `anchor`, aborted
     /// first if PENDING past its deadline.
     fn decided(&self, anchor: u64, tx: &str) -> Result<Status> {
-        self.on(anchor, |c| steps::expire(c, &self.schema, tx, micros()))
+        Ok(self.on_record(anchor, |c| steps::expire(c, &self.schema, tx, micros()))?.1)
     }
 
-    /// Resolves the intent of `tx` on `key` of `range`, by its anchor's
-    /// record. Whether it is resolved.
-    fn resolve(&self, range: u64, key: &str, (tx, anchor): (&str, u64)) -> Result<bool> {
+    /// Resolves the intent of `tx` on `key`, by its anchor's record.
+    /// Whether it is resolved.
+    fn resolve(&self, key: &str, (tx, anchor): (&str, u64)) -> Result<bool> {
         let committed = match self.decided(anchor, tx)? {
             Status::Pending => return Ok(false),
             Status::Committed => true,
             Status::Aborted => false,
         };
-        self.on(range, |c| steps::settle(c, &self.schema, key, (tx, committed)))?;
+        self.on_key(key, |c| steps::settle(c, &self.schema, key, (tx, committed)))?;
         Ok(true)
     }
 }
@@ -240,20 +273,19 @@ impl Txn {
     /// `RangeError::Conflict` if a later transaction wrote the key, or one
     /// before stays PENDING; as the range's node fails.
     pub fn get(&mut self, key: &str) -> Result<Option<String>> {
-        if let Some((_, value)) = self.writes.get(key) {
+        if let Some(value) = self.writes.get(key) {
             return Ok(Some(value.clone()));
         }
-        let range = (self.ranges.route)(key);
-        let value = self.read_at(range, key, self.at)?;
-        self.read.insert(key.to_owned(), (range, value.clone()));
+        let value = self.read_at(key, self.at)?;
+        self.read.insert(key.to_owned(), value.clone());
         Ok(value)
     }
 
-    /// Reads `key` of `range` at `at`, resolving the intents in its way.
-    fn read_at(&self, range: u64, key: &str, at: u64) -> Result<Option<String>> {
+    /// Reads `key` at `at`, resolving the intents in its way.
+    fn read_at(&self, key: &str, at: u64) -> Result<Option<String>> {
         let ranges = &self.ranges;
         for _ in 0..RESOLVES {
-            match ranges.on(range, |c| steps::read(c, &ranges.schema, key, (&self.name, at)))? {
+            match ranges.on_key(key, |c| steps::read(c, &ranges.schema, key, (&self.name, at)))?.1 {
                 steps::Read::Value(value, written) => {
                     ranges.saw(written);
                     return Ok(value);
@@ -263,7 +295,7 @@ impl Txn {
                     return Err(RangeError::Conflict(format!("{key} was written at {written}, after {at}")));
                 }
                 steps::Read::Intent(tx, anchor) => {
-                    if !ranges.resolve(range, key, (&tx, anchor))? {
+                    if !ranges.resolve(key, (&tx, anchor))? {
                         std::thread::sleep(Duration::from_millis(2));
                     }
                 }
@@ -274,9 +306,10 @@ impl Txn {
 
     /// \[EXTENSION\] Writes `value` to `key`, held until the commit.
     pub fn put(&mut self, key: &str, value: &str) {
-        let range = (self.ranges.route)(key);
-        self.anchor = self.anchor.or(Some(range));
-        self.writes.insert(key.to_owned(), (range, value.to_owned()));
+        if self.anchor.is_none() {
+            self.anchor = Some(self.ranges.route_of(key));
+        }
+        self.writes.insert(key.to_owned(), value.to_owned());
     }
 
     /// \[EXTENSION\] Prepares it, the first phase of its commit: its
@@ -294,7 +327,10 @@ impl Txn {
         }
         let ranges = Arc::clone(&self.ranges);
         let deadline = micros().saturating_add(u64::try_from(ranges.deadline.as_micros()).unwrap_or(u64::MAX));
-        ranges.on(anchor, |c| steps::record(c, &ranges.schema, &self.name, (self.at, deadline)))?;
+        // The range that records it is its anchor, the range a merge
+        // forwarded the first written to among them (RULES.md D3615).
+        let (anchor, ()) = ranges.on_record(anchor, |c| steps::record(c, &ranges.schema, &self.name, (self.at, deadline)))?;
+        self.anchor = Some(anchor);
         if let Err(e) = self.prepare_all() {
             self.abandon(anchor);
             return Err(e);
@@ -312,12 +348,15 @@ impl Txn {
     /// the anchor's decision was asked and no answer came; as a range's
     /// node fails, rolled back.
     pub fn commit(mut self) -> Result<()> {
-        let Some(anchor) = self.anchor else { return Ok(()) };
+        let Some(first) = self.anchor else { return Ok(()) };
         self.prepare()?;
+        // The range that recorded it, as a merge may have forwarded the
+        // first one written.
+        let anchor = self.anchor.unwrap_or(first);
         let ranges = Arc::clone(&self.ranges);
-        let decided = ranges.on(anchor, |c| steps::decide(c, &ranges.schema, &self.name, self.at));
+        let decided = ranges.on_record(anchor, |c| steps::decide(c, &ranges.schema, &self.name, self.at));
         let status = match decided {
-            Ok(status) => status,
+            Ok((_, status)) => status,
             Err(RangeError::Unknown(_) | RangeError::Failed(_)) => self.ask_again(anchor)?,
             Err(RangeError::Conflict(why)) => return Err(RangeError::Conflict(why)),
         };
@@ -332,9 +371,9 @@ impl Txn {
     /// The anchor's decision, asked again after its answer was lost.
     fn ask_again(&self, anchor: u64) -> Result<Status> {
         for _ in 0..RESOLVES {
-            match self.ranges.on(anchor, |c| steps::status(c, &self.ranges.schema, &self.name)) {
-                Ok(Status::Pending) => return Err(RangeError::Unknown(format!("transaction {} is pending still", self.name))),
-                Ok(status) => return Ok(status),
+            match self.ranges.on_record(anchor, |c| steps::status(c, &self.ranges.schema, &self.name)) {
+                Ok((_, Status::Pending)) => return Err(RangeError::Unknown(format!("transaction {} is pending still", self.name))),
+                Ok((_, status)) => return Ok(status),
                 Err(_) => std::thread::sleep(Duration::from_millis(20)),
             }
         }
@@ -342,29 +381,48 @@ impl Txn {
     }
 
     /// Prepares every range written at its timestamp, pushing it as the
-    /// module's documentation tells.
+    /// module's documentation tells, and sending its writes on to the
+    /// ranges that hold them as their keys move (RULES.md D3613).
     fn prepare_all(&mut self) -> Result<()> {
-        for _ in 0..PUSHES {
+        let (mut pushes, mut sent) = (0_u32, 0_u32);
+        while pushes < PUSHES {
             match self.prepare_once()? {
-                None => return Ok(()),
-                Some(past) => self.push(past)?,
+                Pass::Prepared => return Ok(()),
+                Pass::Past(past) => {
+                    self.push(past)?;
+                    pushes = pushes.saturating_add(1);
+                }
+                Pass::Sent => {
+                    sent = sent.saturating_add(1);
+                    if sent > SENT_ON {
+                        return Err(RangeError::Conflict(format!("the keys of transaction {} moved {SENT_ON} times", self.name)));
+                    }
+                }
             }
         }
         Err(RangeError::Conflict(format!("transaction {} was pushed {PUSHES} times", self.name)))
     }
 
-    /// Prepares each range written once, giving the highest read past the
-    /// timestamp a range answered, if any did.
-    fn prepare_once(&self) -> Result<Option<u64>> {
+    /// Prepares each range written once, as far as the range each key is
+    /// sent to holds it.
+    fn prepare_once(&self) -> Result<Pass> {
         let ranges = &self.ranges;
         let mut by_range: BTreeMap<u64, Vec<(&str, &str)>> = BTreeMap::new();
-        for (key, (range, value)) in &self.writes {
-            by_range.entry(*range).or_default().push((key.as_str(), value.as_str()));
+        for (key, value) in &self.writes {
+            by_range.entry(ranges.route_of(key)).or_default().push((key.as_str(), value.as_str()));
         }
         let anchor = self.anchor.unwrap_or_default();
         let mut past = None;
         for (range, writes) in by_range {
-            match self.prepare_range(range, &writes, anchor)? {
+            let Some(prepared) = self.prepare_range(range, &writes, anchor)? else {
+                // A key of them is another range's now, or moving: each is
+                // found, and they are prepared again where they are.
+                for (key, _) in &writes {
+                    ranges.on_key(key, |c| steps::locate(c, &ranges.schema, key))?;
+                }
+                return Ok(Pass::Sent);
+            };
+            match prepared {
                 steps::Prepared::Done => {}
                 steps::Prepared::Later(written) => {
                     ranges.saw(written);
@@ -376,16 +434,28 @@ impl Txn {
                 }
             }
         }
-        Ok(past)
+        Ok(past.map_or(Pass::Prepared, Pass::Past))
     }
 
-    /// Prepares `writes` on `range`, resolving the intents in their way.
-    fn prepare_range(&self, range: u64, writes: &[(&str, &str)], anchor: u64) -> Result<steps::Prepared> {
+    /// Prepares `writes` on `range`, resolving the intents in their way;
+    /// none if the range holds one of them no more, or keys move to or
+    /// from it.
+    fn prepare_range(&self, range: u64, writes: &[(&str, &str)], anchor: u64) -> Result<Option<steps::Prepared>> {
         let ranges = &self.ranges;
         for _ in 0..RESOLVES {
-            let prepared = ranges.on(range, |c| steps::prepare(c, &ranges.schema, writes, (&self.name, self.at, anchor)))?;
-            let steps::Prepared::Intent(key, tx, theirs) = prepared else { return Ok(prepared) };
-            if !ranges.resolve(range, &key, (&tx, theirs))? {
+            let prepared = match ranges.on(range, |c| steps::prepare(c, &ranges.schema, writes, (&self.name, self.at, anchor)))? {
+                Placed::Here(prepared, held) => {
+                    ranges.learn(range, held);
+                    prepared
+                }
+                Placed::Away(Away::Moved(_, held)) => {
+                    ranges.learn(range, held);
+                    return Ok(None);
+                }
+                Placed::Away(Away::Moving) => return Ok(None),
+            };
+            let steps::Prepared::Intent(key, tx, theirs) = prepared else { return Ok(Some(prepared)) };
+            if !ranges.resolve(&key, (&tx, theirs))? {
                 std::thread::sleep(Duration::from_millis(2));
             }
         }
@@ -396,8 +466,8 @@ impl Txn {
     fn push(&mut self, past: u64) -> Result<()> {
         self.ranges.saw(past);
         let at = self.ranges.tick();
-        for (key, (range, value)) in &self.read {
-            if self.read_at(*range, key, at)? != *value {
+        for (key, value) in &self.read {
+            if self.read_at(key, at)? != *value {
                 return Err(RangeError::Conflict(format!("{key} changed as transaction {} was pushed", self.name)));
             }
         }
@@ -409,7 +479,8 @@ impl Txn {
     /// can be now; a reader clears the rest by the anchor's record.
     fn abandon(&self, anchor: u64) {
         let ranges = &self.ranges;
-        if ranges.on(anchor, |c| steps::abort(c, &ranges.schema, &self.name)).is_ok() {
+        let aborted = ranges.on_record(anchor, |c| steps::abort(c, &ranges.schema, &self.name)).is_ok();
+        if aborted {
             self.settle_all(false);
         }
     }
@@ -418,9 +489,9 @@ impl Txn {
     /// now.
     fn settle_all(&self, committed: bool) {
         let ranges = &self.ranges;
-        for (key, (range, _)) in &self.writes {
+        for key in self.writes.keys() {
             // An intent not resolved now is resolved by its next reader.
-            let _later = ranges.on(*range, |c| steps::settle(c, &ranges.schema, key, (&self.name, committed)));
+            let _later = ranges.on_key(key, |c| steps::settle(c, &ranges.schema, key, (&self.name, committed)));
         }
     }
 }
