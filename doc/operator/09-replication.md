@@ -982,8 +982,9 @@ holding nothing, and fetches the state again.
 A node never makes its database anew over its files otherwise. Where
 its log was lost and holds less than the last checkpoint of its files
 needs, as when `log/` was removed by hand, its files cannot be opened.
-It keeps them as they are, opens none of them, and tells a `log_lost`
-event, an error, with where its log ends and what the checkpoint needs.
+It keeps them as they are, opens none of them, and tells a replica
+event, `log_lost`, an error, with where its log ends and what the
+checkpoint needs.
 It then serves nothing, not even reads, and fetches the group's state,
 which it installs whole as a new member does. Given the group's whole
 log from its first record instead, it makes its database anew then and

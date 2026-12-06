@@ -148,7 +148,6 @@ fn fields(json: &mut Json, event: &Event) {
         Event::CheckpointOverdue { changes, cause } => overdue(json, *changes, cause),
         Event::StorageBound { bound } => storage_bound(json, bound),
         Event::Fenced => json.text("event", "fenced"),
-        Event::LogLost { ends, needs } => counts(json, "log_lost", &[("ends", *ends), ("needs", *needs)]),
         Event::FormatsSettled { encodings, checksum_key } => {
             json.texts(&[("event", "formats_settled"), ("encodings", encodings), ("checksum_key", checksum_key)]);
         }
@@ -324,6 +323,10 @@ fn replica(json: &mut Json, change: &ReplicaChange) {
             numbered(json, "serve_waits", ("view", *view));
             json.number("holds", *holds);
             json.number("op", *op);
+        }
+        ReplicaChange::LogLost { ends, needs } => {
+            numbered(json, "log_lost", ("ends", *ends));
+            json.number("needs", *needs);
         }
         ReplicaChange::TransferRefused { from, bytes, needs } => transfer_refused(json, *from, (*bytes, *needs)),
         ReplicaChange::Seeded { backup, position } => {

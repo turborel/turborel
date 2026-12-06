@@ -150,6 +150,17 @@ pub enum ReplicaChange {
         /// The position.
         position: u64,
     },
+    /// \[DESIGN\] Its database, opened to follow, found the log its
+    /// replica keeps lost, ending at `ends`, before `needs`, the position
+    /// before which its last checkpoint needs every record, as when `log/`
+    /// was removed. Its files are kept, none opened, and it serves nothing
+    /// until it takes its group's state (RULES.md D3806).
+    LogLost {
+        /// Where the log ends.
+        ends: u64,
+        /// The position before which the last checkpoint needs every record.
+        needs: u64,
+    },
     /// \[DESIGN\] The owner recovery staged in the node's directory was
     /// logged by the group, so every member holds the owner's new password,
     /// and the request is removed (RULES.md D2913).
@@ -191,7 +202,7 @@ impl ReplicaChange {
             | ReplicaChange::ConnectionRefused { .. }
             | ReplicaChange::TransferRefused { .. }
             | ReplicaChange::OwnerRecoverySuperseded => Level::Warning,
-            ReplicaChange::Foreign { .. } => Level::Error,
+            ReplicaChange::Foreign { .. } | ReplicaChange::LogLost { .. } => Level::Error,
         }
     }
 }

@@ -40,7 +40,7 @@ use super::super::image::Image;
 use super::super::recovery::{Definitions, Touched};
 use super::super::stores::StorePlace;
 use super::super::{Database, RecoveryReport, State, api};
-use crate::diagnostics::Event;
+use crate::diagnostics::{Event, ReplicaChange};
 use crate::disk::block::DATABASE_ID_BYTES;
 use crate::disk::encoding::Pipeline;
 use crate::disk::io::{FileLock, FileSystem};
@@ -143,7 +143,7 @@ impl Database {
     /// group's state, which it installs whole, as a new member does. Given
     /// the group's whole log instead, from its first record, it is made
     /// anew in its directory then and takes it. Its files stay as they
-    /// were until then, and it is told as the event `log_lost`, with where
+    /// were until then, and it is told as the replica event `log_lost`, with where
     /// the log ends and what its last checkpoint needs. A group none of
     /// whose members holds the state leaves it so, serving nothing, its
     /// files kept for the operator (RULES.md D3806).
@@ -168,7 +168,7 @@ impl Database {
         let opening = self.first_opening("awaits its group's state")?;
         *lock(&opening.awaited)? = Some(Awaited { database: lost.database, _held: held });
         self.snapshot()?.tx.hold(Some(Held::Awaiting));
-        self.emit(&Event::LogLost { ends: lost.ends.0, needs: lost.needs.0 });
+        self.emit(&Event::Replica { change: ReplicaChange::LogLost { ends: lost.ends.0, needs: lost.needs.0 } });
         Ok(Lsn(0))
     }
 

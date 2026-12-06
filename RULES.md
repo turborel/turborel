@@ -44413,8 +44413,8 @@ and the promotion is asked again once a delivery or an install brings
 its database to the log's end, if it is still that view's primary. The
 tests are the event's line of JSON (`turborel-server`'s
 `log/json/tests.rs`), a primary promoted once a delivery gives it the
-rest (`turborel-replication`'s `test/driver.rs`) and once an install
-does (`test/installing.rs`), and the whole kill (D3803).
+rest (`turborel-replication`'s `test/driver/waiting.rs`) and once an
+install does (`test/installing.rs`), and the whole kill (D3803).
 
 #### D3805. A replica asking again of a fresh export has the database take a checkpoint first, so a state refused as before is served the next time
 
@@ -44439,7 +44439,7 @@ of the last one is served. It costs a checkpoint only when a fetch
 comes again, which is rare beside the transfer it serves. The test
 serves a quiet member's state to a replica whose journal begins past
 its last checkpoint, which refuses it once and installs the next
-(`turborel-replication`'s `test/installing.rs`).
+(`turborel-replication`'s `test/installing/lost.rs`).
 
 #### D3806. A database whose log was lost keeps its files, serves nothing and takes its group's state, never made anew over its files until the group's log or state is in hand
 
@@ -44451,8 +44451,8 @@ answered reads empty, a group of one served an empty database at once,
 and the files an operator could have restored from were gone. Now the
 opening keeps every file as it is and opens none (`Opening::awaited`),
 with the directory locked as an opened database's is. It is told as the
-event `log_lost`, an error, with where the log ends and what the
-checkpoint needs. The database holds the log through 0 and is held
+replica event `log_lost`, an error, with where the log ends and what
+the checkpoint needs. The database holds the log through 0 and is held
 awaiting (`Held::Awaiting`), so it refuses reads and changes with
 SQLCODE -917, and its promotion is refused. Its driver asks
 `Standby::awaits_state` and waits to serve, told as `serve_waits`
@@ -44471,7 +44471,7 @@ plan of databases must meet. The tests open a database whose journal
 was lost over its files, kept with its catalog unchanged and a read
 refused, then install the state, make one primary that waits and never
 serves, and give one the whole log (`turborel-replication`'s
-`test/installing.rs`), and write the event's line of JSON
+`test/installing/lost.rs`), and write the event's line of JSON
 (`turborel-server`'s `log/json/tests.rs`).
 
 ## 2. Project layout

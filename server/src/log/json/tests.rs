@@ -197,8 +197,8 @@ fn a_replicas_events_are_lines_of_json() {
 #[test]
 fn a_log_lost_is_a_line_of_json() {
     assert_eq!(
-        line(at(0, 0), &Event::LogLost { ends: 3, needs: 40 }),
-        r#"{"time":"1970-01-01T00:00:00.000Z","level":"error","event":"log_lost","ends":3,"needs":40}"#
+        line(at(0, 0), &Event::Replica { change: ReplicaChange::LogLost { ends: 3, needs: 40 } }),
+        r#"{"time":"1970-01-01T00:00:00.000Z","level":"error","event":"replica","change":"log_lost","ends":3,"needs":40}"#
     );
 }
 

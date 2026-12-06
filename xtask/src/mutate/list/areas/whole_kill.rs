@@ -19,7 +19,7 @@ const INSTALLING: &str = "installing::a_state_whose_records_begin_before_the_jou
 /// The test of a primary waiting to serve.
 const WAITING: &str = "installing::a_primary_whose_database_holds_less_serves_once_it_takes_the_state";
 /// The test of a database whose log was lost keeping its files.
-const KEPT: &str = "installing::a_database_whose_log_was_lost_keeps_its_files_and_takes_the_state";
+const KEPT: &str = "installing::lost::a_database_whose_log_was_lost_keeps_its_files_and_takes_the_state";
 
 /// Each mechanism taken away, which its test must then fail.
 pub const WHOLE_KILL: [Mutation; 11] = [
@@ -90,7 +90,7 @@ pub const WHOLE_KILL: [Mutation; 11] = [
         file: DRIVER,
         original: "            fetchers.contains(&from)\n",
         replacement: "            fetchers.contains(&from) && from.0 == u32::MAX\n",
-        integration: &["installing::a_state_refused_before_the_journal_is_served_again_from_a_checkpoint_taken"],
+        integration: &["installing::lost::a_state_refused_before_the_journal_is_served_again_from_a_checkpoint_taken"],
         unit: &[],
     },
     Mutation {
@@ -120,7 +120,7 @@ pub const WHOLE_KILL: [Mutation; 11] = [
         file: "replication/src/driver/effects.rs",
         original: "            if core.holds != core.op() || awaits {",
         replacement: "            if core.holds != core.op() || (awaits && view == u64::MAX) {",
-        integration: &["installing::a_primary_whose_log_was_lost_never_serves_an_empty_database"],
+        integration: &["installing::lost::a_primary_whose_log_was_lost_never_serves_an_empty_database"],
         unit: &[],
     },
     Mutation {
@@ -130,7 +130,7 @@ pub const WHOLE_KILL: [Mutation; 11] = [
         file: "src/db/standby.rs",
         original: "        self.take_whole_log()?;\n",
         replacement: "",
-        integration: &["installing::a_database_whose_log_was_lost_is_made_anew_for_the_whole_log"],
+        integration: &["installing::lost::a_database_whose_log_was_lost_is_made_anew_for_the_whole_log"],
         unit: &[],
     },
 ];
