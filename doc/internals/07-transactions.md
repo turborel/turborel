@@ -416,7 +416,10 @@ validation that read what it writes or wrote what it read is refused,
 either way, so nothing it depends on can change before its decision, and
 its validation at its commit timestamp only moves it to its place. A
 branch that gave up its reads at prepare could meet a branch on another
-range that wrote them, a write skew no serial order gives.
+range that wrote them, a write skew no serial order gives. A branch that
+changed definitions keeps them staged while it waits and publishes them
+with its commit (D3780), and changes no rows, as one kept again after a
+crash would make its rows before its definitions are published.
 
 A branch told to commit takes its commit timestamp then, as any commit
 does, and its commit record names its transaction's global timestamp
@@ -442,8 +445,8 @@ back, as it commits nothing it keeps no record of.
 - Decisions D19, D25, D28, D29, D31, D33, D38, D44, D49, D79, D88,
   D224, D296, D440, D441, D442, D443, D445, D448, D450, D451,
   D452, D453, D454, D455, D456, D470, D533, D743, D746, D747, D844,
-  D851, D920, D925, D1236, D1259, D1886, D1889, D3775, D3776 and D3777
-  in RULES.md.
+  D851, D920, D925, D1236, D1259, D1886, D1889, D3775, D3776, D3777 and
+  D3780 in RULES.md.
 - The contracts `TableStorage`, `StorageEngine`, `Index` and `Log`.
 - The modules `src/txn`, `src/storage`, `src/engine/rows`,
   `src/engine/columns`, `src/db` and `test/integration`.

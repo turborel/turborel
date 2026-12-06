@@ -52,20 +52,25 @@ impl Session {
         self.ensure_transaction(call.state()).spanned(|spanned| *spanned = None)
     }
 
-    /// Begins a statement of the branch, which `branch_undo` undoes whole.
-    /// A branch reading at a snapshot for each statement takes a new one.
-    pub(super) fn branch_mark(&self) -> Result<()> {
+    /// Begins a statement of the branch, which `branch_undo` undoes whole,
+    /// noting in `named` the definitions staged by then. A branch reading
+    /// at a snapshot for each statement takes a new one.
+    pub(super) fn branch_mark(&self, named: &mut Named) -> Result<()> {
         let call = self.enter()?;
         let tx = self.ensure_transaction(call.state());
+        named.staged = self.staged_count();
         tx.begin_statement(|| true).map(drop)
     }
 
     /// Undoes what the branch's statement did since its mark.
-    pub(super) fn branch_undo(&self) -> Result<()> {
+    pub(super) fn branch_undo(&self, named: &Named) -> Result<()> {
         let call = self.enter()?;
         let tx = self.ensure_transaction(call.state());
         let failure = refused("the statement failed where it ran");
-        call.state().fail_statement(&tx, &failure)
+        let undone = call.state().fail_statement(&tx, &failure);
+        // The definitions it staged too (RULES.md D3786).
+        let cancelled = if self.staged_count() > named.staged { self.cancel_definitions(&tx, named.staged) } else { Ok(()) };
+        undone.and(cancelled)
     }
 
     /// Runs the piece `scan` in the branch, sending its rows over `link`,
@@ -129,6 +134,10 @@ impl Session {
     pub(super) fn branch_write(&self, open: &Open, table: &QualifiedName, changes: &[Change], named: &mut Named) -> Result<Message> {
         let call = self.enter()?;
         let st = call.state();
+        // A branch changes definitions or rows, not both (RULES.md D3780).
+        if self.inner.borrow().staged.is_some() {
+            return Err(super::super::mixing());
+        }
         let tx = self.ensure_transaction(st);
         let (allowed, _) = privileges(st, open, table);
         if let Some(away) = away(st, table, changes)? {
@@ -191,6 +200,9 @@ pub(super) struct Named {
     /// The row id of each name, by the name's count, none for a name not
     /// given or its row undone.
     ids: Vec<Option<RowId>>,
+    /// How many changes of definitions the transaction staged as its
+    /// statement running was marked, those an undo keeps.
+    staged: usize,
 }
 
 impl Named {

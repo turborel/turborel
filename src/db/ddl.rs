@@ -48,8 +48,14 @@ use crate::settings::{FUNCTION_CALLS, XQUERY_STATIC_TYPING};
 use crate::storage::TableStorage;
 use crate::txn::{LockMode, Timestamp, Txn};
 
-/// The definitions a transaction changed, not yet published.
-pub(super) struct Staged {
+/// \[EXTENSION\] What publishes a transaction's definitions, `Staged`,
+/// with its commit timestamp, as it commits (RULES.md D3780).
+pub(crate) type Publish<'p> = dyn FnMut(&Staged, Timestamp) -> Result<()> + 'p;
+
+/// The definitions a transaction changed, not yet published. A branch of
+/// a transaction over ranges keeps its own while it is prepared
+/// (`txn/branches.rs`, RULES.md D3780).
+pub(crate) struct Staged {
     /// What its statements see, the published definitions it was made from
     /// with its changes.
     state: Arc<State>,
@@ -64,13 +70,22 @@ pub(super) struct Staged {
 
 impl Staged {
     /// Discards what its changes made, as the transaction rolled back.
-    pub(super) fn discard(&self) {
+    pub(crate) fn discard(&self) {
         self.made.iter().flatten().for_each(Made::discard);
     }
 
     /// How many changes it holds.
     pub(super) fn len(&self) -> usize {
         self.changes.len()
+    }
+
+    /// \[EXTENSION\] The definitions `changes` make on `published`, as
+    /// logged, a branch's that a log read left prepared, kept again
+    /// (`db/recovery/branches.rs`, RULES.md D3780). What they make is made
+    /// anew as they are published.
+    pub(super) fn logged(published: &Arc<State>, changes: Vec<Change>) -> Staged {
+        let made = changes.iter().map(|_| None).collect();
+        Staged { state: Arc::clone(published), base: published.generation, changes, made }
     }
 
     /// [ISO/IEC 9075-2:2023 §17.8 GR3d] Cancels its changes from the
@@ -486,39 +501,49 @@ impl Session {
 }
 
 impl Database {
-    /// Commits `tx`, publishing `staged`, its changes of definitions, with
-    /// it. They are made on the definitions published by then, which no
-    /// other transaction changed for their tables, as it held their locks.
-    /// The definitions are logged, so a checkpoint keeps them. Sets
-    /// `committed` once it has committed, so a failure after is told from
-    /// one before.
+    /// Commits `tx`, and with it every branch it opened on other ranges
+    /// (`State::commit_spanning`), publishing `staged`, its changes of
+    /// definitions, if any. They are made on the definitions published by
+    /// then, which no other transaction changed for their tables, as it
+    /// held their locks. The definitions are logged, so a checkpoint keeps
+    /// them. Sets `committed` once it has committed, so a failure after is
+    /// told from one before.
     ///
     /// # Errors
     ///
     /// As for a commit. SQLCODE -910 for a change that cannot be made then,
     /// the transaction having committed; -919 if the database was or is
     /// being opened again since the call began.
-    pub(super) fn commit_staged(&self, tx: &Txn, staged: &Staged, committed: &Cell<bool>) -> Result<()> {
+    pub(super) fn commit_staged(&self, tx: &Arc<Txn>, staged: Option<Staged>, committed: &Cell<bool>) -> Result<()> {
         let current = self.snapshot()?;
         let mut taken = Vec::new();
-        let outcome = current.commit_publishing(tx, &mut |at| {
+        let outcome = current.commit_spanning(tx, staged, &mut |defined, at| {
             committed.set(true);
-            let dropped = self.change(|st| st.publish(staged, at));
-            // A service ended since the call began refuses the publication
-            // as a connection lost, and the service opened after recovers
-            // the definitions from the log (RULES.md D1413).
-            taken = dropped.map_err(|e| {
-                if e.code == Code::Connection {
-                    return e;
-                }
-                SqlError::new(
-                    Code::Api,
-                    format!("[DESIGN] the transaction committed, but its definitions could not be published: {}", e.described()),
-                )
-            })?;
+            taken = self.published(defined, at)?;
             Ok(())
         });
         taken.into_iter().for_each(Dropped::discard);
         outcome
+    }
+
+    /// Publishes `staged`, the definitions of a transaction committed at
+    /// `at`, and returns what they took away, to be discarded.
+    ///
+    /// # Errors
+    ///
+    /// As `commit_staged`'s, once the transaction committed.
+    pub(super) fn published(&self, staged: &Staged, at: Timestamp) -> Result<Vec<Dropped>> {
+        // A service ended since the call began refuses the publication as
+        // a connection lost, and the service opened after recovers the
+        // definitions from the log (RULES.md D1413).
+        self.change(|st| st.publish(staged, at)).map_err(|e| {
+            if e.code == Code::Connection {
+                return e;
+            }
+            SqlError::new(
+                Code::Api,
+                format!("[DESIGN] the transaction committed, but its definitions could not be published: {}", e.described()),
+            )
+        })
     }
 }

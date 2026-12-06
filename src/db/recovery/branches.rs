@@ -24,7 +24,7 @@ use std::sync::Arc;
 
 use super::analysis::Analysis;
 use super::changes::{Changes, RowChange, decode_change};
-use crate::db::Database;
+use crate::db::{Database, Staged};
 use crate::error::{Code, Result, SqlError};
 use crate::index::Probe;
 use crate::log::Lsn;
@@ -58,12 +58,19 @@ impl Redo {
 impl Database {
     /// The branches `open`, each prepared with no end in the log
     /// `analysis` read, with the changes of each in `changes` that stand
-    /// but for the end, in order.
+    /// but for the end, in order, and of each its changes of definitions
+    /// in `defined`, as logged (RULES.md D3780).
     ///
     /// # Errors
     ///
     /// Reading `changes` back; as `Redo::of`.
-    pub(super) fn branches_left(&self, changes: &mut Changes, analysis: &Analysis, open: Vec<(TxId, Lsn, Change)>) -> Result<Vec<Left>> {
+    pub(super) fn branches_left(
+        &self,
+        changes: &mut Changes,
+        analysis: &Analysis,
+        open: Vec<(TxId, Lsn, Change)>,
+        mut defined: HashMap<TxId, Vec<Change>>,
+    ) -> Result<Vec<Left>> {
         let st = self.snapshot()?;
         let mut left: Vec<Left> = open
             .into_iter()
@@ -74,7 +81,7 @@ impl Database {
                 if let Change::Prepared { name, time, joined, ranges } = change
                     && ranges.is_empty()
                 {
-                    Some(Left { tx, name, time, joined, changes: Vec::new() })
+                    Some(Left { tx, name, time, joined, changes: Vec::new(), defined: defined.remove(&tx).unwrap_or_default() })
                 } else {
                     None
                 }
@@ -126,7 +133,9 @@ impl Database {
                     st.storage_of(table)?.read_by_condition(tx.id, &whole)?;
                 }
             }
-            st.prepare_again(&tx, (&branch.name, branch.time))?;
+            // Its definitions are made again as it commits, as logged.
+            let staged = (!branch.defined.is_empty()).then(|| Staged::logged(&st, branch.defined));
+            st.prepare_again((&tx, staged), (&branch.name, branch.time))?;
             st.tx.branches.unserve(&branch.name);
         }
         self.request_outcomes();
