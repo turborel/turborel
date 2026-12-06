@@ -28,12 +28,17 @@ pub const STATEMENT_LOG_RETAIN_DAYS: Key = Key(110);
 pub const STATEMENT_LOG_RETAIN_BYTES: Key = Key(111);
 
 /// \[DESIGN\] The days an entry of the log of statements is kept by
-/// default, a month, as an audit is commonly read back (RULES.md D2986).
+/// default, a month, as an audit is commonly read back (RULES.md D2986,
+/// D3940). How long an audit is kept is the site's policy, so it is a
+/// setting, and no measurement chooses its default.
 const RETAIN_DAYS: i128 = 30;
 
 /// \[DESIGN\] The bytes the log of statements holds by default, 16 MiB,
 /// small beside a database's memory, as every entry is held in it
-/// (RULES.md D2986).
+/// (RULES.md D2986, D3940). It is a sixty-fourth of the default
+/// `MEMORY.BUDGET_BYTES`, below what the allocator holds apart, and some
+/// hundred thousand statements of a hundred bytes. How much audit is kept
+/// is the site's policy, so it is a setting.
 const RETAIN_BYTES: i128 = 16 << 20;
 
 /// The settings of the storage, the spreading of parts, the hold, the
@@ -68,7 +73,7 @@ pub(super) fn definitions() -> [Definition; 2] {
             ..defined(
                 ("STORAGE.MAX_BYTES", at_least(0), whole(0)),
                 DATABASE,
-                "The most bytes the database's files may hold on disk, every file in its directory, past which a change or a write growing a spill or staged file is refused with SQLSTATE 53100. Its checkpoints' room is kept within it, and one comes due once the log and side files take a quarter. Each member of a group of replicas tells the others its room, and the primary refuses a change any member lacks room for. Zero means no limit. A change holds at once, and SIGHUP takes it again from the configuration file.",
+                "The most bytes the database's files may hold on disk, every file in its directory, past which a change or a write growing a spill or staged file is refused with SQLSTATE 53100. Its checkpoints' room is kept within it, one due once the log and side files equal the room it leaves free. Each member of a group of replicas tells the others its room, and the primary refuses a change any member lacks room for. Zero means no limit. A change holds at once, and SIGHUP takes it again from the configuration file.",
             )
         },
         // The database's, so logged and held by every member (RULES.md D1483).

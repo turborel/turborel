@@ -117,3 +117,26 @@ fn the_matchers_find_what_the_matcher_of_threads_does_past_ascii() {
         }
     }
 }
+
+/// A pattern of a loop of a set of `ranges` ranges past ASCII, apart from
+/// each other, so each cuts the code points twice.
+fn of_ranges(ranges: u32) -> String {
+    let mut set = String::new();
+    for i in 0..ranges {
+        set.push(char::from_u32(0x400_u32.saturating_add(i.saturating_mul(8))).unwrap());
+        set.push('-');
+        set.push(char::from_u32(0x403_u32.saturating_add(i.saturating_mul(8))).unwrap());
+    }
+    format!("x[{set}]+y")
+}
+
+/// Verifies: [DESIGN] RULES.md D3938 a program of `MOST_CUTS` cuts past
+/// ASCII reads in classes, and one of more reads each character alone.
+#[test]
+fn classes_are_found_up_to_the_most_cuts() {
+    let most = u32::try_from(super::MOST_CUTS).unwrap().checked_div(2).unwrap();
+    let at = Regex::new(&of_ranges(most), "").unwrap();
+    assert_eq!(at.program.passed.past.as_ref().map(super::Past::count), Some(2));
+    let past = Regex::new(&of_ranges(most.saturating_add(1)), "").unwrap();
+    assert!(past.program.passed.past.is_none());
+}

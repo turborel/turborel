@@ -1,10 +1,11 @@
 //! Tests of the probes an IVF index measures as it trains (RULES.md
 //! D1580): the stop rule that keeps the least probes of each accuracy,
 //! the queries' true neighbours never their own entries, the accuracy
-//! the measured probes reach on queries it never saw, and probes measured
-//! again each time it trains anew.
+//! the measured probes reach on queries it never saw, probes measured
+//! again each time it trains anew, and probes that count the entries
+//! deleted since.
 
-use super::calibrate::{NEAREST, QUERIES, Z, table, training_sample};
+use super::calibrate::{NEAREST, QUERIES, Z, table, thinned, training_sample};
 use super::*;
 use crate::sync::read;
 
@@ -168,4 +169,33 @@ fn the_queries_are_held_out_of_the_training_sample() {
     for (query, _) in &queries {
         assert!(!sampled.contains(&query.vector.as_slice()), "row {} trained on", query.row);
     }
+}
+
+/// Verifies: [DESIGN] RULES.md D3930. The probes an accuracy asks count
+/// the entries deleted since they were measured. With three in ten of the
+/// rows deleted and the lists not yet written anew, the count for 90 is
+/// the measured one times all entries over the live ones, rounded up, and
+/// a search of it still finds nine in ten of the live nearest rows. Once
+/// maintenance writes the lists anew it is the count measured again.
+#[test]
+fn the_probes_of_an_accuracy_count_the_deleted_entries() {
+    let dims = 16;
+    let flat = clustered(3_000, dims, 20, 17);
+    let (ivf, _budget) = built(&flat, dims, None);
+    assert!(ivf.maintain().unwrap());
+    let fresh = ivf.probes_for(90).unwrap();
+    let gone = |r: u64| r % 10 < 3;
+    for (i, v) in flat.chunks_exact(dims).enumerate().filter(|(i, _)| gone(row(*i))) {
+        ivf.remove(v, row(i)).unwrap();
+    }
+    assert_eq!(ivf.counts().unwrap(), (2_100, 900));
+    let probes = ivf.probes_for(90).unwrap();
+    assert_eq!(probes, (fresh * 3_000).div_ceil(2_100));
+    let search = |q: &[f32]| ivf.nearest(q, 10, Search { probes: Some(probes), ..Search::default() }).unwrap();
+    let found = mean_recall(&search, &flat, dims, &|r| !gone(r));
+    assert!(found >= 0.9_f64, "recall {found} at {probes} probes");
+    assert_eq!(thinned(4, (0, 9)), 4, "no live entry, as measured");
+    assert!(ivf.maintain().unwrap());
+    assert_eq!(ivf.counts().unwrap(), (2_100, 0));
+    assert_eq!(ivf.probes_for(90), read(&ivf.inner.state).unwrap().shape.probes.get(89).map(|p| usize::try_from(*p).unwrap()));
 }

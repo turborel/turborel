@@ -7,22 +7,28 @@
 //! given, `verify-full` by default, each node verified for its own host,
 //! and the user proved by the password or certificate given, as any
 //! session of `turborel` is. After a move the bounds of the ranges it moved
-//! keys between are written.
+//! keys between are written. `--batch-bytes N` sets the bytes of rows a
+//! move copies in one statement (RULES.md D3925). A step held back waits
+//! as long as the command waits to connect (RULES.md D3924).
 
 use std::io::Write;
 use std::sync::Arc;
 use std::time::Duration;
 
 use turborel_client::connection::{Certificate, Mechanism, Trust};
-use turborel_client::ranges::{Bounds, Connect, Proof, Ranges, Reach, Route, SCHEMA_DEFAULT, State, in_the_clear, secured, through};
+use turborel_client::ranges::{
+    Bounds, Connect, DEFAULT_BATCH_BYTES, MOST_BATCH_BYTES, Proof, Ranges, Reach, Route, SCHEMA_DEFAULT, State, in_the_clear, secured,
+    through,
+};
 use turborel_client::scram::Scram;
 use turborel_client::settings::TlsMode;
 use turborel_client::target::Target;
+use turborel_client::timeouts::CONNECT_WITHIN;
 
 use crate::args::{Credentials, Options, Server};
 
 /// The usage text of `turborel range`.
-pub const RANGE_USAGE: &str = "usage: turborel range [connection options] [--schema NAME] COMMAND
+pub const RANGE_USAGE: &str = "usage: turborel range [connection options] [--schema NAME] [--batch-bytes N] COMMAND
 
   bounds RANGE...        the bounds each range keeps: its state, its lowest
                          key, the key past its last, and the ranges next to it
@@ -33,16 +39,28 @@ pub const RANGE_USAGE: &str = "usage: turborel range [connection options] [--sch
   merge LEFT RIGHT       move every key RIGHT holds to LEFT, next below it
 
 Each RANGE is a whole number from 1. The ranges' tables are in the schema
-NAME, RANGES unless --schema names another. The connection options are
-turborel's: turborel --help tells them. The node they name may be any node
-of the cluster. Each range is reached at the node that writes it, over TLS
-and proved as the options say, each node verified for its own host. A split
-or merge cut off is finished by running it again. The program exits with 0
-if the command succeeded and 1 if it failed.";
+NAME, RANGES unless --schema names another. A split or merge copies rows
+in batches of N bytes, 262144 unless --batch-bytes names from 1 to
+4194304; a larger batch moves keys in fewer statements, and a smaller one
+holds back steps on the keys moved for less time. A step held back by
+another waits as long as --connect-timeout says, or 30 seconds. The
+connection options are turborel's: turborel --help tells them. The node
+they name may be any node of the cluster. Each range is reached at the
+node that writes it, over TLS and proved as the options say, each node
+verified for its own host. A split or merge cut off is finished by running
+it again. The program exits with 0 if the command succeeded and 1 if it
+failed.";
 
-/// How long a transaction's record left pending by the command is kept
-/// before another client may end it.
-const DEADLINE: Duration = Duration::from_secs(30);
+/// \[DESIGN\] How long the command's steps wait on others, and how long a
+/// transaction's record it left pending is kept, its connect timeout,
+/// or `CONNECT_WITHIN` if it has none (RULES.md D3924). The command begins
+/// no transaction over ranges, so the wait is the deadline's only use. A
+/// step of a move waits on a transaction that read the bounds it changes,
+/// and the command's user waits for it as for a connection, as long as a
+/// person waits for an answer.
+pub fn wait_of(options: &Options) -> Duration {
+    options.timeouts.connect.unwrap_or(CONNECT_WITHIN)
+}
 
 /// A command of `turborel range`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,8 +82,19 @@ pub struct Invocation {
     pub options: Options,
     /// The schema of the ranges' tables.
     pub schema: String,
+    /// The bytes of rows a move copies in one statement.
+    pub batch_bytes: usize,
     /// The command.
     pub command: Move,
+}
+
+/// The options of `turborel range` its own, beside the connection's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Own {
+    /// The schema of the ranges' tables, `--schema NAME`.
+    pub schema: String,
+    /// The bytes of rows a move copies in one statement, `--batch-bytes N`.
+    pub batch_bytes: usize,
 }
 
 /// The range `text` names, a whole number from 1.
@@ -74,34 +103,42 @@ fn range(text: Option<&String>) -> Result<u64, String> {
     text.parse().ok().filter(|&n| n > 0).ok_or_else(|| format!("{text} is no range: a range is a whole number from 1"))
 }
 
-/// The schema `--schema NAME` names among `args`, wherever it is, or
-/// RANGES, and the words beside it.
+/// The bytes of a move's batch `text` names, from 1 to `MOST_BATCH_BYTES`.
+fn batch_bytes(text: &str) -> Result<usize, String> {
+    let wrong = || format!("--batch-bytes takes a whole number from 1 to {MOST_BATCH_BYTES}, not {text}");
+    let bytes: usize = text.parse().map_err(|_| wrong())?;
+    if (1..=MOST_BATCH_BYTES).contains(&bytes) { Ok(bytes) } else { Err(wrong()) }
+}
+
+/// The options `--schema NAME` and `--batch-bytes N` name among `args`,
+/// wherever they are, or RANGES and `DEFAULT_BATCH_BYTES`, and the words
+/// beside them.
 ///
 /// # Errors
 ///
-/// `--schema` is given no value.
-pub fn schema(args: &[String]) -> Result<(String, Vec<String>), String> {
-    let mut schema = SCHEMA_DEFAULT.to_owned();
+/// An option is given no value, or `--batch-bytes` one out of its range.
+pub fn own(args: &[String]) -> Result<(Own, Vec<String>), String> {
+    let mut own = Own { schema: SCHEMA_DEFAULT.to_owned(), batch_bytes: DEFAULT_BATCH_BYTES };
     let mut others = Vec::new();
     let mut rest = args.iter();
     while let Some(word) = rest.next() {
-        if word == "--schema" {
-            rest.next().ok_or("--schema needs a value")?.clone_into(&mut schema);
-        } else {
-            others.push(word.clone());
+        match word.as_str() {
+            "--schema" => rest.next().ok_or("--schema needs a value")?.clone_into(&mut own.schema),
+            "--batch-bytes" => own.batch_bytes = batch_bytes(rest.next().ok_or("--batch-bytes needs a value")?)?,
+            _ => others.push(word.clone()),
         }
     }
-    Ok((schema, others))
+    Ok((own, others))
 }
 
 impl Invocation {
-    /// The command `words` name, its ranges' tables in `schema`, in the
-    /// connection `options` open.
+    /// The command `words` name, its ranges' tables in `own`'s schema and
+    /// its batches of `own`'s bytes, in the connection `options` open.
     ///
     /// # Errors
     ///
     /// The words name no command, or not as it is written.
-    pub fn new(options: Options, schema: String, words: &[String]) -> Result<Invocation, String> {
+    pub fn new(options: Options, own: Own, words: &[String]) -> Result<Invocation, String> {
         let (name, args) = words.split_first().map_or(("", &[][..]), |(name, args)| (name.as_str(), args));
         let at = |n: usize| args.get(n);
         let command = match name {
@@ -123,7 +160,7 @@ impl Invocation {
         if args.len() != wanted {
             return Err(format!("{name} takes {wanted} words after it, not {}", args.len()));
         }
-        Ok(Invocation { options, schema, command })
+        Ok(Invocation { options, schema: own.schema, batch_bytes: own.batch_bytes, command })
     }
 }
 
@@ -181,10 +218,16 @@ pub fn connect(options: &Options, typed: impl FnOnce() -> std::io::Result<String
 }
 
 /// \[EXTENSION\] The ranges client whose tables are in `schema`, reaching
-/// each range by `connect`. It routes no key, as moves name their ranges.
-pub fn client(connect: Connect, schema: &str) -> Ranges {
+/// each range by `connect`, its steps waiting `wait` on others, its moves
+/// copying `batch_bytes` at a time. It routes no key, as moves name their
+/// ranges.
+///
+/// # Errors
+///
+/// `batch_bytes` is 0 or past `MOST_BATCH_BYTES`.
+pub fn client(connect: Connect, schema: &str, (wait, batch_bytes): (Duration, usize)) -> Result<Ranges, String> {
     let route: Route = Arc::new(|_: &str| 1);
-    Ranges::new(connect, route, schema, (u64::from(std::process::id()), DEADLINE))
+    Ranges::new(connect, route, schema, (u64::from(std::process::id()), wait)).batched(batch_bytes).map_err(|e| e.to_string())
 }
 
 /// The word of `state`.
