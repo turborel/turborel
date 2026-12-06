@@ -2,11 +2,21 @@
 //! D31, D1090). A group's header, read from its pages, is kept while it
 //! was read recently, so a group a query reads again is not read again.
 //! The headers of a store's tables together take at most the bytes its
-//! setting says (`COLUMNSTORE.HEADER_CACHE_BYTES`, by default
-//! `BUDGET_SHARE` of the memory budget), as `Group::bytes` reckons them.
-//! What it holds is reserved of the database's memory budget, a `CHUNK` at
-//! a time. A header the budget has no room for is read each time it is
-//! needed.
+//! setting says (`COLUMNSTORE.HEADER_CACHE_BYTES`), as `Group::bytes`
+//! reckons them. What it holds is reserved of the database's memory
+//! budget, a `CHUNK` at a time. A header the budget has no room for is
+//! read each time it is needed.
+//!
+//! \[DESIGN\] (RULES.md D3856) By default it is bound by nothing but the
+//! budget. What a store's headers need is the groups its queries read
+//! times the columns read of each times a column's bytes in a header
+//! (`Group::bytes`), which a fixed share of the budget fits only by
+//! chance. A share too small for the headers a set of queries reads makes
+//! each query read again those another pushed out. So the cache holds
+//! what its reads ask, within the budget, as a holder that yields
+//! (`memory::Yields`, RULES.md D3858). A reservation the budget would
+//! refuse first takes back headers, those not read lately first, as the
+//! cache gives them up itself.
 //!
 //! A header held is kept in its group's own `Slot`, which the group's
 //! entry of its table's directory holds. So reading one held takes no lock
@@ -24,22 +34,17 @@ use crate::disk::buffer::FileId;
 use crate::disk::pager::PageId;
 use crate::error::Result;
 use crate::hash::xxhash::Xxh3Map;
-use crate::memory::{MemoryBudget, Reservation};
+use crate::memory::{MemoryBudget, Reservation, Yields};
 use crate::settings::{Definition, Effect, Kind, SeenBy};
 use crate::sync::{lock_builtin, read};
 use crate::value::{Decimal, Value};
 
-/// \[DESIGN\] The most bytes of headers a store holds beside a budget of
-/// the default size. 16 MiB holds the headers of about 90 groups of 65,536
-/// rows of sixteen columns.
+/// \[DESIGN\] The most bytes of headers a cache holds until it is given a
+/// budget (`use_budget`), as a table opened alone has none, and its bound
+/// is that budget's (RULES.md D3856).
 pub const HEADER_CACHE_BYTES: usize = 16 << 20;
-/// \[DESIGN\] The share of the memory budget a store's headers take at
-/// most by default, as a divisor. `HEADER_CACHE_BYTES` is a 64th of the
-/// default budget (`memory::DEFAULT_BUDGET`), and a database given more
-/// memory holds the headers of as much more data (RULES.md D1090).
-pub const BUDGET_SHARE: usize = 64;
-/// The value of the setting that says the bound is `BUDGET_SHARE` of the
-/// budget.
+/// The value of the setting that says the bound is the budget's, the
+/// headers held as a holder that yields (RULES.md D3856, D3858).
 const BY_BUDGET: i128 = -1;
 /// \[DESIGN\] The name of the setting of the most bytes of headers a store
 /// holds, under the store's own name (RULES.md D36).
@@ -63,18 +68,19 @@ pub fn declared(store: &str) -> Definition {
         effect: Effect::Statement,
         doc: "The bytes of the headers of frozen row groups the column store holds in memory at most, of its tables together, \
               reserved of MEMORY.BUDGET_BYTES as they are held. Zero means none, each read as it is needed, and -1 \
-              means a 64th of MEMORY.BUDGET_BYTES."
+              means as many as MEMORY.BUDGET_BYTES has room for, given back first when other work needs the memory."
             .to_owned(),
         seen_by: SeenBy::Everyone,
     }
 }
 
 /// The most bytes of headers a store holds, given its setting `said` and a
-/// memory budget of `budget` bytes. It is what the setting says, or
-/// `BUDGET_SHARE` of the budget if the setting is -1.
+/// memory budget of `budget` bytes. It is what the setting says, or the
+/// whole budget if the setting is -1, within which the headers give back
+/// what other work needs (RULES.md D3856).
 pub fn bound(said: i128, budget: usize) -> usize {
     if said < 0 {
-        return budget.checked_div(BUDGET_SHARE).unwrap_or(0);
+        return budget;
     }
     usize::try_from(said).unwrap_or(usize::MAX)
 }
@@ -174,9 +180,12 @@ impl HeaderCache {
         while headers.bytes > most && headers.oldest() {}
     }
 
-    /// Makes `budget` the one what it holds is reserved of. It is replaced
-    /// whole, as a slot's header is (`Slot::set`).
-    pub fn use_budget(&self, budget: Arc<MemoryBudget>) {
+    /// Makes `budget` the one what it holds is reserved of, and registers
+    /// it there as a holder that yields (RULES.md D3856, D3858). It is
+    /// replaced whole, as a slot's header is (`Slot::set`).
+    pub fn use_budget(self: &Arc<Self>, budget: Arc<MemoryBudget>) {
+        let yielding: Arc<dyn Yields> = Arc::clone(self) as Arc<dyn Yields>;
+        budget.register_yielding(Arc::downgrade(&yielding));
         *self.budget.write().unwrap_or_else(PoisonError::into_inner) = Some(budget);
         self.budget.clear_poison();
     }
@@ -225,6 +234,20 @@ impl HeaderCache {
     pub fn held(&self) -> (usize, usize) {
         let headers = lock_builtin(&self.headers);
         (headers.bytes, headers.by_page.len())
+    }
+}
+
+impl Yields for HeaderCache {
+    /// \[DESIGN\] (RULES.md D3856) Gives up headers, those not read lately
+    /// first, until `bytes` of the budget are given back or none is held.
+    /// A cache whose lock is held, as it reserves for a header on this
+    /// thread or another, gives back none, so a reservation it makes never
+    /// waits on itself.
+    fn give_back(&self, bytes: usize) -> usize {
+        let Ok(mut headers) = self.headers.try_lock() else { return 0 };
+        let before = headers.reserved_bytes();
+        while before.saturating_sub(headers.reserved_bytes()) < bytes && headers.oldest() {}
+        before.saturating_sub(headers.reserved_bytes())
     }
 }
 
@@ -354,7 +377,7 @@ mod tests {
     /// lowered gives up headers until the cache holds no more, and bounds
     /// those put after. Raised, it holds more again, and 0 holds none. Its
     /// setting is named under the store's name. It says its bytes, or a
-    /// 64th of the memory budget if -1.
+    /// whole memory budget if -1 (D3856).
     #[test]
     fn a_bound_changed_takes_effect_at_once() {
         let size = group(0).bytes();
@@ -376,8 +399,8 @@ mod tests {
         assert_eq!(setting_name("columnstore"), "COLUMNSTORE.HEADER_CACHE_BYTES");
         assert_eq!(bound(4096, 1 << 30), 4096);
         assert_eq!(bound(0, 1 << 30), 0);
-        assert_eq!(bound(-1, 1 << 30), HEADER_CACHE_BYTES, "of the default budget");
-        assert_eq!(bound(-1, 64_usize << 30_u32), 1_usize << 30_u32);
+        assert_eq!(bound(-1, 1 << 30), 1 << 30, "the budget's");
+        assert_eq!(bound(-1, 64_usize << 30_u32), 64_usize << 30_u32);
     }
 
     /// Verifies: [DESIGN] RULES.md D31, D38, headers held. What the cache
@@ -387,7 +410,7 @@ mod tests {
     #[test]
     fn headers_are_reserved_of_the_budget() {
         let budget = MemoryBudget::new(CHUNK.saturating_mul(4));
-        let (cache, slots) = (HeaderCache::new(HEADER_CACHE_BYTES), slots());
+        let (cache, slots) = (Arc::new(HeaderCache::new(HEADER_CACHE_BYTES)), slots());
         cache.use_budget(Arc::clone(&budget));
         put(&cache, &slots, 1);
         assert_eq!(budget.reserved(), CHUNK, "a chunk");
@@ -397,6 +420,30 @@ mod tests {
         put(&cache, &slots, 2);
         assert_eq!(cache.held(), (0, 0), "no room in the budget");
         assert!(slots[2].peek().unwrap().is_none());
+    }
+
+    /// Verifies: [DESIGN] RULES.md D3856, D3858, headers held. A
+    /// reservation the budget would refuse takes back the headers the
+    /// cache holds, those read longest ago first, and is granted. A cache
+    /// whose own lock is held gives back none and does not wait.
+    #[test]
+    fn headers_give_back_what_a_reservation_lacks() {
+        let budget = MemoryBudget::new(CHUNK.saturating_mul(4));
+        let (cache, slots) = (Arc::new(HeaderCache::new(CHUNK.saturating_mul(2))), slots());
+        cache.use_budget(Arc::clone(&budget));
+        for page in 0..10_u64 {
+            put(&cache, &slots, page);
+        }
+        let held = budget.reserved();
+        assert!(held >= CHUNK, "headers reserved");
+        let busy = cache.headers.lock().unwrap();
+        assert_eq!(cache.give_back(CHUNK), 0, "busy");
+        drop(busy);
+        let sort = budget.reserve(CHUNK.saturating_mul(4).saturating_sub(held).saturating_add(1), "a sort").unwrap();
+        assert!(budget.reserved() <= CHUNK.saturating_mul(4), "within the limit");
+        assert!(cache.held().0 < held, "headers given back");
+        assert!(slots[0].peek().unwrap().is_none(), "the one read longest ago first");
+        drop(sort);
     }
 
     /// Verifies: [DESIGN] RULES.md R-ERR-4, D1090, headers held. A slot a

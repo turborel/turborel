@@ -1535,6 +1535,7 @@ as the core of its verification approach (§8).
 | D3832 | A statement waiting for a lock gives its worker's permit up and takes it again after, so waiters as many as the workers never leave the holder without one to end its transaction |
 | D3851 | Each morsel finds the groups of frozen rows it reads by binary search of the directory, not by a filter of every group |
 | D3855 | A group's header read for some columns holds their imprint edges and sketches alone, the others passed over undecoded |
+| D3856 | The column store's headers are bound by the memory budget alone by default, and give back first what a refused reservation lacks |
 | D3858 | A reservation the memory limit refuses asks the caches registered as yielding to give back what it is short of, and is tried once more |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
@@ -22596,10 +22597,10 @@ over, so the headers read lately stay. The order is not exactly by last
 read, which would cost the shared ordered tree.
 
 COLUMNSTORE.HEADER_CACHE_BYTES is -1 by default, which bounds the cache
-at a 64th of MEMORY.BUDGET_BYTES (`BUDGET_SHARE`). That is 16 MiB of the
-default budget of 1 GiB (`HEADER_CACHE_BYTES`), and a database given
-more memory holds the headers of as much more data. A value of 0 or
-more is the bound in bytes. What the cache holds is reserved of the
+by MEMORY.BUDGET_BYTES alone, its headers given back first when other
+work needs the memory (D3856). A value of 0 or more is the bound in
+bytes. A cache made with no budget, as a table opened alone, holds 16
+MiB (`HEADER_CACHE_BYTES`). What the cache holds is reserved of the
 budget (D38). A header is counted by the bytes it takes in memory, its
 structures, its zones' bounds, its columns' lengths lanes, its imprint
 edges' values, its sketches and its tables of symbols, each table once
@@ -28905,8 +28906,8 @@ whole headers. The listing of a table's bytes by column
 column, as it tells every column's chunks.
 
 Of a table of a hundred columns and many groups the whole headers
-together pass the cache's bound, by default a 64th of the memory budget
-(`BUDGET_SHARE`). Holding
+together may pass what the cache holds, the room its budget has (D3856).
+Holding
 each header whole as a scan holds what it reads, the listing would give
 up the headers the scans held, group after group, to hold whole ones it
 would not read again. The scans after it would read their headers again.
@@ -46072,6 +46073,34 @@ column not read lacks, so an empty edge list is never taken for a column
 without imprints. A header read for every column, as a group's pages, its
 summary and its rewriting read it, holds every column's edges as before.
 The format does not change.
+
+#### D3856. The column store's headers are bound by the memory budget alone by default, and give back first what a refused reservation lacks
+
+The cache of headers was bound by default to a 64th of the memory budget
+(D1090). What a store's headers need is the groups its queries read,
+times the columns read of each, times a column's bytes in a header
+(`Group::bytes`). A fixed share fits that only by chance. A table of a
+hundred million rows loaded in groups of ten thousand rows has ten
+thousand headers, and a set of queries reading a few columns each needs
+more of them than a 64th of a large budget held. Each query then read
+again the headers the ones before had pushed out, and a short query run
+after the others took several times what it took alone.
+
+So COLUMNSTORE.HEADER_CACHE_BYTES of -1, the default, bounds the cache
+by the budget alone (`cache::bound`), and the cache registers with the
+budget as a holder that yields (D3858). It holds the headers its reads
+ask while the budget has room. A reservation the budget would refuse,
+of a grant, a spill area, a pool or another cache, first takes back
+headers, those not read lately first, as the cache gives them up itself
+(`HeaderCache::give_back`). This is the broker of a self-tuning memory
+manager, which moves memory from caches to the consumers that need it
+(Storm, Garcia-Arellano, Lightstone, Diao and Surendra, "Adaptive
+Self-tuning Memory in DB2", VLDB 2006). The cache reserves of the budget
+while it holds its own lock, so a request for it to give back that
+finds the lock held gives back none and does not wait. A bound of 0 or
+more set stands as before. A cache with no budget, as a table opened
+alone, holds 16 MiB (`HEADER_CACHE_BYTES`).
+
 #### D3858. A reservation the memory limit refuses asks the caches registered as yielding to give back what it is short of, and is tried once more
 
 The caches of a database reserve their memory of its budget (D38) as

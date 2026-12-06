@@ -106,9 +106,11 @@ link hears what the asker says (D1514).
 ## 10.3 The memory budget
 
 Each database has one memory budget, MEMORY.BUDGET_BYTES (D38). Its
-caches, operators' grants and spill areas reserve shares of it, and a
-reservation that would pass it is refused, as is a page wanted from a
-pool with every frame held. A server must bound its memory, and one
+caches, operators' grants and spill areas reserve shares of it. A
+reservation that would pass it first asks the caches registered as
+yielding, as the column store's headers are, to give back what it is
+short of (D3858, D3856), and is refused if they cannot, as is a page
+wanted from a pool with every frame held. A server must bound its memory, and one
 budget over every cache bounds it without tying plug-ins to one page
 cache. Plug-ins are given the budget as they are registered, so their
 caches draw on the same limit. INFORMATION_SCHEMA.MEMORY_RESERVATIONS
