@@ -26,9 +26,9 @@ mod seen_by;
 mod spread;
 mod started;
 mod storage;
-mod zone;
 mod vector;
 mod words;
+mod zone;
 
 use std::collections::HashMap;
 use std::sync::Arc;
