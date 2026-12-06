@@ -9,9 +9,16 @@
 //! (RULES.md D1519). A morsel failed is released to the member as it is
 //! heard, so the member's run, which leads only so far past the morsels
 //! released, goes on past it (RULES.md D1514).
+//!
+//! \[EXTENSION\] Each message taken in tells the scan's count the bytes the
+//! member sent so far and the time from the feed's start, which
+//! STATEMENT_PROGRESS shows of the member (RULES.md D3575). It is told on
+//! the feeder's own thread, once a message, which holds a batch of rows,
+//! not once a row.
 
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, PoisonError};
+use std::time::Instant;
 
 use super::{LOOK, OPENED, Shared, Slot};
 use crate::parts::Spreader;
@@ -34,6 +41,7 @@ pub(super) fn feed(shared: &Arc<Shared>, i: usize, spreader: &dyn Spreader, open
     if link.send(Message::Open(open).encode()).is_err() {
         return shared.lose(i);
     }
+    let (began, mut moved) = (Instant::now(), 0_u64);
     while shared.waits_on(i) {
         // The part dropped ends the feed.
         if shared.ended.load(Ordering::Acquire) {
@@ -41,7 +49,11 @@ pub(super) fn feed(shared: &Arc<Shared>, i: usize, spreader: &dyn Spreader, open
         }
         let message = match link.recv(LOOK) {
             Ok(None) => continue,
-            Ok(Some(bytes)) => Message::decode_with(&bytes, &shared.types),
+            Ok(Some(bytes)) => {
+                moved = moved.saturating_add(u64::try_from(bytes.len()).unwrap_or(u64::MAX));
+                shared.moved(fed.member.id, began, moved);
+                Message::decode_with(&bytes, &shared.types)
+            }
             Err(e) => Err(e),
         };
         let kept = message.is_ok_and(|m| shared.heard(i, m));
@@ -55,6 +67,15 @@ pub(super) fn feed(shared: &Arc<Shared>, i: usize, spreader: &dyn Spreader, open
 }
 
 impl Shared {
+    /// Tells the scan's count that the feed of `member`, begun at `began`,
+    /// has taken in `bytes` bytes by now (RULES.md D3575).
+    fn moved(&self, member: u32, began: Instant, bytes: u64) {
+        if let Some(watching) = self.watch.counted() {
+            let micros = u64::try_from(began.elapsed().as_micros()).unwrap_or(u64::MAX);
+            watching.member_moved(u64::from(member), (micros, bytes));
+        }
+    }
+
     /// Whether a morsel placed on the member of place `i` is still to be
     /// given back by it.
     fn waits_on(&self, i: usize) -> bool {

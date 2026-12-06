@@ -369,6 +369,17 @@ pub enum Event {
         /// Why, as the client was told.
         message: String,
     },
+    /// \[EXTENSION\] A client logged in as `user`, told only while the node
+    /// setting SERVER.LOGIN_EVENTS is ON (RULES.md D3571). It is for an
+    /// audit of who connected, and never carries what the client proved by.
+    Login {
+        /// The authorization identifier it logged in as.
+        user: String,
+        /// Who, as an address or `local`.
+        peer: String,
+        /// The mechanism of authentication it used.
+        mechanism: String,
+    },
     /// \[DESIGN\] Connections refused past SERVER.MAX_CONNECTIONS. Told at
     /// most once a minute.
     ConnectionsRefused {
@@ -508,7 +519,8 @@ impl Event {
             | Event::Registered { .. }
             | Event::Listening { .. }
             | Event::Stopping { .. }
-            | Event::TlsReloaded { .. } => Level::Info,
+            | Event::TlsReloaded { .. }
+            | Event::Login { .. } => Level::Info,
         }
     }
 
