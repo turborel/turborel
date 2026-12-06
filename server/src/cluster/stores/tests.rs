@@ -217,9 +217,9 @@ fn ranges_are_together_only_in_one_store() {
     assert!(!stores.together(1, 2).unwrap());
     assert!(!stores.together(2, 3).unwrap());
     assert!(!stores.together(9, 30).unwrap(), "range 9 apart from range 30's store");
-    let (stores, known) = retaken();
-    assert!(stores.together(4, 9).unwrap(), "range 4 placed in the default, range 9 not yet");
-    assert!(stores.retaken("2,5=memory:b; 3,9=memory:c", &known).unwrap(), "range 9, never placed, moves");
-    assert!(stores.together(3, 9).unwrap());
-    assert!(!stores.together(4, 9).unwrap());
+    let (anew, known) = retaken();
+    assert!(anew.together(4, 9).unwrap(), "range 4 placed in the default, range 9 not yet");
+    assert!(anew.retaken("2,5=memory:b; 3,9=memory:c", &known).unwrap(), "range 9, never placed, moves");
+    assert!(anew.together(3, 9).unwrap());
+    assert!(!anew.together(4, 9).unwrap());
 }
