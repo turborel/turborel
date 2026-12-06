@@ -129,9 +129,15 @@ impl<E: Engine> VectorIndex<E> {
 /// area.
 const INSERT_RUN: usize = 4_096;
 
-/// \[DESIGN\] How many vectors a build keeps to spot-check its metric on
-/// (R8.3). The check measures every triple, so it stays small.
-const SPOT_SAMPLE: usize = 8;
+/// \[DESIGN\] (RULES.md D3934) How many vectors a build keeps to
+/// spot-check its metric on (R8.3). A metric that breaks a declared
+/// property on a tenth of the pairs of vectors passes a check of p pairs
+/// with odds 0.9^p, which is at most one in twenty from p = 29 on, the
+/// rule of three (Hanley and Lippman-Hand, "If nothing goes wrong, is
+/// everything all right?", JAMA 1983). Nine vectors make 36 pairs, and
+/// eight only 28. The check measures every triple, 729 of nine, so it
+/// stays small.
+const SPOT_SAMPLE: usize = 9;
 
 /// Keeps the vector of `key` in `sample`, while it holds fewer than
 /// `SPOT_SAMPLE`.
@@ -140,5 +146,26 @@ pub(super) fn kept(key: &Key, sample: &mut Vec<Value>) {
         && let Some(value) = key.0.first().filter(|v| !v.is_null())
     {
         sample.push(value.clone());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SPOT_SAMPLE;
+
+    /// The odds that a check of the pairs of `n` vectors misses a metric
+    /// broken on a tenth of pairs.
+    fn missed(n: usize) -> f64 {
+        let pairs = n.saturating_mul(n.saturating_sub(1)).checked_div(2).unwrap();
+        0.9_f64.powi(i32::try_from(pairs).unwrap())
+    }
+
+    /// Verifies: [DESIGN] RULES.md D3934 (R8.3). `SPOT_SAMPLE` is the
+    /// fewest vectors whose pairs miss a metric broken on a tenth of them
+    /// at most one time in twenty.
+    #[test]
+    fn the_spot_sample_is_the_fewest_that_find_a_tenth_broken() {
+        assert!(missed(SPOT_SAMPLE) <= 0.05_f64, "{}", missed(SPOT_SAMPLE));
+        assert!(missed(SPOT_SAMPLE.saturating_sub(1)) > 0.05_f64);
     }
 }

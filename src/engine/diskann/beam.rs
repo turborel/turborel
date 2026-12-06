@@ -31,8 +31,12 @@ use crate::vector::kernels::squared_norm;
 
 /// A percentage's whole.
 const PERCENT: usize = 100;
-/// Doublings of the list a filtered or range search makes at most.
-pub(crate) const MOST_ROUNDS: u32 = 16;
+/// \[DESIGN\] (RULES.md D3932) Rounds a filtered or range search makes at
+/// most, its list doubled each. A node is numbered by a `u32`, so a list
+/// of one doubled 32 times holds every node, and the round after finds
+/// fewer than its list and ends. So the bound (R-CF-6) never ends a search
+/// before it could have read every node, however selective its filter.
+pub(crate) const MOST_ROUNDS: u32 = u32::BITS + 1;
 
 /// \[EXTENSION\] What a search asks for.
 #[derive(Clone, Copy, Default)]
