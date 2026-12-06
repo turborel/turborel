@@ -228,7 +228,7 @@ its attribute `range`. Whether the node writes that range is asked of
 its writer as it stands, not of the role its settings started it in
 (D4100). A compute node and a standby that took its range each have a
 writer, whose restorer the database holds, and the restorer tells the
-range the writer writes now (`Database::written_range`), none while it
+range the writer writes as it stands (`Database::written_range`), none while it
 restores the range or once another writer fenced it. A node whose
 writer writes the range serves the connection. Any other asks the
 log nodes for the range's claim, by STATUS, which any node's certificate
