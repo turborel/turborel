@@ -3,10 +3,9 @@
 //! constraints, periods, versioning, partitions, engine and options, and
 //! WITH DATA its rows, foreign keys added after them.
 
-use turborel::db::Database;
+use turborel::db::{Database, Session};
 
 use super::{OWNER, owned, remade, same, script, script_rows};
-use crate::common::committed_each;
 
 /// The tables of the round trip, of every kind the family writes.
 const TABLES: [&str; 12] = [
@@ -50,6 +49,15 @@ const ROWS: [&str; 6] = [
     "INSERT INTO S.B VALUES (1, 1)",
     "INSERT INTO S.LIMITED VALUES (1)",
 ];
+
+/// Runs `sql` in `s` in order, each by `Session::direct` as a script's
+/// statements are, and commits.
+fn committed_each(s: &Session, sql: &[&str]) {
+    for one in sql {
+        s.direct(one).unwrap_or_else(|e| panic!("{one}: {e}"));
+    }
+    s.commit().unwrap();
+}
 
 /// A database of `TABLES` holding `ROWS`.
 fn made() -> Database {
