@@ -1,31 +1,41 @@
 //! A cluster CLOSED to certificates naming no role, the default (RULES.md
 //! D3760, D3761), doing what an OPEN one does: any node finds the writer of
 //! a range its certificate does not bind, to send a client on to it
-//! (D3880), a page node seeds a range from a backup (D3881), and a page
-//! node claims a range its writer ordered restored, and no other (D3750).
+//! (D3880), a standby that took its range serves a client naming it and
+//! every node sends one there (D4100), a page node seeds a range from a
+//! backup (D3881), and a page node claims a range its writer ordered
+//! restored, and no other (D3750).
 
 use std::collections::BTreeMap;
+use std::net::TcpStream;
 use std::sync::Arc;
 use std::time::Duration;
 
 use turborel::backup::DirectoryTarget;
 use turborel::backup::seed::RecoveryTarget;
-use turborel::db::OpenOptions;
+use turborel::db::{Database, OpenOptions};
 use turborel::disk::io::FileSystem;
 use turborel::disk::memory::MemoryFileSystem;
+use turborel_client::connection::{Connection, Trust};
+use turborel_client::settings::Settings;
+use turborel_client::told::Offer;
 use turborel_replication::service::{Answer, Refusal, Request};
 use turborel_replication::{Lsn, ReplicaId};
 use turborel_test_support::Scratch;
 use turborel_test_support::database::rows;
+use turborel_test_support::server::{Running, start_at};
 use turborel_test_support::tls::{Pki, pki};
 
 use super::super::client::LogClient;
+use super::super::compute::{ComputeConfig, ComputeNode};
+use super::super::follower::{FollowConfig, FollowerNode};
 use super::super::logs::LogNode;
 use super::super::pages::{PageNode, PagesConfig, RangeSeed};
 use super::super::roles::ordered;
 use super::super::routing::writer_of;
 use super::super::stores::RangeStores;
 use super::certified::log_node;
+use super::nodes::compute_config;
 use super::roled::{answer, presenting};
 use super::seeded::source;
 use super::{eventually, listening_at, node_ports};
@@ -117,15 +127,132 @@ fn a_closed_node_finds_the_writer_of_a_range_it_is_not_bound_to() {
     }
 }
 
+/// A database presenting `authority`'s certificate as `name`, naming
+/// `uris`, CLOSED, its settings making it a node of `role` of `ranges`
+/// over the log nodes `nodes`.
+fn closed_node(
+    authority: &Pki,
+    (name, uris): (&str, &[&str]),
+    (role, ranges): (&str, &str),
+    nodes: &BTreeMap<ReplicaId, String>,
+) -> Database {
+    let db = presenting(authority, name, uris, CLOSED);
+    let listed: Vec<String> = nodes.iter().map(|(id, at)| format!("{}={at}", id.0)).collect();
+    for (setting, value) in [(ROLE, role), (RANGES, ranges), (LOG_NODES, listed.join(",").as_str())] {
+        db.set_setting(setting, &turborel::value::Value::Char(value.into())).unwrap();
+    }
+    db
+}
+
+/// A server of `db` listening at 127.0.0.1:`port`, and that address.
+fn served(db: &Database, port: u16) -> (Running, String) {
+    let address = listening_at(&format!("127.0.0.1:{port}"));
+    let running = start_at(db, port);
+    assert_eq!(running.address.port(), port, "the server listens where its claim tells clients");
+    (running, address)
+}
+
+/// What a client naming range 1, connected to `address`, does: the
+/// SQLSTATE of its refusal or of its statement's failure, with the address
+/// a refusal sends it to, or none if it is served and commits row `n` into
+/// APP.L there.
+fn named(address: &str, n: i64) -> Option<(String, Option<String>)> {
+    let stream = TcpStream::connect(address).unwrap();
+    let mut served = match Connection::open_offering(stream, ("APP", &mut Trust), Offer::default().range(1)) {
+        Ok(served) => served,
+        Err(refused) => return Some((refused.sqlstate.clone(), refused.diagnostics.as_ref().and_then(|told| told.detail.clone()))),
+    };
+    let committed = served.query(&format!("INSERT INTO L VALUES ({n})")).and_then(|_| served.query("COMMIT"));
+    committed.err().map(|failed| (failed.sqlstate, None))
+}
+
+/// A client naming range 1 told `address` alone commits row `n` into
+/// APP.L, sent on to the range's writer as the node at `address` says.
+fn sent_on(address: &str, n: i64) {
+    let settings = Settings::from_uri(&format!("turborel://APP@{address}/?range=1&tls_mode=disable")).unwrap();
+    let mut served = settings.connect().unwrap();
+    served.query(&format!("INSERT INTO L VALUES ({n})")).unwrap();
+    served.query("COMMIT").unwrap();
+}
+
+/// Verifies: [EXTENSION] RULES.md D3610, D3743, D4100. Three log nodes and
+/// a page node CLOSED, a compute node A writing range 1, a standby
+/// follower S of range 1 whose certificate names the roles follower and
+/// compute, and a compute node C3 of range 3, each serving clients at the
+/// address its claim would tell. A client naming range 1 told C3 is sent
+/// on to A and served there, and so is one told S, which S refuses with
+/// SQLSTATE 08T03 naming A. A is lost: its node and its server stop. S
+/// takes the range, and from then on serves a client naming range 1
+/// itself, and C3 sends one on to S, which serves it. Each commits a row,
+/// and S holds every row.
+///
+/// Regression test (R-TEST-7). A node decided whether it wrote a range by
+/// the role its settings started it in, so a standby that took its range
+/// still answered as a follower does, sending a client naming the range
+/// to the range's writer, itself, until the client's sends were spent.
+#[test]
+fn a_standby_that_took_its_range_serves_a_client_naming_it() {
+    let scratch = Scratch::new("closed_standby");
+    let authority = pki("closed-standby");
+    let runtime = crate::runtime::runtime(Some(2)).unwrap();
+    let (logs, nodes) = closed_logs(&scratch, &runtime, &authority);
+    let ports = node_ports(4);
+    let listen = listening_at(&format!("localhost:{}", ports[0]));
+    let pages = closed_page_node(&scratch, runtime.handle(), &authority, (&listen, &nodes), None);
+    assert!(eventually(|| pages.replayed(1).is_some()), "range 1 is opened: {:?}", pages.failure(1));
+    let config = |port: u16| ComputeConfig { address: format!("127.0.0.1:{port}"), ..compute_config(1, &nodes, &listen) };
+
+    let a_db = closed_node(&authority, ("writer", &["turborel:role:compute", "turborel:range:1"]), ("COMPUTE", "1"), &nodes);
+    let a = ComputeNode::start(&a_db, &config(ports[1])).unwrap();
+    a_db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE L (N INTEGER NOT NULL PRIMARY KEY)").unwrap();
+    let (a_server, a_at) = served(&a_db, ports[1]);
+    let standing_by = ["turborel:role:follower", "turborel:role:compute", "turborel:range:1"];
+    let s_db = closed_node(&authority, ("standby", &standing_by), ("FOLLOWER", "1"), &nodes);
+    let follow = FollowConfig { listen: None, standby: true };
+    let s = FollowerNode::start(&s_db, &config(ports[2]), (&follow, Some(runtime.handle()))).unwrap();
+    let (s_server, s_at) = served(&s_db, ports[2]);
+    let c3_db = closed_node(&authority, ("other", &["turborel:role:compute", "turborel:range:3"]), ("COMPUTE", "3"), &nodes);
+    let (c3_server, c3_at) = served(&c3_db, ports[3]);
+
+    sent_on(&c3_at, 1);
+    assert_eq!(rows(&a_db.session("APP"), "SELECT N FROM L").unwrap(), ["1"], "C3 sends the client on to A");
+    assert_eq!(named(&s_at, 0), Some(("08T03".to_owned(), Some(a_at.clone()))), "S, standing by, sends the client on to A");
+    assert!(s.epoch().is_none(), "S stands by while A is heard");
+
+    a.stop();
+    a_server.stop();
+    assert!(eventually(|| s.epoch().is_some()), "S takes range 1");
+    let mut told = None;
+    assert!(
+        eventually(|| {
+            told = named(&s_at, 2);
+            told.is_none()
+        }),
+        "S serves a client naming range 1: {told:?}"
+    );
+    sent_on(&c3_at, 3);
+    assert_eq!(rows(&s_db.session("APP"), "SELECT N FROM L ORDER BY N").unwrap(), ["1", "2", "3"], "S takes the writes");
+
+    c3_server.stop();
+    s_server.stop();
+    s.stop();
+    drop(s_db.close());
+    drop(a_db.close());
+    pages.stop();
+    for node in &logs {
+        node.stop();
+    }
+}
+
 /// A page node keeping range 1 at `listen` over the log nodes `nodes`,
 /// CLOSED, its certificate of role pages bound to range 1, the range made
-/// new seeded as `seed` says.
-fn seeding_page_node(
+/// new seeded as `seed` says, if it says.
+fn closed_page_node(
     scratch: &Scratch,
     runtime: &tokio::runtime::Handle,
     authority: &Pki,
     (listen, nodes): (&str, &BTreeMap<ReplicaId, String>),
-    seed: RangeSeed,
+    seed: Option<RangeSeed>,
 ) -> PageNode {
     let page_db = presenting(authority, "pages", &PAGES_ONE, CLOSED);
     let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
@@ -140,7 +267,7 @@ fn seeding_page_node(
         keep_seconds: 3600,
         cache_bytes: 16 << 20,
         request_bytes: crate::settings::cluster::DEFAULT_REQUEST_BYTES,
-        seed: Some(seed),
+        seed,
         records: None,
     };
     PageNode::start(&page_db, runtime, store, config).unwrap()
@@ -177,7 +304,7 @@ fn a_closed_page_node_seeds_a_range_and_claims_no_other() {
     let (logs, nodes) = closed_logs(&scratch, &runtime, &authority);
     let listen = listening_at(&format!("localhost:{}", node_ports(1)[0]));
     let seed = RangeSeed { backup, archive: Some(archive), until: RecoveryTarget::End };
-    let pages = seeding_page_node(&scratch, runtime.handle(), &authority, (&listen, &nodes), seed);
+    let pages = closed_page_node(&scratch, runtime.handle(), &authority, (&listen, &nodes), Some(seed));
     assert!(eventually(|| pages.replayed(1).is_some()), "range 1 is seeded: {:?}", pages.failure(1));
     let seeded = pages.database(1).unwrap();
     assert_eq!(rows(&seeded.session("APP"), "SELECT K FROM T ORDER BY K").unwrap(), ["1", "2", "3", "4", "5", "6"]);

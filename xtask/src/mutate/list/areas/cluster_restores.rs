@@ -4,8 +4,9 @@
 //! compute node that never joins the restored range, sessions kept over
 //! it, a change of bounds unseen, changed back or undone, a page node's
 //! claim taken without its order, a journal kept over the decision or
-//! named by the space put back, and the restored range's records let go,
-//! each broken.
+//! named by the space put back, the restored range's records let go, and
+//! a range shown other than RESTORING while it is restored, each broken
+//! (D4101).
 
 use super::super::{Mutation, Package};
 
@@ -19,10 +20,12 @@ const BOUNDS: &str = "cluster::tests::restored::a_restore_across_a_change_of_bou
 const ORDERED: &str = "cluster::roles::ordered::tests::a_page_node_claims_a_range_only_by_its_order";
 /// The unit test of the changes of rows a restore compares.
 const CHANGES: &str = "db::backup::in_place::tests::only_a_committed_difference_is_a_change";
+/// The test of a page node showing a restore RESTORING whole.
+const SHOWN: &str = "cluster::tests::restored::a_page_node_shows_its_range_restoring_until_it_opens_again";
 
 /// Each mechanism of a restore in place taken away, which its tests must
 /// then fail.
-pub const CLUSTER_RESTORES: [Mutation; 13] = [
+pub const CLUSTER_RESTORES: [Mutation; 17] = [
     Mutation {
         name: "restore-time-to-come",
         package: Package::Server,
@@ -150,6 +153,46 @@ pub const CLUSTER_RESTORES: [Mutation; 13] = [
         file: "src/db/backup/in_place.rs",
         original: "MemoryLog::whole_after(",
         replacement: "MemoryLog::after(",
+        integration: &[],
+        unit: &[CUT],
+    },
+    Mutation {
+        name: "restore-state-cut",
+        package: Package::Server,
+        breaks: "CLUSTER_RANGES's state is too short for RESTORING, so a read of the view fails while a range is restored",
+        file: "server/src/cluster/shown.rs",
+        original: "const STATE_LENGTH: u32 = 9;",
+        replacement: "const STATE_LENGTH: u32 = 8;",
+        integration: &[],
+        unit: &[SHOWN, CUT],
+    },
+    Mutation {
+        name: "restore-shown-waiting",
+        package: Package::Server,
+        breaks: "the range taken on again to finish a restore is shown WAITING until it opens",
+        file: "server/src/cluster/pages/live.rs",
+        original: "fresh.restoring.store(old.is_some(), Ordering::Release);",
+        replacement: "fresh.restoring.store(false, Ordering::Release);",
+        integration: &[],
+        unit: &[SHOWN],
+    },
+    Mutation {
+        name: "restore-shown-after-open",
+        package: Package::Server,
+        breaks: "a range restored is shown RESTORING still once it is open again",
+        file: "server/src/cluster/pages.rs",
+        original: "                range.restoring.store(false, Ordering::Release);\n",
+        replacement: "",
+        integration: &[],
+        unit: &[SHOWN],
+    },
+    Mutation {
+        name: "restore-decided-shown-serving",
+        package: Package::Server,
+        breaks: "a range whose restore is decided is shown SERVING while its intent stands",
+        file: "server/src/cluster/pages/restored.rs",
+        original: "        if decided.is_err() {\n",
+        replacement: "        if true {\n",
         integration: &[],
         unit: &[CUT],
     },

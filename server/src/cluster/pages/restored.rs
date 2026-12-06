@@ -125,7 +125,9 @@ impl Ranges {
     }
 
     /// Fences `range`'s writer and decides its restore as of `target`, as
-    /// the module says. A failure leaves the range as it was.
+    /// the module says. A failure leaves the range as it was, and no
+    /// longer RESTORING. Once decided it stays RESTORING, as the intent
+    /// stands until the range opens again (RULES.md D4101).
     fn decided(&self, range: &Range, target: &RecoveryTarget, order: &[u8]) -> Result<CopyReport> {
         let open = range.open.get().ok_or_else(|| refused(&format!("range {} is not open yet", range.number)))?;
         range.restoring.store(true, Ordering::Release);
@@ -135,20 +137,21 @@ impl Ranges {
             let check = |branch| bounds_kept(&open.db, range.number, branch);
             open.db.begin_restore_in_place(target, (Lsn(fence), order), &check)
         })();
-        range.restoring.store(false, Ordering::Release);
+        if decided.is_err() {
+            range.restoring.store(false, Ordering::Release);
+        }
         decided
     }
 
-    /// Lets range `group` go and takes it on again, so its opening finishes
-    /// the restore decided, and waits for it to open.
+    /// Takes range `group` on again in place of the one kept, so its
+    /// opening finishes the restore decided, and waits for it to open. It
+    /// is RESTORING until then (RULES.md D4101).
     fn open_again(&self, group: u64) -> Result<()> {
         let (Some(db), Some(me)) = (self.node.get(), self.me.upgrade()) else {
             return Err(refused("the page node takes on no range, so the restore decided is finished as it starts again"));
         };
         let node = PageNode { ranges: me, hub: None };
-        let seed = self.range(group).and_then(|r| r.seed.clone());
-        node.let_go(group);
-        node.keep(db, group, seed)?;
+        node.renew(db, group)?;
         let began = Instant::now();
         while began.elapsed() < self.config.tick.saturating_mul(OPEN_TICKS) {
             if self.range(group).is_some_and(|r| r.open.get().is_some()) {
@@ -162,7 +165,8 @@ impl Ranges {
 
 /// Finishes the restore of `range` in `fs` decided, if one is, as the
 /// module says, before the range is opened. What it did, as the event
-/// `restored` tells it.
+/// `restored` tells it. The range is RESTORING from then until it opens,
+/// as its keeper marks it no longer once it does (RULES.md D4101).
 ///
 /// # Errors
 ///
@@ -172,9 +176,7 @@ pub(super) fn finish_restore(range: &Range, fs: &Arc<dyn FileSystem>) -> Result<
     let versions = fs.versions().ok_or_else(|| refused("the store keeps no versions"))?;
     let Some(intent) = versions.restore_intent(&path)? else { return Ok(None) };
     range.restoring.store(true, Ordering::Release);
-    let finished = finished(range, fs, &path, &intent);
-    range.restoring.store(false, Ordering::Release);
-    finished.map(Some)
+    finished(range, fs, &path, &intent).map(Some)
 }
 
 /// `finish_restore`'s work, the restore `decided` describes.
