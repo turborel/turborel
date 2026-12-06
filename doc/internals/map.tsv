@@ -235,7 +235,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D379	ed0d499e48ef3e33	D379 states the late share as a third, measured, and the chapter states no share
 04-execution	decision	D38	2274628ff1bacfe1	
 04-execution	decision	D389	5168a4495ffd458c	
-04-execution	decision	D44	20c411d124efab40	a statement still looks for a cancel as it reads its rows, now in full once every sixteen and at the first and the end (D3892)
+04-execution	decision	D44	b9b90085ec7f7425	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D460	073e3b1a27e53ee4	
 04-execution	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -423,7 +423,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	decision	D3401	41cfcfad777a8ab1	
 07-transactions	decision	D3711	7b8fe21a3d85a72c	
 07-transactions	decision	D38	2274628ff1bacfe1	
-07-transactions	decision	D44	20c411d124efab40	a statement still looks for a cancel as it reads its rows, now in full once every sixteen and at the first and the end (D3892)
+07-transactions	decision	D44	b9b90085ec7f7425	
 07-transactions	decision	D440	7a57da8141f71faa	
 07-transactions	decision	D441	3b308dd343859def	
 07-transactions	decision	D442	a589089eee0dbe74	
@@ -682,7 +682,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D38	2274628ff1bacfe1	
 10-runtime	decision	D40	073ebb54372ea65e	D40 says a setting change is told once, a fact of the events the chapter does not state
 10-runtime	decision	D405	e3f01a47c7bf4bba	
-10-runtime	decision	D44	20c411d124efab40	a statement still looks for a cancel as it reads its rows, now in full once every sixteen and at the first and the end (D3892)
+10-runtime	decision	D44	b9b90085ec7f7425	
 10-runtime	decision	D54	e092ec8323932f02	
 10-runtime	decision	D55	1f02fdd3cdc4d082	
 10-runtime	decision	D56	450b654a7fedc868	
@@ -780,7 +780,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D393	10ca12141daa4bbe	
 11-server	decision	D42	cc8e00fdc785667a	
 11-server	decision	D43	f433c9d056d11390	D43 now names the ALTER USER record and the drop that takes the leave to create roles, facts of the log chapter, and what this chapter says of users and the owner stays true
-11-server	decision	D44	20c411d124efab40	a statement still looks for a cancel as it reads its rows, now in full once every sixteen and at the first and the end (D3892)
+11-server	decision	D44	b9b90085ec7f7425	
 11-server	decision	D45	c0b7131ecb6f3eef	
 11-server	decision	D450	59e6b499c3d1ec9c	
 11-server	decision	D533	9b0c61c3471082b1	
@@ -1002,7 +1002,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	decision	D34	e90ba851fb2d7c6b	The plug-ins chapter cites D15 and D34 for a plug-in index rechecked of its rows, which stays true
 13-plugins	decision	D38	2274628ff1bacfe1	
 13-plugins	decision	D39	3f7a3ce993de1b04	
-13-plugins	decision	D44	20c411d124efab40	a statement still looks for a cancel as it reads its rows, now in full once every sixteen and at the first and the end (D3892)
+13-plugins	decision	D44	b9b90085ec7f7425	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 13-plugins	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 13-plugins	decision	D93	364efdb50543ccc7	
 13-plugins	item	src/index.rs#IndexMethod	b8dce227456d5e88	

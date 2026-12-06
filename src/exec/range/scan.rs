@@ -185,8 +185,9 @@ impl Reading<'_> {
         let mut looks = Looks::default();
         loop {
             looks.look(stop)?;
-            let Some(entry) = entries.next_encoded() else { return Looks::ended(stop) };
-            looks.read(stop)?;
+            let next = entries.next_encoded();
+            Looks::read(stop)?;
+            let Some(entry) = next else { return Ok(()) };
             let entry = entry?;
             self.entries = self.entries.saturating_add(1);
             if self.row(&entry)? && !each(&mut self.held.wide)? {

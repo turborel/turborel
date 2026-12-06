@@ -10,11 +10,11 @@ use super::{Looks, Stop};
 use crate::error::{Result, SqlError};
 use crate::physical::{Count, TOLD_EVERY};
 
-/// `rows`, read while `stop`, if any, is not canceled, a cancel seen
-/// within a few rows of it, at the first row of a window and as the rows
-/// end (`Looks`, RULES.md D3892). From a cancel on, every read gives its
-/// error. The rows were cut short there, and no read that ends them is
-/// taken past a cancel, so none may seem to be the last.
+/// `rows`, each read only while `stop`, if any, is not canceled, and
+/// taken only if it was not canceled as the row was read (`Looks`, RULES.md
+/// D3892). From a cancel on, every read gives its error. The rows were cut
+/// short there, and a row read as the cancel came is not taken, so none
+/// may seem to be the last.
 pub(crate) fn checked<T>(
     rows: impl Iterator<Item = Result<T>> + Send + 'static,
     stop: Option<Arc<Stop>>,
@@ -199,13 +199,12 @@ impl<I: Iterator<Item = Result<T>>, T, W: Tells> Iterator for Checked<I, T, W> {
         if let Some(e) = &self.cut {
             return Some(Err(e.clone()));
         }
-        // A row is looked for a cancel before, the first of a window after
-        // too, and the rows' end in full (RULES.md D3892).
+        // A row is looked for a cancel before and after it is read, the
+        // clock read once in a while (RULES.md D3892).
         let stop = self.stop.as_deref();
-        let looks = &mut self.looks;
-        let read = looks.look(stop).and_then(|()| match self.rows.next() {
-            None => Looks::ended(stop).map(|()| None),
-            row => looks.read(stop).map(|()| row),
+        let read = self.looks.look(stop).and_then(|()| {
+            let row = self.rows.next();
+            Looks::read(stop).map(|()| row)
         });
         match read {
             Ok(row) => {
@@ -213,8 +212,8 @@ impl<I: Iterator<Item = Result<T>>, T, W: Tells> Iterator for Checked<I, T, W> {
                     Some(Ok(row)) => {
                         let weight = (self.weigh)(row);
                         self.read = self.read.saturating_add(weight);
-                        // A batch, a look's worth of rows, makes the next
-                        // look a full one, each batch looked at in full.
+                        // A batch, a look's worth of rows, has the clock
+                        // read before the next, as each batch had.
                         if weight > 1 {
                             self.looks = Looks::default();
                         }

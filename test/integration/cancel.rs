@@ -148,12 +148,10 @@ impl Index for HaltingIndex {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D34, D44, D3892. An index search is read as
-/// its entries are taken, the statement looking for a cancel as they are
-/// read, in full once every sixteen (`LOOK_EVERY`). A query in the order of
-/// an index of 500 rows, canceled as the second entry is read, fails
-/// (SQLCODE -920) having read no more entries past it than one full look
-/// to the next.
+/// Verifies: [DESIGN] RULES.md D34, D44. An index search is read as its
+/// entries are taken, the statement looking for a cancel as each is read.
+/// A query in the order of an index of 500 rows, canceled as the second
+/// entry is read, fails (SQLCODE -920) having read few entries past it.
 ///
 /// Regression test (R-TEST-7). Without the fix a search read every entry
 /// of the index before the first was taken, and no cancel was looked for
@@ -177,9 +175,7 @@ fn an_index_search_cancelled_as_it_reads_stops_reading() {
     assert!(plan.contains("T_K"), "{plan}");
     *stop.lock().unwrap() = Some(s.canceller());
     assert_eq!(rows(&s, "SELECT K FROM T ORDER BY K"), Err(Code::Cancelled));
-    // The second entry, the sixteen to the next full look, and one the
-    // search may read ahead.
-    assert!(read.load(Ordering::SeqCst) <= 19, "{} entries read", read.load(Ordering::SeqCst));
+    assert!(read.load(Ordering::SeqCst) <= 3, "{} entries read", read.load(Ordering::SeqCst));
 }
 
 /// Verifies: [DESIGN] RULES.md D28, D44. A statement waiting for a lock

@@ -320,6 +320,18 @@ impl Stop {
         self.looked(true)
     }
 
+    /// As `check`, reading neither the clock nor writing the count of
+    /// looks, so a reader on many threads moves no line of the stop. A
+    /// deadline is seen once a look that reads the clock finds it passed
+    /// (RULES.md D3892).
+    ///
+    /// # Errors
+    ///
+    /// As `check`.
+    pub(crate) fn glance(&self) -> Result<()> {
+        self.looked(false)
+    }
+
     /// The look of `check` and `check_now`, the clock read if `read_clock`.
     fn looked(&self, read_clock: bool) -> Result<()> {
         if self.open.load(Ordering::SeqCst) == 0 {
