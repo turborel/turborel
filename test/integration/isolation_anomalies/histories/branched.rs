@@ -2,7 +2,7 @@
 //! transaction over ranges, under crashes (RULES.md D3776, D3777). The
 //! workloads of `engine.rs` run in sessions of one database kept in a
 //! directory. Each commit prepares its transaction as a branch, and a
-//! coordinator of the test decides it, at once or a few commits later, so
+//! coordinator of the test decides it, at once or a few transactions later, so
 //! branches stay prepared while other transactions run beside them. Every
 //! few commits the database crashes and is opened again from its files.
 //! The branches it held prepared are kept again and decided as before.
@@ -42,15 +42,17 @@ struct Branched {
     crashed: Vec<(Database, BTreeMap<u64, Session>)>,
     /// The commits asked for so far.
     commits: u64,
+    /// The transactions ended so far, committed or rolled back.
+    ends: u64,
     /// The last hybrid time a branch prepared at.
     time: u64,
     /// The crashes so far.
     crashes: u64,
     /// The branches the last crash left kept again and not yet decided.
     kept: Vec<Vec<u8>>,
-    /// The commits asked for since the last crash.
+    /// The transactions ended since the last crash.
     since: u64,
-    /// The most commits asked for after a crash before every branch it
+    /// The most transactions ended after a crash before every branch it
     /// left was decided.
     longest: u64,
     /// Whether a transaction committed since the last crash's branches
@@ -61,11 +63,14 @@ struct Branched {
     stalled: u64,
 }
 
-/// The commits asked for after a crash by which every branch it left
-/// kept again is decided. Before each commit the coordinator decides the
-/// oldest branches until no more stay pending than the commits so far
-/// leave over a multiple of four, so one of any four commits in a row
-/// decides every branch pending.
+/// The transactions ended after a crash by which every branch it left
+/// kept again is decided. As each transaction ends the coordinator
+/// decides the oldest branches until no more stay pending than the ends
+/// so far leave over a multiple of four, so one of any four ends in a row
+/// decides every branch pending. It decides as the transactions run, not
+/// as they commit, as a branch kept again asks its anchor whatever else
+/// runs; until then the branch holds its tables' locks, and every writer
+/// of them is refused.
 const DECIDED_WITHIN: u64 = 4;
 
 /// The commits between two crashes.
@@ -113,6 +118,7 @@ impl Branched {
             pending: VecDeque::new(),
             crashed: Vec::new(),
             commits: 0,
+            ends: 0,
             time: 0,
             crashes: 0,
             kept: Vec::new(),
@@ -157,8 +163,19 @@ impl Branched {
         }
     }
 
+    /// A transaction ends. A few branches stay pending, so branches
+    /// prepared meet the transactions after them.
+    fn ended(&mut self) {
+        self.ends += 1;
+        self.since += 1;
+        while self.pending.len() > usize::try_from(self.ends % 4).unwrap() {
+            self.decide_oldest();
+        }
+        self.settle();
+    }
+
     /// Notes the branches the last crash left that are decided by now, and
-    /// once all are, how many commits that took.
+    /// once all are, how many transactions ended meanwhile.
     fn settle(&mut self) {
         if self.kept.is_empty() {
             return;
@@ -220,17 +237,11 @@ impl Store for Branched {
 
     fn commit(&mut self, session: u64) -> Outcome {
         self.begun.remove(&session);
+        self.ended();
         if self.lost.remove(&session) {
             return Outcome::Aborted;
         }
         self.commits += 1;
-        self.since += 1;
-        // A few stay pending, so branches prepared meet the transactions
-        // after them.
-        while self.pending.len() > usize::try_from(self.commits % 4).unwrap() {
-            self.decide_oldest();
-        }
-        self.settle();
         self.time = self.time.max(self.db.greatest_global()) + 1;
         let name = format!("branch {}", self.commits).into_bytes();
         let time = self.time;
@@ -253,6 +264,7 @@ impl Store for Branched {
 
     fn abort(&mut self, session: u64) {
         self.begun.remove(&session);
+        self.ended();
         if !self.lost.remove(&session) {
             self.session(session).rollback().unwrap();
         }
@@ -275,7 +287,7 @@ fn branched_run(workload: &Workload, (sessions, txns): (u64, u64), seed: u64) {
     // Progress: each crash's branches are decided by the coordinator's
     // own schedule, and a transaction commits after them before the next
     // crash, so the history commits at least once a crash.
-    assert!(store.longest <= DECIDED_WITHIN, "{workload:?}, seed {seed}: decided after {} commits", store.longest);
+    assert!(store.longest <= DECIDED_WITHIN, "{workload:?}, seed {seed}: decided after {} ends", store.longest);
     assert_eq!(store.stalled, 0, "{workload:?}, seed {seed}: crashes after which nothing committed");
     let checked = check(&history);
     assert!(checked.forbidden.is_empty(), "{workload:?}, seed {seed}:\n{}\nthe history: {:#?}", checked.report(), history.txns);
@@ -290,8 +302,8 @@ fn branched_run(workload: &Workload, (sessions, txns): (u64, u64), seed: u64) {
 /// crashed every few commits and its branches kept again, hold no G0, G1
 /// or G2 and no wrong bank total. A branch kept again counts as having
 /// read its tables whole, so until it is decided it refuses every writer
-/// of them. Its coordinator decides it within four commits after the
-/// crash (`DECIDED_WITHIN`), and a transaction commits after that before
+/// of them. Its coordinator decides it within four transactions ended
+/// after the crash (`DECIDED_WITHIN`), and a transaction commits after that before
 /// the next crash, so the refusals end and the history goes on.
 #[test]
 fn branches_prepared_stay_serializable_through_crashes() {
