@@ -52,10 +52,11 @@ impl State {
     }
 
     /// Keeps its plug-ins' own files at `place` from now on, in its
-    /// `plugins/`, their shadowed directories recovered (RULES.md D56).
+    /// `plugins/`, their shadowed directories recovered as its image left
+    /// them (RULES.md D56, D4040).
     /// This runs once its files' formats are known, before its tables open.
     pub(super) fn keep_plugins_in(&self, place: &Place<'_>) -> Result<()> {
-        self.plugins.set_place(Arc::clone(place.fs), place.path(PLUGINS), Arc::clone(&place.layout.formats.hash))
+        self.plugins.set_place(Arc::clone(place.fs), place.path(PLUGINS), (Arc::clone(&place.layout.formats.hash), place.decided))
     }
 
     /// The storage of the table `desc` in `engine`. It is reopened by its

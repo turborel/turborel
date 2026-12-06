@@ -34,6 +34,8 @@ impl Database {
         let current = self.snapshot()?;
         let _replaying = current.tx.replaying.take("a checkpoint")?;
         let st = self.snapshot()?;
+        // [DESIGN] RULES.md D4040. The last image first, if it could not be recorded.
+        st.record_unrecorded(files)?;
         let following = lock_builtin(&st.tx.following).clone();
         let through = Lsn(following.replayed.0.saturating_add(1));
         if through < following.image {
