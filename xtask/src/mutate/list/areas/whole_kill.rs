@@ -208,7 +208,7 @@ pub const WHOLE_KILL: [Mutation; 18] = [
         file: "src/engine/rows/engine.rs",
         original: "            shadows.sealed_for(at.0);\n",
         replacement: "",
-        integration: &["checkpoints::a_checkpoint_failing_part_way_loses_nothing"],
+        integration: &["checkpoints::part_way::a_checkpoint_failing_part_way_loses_nothing"],
         unit: &[],
     },
 ];
