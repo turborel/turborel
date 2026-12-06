@@ -21,6 +21,7 @@
 //! | PIN, UNPIN, GET, LIST, SIZE | compute, follower |
 //! | FOLLOW | follower |
 //! | FOLLOWERS | compute |
+//! | COPY | compute |
 //! | a part's link of a writer's query | compute |
 //!
 //! With CLUSTER.CERTIFICATES OPEN a certificate naming no role serves as
@@ -40,7 +41,9 @@
 //! part's link (RULES.md D3740, D3741, D3742). A follower with
 //! CLUSTER.STANDBY ON claims its range and writes it once its writer falls
 //! silent (RULES.md D3743), so it asks as a compute node too, and its own
-//! certificate must name both roles as it starts.
+//! certificate must name both roles as it starts. A compute node asks a
+//! page node with COPY to make one range a copy of another (RULES.md
+//! D3730), and the asker's certificate must bind both ranges.
 //!
 //! STATUS tells a range's claim, whose address is where its writer takes
 //! clients, and any node of the cluster asks it to send a client on to
@@ -173,6 +176,7 @@ pub fn asked(request: &Request) -> (&'static str, &'static [CertifiedRole]) {
         Request::Size { .. } => ("SIZE", &[Compute, Follower]),
         Request::Follow { .. } => ("FOLLOW", &[Follower]),
         Request::Followers { .. } => ("FOLLOWERS", &[Compute]),
+        Request::Copy { .. } => ("COPY", &[Compute]),
     }
 }
 
@@ -196,7 +200,8 @@ fn of_any_range(request: &Request) -> bool {
         | Request::List { .. }
         | Request::Size { .. }
         | Request::Follow { .. }
-        | Request::Followers { .. } => false,
+        | Request::Followers { .. }
+        | Request::Copy { .. } => false,
     }
 }
 
@@ -218,7 +223,8 @@ pub fn asked_by_seed(request: &Request) -> bool {
         | Request::List { .. }
         | Request::Size { .. }
         | Request::Follow { .. }
-        | Request::Followers { .. } => false,
+        | Request::Followers { .. }
+        | Request::Copy { .. } => false,
     }
 }
 
@@ -247,16 +253,18 @@ impl Admission {
     /// every request.
     pub const OPEN: Admission = Admission { bindings: Bindings::OPEN, roles: Roles::Every, closed: false };
 
-    /// \[EXTENSION\] Why `request` is refused over the link, if it is. A
-    /// request of any range is refused for a range the node's own
-    /// certificate does not bind alone, not the asker's (RULES.md D3880).
+    /// \[EXTENSION\] Why `request` is refused over the link, if it is,
+    /// of each group it acts on, a copy's range among them (RULES.md
+    /// D3730). A request of any range is refused for a range the node's
+    /// own certificate does not bind alone, not the asker's (RULES.md
+    /// D3880).
     pub fn request(&self, request: &Request) -> Option<String> {
         let (what, askers) = asked(request);
         let group = request.group();
         if of_any_range(request) {
             return self.role_refused(what, askers).or_else(|| self.bindings.own_refused(group));
         }
-        self.refused((what, askers), group)
+        request.groups().into_iter().find_map(|each| self.refused((what, askers), each))
     }
 
     /// \[EXTENSION\] Whether `request`, which `request` refuses, is taken

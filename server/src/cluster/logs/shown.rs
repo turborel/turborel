@@ -10,7 +10,7 @@ use std::sync::Arc;
 use turborel_replication::driver::Watch;
 use turborel_replication::{Configuration, Lsn, Record, ReplicaEvent, ReplicaId};
 
-use super::super::shown::{Cluster, GroupRow, NodeRow, RangeRow, SERVING, WAITING, past_zero};
+use super::super::shown::{Cluster, GroupRow, NodeRow, RangeKept, RangeRow, SERVING, WAITING, past_zero};
 use super::{Groups, Held};
 use crate::replication::{LinkSeen, Links, role_of};
 use crate::settings::cluster::LOG;
@@ -91,6 +91,7 @@ impl Cluster for Groups {
                 checkpoint: None,
                 log_position: Some(status.committed.0),
                 state,
+                kept: RangeKept::default(),
             }
         };
         self.all_held().into_iter().map(row).collect()

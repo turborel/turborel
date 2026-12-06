@@ -1326,6 +1326,16 @@ as the core of its verification approach (§8).
 | D3605 | A compute node or follower whose range no log node holds stops |
 | D3606 | A follower serves one range's reads, following its log as it commits and claiming nothing |
 | D3607 | A page node tells each range it keeps as OPENING, SEEDING or KEPT |
+| D3730 | A copy of a range named as a range is made by the page node keeping it, a range of its own |
+| D3731 | A copy of a range is marked until it is whole, settled with its own records seeded into its group, and one cut short is undone when asked again |
+| D3732 | A page node serves a range the objects of the spaces it is a copy of |
+| D3733 | Each range's checkpoints are kept for CLUSTER.RANGE_KEEP_SECONDS's keep of it, or else CLUSTER.KEEP_SECONDS |
+| D3734 | A range's floor is the start of the oldest checkpoint taken within its keep of the newest |
+| D3735 | CLUSTER_RANGES shows on a page node each range's keep, the bytes of its files and the bytes of its history |
+| D3736 | A store that keeps none of a database's history shows none counted |
+| D3737 | A range with copies is dropped after them, and a copy dropped lets go of its parent's pin |
+| D3738 | A restore point no kept checkpoint names is found in the log |
+| D3739 | A range is copied only as a range CLUSTER.RANGE_STORES keeps in its store |
 | D3608 | A seed stops where CLUSTER.SEED_UNTIL_TIME, SEED_UNTIL_LSN or SEED_UNTIL_POINT says, as a restore stops at its --until options, and at the archive's end with none set |
 | D3609 | A page node tells a range it seeded as the event `restored`, with what the restore did, as a restore by turboreld is reported |
 | D3760 | A cluster's nodes take only certificates naming their role, and a compute node's or follower's ranges, over TLS, unless CLUSTER.CERTIFICATES is OPEN |
@@ -1518,6 +1528,10 @@ as the core of its verification approach (§8).
 | D3822 | A transaction rolled back once its database's changes stopped appends no abort record, as recovery undoes it and its log may now be another service's |
 | D3823 | A database whose log failed closes with no checkpoint, as a crash leaves it, and gives its directory's lock up; the server closes so any database it cannot close cleanly |
 | D3824 | Each service of a database opens its files through a view of its own, which makes none of the database's own files once the service has ended or its changes stopped |
+| D3840 | XXH3's checksums run their stripes on the kernels a database registers, of files, spill areas and pages kept in memory, digests unchanged |
+| D3841 | A missed page is read over the frame's reused buffer, checked there and its content moved to the front, so a miss allocates and copies nothing more |
+| D3842 | A read of a shadow file looks each granule up once, and reads the blocks of a page's granules lying end to end in a side file with one read |
+| D3832 | A statement waiting for a lock gives its worker's permit up and takes it again after, so waiters as many as the workers never leave the holder without one to end its transaction |
 | D3880 | STATUS is asked of any range, whatever ranges the asker's certificate binds, and by a log node too, so any node of a CLOSED cluster sends a client on to a range's writer |
 | D3881 | A page node's certificate is taken for CLAIM, APPEND and SYNC only as its seed's, a claim of a range no writer has claimed and appends under the claim it took |
 
@@ -14536,8 +14550,9 @@ a reader of any release reads both.
 The blocks of granules written together are appended together and lie
 end to end, so a page written again is framed in one buffer and written
 over with one write (`BlockFile::overwrite_each`). Blocks not end to end
-are written apart. A read already took a granule at a time (D409), and
-a commit copies granules in runs as before (D811). A frame for each
+are written apart. A read took a granule at a time (D409), and now
+takes the blocks of a page's granules lying end to end with one read
+(D3842). A commit copies granules in runs as before (D811). A frame for each
 granule costs its two lengths and its digest, a few dozen bytes beside
 a granule's 4 KiB.
 
@@ -14979,10 +14994,10 @@ allocated another would make two calls of the allocator per miss. Each
 takes a lock of an arena the session threads share, so sessions
 missing at once would wait on each other there.
 
-So a frame emptied hands its buffer, cleared, to the page read into it,
-and a miss allocates nothing in the pool. A page's body read from its
-file is the page read cut to its front, not a copy of it
-(`disk/pager/sealed.rs`). A buffer grown past `REUSED_BYTES`, 64 KiB, as
+So a frame emptied hands its buffer to the page read into it, and a
+miss allocates nothing in the pool. The page is read over that buffer's
+bytes and its content moved to the front, not copied from another
+(`disk/pager/sealed.rs`, D3841). A buffer grown past `REUSED_BYTES`, 64 KiB, as
 a page with an overflow grows it, is let go. So a frame keeps no more
 than that once the page leaves (`disk/buffer/pool.rs`).
 
@@ -41670,6 +41685,157 @@ followed, and OPENING otherwise, being made or opened or failing to be,
 as `PageNode::failure` says. A view of the cluster's ranges shows these
 names.
 
+#### D3730. A copy of a range named as a range is made by the page node keeping it, a range of its own
+
+A range's compute node keeps what it writes in memory, so a copy of the
+range made in its store would be lost as it stops (D3550). A copy is
+made a range of its own instead, when the directory CREATE DATABASE COPY
+names is a range's, `range` and a number, beside the range's own, or the
+whole path `/turborel/range` and a number. No syntax is added. The
+compute node's store target says so by `BackupTarget::copy_elsewhere`,
+whose default is none, and asks the page nodes once each by the service
+request COPY, naming the range, the copy's range and the point, until
+one keeping the range answers. The kind is COPY, and its answer COPIED
+gives the copy's checkpoint, branch point, records and timeline, as
+`CopyReport` does. They are new kinds of the service link, which grows
+within version 1, as a node that does not know them refuses them as
+unknown kinds. The hub checks the binding of both ranges. Any other
+directory is refused as before, SQLSTATE 0A000.
+
+The page node makes the copy as `cluster/pages/copied.rs` says, one at
+a time, refusing a range it keeps, one CLUSTER.DROP_RANGES names, and
+one any log node or its store holds already. It first learns the
+range's commit from the log nodes and waits for its database to replay
+through it, so a copy as of the end holds every commit answered before
+the copy was asked. The range's database, which follows the log, makes
+the copy in the store as a store copy is made (D1539), its checkpoint
+pinned by the range's manifest. The page node then takes the copy on as
+a range and names it in its own CLUSTER.RANGES, so it is kept while the
+node runs. A point a kept checkpoint and the log after it do not reach
+is refused with SQLSTATE TBB02 on the compute node, as a store's copy
+refuses it. The test
+`a_range_is_copied_as_a_range_as_of_each_kind_of_point` holds it.
+
+#### D3731. A copy of a range is marked until it is whole, settled with its own records seeded into its group, and one cut short is undone when asked again
+
+A copy of a range must not be opened by any node until it is whole, and
+its group's log must agree with its first checkpoint. So the copy's
+space is marked from its first step as a restore's is (D3591), and the
+mark is taken away last. A database of nothing settles the copy by
+`Database::settle_copy_kept`, recovering it through the parent's
+records in its branch-log object, beginning its timeline, checkpointing
+and settling, while the records it writes of its own are kept in
+memory, as a seed's restore keeps its own (D3600). The copy's group is
+made with its log beginning just before them, claimed, and given them
+at their own positions (D3601). A copy's first manifest names no member
+file, as that file is its node's own (D3670), so a copy of a database
+following a group is first opened alone and records itself so.
+
+A copy that fails is undone at once. One cut short by a crash leaves its
+space marked, which every opener refuses, the page node naming it among
+its ranges too. A copy asked again as that range finds the mark, drops
+the range's group from every log node, and removes the space through the
+parent's file system when the page node keeps the parent open, so the
+parent's pin goes with it, and otherwise alone. It then makes the copy
+anew. The test `a_copy_cut_short_is_undone_and_made_again` cuts it short
+once branched, once settled and once its group held its records.
+
+#### D3732. A page node serves a range the objects of the spaces it is a copy of
+
+A copy's files share the objects of the spaces it descends from, so a
+compute node of the copy reads objects outside its range's own space. A
+page node opening a range reads its copy descriptors, up to 64 deep, and
+serves the range the objects of its own space and of each it descends
+from, by GET, SIZE and LIST, and refuses others as before. The test
+`a_range_is_copied_as_a_range_as_of_each_kind_of_point` reads a copy of
+a copy.
+
+#### D3733. Each range's checkpoints are kept for CLUSTER.RANGE_KEEP_SECONDS's keep of it, or else CLUSTER.KEEP_SECONDS
+
+A single CLUSTER.KEEP_SECONDS cannot keep one range's history longer
+than another's. The page node setting CLUSTER.RANGE_KEEP_SECONDS names
+ranges' own keeps, each a range from 1, =, and seconds from 1 to
+4294967295, by commas, taken while the node runs. A range it names keeps
+its checkpoints that long, and another CLUSTER.KEEP_SECONDS. The keep is
+given the range's database as the default of STORAGE.RETAIN_SECONDS,
+unlogged and kept nowhere, so a following database takes it and a
+change holds at the range's next step. A value set in the range itself
+stands over it. A part that is no such keep, or a range named twice, is
+refused, and a page node's configuration with it. The tests
+`each_ranges_keep_is_what_the_setting_says` and
+`a_sweep_keeps_each_ranges_checkpoints_for_its_own_keep` hold it.
+
+#### D3734. A range's floor is the start of the oldest checkpoint taken within its keep of the newest
+
+The floor a page node tells the log nodes let them drop every record
+before the oldest checkpoint kept. A checkpoint kept only because a copy
+pins it held the range's log back for as long as the copy lived, though
+a copy reads its records from its own branch-log object. So the floor is
+the start of the oldest checkpoint taken within the range's keep of the
+newest, and zero with none kept. `KeptCheckpoint` gives the time each
+was taken. The tests `a_floor_passes_checkpoints_kept_only_for_copies`
+and `a_sweep_keeps_each_ranges_checkpoints_for_its_own_keep` hold it.
+
+#### D3735. CLUSTER_RANGES shows on a page node each range's keep, the bytes of its files and the bytes of its history
+
+A page node's own database is kept in no store, so RETAINED_HISTORY
+there says nothing of its ranges. CLUSTER_RANGES gains three columns at
+its end. KEEP_SECONDS is the range's keep (D3733). CURRENT_BYTES is the
+bytes of the files its newest manifest names, by `Versions::file_bytes`,
+whose default is none. RETAINED_BYTES is its history's bytes, its
+checkpoints but the newest and the page versions only they read, as the
+store's sweep counted them (D2533), NULL until counted. Each is NULL
+on a log or compute node and of a range not open, where only the keep
+is shown. They are seen as D3552 says, being no address. The test
+`a_sweep_keeps_each_ranges_checkpoints_for_its_own_keep` holds it.
+
+#### D3736. A store that keeps none of a database's history shows none counted
+
+A compute node's store is over its page nodes, and its sweep removes
+nothing of theirs, so the history it counted was zero, shown COUNTED
+YES, which is false of a range whose page node keeps a day of it. A
+store target says whether it keeps a database's history by
+`BackupTarget::keeps_history`, whose default is yes, and the compute
+node's says no. A store that keeps none counts none, and
+RETAINED_HISTORY shows its store's parts NULL with COUNTED YES, as of a
+database on no store. A page node's own database, on no store, shows
+the same, and DATABASES there has no row, as its ranges are not
+databases the server serves beside its own. The test
+`a_sweep_keeps_each_ranges_checkpoints_for_its_own_keep` holds it.
+
+#### D3737. A range with copies is dropped after them, and a copy dropped lets go of its parent's pin
+
+A range's checkpoint shared by a copy must stay while the copy does. A
+page node refuses to drop a range it keeps open while its store names a
+copy of it, naming the copy, as a database's copies are dropped first.
+A range dropped that is a copy of one the node keeps open lets go of
+the parent's pin through the parent's file system, so the parent's
+sweep may let that checkpoint go. The test
+`a_range_is_copied_as_a_range_as_of_each_kind_of_point` holds it.
+
+#### D3738. A restore point no kept checkpoint names is found in the log
+
+A compute node takes no checkpoint, so a restore point it makes is
+noted by no checkpoint the page node keeps, and a copy as of it would
+be refused. When no kept checkpoint names the point, the log is read
+from the oldest kept checkpoint's start for a restore point of that
+name, its position the copy's point. The test
+`a_range_is_copied_as_a_range_as_of_each_kind_of_point` holds it.
+
+#### D3739. A range is copied only as a range CLUSTER.RANGE_STORES keeps in its store
+
+A copy's files are its parent's objects, read from the parent's space
+(D3732), and CLUSTER.RANGE_STORES keeps sets of ranges in stores apart
+so each owner's credential reads its own alone (D3762). A copy kept in
+another store than its parent's would read the parent's store through
+the copy's range, so the page node refuses a copy as a range the
+setting keeps elsewhere, SQLCODE -910, saying to name both in one set.
+Each range is taken where it is placed, or where the setting would
+place it if no object of it is named yet, and asking places neither, so
+a range not yet placed still follows a change (D3763). Ranges in the
+default store are kept together. The test
+`ranges_are_together_only_in_one_store` holds it.
+
 #### D3608. A seed stops where CLUSTER.SEED_UNTIL_TIME, SEED_UNTIL_LSN or SEED_UNTIL_POINT says, as a restore stops at its --until options, and at the archive's end with none set
 
 A database moved into a cluster may have to go back to a point before a
@@ -41933,8 +42099,10 @@ page node's (D3601, D3603). CLAIM, APPEND and SYNC are a compute node's,
 and a page node's only as its seed (D3881).
 PIN, UNPIN, GET, LIST and SIZE are a compute node's and a follower's.
 FOLLOW is a follower's, and FOLLOWERS and a part's link to a follower
-are a compute node's, the writer's (D3740, D3741, D3742). The table is
-a match over every request, so a request kind added later is given its
+are a compute node's, the writer's (D3740, D3741, D3742). COPY, which
+makes one range a copy of another, is a compute node's, taken only if
+the asker binds both ranges (D3730). The table is a match over every
+request, so a request kind added later is given its
 roles where it is added. A request asked by a role the certificate does
 not name is answered UNBOUND, and a member's or a part's link so
 refused is closed, a member's told once. A node's own certificate naming other roles
@@ -44200,6 +44368,10 @@ run it if the range kept copies. The test makes a copy on a compute node
 and finds it refused and none listed
 (`server/src/cluster/tests/shown.rs`).
 
+A copy whose directory names a range is now made by the page node, a
+range of its own (D3730), and the refusal stands for every other
+directory, its message saying how a copy of a range is named.
+
 #### D3551. A node of a cluster shows the nodes it knows in CLUSTER_NODES, from what it keeps as it works, asking no node as the view is read
 
 No view showed a cluster's nodes, and a compute node had no REPLICAS and
@@ -45386,17 +45558,17 @@ Logging" (VLDB 2010), where a thread waiting for its commit's flush
 leaves its processor to other work. The group then grows with the
 clients that commit, not with the workers.
 
-The engine tells the thread (`threads/syncing.rs`). A host sets a
-`SyncWait` on a thread of its own, two functions called on that thread
-as a commit's wait for the sync begins and ends (`threads::set_sync_wait`).
-The wait is the group's sync and the wait for the durable timestamp
+The engine tells the thread (`threads/waits.rs`). A host sets a
+`LongWait` on a thread of its own, two functions called on that thread
+with the wait's kind as a long wait begins and ends
+(`threads::set_long_wait`). A commit's wait is of the kind `Sync`, the group's sync and the wait for the durable timestamp
 after it (`txn/end.rs`). A thread no host set tells nobody, so an
 embedded program's threads pay one read of a thread-local for it. The
 engine reaches no permit, so the server keeps, while a worker runs a
 connection's requests (`Loan::run`), a permit of the thread's own in a
 thread-local, made once for the loan as the loan's own permit is. Each
 request's hold moves into it as the request runs and back as it ends
-(`server/src/limit/syncs.rs`). The wait's begin gives the hold up if it
+(`server/src/limit/waits.rs`). The wait's begin gives the hold up if it
 can take it again through the runtime, and its end takes it again, once
 fewer statements run than SERVER.WORKERS says, before the request goes
 on. Its wait for a permit then is the request's wait for a worker
@@ -45417,7 +45589,7 @@ lock of the session's then, so a commit waiting for a permit holds back
 no statement that runs.
 
 A unit test shows a thread tells its host around the wait and another
-thread tells nobody (`threads/syncing.rs`). A server test, with one
+thread tells nobody (`threads/waits.rs`). A server test, with one
 worker and a database whose disk holds its syncs (D1635's seam), has
 eight connections commit while the first commit's sync is held. All eight wait on the log's sync
 at once, shown waiting on IO in CONNECTIONS, then all commit
@@ -45724,6 +45896,183 @@ segment and makes no file, while a spill file is still made and a log
 through the next service's view begins its segments
 (`files/served/tests.rs`). Another sees the end reached as the changes
 stop (`txn/service/tests.rs`).
+
+#### D3840. XXH3's checksums run their stripes on the kernels a database registers, of files, spill areas and pages kept in memory, digests unchanged
+
+A page missed in the buffer pool is checked by its file's hash function
+before the pool takes it, and XXH3-64 is the default (D460). Its loops
+over an input past 240 bytes, accumulate and scramble, are kernels
+(`xxh3_accumulate`, `xxh3_scramble`), and `turborel-simd` gives them on
+SSE2, AVX2, AVX-512 and NEON. But the checksum ran the core's scalar
+loops whatever kernels the database had, so every miss of a small pool
+hashed its 8 KiB a lane at a time.
+
+So a database registering kernels (`Database::register_kernels`)
+replaces XXH3-64 and XXH3-128 among its hash functions, as it replaces
+CRC-32/ISCSI (D572), by functions of the same id, name and digest whose
+stripes the set runs (`db/kernels.rs`). Every file opened or made after
+takes them, the data file's pages, the log's and the column store's
+blocks among them. The pages of its spill areas
+(`WorkAreas::use_checksum`) and of its pages kept in memory
+(`MemoryPages::use_checksum`), which the core checksums by XXH3-64 alone,
+take the same function. A block's length and payload are hashed as one
+stream, and the streamed state takes the set's loops too
+(`Xxh3::update_on`, `digest64_on`).
+
+The digests are those of the built-in functions bit for bit, because each
+set's loops give what the portable ones give (D460, D570). So a file
+checksummed either way reads either way, and no format changes. The
+simd crate's tests hold every level the processor has to the built-in
+functions, of every length up to past several blocks of stripes, of the
+lengths of pages and blocks a byte either side, whole, cut in two and
+streamed in pieces (`simd/src/tests.rs`). An integration test registers
+kernels that count their runs and shows them run as pages are written
+and read, as a sort spills and as pages kept in memory are written, and
+a database without them reading what they wrote
+(`test/integration/kernels.rs`). The hashes of keys and texts short
+enough to need no stripe are unchanged, and a batch's long texts already
+hash on the set (D573).
+
+#### D3841. A missed page is read over the frame's reused buffer, checked there and its content moved to the front, so a miss allocates and copies nothing more
+
+D474 hands a frame's buffer to the page read into it, but the pager still
+allocated a zeroed buffer of a page, read into it, checked it, copied
+the content into the frame's buffer and freed it. That is an allocation
+and a free, a page of zeros and a second copy of the page on every miss,
+and the second buffer's lines in the cache besides.
+
+Now a miss reads the page over the bytes the frame's buffer holds
+(`Pager::read_body_into`), so only what the buffer lacks of a page is
+zeroed, and checks it there. A page in plain form whose content it holds
+whole, with no overflow page, as nearly every page is, has its content
+moved to the buffer's front and the rest cut (`format::inline_whole`).
+A page with overflow or encodings is loaded from that buffer as before,
+the decoded content put back in it. A frame emptied no longer clears its
+buffer, as the read overwrites it, and a frame given a new page clears
+it then (`pool.rs`). A read that fails leaves the buffer to be dropped
+with the frame's claim, as before.
+
+The pager notes on each read whether the page has overflow (`known.rs`).
+A page with none no longer looks itself up among those with some when
+none is kept, which hashed its number on every miss, and that map hashes
+by XXH3 now, as R-SAFE-6 asks.
+
+#### D3842. A read of a shadow file looks each granule up once, and reads the blocks of a page's granules lying end to end in a side file with one read
+
+A page the pool missed is read through its shadow file (D30). While its
+granules are written since the last commit, which is the case for most
+of a table loaded or changed since its last checkpoint, a read found
+each granule in its side file twice, once to learn which side file held
+it and again to copy it. Each lookup hashed the granule's number twice,
+in the map of granules held in memory and in that of their blocks, by
+SipHash, though R-SAFE-6 keeps it for keys an attacker may choose and a
+granule's number is none. Each
+granule was then read on its own, so an 8 KiB page of two 4 KiB granules
+cost two reads of the side file though D3490 lays their blocks end to
+end. In a small pool's profile of point reads the lookups were 3% of the
+time and the reads of the side file a third.
+
+Now a granule is looked up once (`Side::found`, `disk/shadow/side.rs`),
+which says whether its newest content is in memory or in a block, and
+the maps of a side file hash by XXH3. A read gathers the granules next
+to each other in it whose blocks are in one side file (`placed`,
+`disk/shadow/file.rs`), and reads them when the run ends
+(`Side::read_blocks`). `BlockFile::read_payloads_at` reads blocks that
+lie end to end with one read into a buffer of the run and copies each
+payload's bytes out of it. A block not after the last is read on its
+own, as before. The run is read under the file's lock, as each granule
+was, and a granule in flight (D472) is waited for before its run is
+read. None takes off while the lock is held, so none can between.
+
+The copy out of the run's buffer costs a page copied in memory, far less
+than the system call it saves. The bytes read are those the granules'
+blocks hold, so what a read gives and the side file's format are
+unchanged.
+
+Rejected. A vectored read straight into the page, which would skip the
+copy, needs a call the standard library does not yet make stable, or
+unsafe code the core does not hold (R-SAFE-1). Laying a page's granules in
+one block would change the side file's format and undo D3490.
+
+#### D3832. A statement waiting for a lock gives its worker's permit up and takes it again after, so waiters as many as the workers never leave the holder without one to end its transaction
+
+A statement that would change a row another open transaction changed
+waits for that transaction to end (D28, D442), and one that wants a
+table's lock in a mode another holds waits for its release. Through a
+server the waiter kept its worker's permit (D42) for the whole wait. A
+transaction ends only by a request of its own client, a COMMIT or a
+ROLLBACK, which needs a permit too. So with as many waiters as
+SERVER.WORKERS, all for rows the one transaction holds, every permit was
+held by a thread that waited on it, its COMMIT waited for a permit, and
+nothing moved until the waits timed out by LOCKS.TIMEOUT_MS, or never
+with no limit set. Below that, a hot row's waiters still took the
+workers from statements that could run, which caps a contended
+workload's throughput by the workers rather than by the processors.
+
+The wait is told to the thread's host as D3830's wait for a sync is,
+with the kind `Lock` (`threads::WaitKind`), and the server gives the
+permit up for it and takes it again after (`server/src/limit/waits.rs`).
+No thread then holds a permit while it waits on another transaction, so
+a holder's request always gets one in turn, and the workers bound the
+statements that run, as they are meant to. A row's wait is told around
+the wait in its line (`txn/row_waits.rs`), which holds no latch. A
+table lock's wait sleeps on the latch of the lock's holders, so its
+begin is told as it first sleeps, giving the permit up without blocking
+(`LongWait::begins` must not block), and its end once the holders'
+latch is let go (`txn/locks.rs`). A lock taken in a stripe never waits,
+and tells nothing.
+
+A wait for another transaction's sync is a wait on another transaction
+too. A statement that read a commit not yet durable waits for it before
+its answer goes out (D441), and so does a commit with no record of its
+own to sync. That wait is told with the kind `Sync`, where the durable
+timestamp is waited for (`txn/durable.rs`), and only when the timestamp
+has not reached it, so a commit already durable gives nothing up. A
+commit's wait for its own sync takes in its wait for the timestamp, so
+the engine tells a wait within another nothing, the outermost alone
+(`threads/waits.rs`). The host's permit is so given up once and taken
+again once. A host that sets what it is told takes the thread as within
+no wait, so one a panic left unended does not silence the next.
+
+WAITING_ON stays right. The engine shows the session waiting on LOCK
+for the wait, as it did (D520), and shows it awake before it tells the
+wait's end. While the end takes a permit again, the server shows the
+connection waiting for a WORKER, as a request that came and waits for
+one is shown. The time waited for the lock is told to the client as
+before (D240), and the wait for the permit after it is the request's
+wait for a worker (D2543).
+
+The waiter holds its own transaction's locks while it waits, and may
+then wait for a permit after its wait with those locks still held. That
+holds no one back for long. Another statement waiting for those locks
+holds no permit either, and a statement that runs ends or comes to wait,
+so a permit is given back in turn. A cycle of transactions is found by
+the waits-for graph as before (D442). No setting chooses this, as a
+wait on another transaction never needs a processor, whatever the
+workload.
+
+A server test, with two workers, has a connection change a row and four
+others change the same row, then commit. Each sets the column, as an
+increment alone is reserved and waits for no lock (D452). All four wait
+on the row's lock at once, and the holder's COMMIT ends at once, then
+each waiter's change and commit in turn (`server/test/locked_waits.rs`). Before, two showed
+waiting on LOCK and two waiting for a WORKER, and the holder's COMMIT
+waited for the waits to time out. A mutation that keeps the permit
+through a row's wait fails it. A second test has the holder make an
+assertion keeping totals of a table, so that it holds the table's lock
+exclusive until it commits, and four connections insert into the table.
+All four wait on the table's lock at once, and the holder's COMMIT ends.
+Each insert then finds the table's definitions changed since it began
+and is refused, to be run again (D27), and run again it commits, after
+as many tries as others' commits of the assertion's totals refuse it. A
+mutation that keeps the permit through a table lock's wait fails it. The unit test of the thread's telling
+shows a wait told in two parts tells as one told around it does, and a
+wait within another tells nothing more (`threads/waits.rs`). A mutation
+that tells the inner wait fails it. The server tests of a connection
+waiting for a worker (`server/test/activity.rs`) and of each database's
+own workers (`server/test/databases.rs`) kept a worker busy with a
+statement waiting on a row, which no longer holds it, and now keep it
+busy writing rows to a client that takes none (D232).
 
 ## 2. Project layout
 

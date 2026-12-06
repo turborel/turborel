@@ -82,7 +82,8 @@ impl Seeds {
             | Request::List { .. }
             | Request::Size { .. }
             | Request::Follow { .. }
-            | Request::Followers { .. } => unbound(why, "it is no request of a seed"),
+            | Request::Followers { .. }
+            | Request::Copy { .. } => unbound(why, "it is no request of a seed"),
         }
     }
 

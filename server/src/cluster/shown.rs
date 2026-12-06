@@ -11,6 +11,10 @@
 //! kind of node tells its own rows (`Cluster`), in `logs/shown.rs`,
 //! `pages/shown.rs` and `compute/shown.rs`.
 //!
+//! A page node shows of each range it keeps its keep and the bytes of its
+//! store it holds, now and of its history (RULES.md D3735), as no other
+//! node knows them.
+//!
 //! They are shown as REPLICAS is (RULES.md D2482, D2955, D3008), to the
 //! database's owner and a holder of REPLICATION_ADMIN with every address,
 //! to a user granted MONITOR and a holder of OPERATOR with each address
@@ -95,6 +99,21 @@ pub struct RangeRow {
     pub log_position: Option<u64>,
     /// SERVING, CLAIMING, WAITING, FENCED or SEEDING.
     pub state: &'static str,
+    /// What a page node keeps of it in its store; none on another node.
+    pub kept: RangeKept,
+}
+
+/// \[EXTENSION\] What a page node keeps of a range in its store (RULES.md
+/// D3733, D3735), each none where it is not known.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RangeKept {
+    /// The seconds each of its checkpoints is kept.
+    pub keep_seconds: Option<u64>,
+    /// The bytes of its files as its last manifest names them.
+    pub current_bytes: Option<u64>,
+    /// The bytes of its history: its checkpoints kept but the newest and
+    /// the page versions only they read, once counted.
+    pub retained_bytes: Option<u64>,
 }
 
 /// \[EXTENSION\] A member of a range's group of log nodes, as a log node
@@ -240,6 +259,9 @@ impl SystemTable for ClusterRanges {
             counted_or_null("CHECKPOINT_POSITION"),
             counted_or_null("LOG_POSITION"),
             text("STATE", STATE_LENGTH, true),
+            counted_or_null("KEEP_SECONDS"),
+            counted_or_null("CURRENT_BYTES"),
+            counted_or_null("RETAINED_BYTES"),
         ]
     }
 
@@ -257,6 +279,9 @@ impl SystemTable for ClusterRanges {
                 counted_value(range.checkpoint),
                 counted_value(range.log_position),
                 Value::Char(range.state.into()),
+                counted_value(range.kept.keep_seconds),
+                counted_value(range.kept.current_bytes),
+                counted_value(range.kept.retained_bytes),
             ]
         };
         Ok(self.0.ranges().into_iter().map(row).collect())

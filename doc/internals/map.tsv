@@ -264,7 +264,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	tree	src/kernels	7a9c5a148224ceb2	
 04-execution	tree	src/spill	e9014e051e39935d	
 04-execution	tree	src/storage	ad2f3702b76011d5	
-04-execution	tree	src/threads	cf4dbab197382109	src/threads gains the clocks that sum a database's thread CPU and a seam a host is told by around a commit wait for the log sync, which chapters 10 and 11 tell; the executor chapter names neither
+04-execution	tree	src/threads	885f7c9812b60586	src/threads gains the clocks that sum the CPU of a database's threads, which chapter 10 tells, and the telling of lock waits and of waits for another transaction's sync to the host, the outermost of nested waits alone, so a server gives its worker up (D3830, D3832); nothing this chapter says changes
 05-catalog	chapter	-	dafd89c2ba8a0d2e	
 05-catalog	decision	D25	fb05accf539590b7	
 05-catalog	decision	D27	aab6135718f39d8d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -535,7 +535,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D3822	687cd63db7a033f5	
 08-log	decision	D3823	fabefd999c98cfec	
 08-log	decision	D3824	b9bd9c389525deb1	
-08-log	decision	D3830	455d1a9a81dbd2c3	
+08-log	decision	D3830	42fbf692f43fba08	D3830 now names the wait seam that also tells lock waits (LongWait, threads/waits.rs); what this chapter says of the group's sync and the worker given up for it stays true
 08-log	decision	D3831	93a8206dd2801337	
 08-log	decision	D441	3b308dd343859def	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D470	7d0c387cd246d57f	
@@ -561,7 +561,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	tree	src/db/recovery	01fa9a63d5b1aa50	
 08-log	tree	src/log	09c217566312adfc	
 08-log	tree	src/log/file	65aec4e60f539c53	
-09-storage	chapter	-	dbc2567e509bdfc5	
+09-storage	chapter	-	94145fa55f1642fe	
 09-storage	decision	D1122	521a50a69d762520	
 09-storage	decision	D1136	9145eb52141596ee	
 09-storage	decision	D1139	3447b581ea0d4101	
@@ -610,16 +610,19 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D3424	28b67fdf76b2ea32	
 09-storage	decision	D3425	aeaf28310536e069	
 09-storage	decision	D3426	0c91c80f303d6792	
-09-storage	decision	D3490	de22d16c13ac592f	
+09-storage	decision	D3490	321795278218db6f	
 09-storage	decision	D3540	da1d1369af7a1638	
 09-storage	decision	D3541	d59ecd285e5a67f0	
 09-storage	decision	D3591	c6da4fd154372007	
 09-storage	decision	D38	2274628ff1bacfe1	
+09-storage	decision	D3840	71a27d455d5f85d4	
+09-storage	decision	D3842	d67f9308111e65e2	
 09-storage	decision	D460	073e3b1a27e53ee4	
 09-storage	decision	D471	0726c7c7b36372c0	
 09-storage	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 09-storage	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 09-storage	decision	D56	450b654a7fedc868	
+09-storage	decision	D572	3476f3798a5ea78a	
 09-storage	decision	D590	270b09d7907b30fd	
 09-storage	decision	D683	2e4a04c49c8a1791	
 09-storage	item	src/disk/buffer/eviction.rs#Eviction	db9f40619718a6d3	
@@ -702,8 +705,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	rule	R-SAFE-5	c2af0bb5cfa8396d	
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
-10-runtime	tree	src/threads	cf4dbab197382109	
-11-server	chapter	-	5b732a0e8474bfb5	
+10-runtime	tree	src/threads	885f7c9812b60586	src/threads gains the clocks that sum the CPU of a database's threads, which chapter 10 tells, and the telling of lock waits and of waits for another transaction's sync to the host, the outermost of nested waits alone, so a server gives its worker up (D3830, D3832); nothing this chapter says changes
+11-server	chapter	-	d42fe6e355f7041f	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
@@ -771,7 +774,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D3610	dece7d068135ee39	
 11-server	decision	D3611	fe5bce247b69f6a6	
 11-server	decision	D3619	be2c301259a71853	
-11-server	decision	D3830	455d1a9a81dbd2c3	
+11-server	decision	D3830	42fbf692f43fba08	
+11-server	decision	D3832	d22b8110374dcd16	D3832 now tells its server tests, of row and table lock waiters and of a worker held by a client taking no rows; what this chapter says of the permit given up stays true
 11-server	decision	D39	3f7a3ce993de1b04	
 11-server	decision	D393	10ca12141daa4bbe	
 11-server	decision	D42	cc8e00fdc785667a	
@@ -1012,7 +1016,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-14-cluster	chapter	-	bf13ee86fe700f7f	
+14-cluster	chapter	-		
 14-cluster	decision	D1621	6217a09a0a92a91a	
 14-cluster	decision	D25	fb05accf539590b7	
 14-cluster	decision	D3100	02fcb24980f0bc6d	
@@ -1054,6 +1058,16 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3619	be2c301259a71853	
 14-cluster	decision	D3642	8fbd30b3310e8821	
 14-cluster	decision	D3670	ef0c86a734489694	
+14-cluster	decision	D3730	4b1d115b1ff6fb64	
+14-cluster	decision	D3731	35b95853f497c339	
+14-cluster	decision	D3732	882b4bb5108f5c19	
+14-cluster	decision	D3733	76a4f1db6959e54f	
+14-cluster	decision	D3734	b8a2d32ee9b7fdf6	
+14-cluster	decision	D3735	5806003c02760afe	
+14-cluster	decision	D3736	26d3917102e086f5	
+14-cluster	decision	D3737	ecbc2e6f87e1b26f	
+14-cluster	decision	D3738	732f3d464c076cce	
+14-cluster	decision	D3739	cf45a41839b310c7	
 14-cluster	decision	D3740	7ff7cccd2685c7f5	
 14-cluster	decision	D3741	a10060903c98db19	
 14-cluster	decision	D3742	3023b794c3864290	
@@ -1061,7 +1075,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3744	444e59e5019859ae	
 14-cluster	decision	D3745	98476ad45368e99e	
 14-cluster	decision	D3760	3dea06a538756e7c	D3760 names the SQLCODE a refusal carries (D3720), which the chapter does not state
-14-cluster	decision	D3761	5061aa8da5f18772	
+14-cluster	decision	D3761		
 14-cluster	decision	D3762	01f142136132867f	
 14-cluster	decision	D3763	279853089caed7b4	
 14-cluster	decision	D3880	4e623b0074d3142d	

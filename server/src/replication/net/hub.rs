@@ -317,8 +317,9 @@ impl Hub {
     }
 
     /// The answer to `request`, refused as UNBOUND if `admission` does not
-    /// allow it, and otherwise the node's, on a thread of its own. A
-    /// request `admission` allows only as a page node's seed is answered
+    /// allow it of each group it acts on, a copy's range among them
+    /// (RULES.md D3730), and otherwise the node's, on a thread of its own.
+    /// A request `admission` allows only as a page node's seed is answered
     /// as the seeds take it (RULES.md D3881).
     async fn answered(&self, request: Request, admission: &Admission) -> Answer {
         let refused = admission.request(&request);

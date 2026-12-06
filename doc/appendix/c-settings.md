@@ -347,6 +347,7 @@ Each setting from OPTIMIZER.COMPUTE_AFTER_FETCH_FIRST to OPTIMIZER.UNNEST_SUBQUE
 | CLUSTER.NODE | 0 | INTEGER FROM 0 TO 4294967295 | at the next start | *node* |
 | CLUSTER.PAGE_NODES | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
 | CLUSTER.RANGES | 1 | TEXT OF AT MOST 1024 CHARACTERS | at once | *node* |
+| CLUSTER.RANGE_KEEP_SECONDS | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at once | *node* |
 | CLUSTER.RANGE_STORES | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at once | *node* |
 | CLUSTER.ROLE | NONE | ONE OF NONE, LOG, PAGES, COMPUTE, FOLLOWER | at the next start | *node* |
 | CLUSTER.SEED_ARCHIVE | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at once | *node* |
@@ -412,6 +413,7 @@ Each is described in a sentence.
 - CLUSTER.NODE. A log node's number among CLUSTER.LOG_NODES.
 - CLUSTER.PAGE_NODES. The page nodes of the cluster, each the host and port it takes links at, by commas; each serves every range of CLUSTER.RANGES it is given.
 - CLUSTER.RANGES. The ranges a page node keeps, by commas, each a number from 1, taken while it runs; or the one range a compute node writes or a follower serves, taken as it starts.
+- CLUSTER.RANGE_KEEP_SECONDS. The seconds a page node keeps each checkpoint of a range it names, each a range, =, and its seconds from 1, by commas, as 2=3600,5=604800, in place of CLUSTER.KEEP_SECONDS for that range; taken while it runs.
 - CLUSTER.RANGE_STORES. The stores a page node keeps some ranges in apart from CLUSTER.STORE, each the ranges by commas, =, and a target's location, by semicolons, as 1,2=dir:/mnt/a; 3=dir:/mnt/b; empty, none. SIGHUP takes it again from the file, for the ranges not yet placed, and a change that would move a range placed is refused and told in the event log.
 - CLUSTER.ROLE. What this node is of a cluster: NONE, its database its own; LOG, keeping the ranges' logs; PAGES, keeping their pages; COMPUTE, writing one range; FOLLOWER, serving one range's reads.
 - CLUSTER.SEED_ARCHIVE. The location of the archive whose records past the seeding backup a range made new is recovered through, to their end; empty, the backup alone.
@@ -463,7 +465,7 @@ Each is described in a sentence.
 - SERVER.TLS_KEY_EXCHANGE. The key exchange groups TLS agrees keys by, by commas, in the order the server prefers them, read as each connection is secured and each link between members is made or taken. MLKEM1024 alone agrees by ML-KEM-1024, as CNSA 2.0 asks.
 - SERVER.TLS_LEAST_VERSION. The least version of TLS a client's connection takes, 1.3 alone or 1.2 too, read as each connection is secured; a replica's links take 1.3 alone whatever it says.
 - SERVER.TRUST_LOCAL. Whether a client of this machine is trusted as who it says (ON), or proves it as every other does (OFF).
-- SERVER.WORKERS. Statements the server runs at once, at most; a worker waiting on its client for the next request runs none, nor does a commit waiting for the log's sync.
+- SERVER.WORKERS. Statements the server runs at once, at most; a worker waiting on its client for the next request runs none, nor does a commit waiting for the log's sync or a statement waiting for a lock.
 
 Plug-ins may declare settings of their own, and they are listed alike. A
 plug-in of any kind declares its own under its name, as the column store

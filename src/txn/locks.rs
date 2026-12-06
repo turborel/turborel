@@ -30,6 +30,7 @@ use crate::catalog::QualifiedName;
 use crate::db::State;
 use crate::error::{Code, Result, SqlError};
 use crate::sync::{Signal, lock, lock_builtin};
+use crate::threads::{self, WaitKind};
 
 /// \[DESIGN\] How long a lock wait sleeps before it looks again for a
 /// cancel of its statement (RULES.md D44), unless a release wakes it.
@@ -479,13 +480,19 @@ pub(super) fn acquire_lock(tx: &Txn, table: &QualifiedName, lk: &Arc<TableLock>,
         return Ok(());
     }
     let blocks = mode == LockMode::Exclusive && lk.block_for(tx.id)?;
-    let (outcome, mut holders) = wait_on(tx, table, lk, (&|h| h.tx != tx.id && !mode.compatible(h.mode), mode == LockMode::Exclusive))?;
+    let (outcome, mut holders, waited) =
+        wait_on(tx, table, lk, (&|h| h.tx != tx.id && !mode.compatible(h.mode), mode == LockMode::Exclusive))?;
     let newly = outcome.is_ok() && grant(&mut holders, tx, mode);
     lk.listed.store(holders.len(), Ordering::SeqCst);
     if outcome.is_err() && blocks {
         lk.fast.unblock();
     }
     drop(holders);
+    // [EXTENSION] RULES.md D3832. The wait's end is told once the holders'
+    // latch is let go, as its host may block there.
+    if waited {
+        threads::wait_ends(WaitKind::Lock);
+    }
     outcome?;
     // Recorded even if a panic poisoned the transaction's lock, so that
     // ending the transaction always releases what it was granted.
@@ -497,7 +504,10 @@ pub(super) fn acquire_lock(tx: &Txn, table: &QualifiedName, lk: &Arc<TableLock>,
 
 /// The holders of `lk` once none `conflicts` with `tx` and, if `striped`,
 /// none holds it in a stripe, or else the refusal of the wait, naming
-/// `what`. The holders' lock is still held, and `tx` no longer waits.
+/// `what`, and whether it waited. The holders' lock is still held, and
+/// `tx` no longer waits. A wait's beginning is told to the thread's host,
+/// and its end is the caller's to tell once the holders' lock is let go
+/// (RULES.md D3832).
 ///
 /// # Errors
 ///
@@ -507,7 +517,7 @@ fn wait_on<'l>(
     what: &dyn Display,
     lk: &'l TableLock,
     (conflicts, striped): (&dyn Fn(&Holder) -> bool, bool),
-) -> Result<(Result<()>, MutexGuard<'l, Vec<Holder>>)> {
+) -> Result<(Result<()>, MutexGuard<'l, Vec<Holder>>, bool)> {
     let me = thread::current().id();
     let mut holders = lock(&lk.holders)?;
     let mut waited = false;
@@ -543,6 +553,7 @@ fn wait_on<'l>(
         if !waited {
             // [DESIGN] RULES.md D520. It is shown waiting, and for whom.
             tx.stop.activity().waits_for_lock(what.to_string(), ids.first().copied().unwrap_or(0));
+            threads::wait_begins(WaitKind::Lock);
         }
         waits_for.insert(tx.id, ids);
         drop(waits_for);
@@ -557,7 +568,7 @@ fn wait_on<'l>(
         // [DESIGN] RULES.md D240. The time waited is told to the client.
         tx.stop.served().waited(began.elapsed());
     }
-    Ok((outcome, holders))
+    Ok((outcome, holders, waited))
 }
 
 /// Records `tx` holding the lock in `mode`, and whether it did not hold it before.
