@@ -16,9 +16,10 @@ use crate::error::SqlError;
 
 /// \[DESIGN\] The span reopens are counted over, and the least between two
 /// warnings. It is fixed, not a setting (RULES.md D36), because it is how
-/// often the diagnostics hear of one trouble, not a pace of work.
-/// FILES.MAX_OPEN is what an operator tunes.
-const WINDOW: Duration = Duration::from_secs(60);
+/// often the diagnostics hear of one trouble, not a pace of work, the
+/// database's one such time (`diagnostics::TOLD_EVERY`). FILES.MAX_OPEN
+/// is what an operator tunes.
+const WINDOW: Duration = crate::diagnostics::TOLD_EVERY;
 
 /// Where the registry tells, and its count of reopens.
 pub(super) struct Teller {

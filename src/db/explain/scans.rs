@@ -13,8 +13,10 @@ use crate::physical::Plan;
 /// than any plan the binder makes nests. A scan below it is not given.
 const MAX_DEPTH: usize = 1_024;
 
-/// \[DESIGN\] The parts its index is asked to cut a scan into, as a part
-/// with a few morsels for each of a few threads asks.
+/// \[DESIGN\] (RULES.md D3937) The parts its index is asked to cut a scan
+/// into. A test asks only whether an index gives cuts, which no count
+/// above one changes, so it is no tuning value. Eight is a part with a
+/// few morsels for each of a few threads.
 const PARTS: usize = 8;
 
 /// \[DESIGN\] An index scan of a planned query, as `Session::scan_cuts`

@@ -288,9 +288,12 @@ impl BackupTarget for PagesTarget {
     }
 }
 
-/// \[DESIGN\] How many times a request's wait a copy of a range is awaited,
-/// as the page node makes it whole before it answers.
-const COPY_WAITS: u32 = 30;
+/// \[DESIGN\] How many times a request's wait, CLUSTER.LOG_WAIT_MS, a copy
+/// of a range is awaited (RULES.md D3923). The page node waits that long
+/// at most for the parent to replay through the copy's point, and a copy
+/// shares its parent's objects, so making it and answering take one
+/// request's wait, as each node of a cluster is given the same.
+pub(super) const COPY_WAITS: u32 = 2;
 
 /// The range a copy at `copy` is made as, if `copy` is a range's path,
 /// `/turborel/range` and its number, as `range7` beside the range's own

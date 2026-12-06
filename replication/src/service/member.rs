@@ -74,8 +74,12 @@ pub struct LogMember {
 }
 
 /// \[DESIGN\] The longest a member holds a sync unless told otherwise,
-/// for a member made without a node's tick, as a test's or a simulator's.
-/// A log node tells its own, below its writers' wait.
+/// for a member made without a node's tick, as a test's or a simulator's
+/// (RULES.md D3923). A log node tells its own, half its writers' wait
+/// (CLUSTER.LOG_WAIT_MS). Ten seconds is that wait's default, ten view
+/// timeouts at the default tick, the most a writer waits by default, so no
+/// sync is held past what any writer would wait, and the writers of a test
+/// or a simulator, each waiting as it chooses, are answered within it.
 const SYNC_WAIT: Duration = Duration::from_secs(10);
 
 /// A watch telling the server's, and noting the primary of each view.

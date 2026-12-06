@@ -41,7 +41,9 @@ use super::queue::Counter;
 use super::refused;
 
 /// \[DESIGN\] The longest frame taken. It is large, as a view change may
-/// carry a log.
+/// carry a log. It is a bound of the links' format, the longest frame a
+/// reader of every build takes, so it is fixed (RULES.md D3928). A longer
+/// message is written in pieces within it.
 pub(in crate::replication) const MAX_FRAME: usize = 256 * 1024 * 1024;
 /// \[DESIGN\] The longest piece of a message written in pieces. It is
 /// `MAX_FRAME`, the longest frame a reader of every build takes, so a
@@ -57,9 +59,13 @@ pub(in crate::replication) const MORE: u32 = 0x8000_0000;
 /// sends is refused for its length alone. A reader past it drops the
 /// connection, as one past `MAX_FRAME` does.
 pub(in crate::replication) const MAX_MESSAGE: usize = 0xFFFF_FFFF;
-/// \[DESIGN\] The most of a frame's bytes reserved before they arrive.
-/// Past it, the buffer grows as they do, so a header alone holds little,
-/// whatever length it says.
+/// \[DESIGN\] The most of a frame's bytes reserved before they arrive
+/// (RULES.md D3928). Past it, the buffer grows as they do, doubling, so a
+/// header alone holds little, whatever length it says, and a longer frame
+/// costs under twice its bytes in copies whatever this is. It is the most
+/// a receive hands up at once, a full IP packet's 64 KiB, which a
+/// network card's receive offload joins segments into, so a frame that
+/// arrives in one receive is read into one buffer.
 const RESERVED: usize = 64 * 1024;
 
 /// Writes `frame`, its length and then its bytes.
@@ -140,23 +146,23 @@ async fn read_body<S: AsyncRead + Unpin>(stream: &mut S, len: u32) -> io::Result
 pub(in crate::replication) struct Pieces<'a> {
     partial: Vec<u8>,
     counter: &'a Counter,
-    /// The part of its budget's limit the counter may hold, past which a
-    /// piece fails the read, if bounded (RULES.md D3309).
-    share: Option<usize>,
+    /// The bytes of a message it may hold, past which a piece fails the
+    /// read, if bounded (RULES.md D3309, D3921).
+    most: Option<usize>,
 }
 
 impl<'a> Pieces<'a> {
     /// None held yet, what is held counted in `counter`.
     pub(in crate::replication) fn new(counter: &'a Counter) -> Pieces<'a> {
-        Pieces { partial: Vec::new(), counter, share: None }
+        Pieces { partial: Vec::new(), counter, most: None }
     }
 
-    /// \[DESIGN\] None held yet, what is held counted in `counter`, which
-    /// holds no more than one part in `part` of its budget's limit. A piece
-    /// that would take it past fails the read, and its link ends, what was
-    /// held let go (RULES.md D3309).
-    pub(in crate::replication) fn within(counter: &'a Counter, part: usize) -> Pieces<'a> {
-        Pieces { partial: Vec::new(), counter, share: Some(part) }
+    /// \[DESIGN\] None held yet, what is held counted in `counter`, and no
+    /// more than `most` bytes of a message held. A piece that would take it
+    /// past fails the read, and its link ends, what was held let go
+    /// (RULES.md D3309, D3921).
+    pub(in crate::replication) fn within(counter: &'a Counter, most: usize) -> Pieces<'a> {
+        Pieces { partial: Vec::new(), counter, most: Some(most) }
     }
 
     /// The next message or heartbeat read from `stream`, whole.
@@ -183,11 +189,10 @@ impl<'a> Pieces<'a> {
         if len > MAX_MESSAGE {
             return Err(io::Error::other(format!("a message of more than {len} bytes, past {MAX_MESSAGE}")));
         }
-        if let Some(part) = self.share {
-            let share = self.counter.limit().div_euclid(part.max(1));
-            if self.counter.bytes().saturating_add(piece.len()) > share {
-                return Err(io::Error::other(format!("pieces held past {share} bytes, one part in {part} of the memory budget")));
-            }
+        if let Some(most) = self.most
+            && len > most
+        {
+            return Err(io::Error::other(format!("a message held in pieces past {most} bytes, REPLICATION.LINK_BYTES")));
         }
         self.counter.add(piece.len());
         if self.partial.is_empty() {

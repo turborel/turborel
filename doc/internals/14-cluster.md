@@ -149,7 +149,12 @@ elsewhere is found once it claims.
 
 A page node opens each of its ranges as a following database (12.4) on
 a store file system whose objects are in its store (D3106). Its local
-files are in memory, so it keeps nothing the store does not. It replays
+files are in memory, so it keeps nothing the store does not. Each
+range reads its store through a cache of its own, and the ranges share
+the node's STORAGE.CACHE_BYTES evenly, each share reserved of its
+memory budget and moved within a tick as ranges come and go (D3920). It
+reads each range's log CLUSTER.REQUEST_BYTES at a time, a size the
+catch-up benchmark chose (D3922), and replays
 each range's committed records through the core's standby contract, the
 one replay of chapter 8, and checkpoints as any following database
 does. A following database on a store keeps its checkpoints as a primary

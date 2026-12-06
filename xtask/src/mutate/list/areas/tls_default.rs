@@ -1,9 +1,9 @@
 //! The mutations of TLS verified by default (RULES.md R-TEST-9, D3210 to
-//! D3215). A client that names no mode verifies the server fully, a local
+//! D3215, D3927). A client that names no mode verifies the server fully, a local
 //! socket takes no TLS, channel binding is required over verified TLS,
 //! a refusal says how to trust the server, the command line follows the
 //! library, and `turboreld tls init` makes its files once, the key its
-//! owner's alone.
+//! owner's alone, for the years `--valid-years` gives.
 
 use super::super::{Mutation, Package};
 
@@ -17,9 +17,13 @@ const SERVED_DEFAULT: &str = "client::tls_modes::verify_full_is_the_default";
 const CLI_MODE: &str = "args::the_tls_mode_is_verify_full_unless_named";
 /// `tls init` run as a process.
 const INIT: &str = "subcommands::tls_init_lets_the_first_connection_verify_the_server";
+/// The years the certificates hold, tested alone.
+const YEARS: &str = "certificates::tests::the_certificates_hold_for_their_years";
+/// The options of `tls init`, tested alone.
+const OPTIONS: &str = "certificates::tests::tls_init_takes_names_and_years";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const TLS_DEFAULT: [Mutation; 8] = [
+pub const TLS_DEFAULT: [Mutation; 11] = [
     Mutation {
         name: "tls-default-prefer",
         package: Package::Client,
@@ -101,5 +105,35 @@ pub const TLS_DEFAULT: [Mutation; 8] = [
         replacement: ".find(|file| file.is_symlink())",
         integration: &[INIT],
         unit: &[],
+    },
+    Mutation {
+        name: "tls-init-years-ignored",
+        package: Package::Turboreld,
+        breaks: "the server's certificate holds for the default years whatever --valid-years gives (RULES.md D3927)",
+        file: "turboreld/src/certificates.rs",
+        original: "    hold(&mut server, today, years)?;",
+        replacement: "    hold(&mut server, today, DEFAULT_VALID_YEARS)?;",
+        integration: &[],
+        unit: &[YEARS],
+    },
+    Mutation {
+        name: "tls-init-no-years",
+        package: Package::Turboreld,
+        breaks: "tls init takes certificates of no years, which expire as they are made (RULES.md D3927)",
+        file: "turboreld/src/certificates.rs",
+        original: ".filter(|&n: &u32| n > 0)",
+        replacement: ".filter(|&n: &u32| n < u32::MAX)",
+        integration: &[INIT],
+        unit: &[OPTIONS],
+    },
+    Mutation {
+        name: "tls-init-past-the-calendar",
+        package: Package::Turboreld,
+        breaks: "a certificate is asked to hold past 9999, which no GeneralizedTime writes (RULES.md D3927)",
+        file: "turboreld/src/certificates.rs",
+        original: ".filter(|&last| last <= LAST_YEAR)",
+        replacement: ".filter(|&last| last <= i32::MAX)",
+        integration: &[],
+        unit: &[YEARS],
     },
 ];

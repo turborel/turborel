@@ -23,6 +23,7 @@ mod cluster_copies;
 mod cluster_followers;
 mod cluster_ranges;
 mod cluster_restores;
+mod cluster_tuned;
 mod cluster_views;
 mod coded_hashes;
 mod commit_path;
@@ -437,10 +438,11 @@ fn grouping() -> [&'static [Mutation]; 48] {
 /// External plug-ins' areas, in order, then the routine debugger's
 /// protocol's, then a following database's history's, the store's and
 /// the retained history's, as `last` holds no more, then the measures of
-/// codes', as `second` holds no more, then a range's copies' and keeps'
-/// and the store journal's, as `grouping` holds no more, then a range's
-/// restores in place.
-fn plugins() -> [&'static [Mutation]; 17] {
+/// codes', as `second` holds no more, then a range's copies' and keeps',
+/// the store journal's, and a cluster's sizes and waits its settings give
+/// or derive, as `grouping` holds no more, then a range's restores in
+/// place.
+fn plugins() -> [&'static [Mutation]; 18] {
     [
         &super::plugins::PLUGINS,
         &super::plugins::PACKAGES,
@@ -459,6 +461,7 @@ fn plugins() -> [&'static [Mutation]; 17] {
         &cluster_copies::CLUSTER_COPIES,
         &cluster_restores::CLUSTER_RESTORES,
         &journals::JOURNALS,
+        &cluster_tuned::CLUSTER_TUNED,
     ]
 }
 

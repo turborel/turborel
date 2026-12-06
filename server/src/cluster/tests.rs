@@ -36,6 +36,7 @@ mod shown;
 mod simulated;
 mod standby;
 mod storage;
+mod tuned;
 mod views;
 
 use super::client::LogClient;
