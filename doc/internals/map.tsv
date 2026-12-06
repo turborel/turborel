@@ -688,7 +688,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	rule	R-SAFE-5	c2af0bb5cfa8396d	
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
-10-runtime	tree	src/threads	d15e1d45e5de728a	
+10-runtime	tree	src/threads	fb4d30e4cf0681ce	the threads changed on main, which sealed this chapter for them
 11-server	chapter	-	15dab8fcdc62d815	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
@@ -778,7 +778,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	bb59c9d7939a368e	
 11-server	tree	server/src/native	0a22c7b215cc4c4d	
-12-replication	chapter	-	031472079c994918	
+12-replication	chapter	-	7e78c2060bf9362a	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
@@ -991,7 +991,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-14-cluster	chapter	-	bc99b70fadd28062	
+14-cluster	chapter	-	842d0b24cbd8c893	
 14-cluster	decision	D1621	6217a09a0a92a91a	
 14-cluster	decision	D25	fb05accf539590b7	
 14-cluster	decision	D3100	02fcb24980f0bc6d	
@@ -1026,7 +1026,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3611	fe5bce247b69f6a6	
 14-cluster	decision	D3612	5a4e58c9f279f94b	
 14-cluster	decision	D3613	50811d3574746e61	
-14-cluster	decision	D3614	acb12e3f3862e14f	
+14-cluster	decision	D3614	82a2e184e7156b86	
 14-cluster	decision	D3615	f8010bc9bbc959b6	
 14-cluster	decision	D3616	bfa76dfdc56bba4e	
 14-cluster	decision	D3617	205a5c654c6bb6a7	
