@@ -113,6 +113,13 @@ thread for each busy connection, no session waits behind another's
 statement. An idle home gives its thread back, and the homes never hold
 the threads the bounded workers need (D768).
 
+A commit waiting for the log's sync runs nothing and holds no lock, so
+its worker gives its permit up for the wait and takes it again after
+(D3830). The engine tells the thread as the wait begins and ends, and
+the thread keeps the request's hold where those calls reach it. Without
+this the commits that wait for one sync could be no more than the
+workers, and the log's groups would stop growing with the clients.
+
 The worker also reads its client's next request itself when it comes
 soon. The stream is handed to the thread, the runtime letting it go, so
 an answered request wakes only the thread that runs it (D42). Over TLS
@@ -309,7 +316,10 @@ opening begins from, so its refusal would say nothing of the password,
 and it is not counted against the client's address (D1427). The server
 asks a session for its service before it looks its user up, so no
 session is told its user is dropped when only its database is opened
-again.
+again. A sign-in whose session is made just before an opening is
+rejected as a connection too, with the code that tells a client to wait
+the opening out, and not refused as a connection lost, which a client
+would take as a failure of its own.
 
 A database its node's operator holds REFUSED turns its sessions away by
 a check of the same kind, at sign-in and before each request, with a
@@ -353,6 +363,17 @@ tags in increasing order and never reused. A field is written only where
 its capability is granted and it has something to say, so a message
 whose tail is empty is its first form (D185). Compression is such a
 capability (D196).
+
+A capability may give meaning to what a peer of an earlier release
+sends already. The capability `range` says the Hello attribute of that
+name names a cluster's range, and a node that does not write the range
+refuses the connection before sign-in with SQLSTATE 08T03, the writer's
+address its detail (D3610, D3611). The attribute is read only when the
+capability is asked, so a client of an earlier release that sends one
+is served as before. A client of this release asks for `range` whether
+or not it names a range, since asking says it reads the bounds a range
+keeps, and a range that keeps them refuses a client that does not ask
+with SQLSTATE 08T04 (D3619).
 
 The protocol separates two kinds of fault. A frame that is itself
 malformed loses the connection, because the stream cannot be
@@ -448,7 +469,7 @@ the shared listener for nothing a database needs.
   D190, D194, D195, D196, D230, D231, D233, D234, D235, D254, D255,
   D335, D393, D450, D533, D767, D768, D1147, D1148, D1235, D1413,
   D1415, D1417, D1427, D1550, D1551, D1552, D1619, D2755 to D2759,
-  D3021, D3023, D3215 and D3450 in RULES.md.
+  D3021, D3023, D3215, D3450 and D3830 in RULES.md.
 - The contracts `ServedConnections`, `ServedDatabases`, `Opener`,
   `Protocol`, `Listener` and `Authenticator`.
 - The modules `server/`, `protocol/`, `turboreld/`, `client/` as the

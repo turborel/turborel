@@ -20,8 +20,8 @@ use turborel_protocol::Failure;
 
 pub use options::{
     APPLICATION_NAME, CHANNEL_BINDING, CONNECT_TIMEOUT, DATABASE, ENVIRONMENT, HOST, KEYS, LOAD_BALANCE, Options, PASSFILE, PASSWORD, PORT,
-    ROLE, SERVER_NAME, SERVICE, SERVICE_FILE, TARGET, TLS_CERTIFICATE, TLS_KEY, TLS_KEY_EXCHANGE, TLS_LEAST_VERSION, TLS_MODE, TLS_ROOTS,
-    TLS_SYSTEM_ROOTS, USER,
+    RANGE, ROLE, SERVER_NAME, SERVICE, SERVICE_FILE, TARGET, TLS_CERTIFICATE, TLS_KEY, TLS_KEY_EXCHANGE, TLS_LEAST_VERSION, TLS_MODE,
+    TLS_ROOTS, TLS_SYSTEM_ROOTS, USER,
 };
 pub use turborel_protocol::tls::{DEFAULT_GROUPS, Group, LeastVersion, group_list, groups};
 pub use uri::SCHEME;
@@ -157,6 +157,9 @@ pub struct Settings {
     /// \[EXTENSION\] The role the session sets as it signs in, as its
     /// Hello names it; none for none (RULES.md D2605).
     pub role: Option<String>,
+    /// \[EXTENSION\] The range of a cluster the session is of, as its Hello
+    /// names it; none for none (RULES.md D3610).
+    pub range: Option<u64>,
     /// The SCRAM keys of its connections, so a reconnection skips their
     /// derivation. Its clones share it.
     #[cfg(feature = "scram")]
@@ -172,6 +175,7 @@ impl std::fmt::Debug for Settings {
             .field("tls_mode", &self.tls_mode)
             .field("database", &self.database)
             .field("role", &self.role)
+            .field("range", &self.range)
             .field("target", &self.target)
             .finish_non_exhaustive()
     }
@@ -228,6 +232,12 @@ fn host(name: &str, default: u16) -> Result<Host> {
 fn seconds(key: &str, text: &str) -> Result<Option<Duration>> {
     let n: u64 = text.trim().parse().map_err(|_| invalid(&format!("[DESIGN] {key} is {text}, not a whole number of seconds")))?;
     Ok((n > 0).then(|| Duration::from_secs(n)))
+}
+
+/// \[EXTENSION\] The range `text` names, the value of `key`: a whole number
+/// from 1 (RULES.md D3610).
+fn range(key: &str, text: &str) -> Result<u64> {
+    text.trim().parse::<u64>().ok().filter(|n| *n > 0).ok_or_else(|| invalid(&format!("[EXTENSION] {key} is {text}, not a range")))
 }
 
 /// The file `name` in the home directory, if there is one.
@@ -313,6 +323,7 @@ impl Settings {
             },
             database: options.get(DATABASE).map(str::to_owned),
             role: options.get(ROLE).map(str::to_owned),
+            range: options.get(RANGE).map(|text| range(RANGE, text)).transpose()?,
             #[cfg(feature = "scram")]
             key_cache: crate::scram::KeyCache::new(),
         })

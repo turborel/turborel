@@ -229,6 +229,7 @@ impl Run {
             tick: TICK,
             keep_seconds: 3600,
             cache_bytes: 16 << 20,
+            seed: None,
         };
         let pages = Arc::new(PageNode::stepped(store, config, BTreeMap::from([(1_u64, client(&sim))])));
         Run { sim, pages, told: configured(&[(REPLICATION_TLS, "OFF")]), computes: Vec::new() }

@@ -115,7 +115,7 @@ pub(super) async fn change_user(
     // As for a Hello, a database being opened again does not hold its
     // users yet, so the session is refused before its user is looked up
     // (RULES.md D1413).
-    session.check_service()?;
+    super::service_of_login(db, &session, opened)?;
     super::named_role(&session, role.as_deref())?;
     // A user's session lasts while the user does (RULES.md D43).
     let member = db.is_user(&authorization)?.then(|| authorization.clone());

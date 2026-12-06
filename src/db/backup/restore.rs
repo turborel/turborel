@@ -35,10 +35,10 @@ use crate::backup::timeline::{self, Ancestry, Lineage};
 use crate::backup::{BackupTarget, IMAGE, LOG, backup_prefix};
 use crate::db::formats::FileFormats;
 use crate::db::image::Image;
-use crate::db::{Database, OpenOptions, STANDALONE, StorePlace, api, record_member_file};
+use crate::db::{Database, MEMBER, OpenOptions, STANDALONE, StorePlace, api, record_member_file};
 use crate::disk::io::FileSystem;
 use crate::error::{Code, Result, SqlError, SqlState};
-use crate::log::{FileLogOptions, Lsn};
+use crate::log::{FileLogOptions, Log, Lsn, MemoryLog};
 
 /// \[EXTENSION\] The suffix of a restore's staging directory.
 pub const STAGING: &str = ".restoring";
@@ -144,6 +144,10 @@ fn not_reached(target: &RecoveryTarget) -> SqlError {
     .with_state(SqlState::RECOVERY_TARGET_NOT_REACHED)
 }
 
+/// \[EXTENSION\] The records a restore wrote of its own, each with its
+/// position (RULES.md D3600).
+pub type KeptRecords = Vec<(Lsn, Vec<u8>)>;
+
 impl Database {
     /// \[EXTENSION\] Restores a backup into `options.dir`, recovering it to
     /// `options.target` (RULES.md D164), as the module says. This database,
@@ -161,15 +165,47 @@ impl Database {
     /// TBB01) if an object is damaged. Else as the target or recovery
     /// fails.
     pub fn restore(&self, options: &RestoreOptions) -> Result<RestoreReport> {
+        self.restore_into(options, None).map(|(report, _)| report)
+    }
+
+    /// \[EXTENSION\] Restores as `restore` does, into `options.dir` of
+    /// `fs`, the records the restore itself writes after the backup's and
+    /// the archive's kept in memory, numbered one by one past them, and
+    /// returned, each at its position (RULES.md D3600). So a program that
+    /// keeps the database's log elsewhere, as a cluster's range is kept,
+    /// gives it those records, and the database opened from that log
+    /// recovers from its last checkpoint as it would from its own log. Its
+    /// directory is recorded a member's, as it follows that log (RULES.md
+    /// D3670).
+    ///
+    /// # Errors
+    ///
+    /// As `restore`.
+    pub fn restore_kept(&self, fs: &Arc<dyn FileSystem>, options: &RestoreOptions) -> Result<(RestoreReport, KeptRecords)> {
+        let (report, kept) = self.restore_into(options, Some(fs))?;
+        let records = kept.map(|log| log.read_from(Lsn(0)).collect::<Result<Vec<_>>>()).transpose()?;
+        Ok((report, records.unwrap_or_default()))
+    }
+
+    /// The work of `restore` and `restore_kept`, into `options.dir` of the
+    /// database's file system, or of `onto` with its records kept.
+    fn restore_into(
+        &self,
+        options: &RestoreOptions,
+        onto: Option<&Arc<dyn FileSystem>>,
+    ) -> Result<(RestoreReport, Option<Arc<MemoryLog>>)> {
         if crate::backup::decide::restore_refused((self.files()?.is_some(), self.log_storage_set()?.is_some())) {
             return Err(api("[EXTENSION] RULES.md D162: a restore opens a database of nothing yet, with no log storage of its own"));
         }
         // A host plug-in's archive and file system are reached before any
         // database opens.
         self.start_host_plugins()?;
-        let fs = self.file_system()?;
+        let fs = match onto {
+            Some(fs) => Arc::clone(fs),
+            None => self.file_system()?,
+        };
         if let Some(versions) = fs.versions() {
-            return self.restore_into_store(options, (&fs, versions));
+            return self.restore_into_store(options, (&fs, versions), onto.is_some());
         }
         if fs.exists(&options.dir)? {
             return Err(api(format!(
@@ -181,7 +217,7 @@ impl Database {
         if fs.exists(&staged)? {
             fs.remove_tree(&staged)?;
         }
-        let restored = self.restore_staged(options, &fs, &staged);
+        let restored = self.restore_staged(options, &fs, &staged, onto.is_some());
         if restored.is_err() {
             // The failure is what is reported; what was staged goes.
             let _ = self.close();
@@ -193,8 +229,15 @@ impl Database {
         Ok(report)
     }
 
-    /// The work of `restore`, into `staged` of `fs`.
-    fn restore_staged(&self, options: &RestoreOptions, fs: &Arc<dyn FileSystem>, staged: &Path) -> Result<RestoreReport> {
+    /// The work of `restore`, into `staged` of `fs`, its own records kept in
+    /// memory if `keep` says, and else in a file log there.
+    fn restore_staged(
+        &self,
+        options: &RestoreOptions,
+        fs: &Arc<dyn FileSystem>,
+        staged: &Path,
+        keep: bool,
+    ) -> Result<(RestoreReport, Option<Arc<MemoryLog>>)> {
         let target = self.open_target(&options.location)?;
         let (_, reading) = self.object_formats()?;
         let archive = options.archive.as_deref().map(|l| self.open_target(l)).transpose()?;
@@ -210,7 +253,12 @@ impl Database {
         }
         let image = ObjectIn::only(&target, &format!("{}{IMAGE}", backup_prefix(&newest.id)), &reading)?;
         self.record_restored_image(fs, staged, &image)?;
-        self.set_log_storage(Box::new(SeededLogs::new(Arc::clone(&seed), highest, FileLogOptions::default())))?;
+        let kept = keep.then(|| Arc::new(MemoryLog::after(highest)));
+        let logs = match &kept {
+            Some(log) => SeededLogs::onto(Arc::clone(&seed), Arc::<MemoryLog>::clone(log)),
+            None => SeededLogs::new(Arc::clone(&seed), highest, FileLogOptions::default()),
+        };
+        self.set_log_storage(Box::new(logs))?;
         self.open_files(fs, staged, &OpenOptions::default())?;
         let reached = seed.reached()?;
         if !reached.met {
@@ -234,8 +282,13 @@ impl Database {
         self.record_history(Entry::Restored { location: target.location(), id: newest.id.clone(), timeline, branch: reached.last, wall })?;
         self.begin_timeline(timeline, lineage)?;
         self.checkpoint()?;
+        // [EXTENSION] RULES.md D3670. One whose records are kept for a log
+        // elsewhere is a cluster range's, which follows its group's log, so
+        // it is recorded a member's once its own opening, alone, is done
+        // and while the store still holds it (D3600).
+        keep.then(|| record_member_file(&**fs, staged, MEMBER)).transpose()?;
         self.close()?;
-        Ok(RestoreReport { backup: newest.id, chosen, timeline, last: reached.last, records: reached.records })
+        Ok((RestoreReport { backup: newest.id, chosen, timeline, last: reached.last, records: reached.records }, kept))
     }
 
     /// What a restore as `options` say does, from `target` through

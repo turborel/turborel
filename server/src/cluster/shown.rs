@@ -54,6 +54,9 @@ pub const WAITING: &str = "WAITING";
 /// \[EXTENSION\] A compute node found another writer's later claim of its
 /// range, and stops.
 pub const FENCED: &str = "FENCED";
+/// \[EXTENSION\] A page node seeds its range from a backup and the
+/// archive before it opens it (RULES.md D3600, D3607).
+pub const SEEDING: &str = "SEEDING";
 
 /// \[EXTENSION\] A node of the cluster, as a node knows it.
 pub struct NodeRow {
@@ -90,7 +93,7 @@ pub struct RangeRow {
     pub checkpoint: Option<u64>,
     /// Through where its log is known committed, or replayed.
     pub log_position: Option<u64>,
-    /// SERVING, CLAIMING, WAITING or FENCED.
+    /// SERVING, CLAIMING, WAITING, FENCED or SEEDING.
     pub state: &'static str,
 }
 
