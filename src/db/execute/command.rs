@@ -220,5 +220,6 @@ fn user_command(u: &UserStatement) -> Command {
         UserStatement::Rescan { .. } => commands::RESCAN_BACKUP_TARGET,
         UserStatement::CreateCopy { .. } => commands::CREATE_DATABASE_COPY,
         UserStatement::DropCopy { .. } => commands::DROP_DATABASE_COPY,
+        UserStatement::RestoreRange { .. } => commands::ALTER_RANGE,
     }
 }

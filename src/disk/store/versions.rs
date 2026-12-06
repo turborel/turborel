@@ -27,6 +27,7 @@ use crate::disk::io::DiskFile;
 use crate::error::Result;
 use crate::log::{Lsn, StreamPositions};
 use crate::sync::lock;
+pub(in crate::disk::store) use made::{FIRST_SEQ, first_manifest};
 
 /// \[DESIGN\] A checkpoint recorded, as the database tells it.
 #[derive(Debug, Clone)]
@@ -282,6 +283,54 @@ pub trait Versions: Send + Sync {
     fn restoring(&self, _dir: &Path) -> Result<bool> {
         Ok(false)
     }
+    /// \[EXTENSION\] The name the records of a restore in place of `dir`
+    /// are kept under (RULES.md D3752).
+    fn restore_log(&self, dir: &Path) -> String;
+    /// \[EXTENSION\] Decides the restore in place of `dir` that `intent`
+    /// describes, its parent `dir` itself, its records' object put already
+    /// (RULES.md D3752). The checkpoint is pinned, and then the intent is
+    /// put, which is the decision.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if `dir` is not open here, the checkpoint is not kept,
+    /// or a restore is decided already; -915 if the store cannot be
+    /// written.
+    fn intend_restore(&self, dir: &Path, intent: &Descriptor) -> Result<()>;
+    /// \[EXTENSION\] The restore in place of `dir` decided, if one is
+    /// (RULES.md D3752).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -915 if the store cannot be read, -916 if the intent is
+    /// damaged.
+    fn restore_intent(&self, dir: &Path) -> Result<Option<Descriptor>>;
+    /// \[EXTENSION\] Puts the space of `dir`, open nowhere, back to the
+    /// checkpoint `intent` names, by a manifest after its newest, as the
+    /// copy's first is made, its pins kept and the checkpoints after the
+    /// branch let go but those pinned (RULES.md D3752). Done again, it puts
+    /// it back again.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the checkpoint is not kept; -915 if the store cannot
+    /// be read or written, or another opener wrote the space meanwhile.
+    fn rewind(&self, dir: &Path, intent: &Descriptor) -> Result<()>;
+    /// \[EXTENSION\] Takes away the restore in place of `dir` decided, as
+    /// it is finished (RULES.md D3752). None decided is taken away already.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -915 if the store cannot be written.
+    fn end_restore_in_place(&self, dir: &Path) -> Result<()>;
+    /// \[EXTENSION\] Lets go the pin and the records' object of a restore
+    /// in place of `dir`, open here, finished, unless one is decided
+    /// (RULES.md D3752). Those let go already are let go.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -915 if the store cannot be read or written.
+    fn let_go_restore(&self, dir: &Path) -> Result<()>;
 }
 
 /// The refusal of `why`, a misuse of the API.
@@ -291,38 +340,9 @@ fn refused(why: &str) -> crate::error::SqlError {
 
 impl StoreFileSystem {
     /// The space locked at `dir`.
-    fn locked_space(&self, dir: &Path) -> Result<Arc<Space>> {
+    pub(super) fn locked_space(&self, dir: &Path) -> Result<Arc<Space>> {
         let found = space_of(&self.shared, dir)?.filter(|(_, rel)| rel.as_os_str().is_empty());
         found.map(|(space, _)| space).ok_or_else(|| refused(&format!("{} is not a database open on the store", dir.display())))
-    }
-
-    /// Drops what a making of copy `copy` of `dir` cut short before its pin
-    /// left: its records, its descriptor naming `dir`, and no manifest.
-    fn drop_unmade(&self, dir: &Path, copy: &Path) -> Result<()> {
-        let name = keys::space_name(copy);
-        let ours = match get_if(&self.shared, &keys::marked(&name, DESCRIPTOR))? {
-            Some(bytes) => Descriptor::decode(&keys::marked(&name, DESCRIPTOR), &bytes)?.parent == dir,
-            None => true,
-        };
-        let objects = list(&self.shared, &format!("{name}/-"))?;
-        if !ours || objects.is_empty() || !list(&self.shared, &keys::manifests(&name))?.is_empty() {
-            return Err(refused(&format!("{} is no copy of this database", copy.display())));
-        }
-        super::moved::remove_space(&self.shared, &name)
-    }
-
-    /// The manifest of kept checkpoint `through` of `space`, whose object
-    /// must name it.
-    fn kept_manifest(&self, space: &Space, through: u64) -> Result<Manifest> {
-        let Some(seq) = space.live()?.kept.iter().find(|k| k.through == through).map(|k| k.seq) else {
-            return Err(refused(&format!("checkpoint {through} of {} is not kept", space.dir.display())));
-        };
-        let object = keys::checkpoint(&space.name, through, seq);
-        if CheckpointObject::decode(&object, &get(&self.shared, &object)?)?.seq != seq {
-            return Err(refused(&format!("checkpoint {through} of {} names another manifest", space.dir.display())));
-        }
-        let name = keys::manifest(&space.name, seq);
-        Manifest::decode(&name, &get(&self.shared, &name)?)
     }
 }
 
@@ -520,31 +540,29 @@ impl Versions for StoreFileSystem {
     fn restoring(&self, dir: &Path) -> Result<bool> {
         self.marked_restore(dir)
     }
-}
 
-/// The number of a copy's first manifest, which its sweep keeps until it
-/// is settled, as an opening cut short puts the copy back by it.
-pub(super) const FIRST_SEQ: u64 = 1;
+    fn restore_log(&self, dir: &Path) -> String {
+        keys::marked(&keys::space_name(dir), keys::RESTORE_LOG)
+    }
 
-/// The first manifest of a copy of the checkpoint whose manifest is
-/// `parent`. It names the parent's files but its log, which the copy
-/// makes anew, and its member file, and nothing of its pins or
-/// checkpoints.
-fn first_manifest(parent: Manifest) -> Manifest {
-    let log = Path::new(crate::db::LOG_DIR);
-    // The member file is its node's own (RULES.md D3670), so the copy's
-    // first opening records what the copy is.
-    let member = Path::new(crate::db::MEMBER_FILE);
-    let files = parent.files.into_iter().filter(|(p, _)| !p.starts_with(log) && p.as_path() != member).collect();
-    Manifest {
-        seq: FIRST_SEQ,
-        epoch: 1,
-        next_file: parent.next_file,
-        dirs: parent.dirs,
-        files,
-        pins: Vec::new(),
-        kept: Vec::new(),
-        journal: None,
+    fn intend_restore(&self, dir: &Path, intent: &Descriptor) -> Result<()> {
+        self.intend_in_place(dir, intent)
+    }
+
+    fn restore_intent(&self, dir: &Path) -> Result<Option<Descriptor>> {
+        self.intent_in_place(dir)
+    }
+
+    fn rewind(&self, dir: &Path, intent: &Descriptor) -> Result<()> {
+        self.rewind_in_place(dir, intent)
+    }
+
+    fn end_restore_in_place(&self, dir: &Path) -> Result<()> {
+        self.end_in_place(dir)
+    }
+
+    fn let_go_restore(&self, dir: &Path) -> Result<()> {
+        self.let_go_in_place(dir)
     }
 }
 
@@ -563,5 +581,6 @@ fn apart(parent: &Path, copy: &Path) -> bool {
     !parent.starts_with(copy) && !copy.starts_with(parent)
 }
 
+mod made;
 #[cfg(test)]
 mod tests;

@@ -172,6 +172,7 @@ impl State {
             | Change::StatementUndone { .. }
             | Change::Checkpoint
             | Change::RestorePoint { .. }
+            | Change::RangeRestored { .. }
             | Change::Stale { .. }
             | Change::LobPut { .. }
             | Change::LobStale { .. }
@@ -231,6 +232,7 @@ impl State {
                 | Change::StatementUndone { .. }
                 | Change::Checkpoint
                 | Change::RestorePoint { .. }
+                | Change::RangeRestored { .. }
                 | Change::Stale { .. }
                 | Change::LobPut { .. }
                 | Change::LobStale { .. }

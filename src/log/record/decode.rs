@@ -6,9 +6,9 @@ use std::sync::Arc;
 use super::definitions::{self, create_index, defined, dropped, options, schema, sequence};
 use super::kinds::{
     ABORT, ALTER_INDEX, ALTER_TABLE, CHECKPOINT, COMMIT, CREATE_INDEX, DEFINED, DELETE, DROP, DROP_INDEX, GROUP_LOADED, INSERT,
-    INSERT_ROWS, LINKED, LOB_PUT, LOB_STALE, OWNER, RECONFIGURATION, RESTORE_POINT, ROLE_CREATOR, SCHEMA, SEQUENCE, SETTING, SPATIAL,
-    STALE, STATEMENT_LOGGED, STATEMENT_UNDONE, TRAINED, UPDATE, USER, USER_LIMITS, USER_PROTECTED, USER_ROLE, USER_SIGN_IN,
-    USER_STATEMENT_LOG,
+    INSERT_ROWS, LINKED, LOB_PUT, LOB_STALE, OWNER, RANGE_RESTORED, RECONFIGURATION, RESTORE_POINT, ROLE_CREATOR, SCHEMA, SEQUENCE,
+    SETTING, SPATIAL, STALE, STATEMENT_LOGGED, STATEMENT_UNDONE, TRAINED, UPDATE, USER, USER_LIMITS, USER_PROTECTED, USER_ROLE,
+    USER_SIGN_IN, USER_STATEMENT_LOG,
 };
 use super::lobs::lob_change;
 use super::{Change, RECORD_VERSION, Record, batch, groups, images, marks, table};
@@ -45,6 +45,7 @@ impl Record {
             DELETE => Change::Delete { table: table(&mut r)?, generation: r.u32()?, row: r.u64()?, before: row(&mut r)? },
             COMMIT => marks::commit(&mut r)?,
             RESTORE_POINT => marks::point(&mut r)?,
+            RANGE_RESTORED => marks::restored(&mut r)?,
             ABORT => Change::Abort { at: r.u64()? },
             CHECKPOINT => Change::Checkpoint,
             STATEMENT_UNDONE => Change::StatementUndone { from: Lsn(r.u64()?) },

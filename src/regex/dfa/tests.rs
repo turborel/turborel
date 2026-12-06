@@ -197,3 +197,40 @@ fn the_characters_past_ascii_share_a_step_of_their_class() {
     assert_eq!(automaton.scan(&regex.program, &other, 0, false).unwrap(), Scan::Ends("другой текст".len()));
     assert_eq!(automaton.states.len(), states, "no state is made anew");
 }
+
+/// Verifies: [DESIGN] (RULES.md D3850) a scan passes over the characters
+/// the loop that takes the rest of a text holds once it waits in that
+/// loop alone. A URL that ends in `/.*$` without the flag `s` is read to
+/// its host's `/`, however long its line is, and found to match to its
+/// end. A newline later in the
+/// line is found and ends the match there, an LF, a CR before an LF and a
+/// newline past ASCII each, read where the text lies and by characters;
+/// a class begun anywhere goes on past a character it leaves out and
+/// matches after it. Each end is the matcher of threads'.
+#[test]
+fn a_scan_passes_over_the_rest_a_loop_takes() {
+    let scan = |pattern: &str, text: &str| {
+        let (regex, chars) = (Regex::new(pattern, "").unwrap(), text.chars().collect::<Vec<char>>());
+        let theirs = pike::search(&regex.program, chars.as_slice(), 0, true).unwrap();
+        let wanted = theirs.as_ref().map_or(Scan::None, |slots| Scan::Ends(slots[1].unwrap()));
+        let mut automaton = Dfa::default();
+        assert_eq!(automaton.scan(&regex.program, chars.as_slice(), 0, false).unwrap(), wanted, "{pattern:?} in {text:?}");
+        let read = automaton.read;
+        assert_eq!(automaton.scan(&regex.program, chars.as_slice(), 0, true).unwrap() == Scan::None, wanted == Scan::None);
+        let utf8 = crate::regex::Utf8::of(text);
+        let octets = theirs.map_or(Scan::None, |slots| {
+            Scan::Ends(text.char_indices().map(|(at, _)| at).chain([text.len()]).nth(slots[1].unwrap()).unwrap())
+        });
+        assert_eq!(Dfa::default().scan(&regex.program, &utf8, 0, false).unwrap(), octets, "{pattern:?} in {text:?}, where it lies");
+        (wanted, read)
+    };
+    let (host, long) = ("^https?://(www\\.)?([^/]+)/.*$", "x\u{e9}".repeat(250));
+    let url = format!("http://a.test/{long}");
+    assert_eq!(scan(host, &url), (Scan::Ends(514), 14), "the line after the host is passed over");
+    for newline in ["\n", "\r\n", "\u{85}", "\u{2028}"] {
+        assert_eq!(scan(host, &format!("{url}{newline}x")).0, Scan::None, "{newline:?} ends the line");
+    }
+    let (found, read) = scan("[^b]*$", &format!("{long}b{long}"));
+    assert_eq!(found, Scan::Ends(1001));
+    assert!(read < 10, "a class begun anywhere passes over both runs: {read}");
+}
