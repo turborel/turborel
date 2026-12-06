@@ -1646,7 +1646,8 @@ nodes and its pages in the store, so this node or another takes it on
 later where it was. Only CLUSTER.DROP_RANGES drops a range, and a node
 started with it naming a range drops that range as it starts, its group
 on every log node and its pages in the store, as it would while running
-(D3603). So a setting mistyped at a start loses nothing.
+(D3603), unless its record says that drop is done, when the setting is
+emptied instead (D3981). So a setting mistyped at a start loses nothing.
 
 #### D3745. A page node shows no LOG_PRIMARY or LOG_VIEW_NUMBER in CLUSTER_RANGES
 
@@ -41773,7 +41774,8 @@ in the store and its group on the log nodes, so this node or another
 takes it on later where it was, as a page node restarted does. A range
 taken on or let go by `PageNode::keep` or `PageNode::let_go` stays so
 until the settings change. SIGHUP takes CLUSTER.RANGES, CLUSTER.DROP_RANGES
-and the seed settings again from the configuration file. CLUSTER.RANGES
+and the seed settings again from the configuration file, the last two
+only as their lines change (D3980, D3981). CLUSTER.RANGES
 of a compute node or follower is still taken as it starts. As every
 CLUSTER setting is read as the node starts, `turboreld` sets each that
 `--set` or the configuration file gives before the node opens, those
