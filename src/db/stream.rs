@@ -182,6 +182,17 @@ impl Stream {
         Ok(Stream { ready: Some(held.into_iter()), failure: None, rest: None, reads: Arc::from([]), space, _watched: None })
     }
 
+    /// \[EXTENSION\] The rows `rest` gives, which read `reads` through the
+    /// streams it holds, as of SCRIPT DATABASE (`db/direct/script.rs`).
+    pub(super) fn of_rows(st: &Arc<State>, rest: RowIter, reads: Arc<[QualifiedName]>) -> Stream {
+        Stream { ready: None, failure: None, rest: Some(rest), reads, space: st.list_space(), _watched: None }
+    }
+
+    /// Its rows, fetched in turn as they are asked for.
+    pub(super) fn into_rows(mut self) -> RowIter {
+        Box::new(std::iter::from_fn(move || self.next().transpose()))
+    }
+
     /// Itself with every row read now, of a query of a delta table, so
     /// that an error of the query undoes the delta table's statement with
     /// it (RULES.md D174).
