@@ -99,6 +99,7 @@ pub use batch::{
     put_update_record_of, update_record,
 };
 pub use definitions::DropTarget;
+use fields::put_row_change;
 pub(super) use fields::{now, put_now, put_table, table, zone};
 pub use groups::{GroupLoaded, group_record_head};
 pub use images::put_update_of;
