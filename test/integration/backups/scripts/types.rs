@@ -16,6 +16,9 @@ use crate::common::{query, rows};
 /// is made here only where the script does not make it.
 const VX: &str = "CREATE FUNCTION S.VX (V S.VEC) RETURNS INTEGER SPECIFIC S.VX_KEY DETERMINISTIC CONTAINS SQL RETURN V.X";
 
+/// The schema every test makes, owned by OWNER.
+const SCHEMA: &str = "CREATE SCHEMA S AUTHORIZATION OWNER";
+
 /// The generators of `typed`.
 const SEQUENCES: [&str; 5] = ["S.UP", "S.DOWN", "S.FRESH", "S.DONE", "S.MOVED"];
 
@@ -34,7 +37,7 @@ fn copied(db: &Database) -> Database {
     let mut statements = script(&db.session(OWNER), "");
     let copy = owned();
     if !statements.iter().any(|s| s.starts_with("CREATE SCHEMA S")) {
-        ran(&copy.session(OWNER), &["CREATE SCHEMA S"]);
+        copy.schema(SCHEMA).unwrap();
     }
     let vec_at = statements.iter().position(|s| s.starts_with("CREATE TYPE S.VEC "));
     if let Some(at) = vec_at.filter(|_| !statements.iter().any(|s| s.starts_with("CREATE FUNCTION S.VX "))) {
@@ -71,10 +74,10 @@ fn greatest(s: &Session, sql: &str) -> i64 {
 /// sequence generators drawn from, restarted, cycled and exhausted.
 fn typed() -> Database {
     let db = owned();
+    db.schema(SCHEMA).unwrap();
     ran(
         &db.session(OWNER),
         &[
-            "CREATE SCHEMA S",
             "CREATE COLLATION S.PADDED FOR SQL_TEXT FROM UNICODE PAD SPACE",
             "CREATE COLLATION S.BARE FOR SQL_TEXT FROM CASE_INSENSITIVE NO PAD",
             "CREATE DOMAIN S.CODE AS VARCHAR(10) COLLATE S.BARE DEFAULT 'NONE' CONSTRAINT S.CODE_SHORT CHECK (CHARACTER_LENGTH(VALUE) > 1) \
@@ -202,7 +205,8 @@ fn rows_of_the_types_are_loaded() {
 #[test]
 fn a_generator_goes_on_past_every_value_of_its_snapshot() {
     let db = owned();
-    ran(&db.session(OWNER), &["CREATE SCHEMA S", "CREATE SEQUENCE S.IDS AS BIGINT", "CREATE TABLE S.LOG (ID BIGINT)"]);
+    db.schema(SCHEMA).unwrap();
+    ran(&db.session(OWNER), &["CREATE SEQUENCE S.IDS AS BIGINT", "CREATE TABLE S.LOG (ID BIGINT)"]);
     let stop = AtomicBool::new(false);
     let statements = std::thread::scope(|scope| {
         let writer = scope.spawn(|| {
