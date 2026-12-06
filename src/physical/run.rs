@@ -26,10 +26,11 @@
 //! implementation for an inessential part (RULES.md D15).
 
 use super::PhysicalPlanner;
+use super::estimate::Known;
 use super::kept::Place;
 use super::probe::Compared;
-use crate::logical::{Cond, Expr, run_constant};
-use crate::value::{CompOp, DataType, Value};
+use crate::logical::{Cond, Expr, run_constant, same_expr};
+use crate::value::{ArithOp, CompOp, DataType, Value};
 
 /// A run-time constant whose value a probe takes at `place`, evaluated as
 /// the scan opens (`Plan::IndexScan`).
@@ -57,6 +58,42 @@ fn column_compared(c: &Cond) -> Option<(usize, CompOp, &Expr)> {
     }
     let Expr::Column(column) = b else { return None };
     Some((*column, op.flip(), a))
+}
+
+/// \[DESIGN\] (RULES.md D4112) Of a low and a high bound of one column by
+/// run-time constants a constant apart, as `S - 20` and `S` are, the share
+/// of the rows between them. It is their constants' difference over the
+/// column's distinct values, as its values are spread evenly, as D776
+/// takes of an outer row's two bounds.
+pub(super) fn band(low: &Compared, high: &Compared, known: Known<'_>) -> Option<f64> {
+    let ((base, from), (other, to)) = (shifted(&low.run.as_ref()?.expr)?, shifted(&high.run.as_ref()?.expr)?);
+    if !alike(base, other) {
+        return None;
+    }
+    let distinct = known.stats?.distinct(low.column)?;
+    Some(((to - from).max(1.0_f64) / distinct.max(1.0_f64)).min(1.0_f64))
+}
+
+/// `e` as an expression and the constant it is shifted by, its sum or
+/// difference with an exact number, or itself shifted by none.
+fn shifted(e: &Expr) -> Option<(&Expr, f64)> {
+    let Expr::Arith(x, op, y) = e else { return Some((e, 0.0_f64)) };
+    let Expr::Const(Value::Exact(d)) = &**y else { return None };
+    match op {
+        ArithOp::Add => Some((x, d.to_f64())),
+        ArithOp::Sub => Some((x, -d.to_f64())),
+        ArithOp::Mul | ArithOp::Div => None,
+    }
+}
+
+/// Whether `one` and `other` have one value for the statement, the same
+/// expression or uncorrelated subqueries of one plan written twice.
+fn alike(one: &Expr, other: &Expr) -> bool {
+    if let (Expr::Subquery(a, i), Expr::Subquery(b, j)) = (one, other) {
+        let uncorrelated = a.outer.is_empty() && b.outer.is_empty();
+        return i == j && uncorrelated && format!("{:?}", a.plan) == format!("{:?}", b.plan);
+    }
+    same_expr(one, other)
 }
 
 impl PhysicalPlanner<'_> {

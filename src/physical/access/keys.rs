@@ -10,6 +10,7 @@ use crate::logical::SortKey;
 use crate::physical::estimate::Known;
 use crate::physical::kept::Place;
 use crate::physical::probe::{Alternatives, Compared, probes_of_any};
+use crate::physical::run::band;
 use crate::physical::{ProbeSlot, RunBound};
 use crate::value::{CompOp, DataType, Value};
 
@@ -110,8 +111,9 @@ impl Held {
     fn between(&self, (lo_c, lo_op, lo): Bound<'_>, (hi_c, hi_op, hi): Bound<'_>, known: Known<'_>) -> Candidate {
         let (a, b) = (lo_c.share(lo_op, &lo, known), hi_c.share(hi_op, &hi, known));
         // Of one column, both hold where neither fails, so on at least
-        // a + b - 1 of the rows, and on no fewer than if independent.
-        let guess = self.guess * (a + b - 1.0_f64).max(a * b);
+        // a + b - 1 of the rows, and on no fewer than if independent. Two
+        // run-time constants a constant apart keep a band (`run::band`).
+        let guess = self.guess * band(lo_c, hi_c, known).unwrap_or_else(|| (a + b - 1.0_f64).max(a * b));
         let (mut slots, mut runs) = (self.slots.clone(), self.runs.clone());
         slots.extend(lo_c.slot_at(Place::Low).into_iter().chain(hi_c.slot_at(Place::High)));
         runs.extend(lo_c.run_at(Place::Low).into_iter().chain(hi_c.run_at(Place::High)));

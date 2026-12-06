@@ -2,13 +2,13 @@
 //! R-TEST-9, D4110 to D4113). They cover a correlated subquery taken as
 //! one, an equal key's, a single bound's and a range's high bound's value
 //! left unplaced, a null value placed as a bound, the scan opening with no
-//! value placed, a scan of one read as a point read, and a WHERE of one
-//! kept above a join's ON.
+//! value placed, a scan of one read as a point read, a WHERE of one kept
+//! above a join's ON, and a band of two estimated as two bounds apart.
 
 use super::super::{Mutation, Package};
 
 /// The mutations of run-time bounds, in the order they run.
-pub const SCALAR_BOUNDS: [Mutation; 8] = [
+pub const SCALAR_BOUNDS: [Mutation; 9] = [
     Mutation {
         name: "run-bound-correlated",
         package: Package::Core,
@@ -89,6 +89,16 @@ pub const SCALAR_BOUNDS: [Mutation; 8] = [
         file: "src/optimizer.rs",
         original: "        if outer.can_raise() && !raises_of_no_row(outer) {",
         replacement: "        if outer.can_raise() {",
+        integration: &["scalar_bounds::stock_level_reads_a_range_bounded_by_a_subquery"],
+        unit: &[],
+    },
+    Mutation {
+        name: "run-bound-band-unseen",
+        package: Package::Core,
+        breaks: "two run-time bounds a constant apart keep the share two unrelated bounds keep, so a narrow range is taken for a wide one",
+        file: "src/physical/access/keys.rs",
+        original: "band(lo_c, hi_c, known).unwrap_or_else(|| (a + b - 1.0_f64).max(a * b))",
+        replacement: "(a + b - 1.0_f64).max(a * b)",
         integration: &["scalar_bounds::stock_level_reads_a_range_bounded_by_a_subquery"],
         unit: &[],
     },

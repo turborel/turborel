@@ -22653,7 +22653,11 @@ A run-time constant's value is not known as the statement is planned,
 so its comparison keeps the share a comparison with a `?` planned with
 no value keeps, a third for a range and a hundredth for an equality.
 Two of them bounding one column keep a ninth, as two such bounds do
-(`access/keys.rs`). The index is asked neither its count of the probe
+(`access/keys.rs`), unless they are one expression shifted by two
+constants, as `(SELECT ...) - 20` and `(SELECT ...)` are, a subquery
+written twice alike being one. Those keep a band whatever the value,
+the constants' difference over the column's distinct values, as D776
+takes of an outer row's two bounds (`physical/run.rs`). The index is asked neither its count of the probe
 nor its pages, as its probe holds a null where the value goes. The
 rows are the guess, and the pages to find them a tree's levels. Its
 scan's estimate is what a join weighs its outer rows by (D890), so a
