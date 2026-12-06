@@ -452,8 +452,11 @@ impl ConnectionCharge {
 impl Drop for ConnectionCharge {
     fn drop(&mut self) {
         drop(self.floor.take());
-        if let Ok(st) = self.db.snapshot() {
-            self.db.background().follow.admission.leave(&st.memory);
-        }
+        let Ok(st) = self.db.snapshot() else { return };
+        let pool_grows = || {
+            // A growth refused now is tried again as the next one leaves.
+            let _held = self.db.hold_pool();
+        };
+        self.db.background().follow.admission.leave(&st.memory, &pool_grows);
     }
 }
