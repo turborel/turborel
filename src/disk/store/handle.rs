@@ -131,7 +131,12 @@ impl FileSystem for StoreFileSystem {
     fn sync_dir(&self, path: &Path) -> Result<()> {
         match self.route(path)? {
             Route::Local => self.shared.local.sync_dir(path),
-            Route::Space(space, _) => space.commit(&self.shared),
+            Route::Space(space, _) => {
+                if space.journal_names()? {
+                    return Ok(());
+                }
+                space.commit(&self.shared)
+            }
             Route::Outside => Ok(()),
         }
     }
@@ -253,11 +258,18 @@ impl DiskFile for StoreFile {
     }
     /// \[DESIGN\] Puts what was written and then the space's manifest,
     /// for `Data` and `Full` alike, as the store's put is durable once it
-    /// returns (RULES.md D1531, D1533). `None` puts nothing.
+    /// returns (RULES.md D1531, D1533). While a journal acknowledges the
+    /// space's commits, it appends to the journal and syncs that instead
+    /// (RULES.md D3592). `None` puts nothing.
     fn sync(&self, durability: Durability) -> Result<()> {
         match durability {
             Durability::None => Ok(()),
-            Durability::Data | Durability::Full => self.file.sync(&self.shared, &self.space).map(|_| ()),
+            Durability::Data | Durability::Full => {
+                if self.space.journal_sync(&self.shared, &self.file)? {
+                    return Ok(());
+                }
+                self.file.sync(&self.shared, &self.space).map(|_| ())
+            }
         }
     }
 }

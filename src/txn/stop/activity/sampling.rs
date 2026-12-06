@@ -42,15 +42,22 @@ use crate::vector::random::Random;
 /// spread, while a session running a second gives a sample a second.
 pub const CPU_EVERY: Duration = Duration::from_secs(1);
 
-/// The most statements a countdown's mean may be, so a session that ran
-/// fast and then slows is read again within this many statements.
+/// \[DESIGN\] (RULES.md D3894) The most statements a countdown's mean may
+/// be, so a session that ran fast and then slows is read again within this
+/// many statements. No statement takes under a microsecond, so a session
+/// runs under 2^20 a second, and 2^24 is the statements of `WINDOW` seconds
+/// at that rate. It never cuts a mean a session can learn, and a session
+/// that slows is read within the window it is averaged over.
 const MOST_MEAN: u64 = 1 << 24;
 
-/// \[DESIGN\] (RULES.md D2546) The intervals of `CPU_EVERY` the session's
-/// rate is averaged over, 16 seconds. Each span between reads weighs by
-/// its time, so a burst of one interval moves the rate by a sixteenth of
-/// its difference, while a session that slows for good is learnt within
-/// the window.
+/// \[DESIGN\] (RULES.md D2546, D3894) The intervals of `CPU_EVERY` the
+/// session's rate is averaged over, 16 seconds. Each span between reads
+/// weighs by its time, so a burst of one interval moves the rate by a
+/// sixteenth of its difference, while a session that slows for good is
+/// learnt within the window. A countdown drawn uniform up to twice its
+/// mean spreads by 58% of it, so a burst that doubles the rate for one
+/// interval moves the mean by 6%, a tenth of the draw's own spread, the
+/// fewest intervals, a power of two, that keep it so.
 const WINDOW: u64 = 16;
 
 /// The bits of the average rate below its unit, so a session of a few

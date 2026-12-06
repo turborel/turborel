@@ -30,6 +30,7 @@ fn backup_command(line: &str) -> (Config, BackupCommand) {
         | Command::User(..)
         | Command::Reseal(..)
         | Command::Rekey(_)
+        | Command::DiscardJournal(..)
         | Command::Alone(_)
         | Command::Tls(..)
         | Command::Help
@@ -46,6 +47,7 @@ fn config(line: &str) -> Config {
         Command::Backup(..)
         | Command::Reseal(..)
         | Command::Rekey(_)
+        | Command::DiscardJournal(..)
         | Command::Alone(_)
         | Command::Tls(..)
         | Command::Help
