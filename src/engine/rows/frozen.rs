@@ -166,9 +166,8 @@ pub(super) struct Entry {
     /// Who made it, if not committed before every snapshot (`stamped.rs`).
     made: AtomicU64,
     /// \[DESIGN\] (RULES.md D3859) Its number among the entries made since
-    /// the process began, never given another. The conditions' cache names
-    /// its group by it (`columns/conditions.rs`), so a group written again,
-    /// a new entry, is never taken for the one it replaced.
+    /// the process began, never given again. The conditions' cache names its
+    /// group by it (`columns/conditions.rs`), so a group written anew is new.
     pub(super) generation: u64,
 }
 
@@ -301,8 +300,7 @@ pub(super) struct Frozen {
     pub(super) extents: Arc<extents::Extents>,
     /// \[EXTENSION\] What its scans and freezes did of its groups (`tallies.rs`).
     pub(super) tallies: Arc<tallies::GroupTallies>,
-    /// \[DESIGN\] (RULES.md D3859) Its store's conditions' cache
-    /// (`TableFiles::conditions`), none for a table made apart from one.
+    /// \[DESIGN\] (RULES.md D3859) Its store's conditions' cache, if any.
     pub(super) conditions: Option<Arc<ConditionCache>>,
 }
 
