@@ -91,9 +91,9 @@ fn connect_at(
 /// first and sent on as a node says, with the address of the node that
 /// served it.
 fn reached(address: &str, range: u64, (user, reach, proof): (&str, &Reach, &Proof)) -> connection::Result<(Connected, String)> {
-    let at = |address: &str| {
+    let at = |node: &str| {
         let mut mechanism = proof();
-        connect_at(address, (user, mechanism.as_mut()), (reach, Offer::default().range(range))).map(|c| (c, address.to_owned()))
+        connect_at(node, (user, mechanism.as_mut()), (reach, Offer::default().range(range))).map(|c| (c, node.to_owned()))
     };
     at(address).or_else(|failure| followed(failure, |next| Some(at(next))))
 }
