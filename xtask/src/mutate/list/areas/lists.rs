@@ -100,7 +100,7 @@ pub(super) fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `grouping`
 /// holds no more.
-pub(super) fn newest() -> [&'static [Mutation]; 41] {
+pub(super) fn newest() -> [&'static [Mutation]; 42] {
     [
         &super::member_tls::MEMBER_TLS,
         &super::live_sizes::LIVE_SIZES,
@@ -143,5 +143,6 @@ pub(super) fn newest() -> [&'static [Mutation]; 41] {
         &super::whole_kill::WHOLE_KILL,
         &super::miss_path::MISS_PATH,
         &super::permit_count::PERMIT_COUNT,
+        &super::checkpoint_period::CHECKPOINT_PERIOD,
     ]
 }

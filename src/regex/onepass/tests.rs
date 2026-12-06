@@ -9,10 +9,8 @@ const PATTERNS: [(&str, &str); 22] = [
     ("^https?://(www\\.)?([^/]+)/.*$", "s"),
     ("^https?://(www\\.)?([^/]+)/", ""),
     ("^(a)?(ab)?([^b]+)b", ""),
-    ("^([^ ,;]*) (.*)", "s"),
     ("^x[^/]*$", ""),
     ("^é(ü)?[^/]+/", ""),
-    ("^(www\\.)?(w)?([^/.]+)\\.", ""),
     ("^a b c", "x"),
     ("https?://([^/]+)/", ""),
     ("^[^/]+[^/]+/", ""),
@@ -26,12 +24,14 @@ const PATTERNS: [(&str, &str); 22] = [
     ("^ab$", "m"),
     ("^[a-z]+/", ""),
     ("^[^abcd]+/", ""),
+    ("^([^ ,;]*) (.*)", "s"),
+    ("^(www\\.)?(w)?([^/.]+)\\.", ""),
     ("^\\s", ""),
-    ("^(a)?(b)?(c)?(d)?(e)?x", ""),
+    ("^(a)?(b)?(c)?x", ""),
 ];
 
 /// How many of `PATTERNS` come first and are matched as steps.
-const STEPPED: usize = 8;
+const STEPPED: usize = 6;
 
 /// Texts of ASCII and not. They hold links with a host and without, `www.`
 /// as a host or before one, and characters past ASCII in hosts and paths.
@@ -58,17 +58,17 @@ const TEXTS: [&str; 18] = [
 
 /// Verifies: [DESIGN] RULES.md D1444 a pattern is matched as steps where
 /// it is anchored at the string's start and made of literals, optional
-/// literals, greedy loops of a class of all but a few octets of ASCII
-/// whose longest way is their only one, and the rest under the flag `s`.
-/// So are the patterns of a link's host, of optional groups that overlap a
-/// loop, of a loop to the string's end, of characters past ASCII, and of
-/// literals under the flag `x`. Of each condition broken one pattern is
+/// literals, greedy loops of a class of all but one octet of ASCII whose
+/// longest way is their only one, and the rest under the flag `s`
+/// (RULES.md D3938). So are the patterns of a link's host, of optional
+/// groups that overlap a loop, of a loop to the string's end, of
+/// characters past ASCII, and of literals under the flag `x`. Of each condition broken one pattern is
 /// not, for no anchor, two
 /// loops one after another, a loop before a literal it does not stop at,
 /// a loop not greedy, a choice, the wildcard without the flag `s`, a
 /// counted loop, a back-reference, the flags `i` and `m`, a class that
-/// leaves out the characters past ASCII, one that leaves out too many
-/// octets, a class alone, and more optional groups than are tried.
+/// leaves out the characters past ASCII, ones that leave out four, three
+/// and two octets, a class alone, and more optional groups than are tried.
 #[test]
 fn which_patterns_are_matched_as_steps() {
     for (n, (pattern, flag)) in PATTERNS.iter().enumerate() {

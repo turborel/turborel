@@ -25,9 +25,10 @@ use crate::shown::{self, Operator, Shown};
 
 /// \[DESIGN\] How often a database being closed ends its connections
 /// again, until none is left. One that began to log in to it as it was
-/// told to close is ended so too. The period is that of a wait for a lock,
-/// as an operator's ending cancels a statement again (`native.rs`).
-const SHUT_AGAIN: Duration = Duration::from_millis(20);
+/// told to close is ended so too. The period is that of a wait for a lock
+/// (RULES.md D3936), as an operator's ending cancels a statement again
+/// (`native.rs`), and a statement sees no cancel sooner than that.
+const SHUT_AGAIN: Duration = turborel::txn::STOP_POLL;
 
 /// \[DESIGN\] Makes `db` one a server serves. The server's settings are
 /// declared on it, unless they are already. Its passwords' verifiers for

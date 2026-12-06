@@ -31,14 +31,24 @@ use crate::error::Result;
 use crate::fulltext::Language;
 use crate::fulltext::rank::{Corpus, Statistics, TermStats, built_in, named};
 use crate::fulltext::text::StopWords;
+use crate::index::fulltext::MOST_TERM_BYTES;
+use crate::spill::WORK_FLOOR;
 
-/// \[DESIGN\] The most terms a part's statistics of one index hold. A term
-/// is at most 255 bytes (`MOST_TERM_BYTES`) and its statistics sixteen
-/// more with its length, so a part's are at most about four and a half
-/// megabytes, which a member holds in memory to rank by. A word of a
-/// pattern is one term, so only a wildcard or fuzzy word matching more
-/// keeps a part home.
-pub const MOST_TERMS: usize = 16_384;
+/// \[DESIGN\] (RULES.md D3931) The most bytes a term's statistics take as
+/// sent, its length (`u32`), its bytes, at most `MOST_TERM_BYTES`, its
+/// documents (`u64`) and its most (`u32`).
+const MOST_TERM_ENTRY: usize = size_of::<u32>() + MOST_TERM_BYTES + size_of::<u64>() + size_of::<u32>();
+
+/// \[DESIGN\] (RULES.md D3931) The most terms a part's statistics of one
+/// index hold, as many of the longest as `WORK_FLOOR` holds. A member
+/// holds them in memory to rank by, unreserved, and `WORK_FLOOR` is what
+/// anything apart from an operator holds so. A word of a pattern is one
+/// term, so only a wildcard or fuzzy word matching more keeps a part
+/// home.
+pub const MOST_TERMS: usize = match WORK_FLOOR.checked_div(MOST_TERM_ENTRY) {
+    Some(terms) => terms,
+    None => 0,
+};
 
 /// \[DESIGN\] (RULES.md D1578) The statistics of one index a statement read,
 /// sent with a part.
