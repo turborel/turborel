@@ -46863,10 +46863,19 @@ applied once it is open size them the same, so the pool is not resized
 as it opens. The sizes are reckoned of a copy of the settings, and the
 limit is followed and told only as the settings are applied, as before.
 
-An integration test makes and then opens again a database given a limit
-and a pool of half its budget, and one given a pool past half, with no
-budget, and finds each open with its budget of the limit and its pool
-held to half, as told (`memory_limit.rs`).
+A server gave its databases the source of its limit only once the
+default one was open, so a pool given past the built-in budget by
+`--set STORAGE.POOL_BYTES` was refused the same way under a container's
+limit. The source is now given before the database opens
+(`Database::follow_memory_on_opening`), and `turboreld` gives its
+container's then, so the opening reads it too. Once the server serves,
+it gives each database its share of the limit as before (D2965).
+
+An integration test makes and then opens again a database given a pool
+of half the budget of a limit, and one given a pool past half, with no
+budget, the limit set and given as a source, and finds each open with
+its budget of the limit and its pool held to half, as told
+(`memory_limit.rs`).
 
 #### D3920. A page node's ranges share its STORAGE.CACHE_BYTES for their store caches, and every cluster node's store cache is reserved of its memory budget
 
