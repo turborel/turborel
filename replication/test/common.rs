@@ -145,7 +145,7 @@ pub fn epochs(outputs: &[Output]) -> Vec<(u64, Vec<u32>)> {
 
 /// Ticks every replica `times` times, delivering frames between ticks but
 /// those over the links `cut`, each a pair of replica numbers, lost both
-/// ways (RULES.md D4180).
+/// ways (RULES.md D4182).
 pub fn run_parted(group: &mut Group, times: u32, cut: &[(u32, u32)]) {
     let over = |from: ReplicaId, to: ReplicaId| cut.iter().any(|&(a, b)| (from.0, to.0) == (a, b) || (from.0, to.0) == (b, a));
     for _ in 0..times {

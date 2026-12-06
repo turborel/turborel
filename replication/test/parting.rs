@@ -1,5 +1,5 @@
 //! Groups whose links are cut in part, in the deterministic simulator
-//! (RULES.md D4180, D4181). Links are cut both ways at random, each pair by
+//! (RULES.md D4182, D4183). Links are cut both ways at random, each pair by
 //! an even chance, standing long or flapping, or one member other than the
 //! primary is cut off alone. Each run is checked throughout and then for
 //! convergence, and the views a group goes through are counted, so a
@@ -25,7 +25,7 @@ const FLAPPING: u64 = 100;
 
 /// The most views, on average over a sweep's runs, a group cut at random
 /// goes through for each cut, standing or flapping. Measured at RULES.md
-/// D4180's change, which it bounds with room to spare.
+/// D4182's change, which it bounds with room to spare.
 const VIEWS_PER_CUT: u64 = 2;
 
 /// The runs of `reports` that cut links, and the views they went through
@@ -36,7 +36,7 @@ fn views_per_cut(reports: &[Report]) -> (usize, u64) {
     (cut, views.checked_div(cuts).unwrap_or(0))
 }
 
-/// Verifies: [DESIGN] RULES.md D4180, D4181 [VRR §8.1]. Groups of four and
+/// Verifies: [DESIGN] RULES.md D4182, D4183 [VRR §8.1]. Groups of four and
 /// of five whose links are cut both ways at random for up to twenty view
 /// timeouts at a time, and nothing else wrong, stay safe and converge, and
 /// every group commits. Their views change at most `VIEWS_PER_CUT` times a
@@ -53,7 +53,7 @@ fn groups_cut_in_part_stay_safe_and_change_views_little() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D4180, D4181 [VRR §8.1]. The same of links
+/// Verifies: [DESIGN] RULES.md D4182, D4183 [VRR §8.1]. The same of links
 /// that flap, each cut for up to two view timeouts.
 #[test]
 fn groups_whose_links_flap_stay_safe_and_change_views_little() {
@@ -66,7 +66,7 @@ fn groups_whose_links_flap_stay_safe_and_change_views_little() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D4180, D1620 [VRR §8.1]. Groups of three,
+/// Verifies: [DESIGN] RULES.md D4182, D1620 [VRR §8.1]. Groups of three,
 /// four and five, one member at a time other than the primary cut off
 /// alone for up to twenty view timeouts, and nothing else wrong, keep
 /// their first view and commit. The primary a quorum answers never falls

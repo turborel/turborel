@@ -1,6 +1,6 @@
 //! The mutations of a primary falling silent once no quorum answers it,
 //! and of the STARTVIEWCHANGEs a view change waits on (RULES.md R-TEST-9,
-//! D4180, D4181). A primary no quorum echoed for a view timeout of its
+//! D4182, D4183). A primary no quorum echoed for a view timeout of its
 //! ticks taken in time sends no heartbeat and takes no record, a quorum's
 //! echo starting the count again, and a replica sends its DOVIEWCHANGE
 //! once f others started the view change.

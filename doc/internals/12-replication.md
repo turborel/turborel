@@ -629,7 +629,7 @@ answered for a view timeout of its own ticks taken in time falls
 silent. It sends no heartbeat and no record until a quorum's echo comes
 again or it leaves its view, as a leader steps down in Ongaro's
 thesis when a majority has not answered within an election timeout
-(D4180). The backup replica that heard only it then stops hearing it and
+(D4182). The backup replica that heard only it then stops hearing it and
 becomes willing. Silence only withholds frames, so the lease's argument
 is unchanged, and a primary a quorum answers never falls silent, so one
 member cut off alone still moves nothing. Howard and Abraham (2020) show
@@ -637,7 +637,7 @@ that asking first without such a step down leaves exactly this stall.
 
 A replica sends its DOVIEWCHANGE once f others have started the view
 change, f being the threshold of the paper's quorums, the group's size
-less a quorum (D4181). In a group of an even size that is one fewer than
+less a quorum (D4183). In a group of an even size that is one fewer than
 a quorum's other members, so a member that reaches only one other still
 takes part, and a view forms wherever a new primary reaches a quorum
 that each reach f others. The new primary still takes a view only from

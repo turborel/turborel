@@ -1,4 +1,4 @@
-//! Unit tests of a primary falling silent (RULES.md D4180, R-TEST-1,
+//! Unit tests of a primary falling silent (RULES.md D4182, R-TEST-1,
 //! R-TEST-8), each condition shown to matter one by one.
 
 use super::super::frame::Message;
@@ -35,7 +35,7 @@ fn appended(vr: &mut Vr) -> (bool, bool) {
     (!out.contains(&Output::Event(ReplicaEvent::AppendRefused)), prepared)
 }
 
-/// Verifies: [DESIGN] RULES.md D4180. A primary of three that no backup
+/// Verifies: [DESIGN] RULES.md D4182. A primary of three that no backup
 /// answers beats on through a view timeout less a tick, preparing records,
 /// and falls silent at the view timeout, sending no COMMIT and no PREPARE
 /// though it still takes records. MC/DC of beating, a beat due and not
@@ -53,7 +53,7 @@ fn a_primary_no_quorum_answers_falls_silent_at_a_view_timeout() {
     assert_eq!(appended(&mut vr), (true, false), "it takes a record and prepares none");
 }
 
-/// Verifies: [DESIGN] RULES.md D4180, D1624. Ticks taken late, as after a
+/// Verifies: [DESIGN] RULES.md D4182, D1624. Ticks taken late, as after a
 /// stall, count no silence of the quorum, so a primary that took many
 /// beats on. And a quorum's echo moving starts the count again, so a
 /// primary answered never falls silent, and one fallen silent beats again
@@ -76,7 +76,7 @@ fn late_ticks_and_a_quorums_echo_keep_a_primary_beating() {
     assert!(heartbeats(&mut vr, 2, true) > 0, "an echo moved, it beats again");
 }
 
-/// Verifies: [DESIGN] RULES.md D4180. A group of one, whose quorum is
+/// Verifies: [DESIGN] RULES.md D4182. A group of one, whose quorum is
 /// itself, never falls silent.
 #[test]
 fn a_group_of_one_never_falls_silent() {

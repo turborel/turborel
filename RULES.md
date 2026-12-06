@@ -1597,8 +1597,8 @@ as the core of its verification approach (§8).
 | D4100 | A node serves a connection naming a range by whether it writes the range now, as its writer tells, not by the role it was started in |
 | D4101 | A page node shows a range restored in place RESTORING from the decision until the restored range is open again |
 | D4102 | A statement on a compute node whose range is restored in place is answered from what the node holds until it opens the restored range, refused while it does, and never held |
-| D4180 | A primary no quorum has answered for a view timeout of its own ticks falls silent, sending no heartbeat and no PREPARE |
-| D4181 | A replica sends its DOVIEWCHANGE once f others started the view change, f the group's size less a quorum |
+| D4182 | A primary no quorum has answered for a view timeout of its own ticks falls silent, sending no heartbeat and no PREPARE |
+| D4183 | A replica sends its DOVIEWCHANGE once f others started the view change, f the group's size less a quorum |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -48428,7 +48428,7 @@ reads the compute node through a restore and finds every read answered
 or refused with a connection's failure, and the view showing SERVING,
 RESTORING and SERVING (`cluster/tests/restored.rs`).
 
-#### D4180. A primary no quorum has answered for a view timeout of its own ticks falls silent, sending no heartbeat and no PREPARE
+#### D4182. A primary no quorum has answered for a view timeout of its own ticks falls silent, sending no heartbeat and no PREPARE
 
 A group of four lost the links between its primary and two of its
 members, and between one of those and the fourth. The primary reached
@@ -48498,7 +48498,7 @@ view made stale, and once the links are made again it follows the new
 view holding each committed row once. The test of that partition failed
 before, no view forming.
 
-#### D4181. A replica sends its DOVIEWCHANGE once f others started the view change, f the group's size less a quorum
+#### D4183. A replica sends its DOVIEWCHANGE once f others started the view change, f the group's size less a quorum
 
 [VRR §4.2 step 2] reads "When replica i receives STARTVIEWCHANGE messages
 for its view-number from f other replicas, it sends a ⟨DOVIEWCHANGE v, l,
@@ -48507,7 +48507,7 @@ view", and [VRR §2.2] makes f of a group of size K "the largest f such
 that 2f + 1 is less than or equal to the group size, K", a quorum being
 "of size K − f". Turborel waited for a quorum's other members instead,
 which is f in a group of an odd size and f + 1 in one of an even size.
-In the partition of D4180, with the primary silent, the second member
+In the partition of D4182, with the primary silent, the second member
 heard only the third and never sent its DOVIEWCHANGE, and the old
 primary heard only the fourth. So no new primary could gather the three
 of four DOVIEWCHANGEs a view needs, and the group still formed no view.
@@ -48522,7 +48522,7 @@ and the record is chosen [VRR §4.2 step 3]. The number of STARTVIEWCHANGEs
 waited on plays no part in that argument. The asking of D1620 still
 starts a view change only once a quorum is willing, so the lower count
 brings no change of views a quorum did not ask for. The simulator's
-sweeps of D4180 bound the views a group of four goes through for each
+sweeps of D4182 bound the views a group of four goes through for each
 cut of its links, standing or flapping.
 
 
@@ -48893,7 +48893,7 @@ The decisions draw on these papers, among others they name.
 - D. Ongaro, "Consensus: Bridging Theory and Practice", 2014; H. Howard
   and I. Abraham, on liveness under omission faults, 2020; T. Lianza, "A
   Byzantine failure in the real world", 2020. These are for a primary
-  that falls silent once no quorum answers it (D4180).
+  that falls silent once no quorum answers it (D4182).
 - R. N. Williams, *A Painless Guide to CRC Error Detection Algorithms*
   (1993); G. Cook, [CRC RevEng catalogue](https://reveng.sourceforge.io/crc-catalog/all.htm);
   M. E. Kounavis and F. L. Berry, *A Systematic Approach to Building High

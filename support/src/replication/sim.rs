@@ -133,7 +133,7 @@ pub struct Faults {
     /// \[DESIGN\] Per mille, at each moment no link is cut, that links are cut
     /// both ways each by an even chance, and that a member not the last
     /// primary is cut off alone, each for up to `partition_moments`
-    /// (`World::part`, RULES.md D4180, D4181).
+    /// (`World::part`, RULES.md D4182, D4183).
     pub parting: (u32, u32),
 }
 

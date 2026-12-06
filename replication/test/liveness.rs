@@ -186,7 +186,7 @@ fn driven(consensus: Box<dyn Consensus>, ticker: Arc<dyn Ticker>, transport: Arc
 
 /// The heartbeats replica 1, primary of view 0, sends replica 2 over a
 /// pause, one each two ticks. Replica 3 answers each, so a quorum echoes
-/// the primary and it never falls silent (RULES.md D4180).
+/// the primary and it never falls silent (RULES.md D4182).
 fn heartbeats() -> Vec<Vec<u8>> {
     let mut primary = Vr::new(&group(), ReplicaId(1_u32), options()).unwrap();
     let mut answering = Vr::new(&group(), ReplicaId(3_u32), options()).unwrap();
@@ -325,7 +325,7 @@ fn a_replica_hears_its_primary_while_its_database_opens_again() {
     };
     promotion.begun();
     // No backup answers it, so it beats for a view timeout less a tick, and
-    // then falls silent (RULES.md D4180).
+    // then falls silent (RULES.md D4182).
     for _ in 1..options().view_timeout_ticks {
         primary.move_on().unwrap();
     }

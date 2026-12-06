@@ -1,4 +1,4 @@
-//! Groups whose links are cut in part (RULES.md D4180, D4181). A primary
+//! Groups whose links are cut in part (RULES.md D4182, D4183). A primary
 //! no quorum answers falls silent, so a backup that still hears it joins
 //! the view change of a member that reaches a quorum, and a view forms
 //! within a few view timeouts. A primary a quorum answers is never
@@ -50,7 +50,7 @@ fn changed(group: &Group, ids: &[ReplicaId], from: &[usize]) -> bool {
         .any(|(&id, &at)| group.node(id).outputs[at..].iter().any(|o| matches!(o, Output::Event(ReplicaEvent::ViewChanged { .. }))))
 }
 
-/// Verifies: [DESIGN] RULES.md D4180, D4181 [VRR §4.2]. The partition of a
+/// Verifies: [DESIGN] RULES.md D4182, D4183 [VRR §4.2]. The partition of a
 /// group of four in which the primary reaches only the fourth member,
 /// while the third reaches the second and the fourth. The primary's lease
 /// lapses, and after a view timeout with no quorum's echo it falls silent,
@@ -80,7 +80,7 @@ fn a_member_reaching_a_quorum_replaces_a_primary_that_reaches_none() {
     assert!(one.iter().any(|o| matches!(o, Output::Role(Role::Backup))), "it follows as a backup");
 }
 
-/// Verifies: [DESIGN] RULES.md D4180 [VRR §4.2]. A ring of five, each
+/// Verifies: [DESIGN] RULES.md D4182 [VRR §4.2]. A ring of five, each
 /// member reaching the two beside it. The primary reaches a quorum, so it
 /// keeps its lease and its view, and a record appended commits within
 /// `BOUND` view timeouts. The members it does not reach ask, and none of
@@ -97,7 +97,7 @@ fn a_ring_of_five_commits_in_its_view() {
     assert!(!changed(&group, &ids, &from), "no view changes");
 }
 
-/// Verifies: [DESIGN] RULES.md D4180, D1620. One member of four cut off
+/// Verifies: [DESIGN] RULES.md D4182, D1620. One member of four cut off
 /// alone for many view timeouts moves nothing. It asks, and the others,
 /// hearing a primary a quorum answers, are never willing, and the primary
 /// never falls silent. Records commit meanwhile, and joined again the
@@ -117,7 +117,7 @@ fn a_member_cut_off_alone_moves_nothing() {
     assert_eq!(group.node(THREE).journal.records(), &[record("a")]);
 }
 
-/// Verifies: [DESIGN] RULES.md D4180, D1417. A primary of three that lost
+/// Verifies: [DESIGN] RULES.md D4182, D1417. A primary of three that lost
 /// its link to one backup but is answered by the other keeps its view
 /// through many view timeouts. The backup cut from it asks, the other
 /// hears the primary and refuses, and the primary, a quorum echoing it,

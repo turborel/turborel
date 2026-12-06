@@ -244,7 +244,7 @@ impl Group {
     }
 
     /// Cuts the link between members `a` and `b`, both ways, or joins it
-    /// again (RULES.md D4180).
+    /// again (RULES.md D4182).
     pub(crate) fn link(&self, (a, b): (usize, usize), cut: bool) {
         for (from, to, relay) in &self.relays {
             if (*from, *to) == (a, b) || (*from, *to) == (b, a) {

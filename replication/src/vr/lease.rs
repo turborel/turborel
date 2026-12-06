@@ -19,7 +19,7 @@
 //!
 //! A primary no quorum answered for a view timeout of the ticks it took in
 //! time, since a quorum last echoed a beat or since it entered its view,
-//! falls silent (RULES.md D4180). It sends no heartbeat and no PREPARE
+//! falls silent (RULES.md D4182). It sends no heartbeat and no PREPARE
 //! until a quorum's echo moves again or it leaves the view, as a
 //! leader that misses a majority's answers for an election timeout steps
 //! down in Ongaro's "Consensus: Bridging Theory and Practice", section 6.2.
@@ -91,7 +91,7 @@ impl Vr {
     }
 
     /// \[DESIGN\] Counts a tick this primary took toward its quorum's
-    /// silence, if `counted`, one taken in time (RULES.md D4180, D1624). The
+    /// silence, if `counted`, one taken in time (RULES.md D4182, D1624). The
     /// count starts again whenever the beat a quorum echoed moves.
     pub(super) fn count_unanswered(&mut self, counted: bool) {
         let confirmed = self.quorum_beat();
@@ -101,7 +101,7 @@ impl Vr {
 
     /// \[DESIGN\] Whether this primary has fallen silent, no quorum having
     /// answered it for a view timeout of the ticks it took in time (RULES.md
-    /// D4180).
+    /// D4182).
     pub(super) fn lapsed(&self) -> bool {
         self.lead.unanswered.1 >= self.options.view_timeout_ticks
     }

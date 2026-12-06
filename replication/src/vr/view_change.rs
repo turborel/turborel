@@ -128,7 +128,7 @@ impl Vr {
     /// in which its status was normal, n is the op-number, and k is the
     /// commit-number." \[DESIGN\] f is [VRR §2.2]'s threshold, the group's
     /// size less a quorum, which in a group of even size is one less than
-    /// a quorum's others (RULES.md D4181). The new primary still takes the
+    /// a quorum's others (RULES.md D4183). The new primary still takes the
     /// view only from a quorum's DOVIEWCHANGEs, which is what keeps every
     /// committed record.
     fn check_started(&mut self, out: &mut Vec<Output>) {

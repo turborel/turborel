@@ -453,7 +453,7 @@ pub fn silencing(elders: u32) -> Plan {
 
 /// \[DESIGN\] `replicas` replicas whose links are cut both ways at random,
 /// each pair by an even chance, at 3 moments in a thousand while none is
-/// cut, for up to `moments` (RULES.md D4180, D4181). Short cuts flap the
+/// cut, for up to `moments` (RULES.md D4182, D4183). Short cuts flap the
 /// links, and long ones stand while one member may reach a quorum the
 /// primary does not. Frames take up to 10 moments, and none is lost.
 /// Nothing else goes wrong.
@@ -467,7 +467,7 @@ pub fn parting(replicas: u32, moments: u64) -> Plan {
 
 /// \[DESIGN\] `replicas` replicas one member of which, never the last
 /// primary, is cut off alone both ways at 3 moments in a thousand while
-/// none is, for up to `moments` (RULES.md D4180). Frames take up to 10
+/// none is, for up to `moments` (RULES.md D4182). Frames take up to 10
 /// moments, and none is lost. Nothing else goes wrong, so the group has no
 /// reason to change views.
 pub fn isolating(replicas: u32, moments: u64) -> Plan {

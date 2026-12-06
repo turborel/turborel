@@ -49,7 +49,7 @@ impl Vr {
         // \[DESIGN\] A primary fallen silent keeps the record and sends no
         // PREPARE, which a backup would hear as the primary it no longer
         // is. Its heartbeats send it again once a quorum answers (RULES.md
-        // D4180).
+        // D4182).
         if !self.lapsed() {
             let prepare = Message::Prepare(Prepare { view: self.view, record, op, commit: self.commit, mark });
             self.broadcast(&prepare, out);
@@ -266,7 +266,7 @@ impl Vr {
     }
 
     /// The timer. A primary sends its heartbeat, unless no quorum answered
-    /// it for a view timeout (`vr/lease.rs`, RULES.md D4180). A backup
+    /// it for a view timeout (`vr/lease.rs`, RULES.md D4182). A backup
     /// counts how long it has not heard from its primary, and a replica how
     /// long its view
     /// change or state transfer has lasted. Past the timeout, it asks the

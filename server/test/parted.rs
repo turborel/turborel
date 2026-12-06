@@ -1,6 +1,6 @@
 //! Replica groups whose links are cut in part, each link through a relay
 //! the test closes, between members that run whole, secured by mutual TLS
-//! (RULES.md D4180, D4181). A primary no quorum answers falls silent, so a
+//! (RULES.md D4182, D4183). A primary no quorum answers falls silent, so a
 //! member that reaches a quorum has a view formed and commits, and the old
 //! primary serves no read the new view made stale, and joins the new view
 //! once its links are made again. A primary a quorum answers keeps its
@@ -77,7 +77,7 @@ fn others(count: usize, primary: usize) -> Vec<usize> {
     (0..count).filter(|&at| at != primary).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D4180, D4181 [VRR §4.2]. A group of four
+/// Verifies: [DESIGN] RULES.md D4182, D4183 [VRR §4.2]. A group of four
 /// whose primary P reaches only member A, while member C reaches A and
 /// member B, the links P and B, P and C, and B and A cut. P's lease lapses
 /// and it falls silent, A stops hearing it, and C, which reaches a quorum,
@@ -121,7 +121,7 @@ fn a_member_reaching_a_quorum_is_served_by_a_new_view() {
     group.stop_all();
 }
 
-/// Verifies: [DESIGN] RULES.md D4180 [VRR §4.2]. A ring of five, each
+/// Verifies: [DESIGN] RULES.md D4182 [VRR §4.2]. A ring of five, each
 /// member reaching the two beside it. The primary reaches a quorum, so a
 /// row commits on it within the patience, and its view stays.
 #[test]
@@ -141,7 +141,7 @@ fn a_ring_of_five_commits_in_its_view() {
     group.stop_all();
 }
 
-/// Verifies: [DESIGN] RULES.md D4180, D1620. A backup of four cut off
+/// Verifies: [DESIGN] RULES.md D4182, D1620. A backup of four cut off
 /// alone for six view timeouts moves nothing. The primary keeps its view
 /// and commits, and joined again the member holds the rows in the view it
 /// never left.
@@ -162,7 +162,7 @@ fn a_member_cut_off_alone_moves_nothing() {
     group.stop_all();
 }
 
-/// Verifies: [DESIGN] RULES.md D4180, D1417. A primary of three that lost
+/// Verifies: [DESIGN] RULES.md D4182, D1417. A primary of three that lost
 /// its link to one backup, the other still answering it, keeps its view
 /// through six view timeouts and commits, and the backup cut from it
 /// deposes nothing.

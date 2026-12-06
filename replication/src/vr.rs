@@ -180,7 +180,7 @@ struct Lead {
     /// The tick it entered the view at (`vr/asking.rs`).
     began: u64,
     /// \[DESIGN\] The beat a quorum echoed as last seen, and the ticks
-    /// taken in time since it moved or the view began (RULES.md D4180).
+    /// taken in time since it moved or the view began (RULES.md D4182).
     unanswered: (Option<u64>, u64),
 }
 

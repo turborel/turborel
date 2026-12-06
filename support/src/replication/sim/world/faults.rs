@@ -60,7 +60,7 @@ impl World {
 
     /// \[DESIGN\] While no link is cut, cuts links both ways at random, or
     /// a member not the last primary off alone, as `Faults::parting` asks
-    /// (RULES.md D4180, D4181). A chance is drawn only where the plan asks
+    /// (RULES.md D4182, D4183). A chance is drawn only where the plan asks
     /// it, so every other plan's seeds make the runs they made before.
     fn part(&mut self) {
         let (partial, lone) = self.plan.faults.parting;
