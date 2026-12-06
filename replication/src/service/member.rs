@@ -261,11 +261,7 @@ impl LogMember {
     /// given, which a crash keeps, though its relay's file, written as a
     /// claim or a floor changes, names an earlier position (RULES.md D4143).
     pub fn committed(&self) -> Lsn {
-        if self.driver.serving().is_some() {
-            self.driver.committed()
-        } else {
-            self.relay.state().through.max(self.driver.positions().1)
-        }
+        if self.driver.serving().is_some() { self.driver.committed() } else { self.relay.state().through.max(self.driver.positions().1) }
     }
 
     /// \[EXTENSION\] What it holds of the group.
