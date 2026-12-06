@@ -96,6 +96,7 @@ fn mended_visits(rows: u32, touched: u32) -> u64 {
         let opened = db.open_files(&fs, dir, &OpenOptions::default()).unwrap();
         db.set_setting("CHECKPOINT.AFTER_CHANGES", &number(i64::MAX)).unwrap();
         db.set_setting("CHECKPOINT.AFTER_BYTES", &number(i64::MAX)).unwrap();
+        db.set_setting("CHECKPOINT.AFTER_MS", &number(0)).unwrap();
         (db, opened)
     };
     let (crashed, _) = open();
