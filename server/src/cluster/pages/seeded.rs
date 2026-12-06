@@ -199,19 +199,6 @@ pub(super) fn appended(client: &LogClient, (epoch, nonce): (u64, u64), first: u6
     Ok(next.saturating_sub(1))
 }
 
-/// What the restore that seeded range `range` did, `done`, as an event
-/// tells it (RULES.md D3609).
-pub(super) fn restored(range: u64, done: &RestoreReport) -> Restored {
-    Restored {
-        range,
-        backup: done.backup.clone(),
-        chosen: done.chosen.why().to_owned(),
-        records: done.records,
-        last: done.last.0,
-        timeline: done.timeline,
-    }
-}
-
 /// `records` in runs of about `most` bytes each, CLUSTER.REQUEST_BYTES's,
 /// as a node reads them back (RULES.md D3922).
 fn batches(records: &[(Lsn, Vec<u8>)], most: usize) -> Vec<&[(Lsn, Vec<u8>)]> {
