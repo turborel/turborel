@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use turborel::db::{OpenPhases, RecoveryReport};
-use turborel::diagnostics::Extension;
+use turborel::diagnostics::{Extension, ReplicaChange};
 use turborel::error::{Code, SqlError};
 use turborel::value::Value;
 
