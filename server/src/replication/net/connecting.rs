@@ -26,7 +26,7 @@ impl TcpTransport {
         &self,
         (address, member): (&str, ReplicaId),
         (protocol, offering): (&[u8; 8], bool),
-    ) -> std::result::Result<(Box<dyn Stream>, Capabilities), String> {
+    ) -> Result<(Box<dyn Stream>, Capabilities), String> {
         let began = Instant::now();
         let step = self.links.paced(member, |pace| pace.step(self.retry, self.tick));
         let (host, port) = host_and_port(address).map_err(|e| e.to_string())?;
@@ -58,7 +58,7 @@ impl TcpTransport {
         stream: &mut S,
         (address, member): (&str, ReplicaId),
         (began, step): (Instant, Duration),
-    ) -> std::result::Result<Capabilities, String> {
+    ) -> Result<Capabilities, String> {
         let shaken = began.elapsed();
         write_frame(stream, &self.offer().frame()).await.map_err(|e| format!("{address}: {e}"))?;
         let asked = Instant::now();
@@ -98,7 +98,7 @@ impl TcpTransport {
         (address, member): (&str, ReplicaId),
         (began, step): (Instant, Duration),
         stepping: impl Future<Output = std::io::Result<T>>,
-    ) -> std::result::Result<T, String> {
+    ) -> Result<T, String> {
         let started = Instant::now();
         let done = within(step, address, stepping).await;
         if done.is_err() && started.elapsed() >= step {
@@ -137,7 +137,8 @@ impl TcpTransport {
         if slow.is_empty() {
             return None;
         }
-        let each: Vec<String> = slow.iter().map(|(m, s)| format!("member {}'s {} taking {} ms", m.0, s.measured(), millis(s.took()))).collect();
+        let each: Vec<String> =
+            slow.iter().map(|(m, s)| format!("member {}'s {} taking {} ms", m.0, s.measured(), millis(s.took()))).collect();
         Some(format!(
             "[DESIGN] RULES.md D4061: its links are slower than REPLICATION.TICK_MS {} allows, {}",
             millis(self.tick),

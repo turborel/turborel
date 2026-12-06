@@ -311,8 +311,8 @@ centre, a millisecond apart, and members in regions of one continent,
 up to about 80 ms apart, run well at the default of 100. Members on
 different continents, 150 to 300 ms apart, want 150 or more. A longer
 tick gives a lost primary up later, after ten ticks, so a group spread
-wide trades a slower failover for staying up. Every member of a group
-runs at the same tick.
+wide trades a slower failover for staying up. Give every member of a
+group the same tick.
 
 ### What the links hold
 

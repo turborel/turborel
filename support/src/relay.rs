@@ -44,8 +44,7 @@ impl Relay {
     pub fn new(to: SocketAddr) -> Relay {
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
-        let shared =
-            Arc::new(Shared {
+        let shared = Arc::new(Shared {
             to: Mutex::new(to),
             held: Mutex::default(),
             silenced: AtomicU64::new(0),

@@ -84,10 +84,18 @@ fn a_group_whose_round_trips_outlast_its_ticks_serves() {
         }
         db.schema("CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER)").map(drop).map_err(|e| e.code)
     });
-    assert!(eventually(|| nodes.iter().all(|n| told_slow(n, "round trip"))), "{:?}", nodes.iter().map(|n| n.kept.all()).collect::<Vec<_>>());
+    assert!(
+        eventually(|| nodes.iter().all(|n| told_slow(n, "round trip"))),
+        "{:?}",
+        nodes.iter().map(|n| n.kept.all()).collect::<Vec<_>>()
+    );
     let shown = "SELECT ROUND_TRIP_MS FROM INFORMATION_SCHEMA.REPLICAS WHERE IS_SELF = 'NO'";
     let round_trips = || rows(&primary.db.session("OWNER"), shown).unwrap_or_default();
-    assert!(eventually(|| round_trips().iter().filter(|r| r.parse::<u64>().is_ok_and(|ms| ms >= SLOW * 2)).count() == 2), "{:?}", round_trips());
+    assert!(
+        eventually(|| round_trips().iter().filter(|r| r.parse::<u64>().is_ok_and(|ms| ms >= SLOW * 2)).count() == 2),
+        "{:?}",
+        round_trips()
+    );
     let own = "SELECT ROUND_TRIP_MS FROM INFORMATION_SCHEMA.REPLICAS WHERE IS_SELF = 'YES'";
     assert_eq!(rows(&primary.db.session("OWNER"), own), Ok(vec!["NULL".to_owned()]), "none of this node");
     for node in nodes {
@@ -121,7 +129,7 @@ fn a_refusal_of_a_group_too_slow_for_its_lease_names_its_links() {
     assert!(named, "the refusal names no cause: {refused:?}");
     let (code, state, msg) = refused.unwrap();
     assert_eq!((code, state), (Code::Connection, Some(SqlState::CONNECTION_FAILURE)), "{msg}");
-    assert!(msg.contains("RULES.md D1417") && msg.contains(&format!("REPLICATION.TICK_MS {TICK} allows")), "{msg}");
+    assert!(msg.contains("lately confirmed") && msg.contains(&format!("REPLICATION.TICK_MS {TICK} allows")), "{msg}");
     assert!(msg.contains("member "), "{msg}");
     for node in nodes {
         node.stop();

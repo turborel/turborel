@@ -134,7 +134,7 @@ impl Pace {
     pub(in crate::replication) fn silence(&self, tick: Duration) -> u64 {
         let tick_micros = u64::try_from(tick.as_micros()).unwrap_or(u64::MAX).max(1);
         let late = self.timeout().saturating_mul(STEP_ROUND_TRIPS).div_ceil(tick_micros).saturating_add(1);
-        late.min(VIEW_TIMEOUT_TICKS).max(SILENT_TICKS)
+        late.clamp(SILENT_TICKS, VIEW_TIMEOUT_TICKS)
     }
 
     /// \[DESIGN\] What the link is slow by now, if it is, for `floor`
