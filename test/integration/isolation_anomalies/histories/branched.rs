@@ -4,11 +4,10 @@
 //! directory. Each commit prepares its transaction as a branch, and a
 //! coordinator of the test decides it, at once or a few transactions
 //! later, so branches stay prepared while other transactions run beside
-//! them. Every few commits the database crashes and is opened again from
-//! its files.
-//! The branches it held prepared are kept again and decided as before.
-//! The transactions open in other sessions at the crash are lost, and
-//! roll back. The histories must stay serializable.
+//! them. Every few transactions the database crashes and is opened
+//! again from its files. The branches it held prepared are kept again and
+//! decided as before. The transactions open in other sessions at the
+//! crash are lost, and roll back. The histories must stay serializable.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -74,7 +73,9 @@ struct Branched {
 /// of them is refused.
 const DECIDED_WITHIN: u64 = 4;
 
-/// The commits between two crashes.
+/// The transactions ended between two crashes, at least. The database
+/// crashes at the first commit past them, so it crashes as often however
+/// few transactions commit.
 const CRASH_EVERY: u64 = 13;
 
 /// The database in `dir`, opened as after a crash.
@@ -257,7 +258,7 @@ impl Store for Branched {
         let commits = !self.commits.is_multiple_of(7);
         self.resumed |= commits && self.kept.is_empty();
         self.pending.push_back((name, time, commits));
-        if self.commits.is_multiple_of(CRASH_EVERY) {
+        if self.since >= CRASH_EVERY {
             self.crash(session);
         }
         if commits { Outcome::Committed } else { Outcome::Aborted }
