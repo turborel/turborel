@@ -77,7 +77,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 02-invariants	rule	R-ERR-4	5a903bb24db0afcf	
 02-invariants	rule	R-SAFE-1	7b71b084a106f1d1	
 02-invariants	rule	R-SAFE-5	c2af0bb5cfa8396d	
-03-statements	chapter	-	98f6944fb7acf4b5	
+03-statements	chapter	-	5d2b3bcacedb9ba6	
 03-statements	decision	D105	dcc30fe3cc9567f8	
 03-statements	decision	D106	578b3b62b53f7fca	D45 and D106 now say their formats grow only compatibly at version 1, which the chapter does not describe
 03-statements	decision	D1086	cec1ea4b7148384c	
@@ -145,11 +145,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	decision	D385	849af1a25f7c3987	
 03-statements	decision	D386	91fb9c8130a0d20e	
 03-statements	decision	D404	3537c06f4ad79466	
-03-statements	decision	D4110		
-03-statements	decision	D4111		
-03-statements	decision	D4112		
-03-statements	decision	D4113		
-03-statements	decision	D4114		
+03-statements	decision	D4110	582f30c5213b5db9	
+03-statements	decision	D4111	f10eee3b80ee30e5	
+03-statements	decision	D4112	7780aef59d29a86b	
+03-statements	decision	D4113	611b9f732d3bed8f	
+03-statements	decision	D4114	decd27a087ec6e88	
 03-statements	decision	D45	c0b7131ecb6f3eef	D45 and D106 now say their formats grow only compatibly at version 1, which the chapter does not describe
 03-statements	decision	D473	675146e9a04f9303	
 03-statements	decision	D540	41f79d50a0af36de	
@@ -178,13 +178,13 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	tree	src/binder	7acd3e9e44284f94	
 03-statements	tree	src/db/prepared	d28f480b67625495	
 03-statements	tree	src/lexer	4dbfa4f21dcbf937	
-03-statements	tree	src/logical	a5933f5da0f1ee4e	the trees it rests on now compare conjuncts and kept-plan probes part by part, not by text, which leaves what it says of moving filters and kept plans true
+03-statements	tree	src/logical	19d489970bdf12cf	
 03-statements	tree	src/optimizer	b0f24cc59e6087cc	the trees it rests on now compare conjuncts and kept-plan probes part by part, not by text, which leaves what it says of moving filters and kept plans true
 03-statements	tree	src/params	5161f15e5488996c	the binder gives a compared dynamic parameter the longest string type and the parameters refuse a string past it (D3360 to D3365), and the chapter does not describe the types parameters take
 03-statements	tree	src/parser	cae2f4c9d10d1193	COMMENT ON is one more schema statement parsed and bound the way the chapter describes
-03-statements	tree	src/physical	8234aff63e52ef71	What it rests on changed in wording or by a merge alone, and nothing the chapter says changed
+03-statements	tree	src/physical	b481ff3745ad7b79	
 03-statements	tree	src/stats	f80cd331506849b1	
-04-execution	chapter	-	a97682b63c625a10	
+04-execution	chapter	-	d7dc5450a6722ed8	
 04-execution	decision	D104	cae35370174551e9	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D1072	e3627ca14cec9af9	
 04-execution	decision	D1181	136208760eee1346	
@@ -240,8 +240,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D379	ed0d499e48ef3e33	D379 states the late share as a third, measured, and the chapter states no share
 04-execution	decision	D38	2274628ff1bacfe1	
 04-execution	decision	D389	5168a4495ffd458c	
-04-execution	decision	D4111		
-04-execution	decision	D4113		
+04-execution	decision	D4111	f10eee3b80ee30e5	
+04-execution	decision	D4113	611b9f732d3bed8f	
 04-execution	decision	D44	b9b90085ec7f7425	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D460	073e3b1a27e53ee4	
 04-execution	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
