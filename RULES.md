@@ -1548,6 +1548,7 @@ as the core of its verification approach (§8).
 | D3880 | STATUS is asked of any range, whatever ranges the asker's certificate binds, and by a log node too, so any node of a CLOSED cluster sends a client on to a range's writer |
 | D3881 | A page node's certificate is taken for CLAIM, APPEND and SYNC only as its seed's, a claim of a range no writer has claimed and appends under the claim it took |
 | D3900 | A table's grouping keys are rows of words, a text's length and first twelve octets among them, compared and moved a row at once |
+| D3901 | A merge asks for the slots and key rows of the keys ahead of its probes, a group of keys a call of the kernels |
 | D3902 | A run's texts coded by one table of symbols are decoded once for each distinct code string |
 | D3920 | A page node's ranges share its STORAGE.CACHE_BYTES for their store caches, and every cluster node's store cache is reserved of its memory budget |
 | D3921 | Each link holds REPLICATION.LINK_BYTES of frames waiting, by default what a gigabit link drains between two heartbeats, and the inbox and a part's link follow it |
@@ -30652,6 +30653,44 @@ hashes' high halves match (D1275), so the compares left are those of
 equal keys, which must be read. A pointer to a text in its chunk in the
 row, beside its length, would save no read of the texts long enough to
 pass the prefix and would make each key a word longer.
+
+#### D3901. A merge asks for the slots and key rows of the keys ahead of its probes, a group of keys a call of the kernels
+
+A merge probes each key's slots (D1275) and compares the key of the
+group a slot names. Of a table past the caches both are misses, one
+after the other, and a probe waits on each in turn. Group prefetching
+(Chen, Ailamaki, Gibbons and Mowry, "Improving Hash Join Performance
+through Prefetching", ICDE 2004) takes the keys a group at a time and
+asks for the lines of one stage of the probes of the whole group at
+once, so the misses of a group overlap each other and the probes of the
+group before (`table/ahead.rs`). Here the stages are pipelined over the
+groups. Before a group of `GROUP` keys is probed, a merge asks for the
+slot each key of the group two on reads first (`Slots::first_slot`),
+and reads the first slots of the next group, asked for a group before,
+to ask for the rows of keys of the groups they name (`Slots::first_of`,
+`Keys::row_at`). The partition of a wide merge (D1301) has a stage
+more, as where a group lies is a line of its own. A key whose first slot
+is empty, or names a group appended by the merge itself, asks for no
+row. A table placed by keyed hashes (D357) asks for nothing ahead, as
+its slots are found by hashes made in the probe.
+
+The ask is the processor's prefetch instruction, which needs `unsafe`,
+so it is a kernel (`Kernels::prefetch`, D354) of the vector crate,
+`prefetcht0` on x86-64 and `PRFM PLDL1KEEP` on AArch64, and the
+portable body asks for nothing. A grouping's seed (D357) carries the
+kernels its statement runs on, as EXECUTOR.KERNELS chooses them, to its
+tables. Each stage of a group is one call, so the cost of the call is
+spread over its keys. Loads in place of the instruction do not serve.
+A load must complete before it retires, and a load of a cold slot far
+ahead fills the core's window and stalls the probes it was meant to
+serve, as a first form of this measured.
+
+`GROUP` is derived from the stage's length. A stage must last a miss to
+memory, about 80 ns, and a probe of a key whose lines are cached runs
+about 5 to 10 ns, so 16 probes cover it. A group's 16 lines a stage, two
+stages in flight, fit the 16 line fill buffers of a core with the
+second level's queue behind them, and the lines asked for a group
+before are still cached when probed.
 
 #### D3902. A run's texts coded by one table of symbols are decoded once for each distinct code string
 

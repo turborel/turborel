@@ -159,3 +159,17 @@ fn every_set_digests_checksums_as_the_hash_functions() {
         }
     }
 }
+
+/// Verifies: [DESIGN] RULES.md D3901, lines asked for by the kernels.
+/// Every level asks for the lines of any address, held, null or of
+/// nothing, without a fault, and what it holds is unchanged.
+#[test]
+fn every_level_asks_for_lines_of_any_address() {
+    let held = vec![7_u64; 64];
+    let ends = [std::ptr::null(), std::ptr::dangling()];
+    let lines: Vec<*const u8> = held.iter().map(|word| std::ptr::from_ref(word).cast()).chain(ends).collect();
+    for level in Simd::levels() {
+        Simd::with_level(level).unwrap().prefetch(&lines);
+    }
+    assert!(held.iter().all(|&word| word == 7));
+}

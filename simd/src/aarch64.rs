@@ -279,3 +279,17 @@ pub(crate) fn utf8(_isa: Isa, bytes: &[u8]) -> Option<&str> {
 pub(crate) fn text(_isa: Isa, octets: Vec<u8>) -> Option<String> {
     String::from_utf8(octets).ok()
 }
+
+/// `Kernels::prefetch`, a `PRFM PLDL1KEEP` of each line, on every level
+/// but the portable one (RULES.md D3901).
+pub(crate) fn prefetch(isa: Isa, lines: &[*const u8]) {
+    if isa == Isa::Portable {
+        return;
+    }
+    for &line in lines {
+        // SAFETY: a prefetch reads nothing, writes nothing and never
+        // faults, of any address, and the instruction touches no stack or
+        // flags.
+        unsafe { std::arch::asm!("prfm pldl1keep, [{line}]", line = in(reg) line, options(nostack, preserves_flags, readonly)) };
+    }
+}

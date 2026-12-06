@@ -2,23 +2,45 @@
 //! D1300): a wide partition holds the groups a table merges of the same
 //! morsels, each with the same first row and states, in the same order,
 //! whenever it went wide, through a freeze between Mades, and of keys
-//! that collide.
+//! that collide, and lines asked for ahead of its probes (D3901).
 
+use std::cell::Cell;
 use std::sync::Arc;
 
 use super::super::super::{Key, hash_values};
 use super::super::{FINE, fine_bits};
 use super::*;
 use crate::functions::Registry;
+use crate::kernels::Kernels;
 use crate::logical::Expr;
 use crate::value::{DataType, Decimal, Spelled, Value};
 
 /// The type of an INTEGER column.
 const INTEGER: DataType = DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Integer };
 
-/// The seed every table of these tests hashes by.
+/// The seed every table of these tests hashes by, asking `Counted` for
+/// lines ahead.
 fn seed() -> Seed {
-    Seed::fixed(0x5EED)
+    Seed::fixed(0x5EED).asking(Arc::new(Counted))
+}
+
+thread_local! {
+    /// The lines this thread's tables asked for.
+    static ASKED: Cell<usize> = const { Cell::new(0) };
+}
+
+/// Kernels that count the lines a table asks for, and fetch none.
+struct Counted;
+
+impl Kernels for Counted {
+    fn name(&self) -> &'static str {
+        "COUNTED"
+    }
+
+    fn prefetch(&self, lines: &[*const u8]) {
+        assert!(lines.iter().all(|line| !line.is_null()), "a line asked for is of memory held");
+        ASKED.with(|asked| asked.set(asked.get().saturating_add(lines.len())));
+    }
 }
 
 /// A call of the built-in set function `name` of a column of type `of`,
@@ -262,4 +284,26 @@ fn mades_by_sub_part_give_a_wide_partition_a_tables_groups() {
             }
         }
     }
+}
+
+/// Verifies: [DESIGN] RULES.md D3901, lines asked for ahead of probes. A
+/// table that merges a Made into groups it holds asks for the slots and
+/// rows its probes read, and so does a wide partition, and both hold the
+/// groups they would hold asking for none.
+#[test]
+fn merges_ask_for_the_lines_their_probes_read() {
+    let handed = mades(true, 1);
+    let asked = || ASKED.with(Cell::get);
+    let mut table = GroupTable::new(key(0, true).len(), &calls(), &seed(), usize::MAX);
+    table.absorb(&handed[0], 0).unwrap();
+    let first = asked();
+    table.absorb(&handed[1], 0).unwrap();
+    assert!(asked() > first.saturating_add(900), "the rows of groups held are asked for too");
+    let before = asked();
+    let wide = gathered(&handed, 0, (0, false, usize::MAX));
+    assert!(asked() > before, "a wide partition asks");
+    for made in &handed[2..] {
+        table.absorb(made, 0).unwrap();
+    }
+    assert_eq!(groups(&wide), groups(&table));
 }

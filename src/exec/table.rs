@@ -18,6 +18,7 @@
 //! probe of every group each (RULES.md D357). Its groups, their numbers and
 //! so the order it gives them in are unchanged.
 
+mod ahead;
 mod counted;
 mod given;
 mod hash;

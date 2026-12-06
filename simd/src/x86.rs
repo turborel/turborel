@@ -396,3 +396,17 @@ pub(crate) fn text(isa: Isa, octets: Vec<u8>) -> Option<String> {
         Isa::Avx2 | Isa::Avx512 => utf8::text_avx2(octets),
     }
 }
+
+/// `Kernels::prefetch`, a `prefetcht0` of each line, on every level but
+/// the portable one (RULES.md D3901).
+pub(crate) fn prefetch(isa: Isa, lines: &[*const u8]) {
+    if isa == Isa::Portable {
+        return;
+    }
+    for &line in lines {
+        // SAFETY: SSE, which the prefetch is of, is in every x86-64
+        // processor, and a prefetch reads nothing and never faults, of any
+        // address.
+        unsafe { std::arch::x86_64::_mm_prefetch::<{ std::arch::x86_64::_MM_HINT_T0 }>(line.cast()) };
+    }
+}

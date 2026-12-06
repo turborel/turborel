@@ -257,6 +257,15 @@ pub trait Kernels: Send + Sync {
     fn text(&self, octets: Vec<u8>) -> Option<String> {
         String::from_utf8(octets).ok()
     }
+
+    /// \[DESIGN\] (RULES.md D3901) Asks for the cache line each of
+    /// `lines` lies on, so a probe that reads it later finds it on its way.
+    /// It is a hint that changes nothing but when a line comes, and no
+    /// pointer is read, so one to memory let go since is harmless. The
+    /// portable body asks for none.
+    fn prefetch(&self, lines: &[*const u8]) {
+        let _ = lines;
+    }
 }
 
 /// \[DESIGN\] The term a distance kernel sums over each pair of elements

@@ -3,9 +3,9 @@
 //! text's octets past the twelve its words hold, compared a row at once and
 //! a lane at a time and against a batch's text, a lane's words kept as the
 //! rows are laid out again, and a run's codes met before found, kept only of
-//! one table, and found again once their slots grow. Turning a run's lookups
-//! off when few rows repeat changes no result, so no mutation of it fails a
-//! test.
+//! one table, and found again once their slots grow, and a merge's probes
+//! asking for their lines ahead (D3901). Turning a run's lookups off when
+//! few rows repeat changes no result, so no mutation of it fails a test.
 
 use super::super::{Mutation, Package};
 
@@ -18,6 +18,9 @@ const ALIKE: &str = "src/engine/columns/texts/alike.rs";
 /// Texts compared every way a key is.
 const TEXTS: &str = "exec::table::keys::tests::texts_compare_by_their_words_and_their_octets";
 
+/// Lines asked for ahead of a merge's probes.
+const ASKED: &str = "exec::table::made::wide::tests::merges_ask_for_the_lines_their_probes_read";
+
 /// Rows laid out again.
 const LAID: &str = "exec::table::keys::tests::rows_are_laid_out_again_as_lanes_take_their_types";
 
@@ -25,7 +28,7 @@ const LAID: &str = "exec::table::keys::tests::rows_are_laid_out_again_as_lanes_t
 const ONCE: &str = "engine::columns::texts::tests::texts_coded_by_symbols_are_decoded_once_a_run";
 
 /// Mechanisms whose removal must fail the key rows' requirements.
-pub const KEY_ROWS: [Mutation; 7] = [
+pub const KEY_ROWS: [Mutation; 9] = [
     Mutation {
         name: "key-rows-long-text-by-words",
         package: Package::Core,
@@ -95,5 +98,25 @@ pub const KEY_ROWS: [Mutation; 7] = [
         replacement: "",
         integration: &[],
         unit: &[ONCE],
+    },
+    Mutation {
+        name: "merge-asks-no-lines-ahead",
+        package: Package::Core,
+        breaks: "a table merging a Made asks for none of the slots and rows its probes read (RULES.md D3901)",
+        file: "src/exec/table/made.rs",
+        original: "self.ahead(made, (places, n), base, &mut lines);",
+        replacement: "lines.clear();",
+        integration: &[],
+        unit: &[ASKED],
+    },
+    Mutation {
+        name: "wide-part-asks-no-lines-ahead",
+        package: Package::Core,
+        breaks: "a wide partition asks for none of the slots, places and rows its probes read (RULES.md D3901)",
+        file: "src/exec/table/made/wide/part.rs",
+        original: "self.ahead(&slots, (rows, n), segments, &mut lines);",
+        replacement: "lines.clear();",
+        integration: &[],
+        unit: &[ASKED],
     },
 ];

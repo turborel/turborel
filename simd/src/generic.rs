@@ -156,3 +156,6 @@ pub(crate) fn utf8(_isa: Isa, bytes: &[u8]) -> Option<&str> {
 pub(crate) fn text(_isa: Isa, octets: Vec<u8>) -> Option<String> {
     String::from_utf8(octets).ok()
 }
+
+/// `Kernels::prefetch`, none, as no instruction asks for a line here.
+pub(crate) fn prefetch(_isa: Isa, _lines: &[*const u8]) {}

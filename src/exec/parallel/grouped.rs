@@ -338,7 +338,8 @@ fn finished_runs(plan: &Plan, (db, tx, degree): (&Db, TxId, usize), told: &[Told
         Some((outer, first)) => (first, Some(outer), &[][..]),
         None => (plan, None, told),
     };
-    let (mut grouping, input) = grouping_of(plan, (having, outer), db.functions.seed().clone())?;
+    let seed = db.functions.seed().clone().asking(crate::db::kernels::chosen(db));
+    let (mut grouping, input) = grouping_of(plan, (having, outer), seed)?;
     let limit = Limit::of(db);
     let Held::Kept(pipeline) = Pipeline::told(input, (db, tx), &limit, told)? else { return Ok(Held::GaveWay) };
     let pipeline = pipeline.measuring(&grouping_texts(&grouping.spec.groups, &grouping.spec.aggs)).spread(input, (db, tx), degree);

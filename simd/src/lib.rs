@@ -207,6 +207,9 @@ impl Kernels for Simd {
     fn text(&self, octets: Vec<u8>) -> Option<String> {
         arch::text(self.isa, octets)
     }
+    fn prefetch(&self, lines: &[*const u8]) {
+        arch::prefetch(self.isa, lines);
+    }
 }
 
 /// XXH3 of long inputs on these kernels, as `hash::xxhash::xxh3_64_on(&simd, ...)` takes them.

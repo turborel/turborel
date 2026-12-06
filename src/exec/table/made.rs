@@ -8,6 +8,7 @@
 //! it came with, no key hashed again, and its states merged slot by slot where
 //! both are columns of one kind (`states.rs`).
 
+use super::ahead::{GROUP, group_on, line};
 use crate::error::Result;
 use crate::logical::AggCall;
 
@@ -398,7 +399,11 @@ impl GroupTable {
             return (0, false);
         }
         let base = self.hashes.len();
+        let mut lines = Vec::with_capacity(GROUP);
         for (n, &i) in places.iter().enumerate() {
+            if n.is_multiple_of(GROUP) {
+                self.ahead(made, (places, n), base, &mut lines);
+            }
             let at = crate::storage::mask::index(i);
             let (hash, key) = (made.hashes.get(at).copied().unwrap_or(0), Key::Group(&made.keys, at));
             let Self { slots, keys, scratch, .. } = self;
@@ -422,6 +427,22 @@ impl GroupTable {
             }
         }
         (places.len(), false)
+    }
+
+    /// \[DESIGN\] (RULES.md D3901) Before the group of `places` at `n` of
+    /// `made` is probed, asks for the slots the keys of the group two on
+    /// probe first, and for the rows of the groups the first slots of the
+    /// next name, if those groups were here before the merge, `base` of
+    /// them.
+    fn ahead(&self, made: &Made, (places, n): (&[u32], usize), base: usize, lines: &mut Vec<*const u8>) {
+        let hash_of = |place: &u32| made.hashes.get(crate::storage::mask::index(*place)).copied().unwrap_or(0);
+        lines.clear();
+        lines.extend(group_on(places, n, 2).iter().filter_map(|place| self.slots.first_slot(hash_of(place))).map(line));
+        self.seed.prefetch(lines);
+        lines.clear();
+        let named = group_on(places, n, 1).iter().filter_map(|place| self.slots.first_of(hash_of(place)));
+        lines.extend(named.filter(|&g| g < base).filter_map(|g| self.keys.row_at(g)).map(line));
+        self.seed.prefetch(lines);
     }
 }
 

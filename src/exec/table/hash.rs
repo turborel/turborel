@@ -50,6 +50,19 @@ pub(crate) struct Seed {
     /// Of a grouping's seed, which of its key's columns are grouped
     /// unpadded, if any is.
     unpadded: Option<Arc<[bool]>>,
+    /// The kernels its tables ask for lines ahead by, if any.
+    asking: Option<Asking>,
+}
+
+/// \[DESIGN\] (RULES.md D3901) The kernels a table asks for the lines of
+/// its probes ahead by.
+#[derive(Clone)]
+struct Asking(Arc<dyn Kernels>);
+
+impl std::fmt::Debug for Asking {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.0.name())
+    }
 }
 
 /// \[DESIGN\] (RULES.md D1351) The units and scale of the exact number of
@@ -76,7 +89,7 @@ fn normalized(units: i128, scale: u32) -> (i128, u32) {
 impl Default for Seed {
     fn default() -> Seed {
         let keyed = RandomState::new();
-        Seed { seeded: Seeded::new(keyed.hash_one(NULL_WORD)), keyed, unpadded: None }
+        Seed { seeded: Seeded::new(keyed.hash_one(NULL_WORD)), keyed, unpadded: None, asking: None }
     }
 }
 
@@ -84,14 +97,29 @@ impl Seed {
     /// A seed of the word `word`, for tests whose hashes are known.
     #[cfg(test)]
     pub(crate) fn fixed(word: u64) -> Seed {
-        Seed { seeded: Seeded::new(word), keyed: RandomState::new(), unpadded: None }
+        Seed { seeded: Seeded::new(word), keyed: RandomState::new(), unpadded: None, asking: None }
     }
 
     /// This seed for a grouping whose key's columns are grouped unpadded
     /// where `flags` says, or itself if none is.
     pub(crate) fn unpadded(&self, flags: &[bool]) -> Seed {
         let unpadded = flags.contains(&true).then(|| Arc::from(flags));
-        Seed { seeded: self.seeded.clone(), keyed: self.keyed.clone(), unpadded }
+        Seed { seeded: self.seeded.clone(), keyed: self.keyed.clone(), unpadded, asking: self.asking.clone() }
+    }
+
+    /// \[DESIGN\] (RULES.md D3901) This seed, its tables asking for the
+    /// lines of their probes ahead by `kernels`.
+    pub(crate) fn asking(mut self, kernels: Arc<dyn Kernels>) -> Seed {
+        self.asking = Some(Asking(kernels));
+        self
+    }
+
+    /// \[DESIGN\] (RULES.md D3901) Asks for each of `lines` by its
+    /// kernels, if it has any.
+    pub(super) fn prefetch(&self, lines: &[*const u8]) {
+        if let Some(Asking(kernels)) = &self.asking {
+            kernels.prefetch(lines);
+        }
     }
 
     /// Whether the `place`th column of a key is grouped unpadded.

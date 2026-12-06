@@ -14,6 +14,7 @@
 //! sub-part come in the order of the wave's Mades and a Made's rows, so
 //! a group's rows are merged in the order a table merges them.
 
+use super::super::super::ahead::{GROUP, group_on, line};
 use super::super::super::slots::{MAX_PROBE, Slots};
 use super::super::super::{GroupTable, Key, Seed, narrow};
 use super::{OWN, Segment, made_of};
@@ -199,7 +200,11 @@ impl Part<GroupTable> {
     pub(super) fn looked_up(&mut self, rows: &[Handed], pass: &mut Pass<'_>) -> Result<()> {
         let mut slots = self.placed(rows.len(), pass);
         let (width, segments) = (self.own.keys.width(), pass.segments);
-        for &(hash, segment, place) in rows {
+        let mut lines = Vec::with_capacity(GROUP);
+        for (n, &(hash, segment, place)) in rows.iter().enumerate() {
+            if n.is_multiple_of(GROUP) && !*pass.keyed {
+                self.ahead(&slots, (rows, n), segments, &mut lines);
+            }
             let made = made_of(segments, segment).ok_or_else(|| broken("a wave's Made a wide partition does not hold"))?;
             let key = Key::Group(&made.keys, index(place));
             let placed = pass.placed_by(hash, key, width);
@@ -216,6 +221,24 @@ impl Part<GroupTable> {
             }
         }
         Ok(())
+    }
+
+    /// \[DESIGN\] (RULES.md D3901) Before the group of `rows` at `n` is
+    /// probed, asks for the slots the keys of the group three on probe
+    /// first, for where the groups lie that the first slots of the group
+    /// two on name, and for the rows of those the first slots of the next
+    /// name, each line read by one stage asked for a group before.
+    fn ahead(&self, slots: &Slots, (rows, n): (&[Handed], usize), segments: &[Segment], lines: &mut Vec<*const u8>) {
+        let named = |k: usize| group_on(rows, n, k).iter().filter_map(|&(hash, ..)| slots.first_of(hash));
+        lines.clear();
+        lines.extend(group_on(rows, n, 3).iter().filter_map(|&(hash, ..)| slots.first_slot(hash)).map(line));
+        lines.extend(named(2).filter_map(|g| self.lies.get(g)).map(line));
+        let keys = |&(segment, place): &(u32, u32)| {
+            let keys = if segment == OWN { Some(&self.own.keys) } else { made_of(segments, segment).map(|made| &made.keys) };
+            keys.and_then(|keys| keys.row_at(index(place)))
+        };
+        lines.extend(named(1).filter_map(|g| self.lies.get(g)).filter_map(keys).map(line));
+        self.own.seed.prefetch(lines);
     }
 
     /// \[DESIGN\] (RULES.md D1301) Itself split among the sub-parts that
