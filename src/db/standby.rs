@@ -175,9 +175,9 @@ pub trait Standby: Send + Sync {
     /// \[DESIGN\] Tells `bound`, a bound STORAGE.MAX_BYTES set on what its
     /// replica keeps on its own (RULES.md D3421). By default it is not told.
     fn tell_bound(&self, _bound: StorageBound) {}
-    /// \[DESIGN\] Takes a checkpoint now, as a replica asking again of a
-    /// fresh export asks, so the export holds what it holds now (RULES.md
-    /// D3805). A failure an operator must know of is told as an event,
+    /// \[DESIGN\] Takes a checkpoint now, as a replica that refused its
+    /// state as before its journal begins asks, so the next export holds
+    /// what it holds now (RULES.md D3805). A failure an operator must know of is told as an event,
     /// and the export is then of its last checkpoint. By default it takes
     /// none.
     fn checkpoint_asked(&self) {}

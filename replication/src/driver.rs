@@ -58,7 +58,7 @@ mod spoken;
 mod steps;
 mod transfer;
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, ThreadId};
 use std::time::Duration;
@@ -80,7 +80,7 @@ pub use self::restart::Remake;
 use self::room::{ROOM, Rooms};
 pub use self::seams::{Arrived, Blocking, Inbox, StateRefusal, Ticker, Ticks, Unwatched, Wait, Watch};
 pub(crate) use self::transfer::SOURCE_IDLE_TICKS;
-use self::transfer::{Installs, Served};
+use self::transfer::{CHECKPOINT_WANTED, Installs, Served};
 use crate::transfer::{ANSWER, Fetching, REQUEST, StateTransfer};
 use crate::{Consensus, Input, Journal, Lsn, Record, ReplicaId, Transport, misuse};
 
@@ -212,10 +212,10 @@ struct Core {
     source: Option<Served>,
     /// The exports taken to serve, counted.
     exports: u64,
-    /// \[DESIGN\] The replicas that asked of the exports served since a
-    /// checkpoint was last asked for one. One asking again of a fresh
-    /// export has the database take a checkpoint first (RULES.md D3805).
-    fetchers: BTreeSet<ReplicaId>,
+    /// \[DESIGN\] Whether a fetcher asked that the database take a
+    /// checkpoint before the next export, as the state served ended before
+    /// its journal begins (RULES.md D3805).
+    checkpoint_wanted: bool,
     /// Its failure, after which it takes nothing, because the consensus
     /// counted on what failed.
     failed: Option<SqlError>,
@@ -368,6 +368,7 @@ impl Driver {
                 Some(&REQUEST) => core.pending.push_back(Effect::Answer(from, frame)),
                 Some(&ANSWER) => core.took_answer(from, &frame)?,
                 Some(&ROOM) => core.rooms.heard(from, &frame),
+                Some(&CHECKPOINT_WANTED) => core.checkpoint_wanted(),
                 Some(_) | None => core.step(Input::Received { from, frame })?,
             }
         }
@@ -494,7 +495,7 @@ impl Core {
             refusal_told: None,
             source: None,
             exports: 0,
-            fetchers: BTreeSet::new(),
+            checkpoint_wanted: false,
             failed: None,
             retired: false,
             removal_untold: false,

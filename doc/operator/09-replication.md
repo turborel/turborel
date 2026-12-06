@@ -1009,10 +1009,12 @@ asked, which tells where its state's records end and where its log
 begins, once until they change. It begins `not whole` on the node
 fetching, which tells what it found, or `before`, which tells where the
 state's records end and where its log begins. Either way the node
-fetches again after forty ticks. A node asked again by the same member
-for a fresh transfer takes a checkpoint first, so a node refused as
-`before` is served the next time, even in a group that writes nothing
-and takes no checkpoint of its own.
+fetches again after forty ticks. A node that refused a state as
+`before` asks the member for a checkpoint, which the member takes
+before its next transfer, so the node is served the next time, even in
+a group that writes nothing and takes no checkpoint of its own. A
+member of a release without asked checkpoints is not asked, and serves
+the node once a checkpoint of its own comes due.
 
 ## Seeding a new member
 

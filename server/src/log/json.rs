@@ -324,10 +324,7 @@ fn replica(json: &mut Json, change: &ReplicaChange) {
             json.number("holds", *holds);
             json.number("op", *op);
         }
-        ReplicaChange::LogLost { ends, needs } => {
-            numbered(json, "log_lost", ("ends", *ends));
-            json.number("needs", *needs);
-        }
+        ReplicaChange::LogLost { ends, needs } => log_lost(json, *ends, *needs),
         ReplicaChange::TransferRefused { from, bytes, needs } => transfer_refused(json, *from, (*bytes, *needs)),
         ReplicaChange::Seeded { backup, position } => {
             json.texts(&[("change", "seeded"), ("backup", backup)]);
@@ -338,6 +335,13 @@ fn replica(json: &mut Json, change: &ReplicaChange) {
         ReplicaChange::OwnerRecoverySuperseded => json.text("change", "owner_recovery_superseded"),
         ReplicaChange::TakenOut { epoch } => numbered(json, "taken_out", ("epoch", *epoch)),
     }
+}
+
+/// \[DESIGN\] The fields of a replica's log found lost, ending at `ends`
+/// before `needs` (RULES.md D3806).
+fn log_lost(json: &mut Json, ends: u64, needs: u64) {
+    numbered(json, "log_lost", ("ends", ends));
+    json.number("needs", needs);
 }
 
 /// \[DESIGN\] The fields of a state transfer refused room by

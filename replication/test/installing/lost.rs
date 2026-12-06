@@ -46,9 +46,9 @@ fn quiet_since_checkpoint(fs: &Arc<dyn FileSystem>, dir: &str) -> Database {
 /// Verifies: [DESIGN] RULES.md D3805, D3802. A replica whose journal
 /// begins after where the state of a quiet group's member ends, as one
 /// that took a checkpoint the member serving did not, refuses that state
-/// as before. Fetching again, it asks a fresh export of the same member,
-/// which takes a checkpoint first, though none was due, and it installs
-/// that state with every row. Regression test (R-TEST-7): the member
+/// as before and asks the member for a checkpoint. Fetching again, it is
+/// served a fresh export, for which the member takes a checkpoint first,
+/// though none was due, and it installs that state with every row. Regression test (R-TEST-7): the member
 /// served the state of its old checkpoint again at every fetch, so the
 /// replica refused it until a checkpoint came due, which in a group
 /// writing nothing never did.

@@ -1467,7 +1467,7 @@ as the core of its verification approach (§8).
 | D3802 | A database takes the export's records its journal let go as it installs, so a state whose records begin before the journal is installed from where it begins, and one whose records end before it is refused |
 | D3803 | A group killed whole under load serves again with every acknowledged commit, as a test of real processes and a simulator plan check |
 | D3804 | A primary whose database holds less than the log it took over waits, told as `serve_waits`, and is promoted once given the rest |
-| D3805 | A replica asking again of a fresh export has the database take a checkpoint first, so a state refused as before is served the next time |
+| D3805 | A fetcher that refuses a state as before its journal asks the member for a checkpoint, so it is served the next time |
 | D3806 | A database whose log was lost keeps its files, serves nothing and takes its group's state, never made anew over its files until the group's log or state is in hand |
 
 ### The project
@@ -36568,11 +36568,13 @@ driver's own frames 0xF0 up, so neither meets the other as either
 grows. The tags are 1 to 12 for VR's messages, 13 and 14 for ASKCHANGE
 and CHANGEANSWER, 15 for a follower's ask for a run of an index's whole
 structure (D1584), 0xF0 to 0xF2 for a state transfer's request and
-answer and a member's room (D1483), 0xF3 for the offer, and 0xF4 for a
-member's ask that its primary log an owner recovery (D2913). A part's message kinds, 1 to 7, are
+answer and a member's room (D1483), 0xF3 for the offer, 0xF4 for a
+member's ask that its primary log an owner recovery (D2913), and 0xF5
+for a fetcher's ask of a checkpoint (D3805). A part's message kinds, 1 to 7, are
 listed there too. Each tag names the capability it needs, if any. The
 capabilities are asked view changes (bit 0), heartbeats (bit 1),
-whole runs (bit 2), offers (bit 3) and owner recoveries (bit 4). A test refuses any tag, kind or bit taken twice. A
+whole runs (bit 2), offers (bit 3), owner recoveries (bit 4),
+fragments (bit 5) and asked checkpoints (bit 6). A test refuses any tag, kind or bit taken twice. A
 later package adds a capability by one line of the registry and the
 tags that need it.
 
@@ -36583,7 +36585,9 @@ speak, as a frame lost, which the transport's contract allows (D57). So
 ASKCHANGE and CHANGEANSWER, tags 13 and 14, go only to a member whose
 link speaks asked view changes, the ask for a whole run, tag 15, only
 to one whose link speaks whole runs, the ask of an owner recovery, tag
-0xF4, only to one whose link speaks owner recoveries, and an empty frame only to one
+0xF4, only to one whose link speaks owner recoveries, the ask of a
+checkpoint, tag 0xF5, only to one whose link speaks asked checkpoints,
+and an empty frame only to one
 whose link speaks heartbeats. A frame of a tag the registry does not
 name needs nothing, as a plug-in consensus's frames are its own. A
 part's link withholds a message whose kind needs a capability it lacks
@@ -42063,7 +42067,7 @@ before it, and such a frame is queued whatever its size, as a view
 change waits on it. PREPARE is never replaced, as each carries another
 position. Nor is PREPAREOK, as one answering a PREPARE echoes no beat
 and would replace one echoing a COMMIT's beat, which the lease waits on
-(D1417). Nor are WHOLEWANTED, OWNERRECOVERY or OFFER.
+(D1417). Nor are WHOLEWANTED, OWNERRECOVERY, CHECKPOINTWANTED or OFFER.
 
 Every other frame counts against the link's bound and against QUEUE
 frames. The bound is one part in SENDS_PART (8) of the memory budget
@@ -44416,7 +44420,7 @@ tests are the event's line of JSON (`turborel-server`'s
 rest (`turborel-replication`'s `test/driver/waiting.rs`) and once an
 install does (`test/installing.rs`), and the whole kill (D3803).
 
-#### D3805. A replica asking again of a fresh export has the database take a checkpoint first, so a state refused as before is served the next time
+#### D3805. A fetcher that refuses a state as before its journal asks the member for a checkpoint, so it is served the next time
 
 A fetcher whose journal let records go refuses a state whose records end
 before its journal begins (D3802), and fetches again from the same
@@ -44424,22 +44428,31 @@ member after `ROOM_WAIT_TICKS`. The member serving lets its export go
 meanwhile and takes a fresh one, but a fresh export is of the last
 checkpoint. In a group that writes nothing no checkpoint comes due, so
 the fetcher was refused the same state at every try and never caught
-up. Three designs were weighed. A new journal entry that begins the
+up. Four designs were weighed. A new journal entry that begins the
 fetcher's log again would let it take the old state, but it changes the
 journal contract plug-ins implement. A flag in the fetch's requests
 would ask the member for a checkpoint, but every transfer, the
-plug-ins' too, would need to carry it. The driver serving knows already
-which replicas asked of its exports. It keeps them (`Core::fetchers`),
-and a replica that asked of one served before and asks of a fresh one
-has its fetch refused or let go behind it. The database then takes a
-checkpoint before the fresh export (`Standby::checkpoint_asked`, by
-default nothing), so the export holds what it holds now and the fetcher
-installs it. A checkpoint that fails is told as an event and the export
-of the last one is served. It costs a checkpoint only when a fetch
-comes again, which is rare beside the transfer it serves. The test
-serves a quiet member's state to a replica whose journal begins past
-its last checkpoint, which refuses it once and installs the next
-(`turborel-replication`'s `test/installing/lost.rs`).
+plug-ins' too, would need to carry it. A checkpoint whenever a replica
+asks again of a fresh export needs no frame, but a fetch refused room
+by STORAGE.MAX_BYTES asks again too, and the checkpoint would change
+the export the refusal told the limit for, so a limit raised to the one
+told (D3660, D3661) would be refused again. So the fetcher that refuses
+a state as before sends the member a frame of the driver's own,
+CHECKPOINTWANTED, tag 0xF5, which needs the capability asked
+checkpoints, bit 6 (D1680, D1681). The member's driver lets the export
+it keeps go and notes the ask (`Core::checkpoint_wanted`). Its database
+takes a checkpoint before the next export (`Standby::checkpoint_asked`,
+by default nothing), so the export holds what it holds now and the
+fetcher installs it. A checkpoint that fails is told as an event and
+the export of the last one is served. A member of a build without the
+capability is never sent the frame, as its link withholds it, and
+serves the fetcher once a checkpoint of its own comes due, as before.
+The protocol stays version 1, the frame growing it compatibly. The
+test serves a quiet member's state to a replica whose journal begins
+past its last checkpoint, which refuses it once and installs the next
+(`turborel-replication`'s `test/installing/lost.rs`), and a refused
+room still installs the export at the limit told
+(`test/transfer_room.rs`).
 
 #### D3806. A database whose log was lost keeps its files, serves nothing and takes its group's state, never made anew over its files until the group's log or state is in hand
 

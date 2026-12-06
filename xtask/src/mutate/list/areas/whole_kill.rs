@@ -86,10 +86,10 @@ pub const WHOLE_KILL: [Mutation; 11] = [
     Mutation {
         name: "fetch-again-no-checkpoint",
         package: Package::Replication,
-        breaks: "a replica asking again of a fresh export is served the old checkpoint's, so one refused as before never catches up in a quiet group",
+        breaks: "a fetcher that refused a state as before asks no checkpoint, so it is served the old checkpoint's again and never catches up in a quiet group",
         file: DRIVER,
-        original: "            fetchers.contains(&from)\n",
-        replacement: "            fetchers.contains(&from) && from.0 == u32::MAX\n",
+        original: "        if matches!(refused, StateRefusal::Before { .. }) {\n",
+        replacement: "        if matches!(refused, StateRefusal::Before { .. }) && from.0 == u32::MAX {\n",
         integration: &["installing::lost::a_state_refused_before_the_journal_is_served_again_from_a_checkpoint_taken"],
         unit: &[],
     },

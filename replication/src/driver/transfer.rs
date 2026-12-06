@@ -27,10 +27,10 @@
 //! (RULES.md D3622). An export whose records end before this replica's
 //! journal begins is never served, as a replica installing it could take
 //! nothing after it (RULES.md D3623). Each refusal is told, with its
-//! reason (RULES.md D3624). A replica asking again of a fresh export has
-//! the database take a checkpoint first, so a fetch refused as before its
-//! fetcher's journal is served the next time though the group writes
-//! nothing (RULES.md D3805).
+//! reason (RULES.md D3624). A replica that refused a state as before its
+//! journal begins asks the member for a checkpoint, which the database
+//! takes before the next export, so the fetch is served the next time
+//! though the group writes nothing (RULES.md D3805).
 
 use std::collections::VecDeque;
 use std::path::Path;
@@ -45,6 +45,10 @@ use turborel::log::Lsn;
 use super::{Core, Driver, Effect, StateRefusal, misuse};
 use crate::transfer::{ROOM_WAIT_TICKS, stamp};
 use crate::{Input, Record, ReplicaId};
+
+/// \[DESIGN\] The tag of a fetcher's ask that the member it fetches from
+/// take a checkpoint before its next export (RULES.md D3805).
+pub(super) const CHECKPOINT_WANTED: u8 = crate::capabilities::tags::CHECKPOINT_WANTED;
 
 /// \[EXTENSION\] An export served to the replicas fetching it.
 pub(super) struct Served {
@@ -132,11 +136,7 @@ impl Driver {
         let kept = {
             let mut core = self.core()?;
             core.watch.answering(from);
-            let kept = core.source.take();
-            if kept.is_some() {
-                core.fetchers.insert(from);
-            }
-            kept
+            core.source.take()
         };
         let served = match kept {
             Some(served) => Some(served),
@@ -184,20 +184,14 @@ impl Driver {
     /// nothing after it. The refusal is told once until its positions
     /// change (RULES.md D3624).
     ///
-    /// \[DESIGN\] A replica that asked of an export served before asks
-    /// again of a fresh one as its fetch was refused, as one whose journal
-    /// begins after the export's records end refuses it, or let go. The
-    /// database then takes a checkpoint first, so the fresh export holds
-    /// what the database holds now, though no checkpoint was due, as in a
-    /// group that writes nothing (RULES.md D3805).
+    /// \[DESIGN\] A fetcher that refused the state served as before its
+    /// journal begins asks for a checkpoint (`CHECKPOINT_WANTED`). The
+    /// database then takes one first, so the fresh export holds what the
+    /// database holds now, though no checkpoint was due, as in a group that
+    /// writes nothing (RULES.md D3805).
     fn fresh_export(&self, db: &dyn Standby, from: ReplicaId) -> Result<Option<Served>> {
-        let again = {
-            let mut core = self.core()?;
-            let fetchers = std::mem::take(&mut core.fetchers);
-            core.fetchers.insert(from);
-            fetchers.contains(&from)
-        };
-        if again {
+        let wanted = std::mem::take(&mut self.core()?.checkpoint_wanted);
+        if wanted {
             db.checkpoint_asked();
         }
         let mut source = db.export()?;
@@ -320,11 +314,16 @@ impl Driver {
     /// `fetched`, from `from`, let go with its staging, and fetched again
     /// once `ROOM_WAIT_TICKS` pass, as many as let the replica serving
     /// drop the export it keeps and take a fresh one (RULES.md D3622,
-    /// D3802). The refusal is told, `refused` (RULES.md D3624).
+    /// D3802). The refusal is told, `refused` (RULES.md D3624). One as
+    /// before the journal begins asks that replica for a checkpoint first
+    /// (RULES.md D3805).
     fn fetch_again(&self, from: ReplicaId, fetched: Box<dyn StateSource>, refused: &StateRefusal) -> Result<()> {
         drop(fetched);
         let mut core = self.core()?;
         core.watch.refused(from, refused);
+        if matches!(refused, StateRefusal::Before { .. }) {
+            core.send(from, &Record::from(vec![CHECKPOINT_WANTED]))?;
+        }
         core.installs.again = Some((from, ROOM_WAIT_TICKS));
         Ok(())
     }
@@ -381,6 +380,15 @@ fn records_of(source: &mut dyn StateSource) -> Result<Option<(Lsn, Vec<Record>)>
 }
 
 impl Core {
+    /// \[DESIGN\] A fetcher asked for a checkpoint, its state refused as
+    /// before its journal begins. The export kept is let go, so the next
+    /// request is served a fresh one, which the database takes a checkpoint
+    /// for first (RULES.md D3805).
+    pub(super) fn checkpoint_wanted(&mut self) {
+        self.checkpoint_wanted = true;
+        self.source = None;
+    }
+
     /// \[EXTENSION\] An answer frame from `from` for the state transfer being
     /// fetched, if one is from it. Once the fetch is done, the transfer is
     /// installed.

@@ -390,10 +390,12 @@ refused, as its database would lack the records between (D3802). A
 primary not yet promoted installs, and its promotion waits until its
 database holds the log it took over, then is asked again (D3804). Each
 refusal, of a request, of an export not whole or of one before the
-journal, is told as an event with its reason (D3624). A replica asking
-again of a fresh export has the database take a checkpoint first, so a
-fetcher refused an export before its journal is served the next time,
-though the group writes nothing (D3805).
+journal, is told as an event with its reason (D3624). A fetcher that
+refuses an export as before its journal asks the member for a
+checkpoint, a frame of its own over links that speak asked checkpoints,
+and the member's database takes one before the next export, so the
+fetcher is served the next time though the group writes nothing
+(D3805).
 
 A database whose journal lacks records its last checkpoint needs, as
 when `log/` is removed, keeps its files and opens none of them. It
