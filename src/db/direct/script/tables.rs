@@ -183,7 +183,9 @@ fn create(cx: &Cx<'_>, desc: &TableDesc, placed: &Placed) -> String {
         sql.push_str(&ident(&desc.engine));
         let options: Vec<String> = desc.options.iter().map(|(n, v)| format!("{n} = {}", v.to_literal())).collect();
         if !options.is_empty() {
-            sql.push_str(&format!(" WITH ({})", options.join(", ")));
+            sql.push_str(" WITH (");
+            sql.push_str(&options.join(", "));
+            sql.push(')');
         }
     }
     sql
@@ -228,7 +230,10 @@ fn typed_elements(catalog: &dyn Catalog, desc: &TableDesc, placed: &Placed) -> (
     let mut head = format!(" OF {}", qualified(&typed.udt));
     let mut elements = Vec::new();
     match &typed.supertable {
-        Some(s) => head.push_str(&format!(" UNDER {}", qualified(s))),
+        Some(s) => {
+            head.push_str(" UNDER ");
+            head.push_str(&qualified(s));
+        }
         None => elements.push(format!("REF IS {} {}", ident(&typed.self_referencing), typed.generation.name())),
     }
     let sup = typed.supertable.as_ref().and_then(|s| catalog.table(s));
