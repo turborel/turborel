@@ -1372,6 +1372,9 @@ as the core of its verification approach (§8).
 | D3776 | A branch over ranges prepares by validating as if it commits after every other, and stays ordered against every commit until it ends |
 | D3777 | A branch prepared commits at a timestamp taken as it commits, in the order of global timestamps among the branches beside it, and outlasts a crash |
 | D3779 | A range's writer keeps a hybrid clock whose readings name the range, past every reading it took or was told |
+| D3784 | A UNIQUE constraint whose columns leave out the primary key's is held over the ranges by a hidden table of entries keyed by its columns |
+| D3785 | A referential check reads its parent's key, and a parent's action its children, where they lie, checked at every isolation level |
+| D3787 | A sequence generator's counter lives on the range holding its tag's key, and another range draws its values in blocks it keeps |
 | D3788 | The writers of a spanning database link to each other at the address their claims name, each serving the others' branches on its range as their sessions' users |
 | D3200 | While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it |
 | D3201 | Statistics whose pass found no row are not given of a table holding rows |
@@ -42838,6 +42841,89 @@ reading within 64 bits for well over a century, and readings within one
 count are told apart by the clock's logical step. A wall clock in
 microseconds with fewer range bits was ruled out, as it would bound
 either the ranges or the years too tightly. `src/span/clock.rs`.
+
+#### D3784. A UNIQUE constraint whose columns leave out the primary key's is held over the ranges by a hidden table of entries keyed by its columns
+
+A row's key in a spanning database leads with its primary key (D3771),
+so two rows of one primary key lie on one range, and a UNIQUE
+constraint whose columns hold the primary key's holds by each range's
+own index. Any other UNIQUE constraint of a persistent table spanning
+ranges is held by its entries, a table of DEFINITION_SCHEMA made with
+the constraint, named by its table's span tag and its own name so a
+rename keeps it, under a span tag of its own. An entry holds a row's
+values of the constraint's columns, its key, then those of the row's
+primary key the key lacks, so it names the row holding the key. Its key
+lies on one range, whose index of the entries' primary key holds it
+once, so two rows on two ranges never both hold a key. This extends the
+global index of a partitioned table (D157) from partitions to ranges,
+as the global indexes of a partitioned distributed database are tables
+of their own partitioned by the index key [Corbett et al., "Spanner:
+Google's Globally-Distributed Database", OSDI 2012, section 2.2, which
+interleaves an index as a table of its own]. Checking every range at
+each write was ruled out, as it would ask every range for each row.
+
+The statement writes the entries in its own transaction, as routed
+rows (D3775). As it ends, the entry of each key its rows left is
+deleted if it names the row, and the check of each row it wrote, at the
+statement's end or, of a deferred constraint, as its transaction
+commits, enters the row's key. An entry naming the row is kept, one
+naming a row that still holds the key fails the statement with SQLCODE
+-201 and SQLSTATE 23000, the standard's integrity constraint violation
+[ISO/IEC 9075:1992 §11.7 GR2], and one naming a row that holds it no
+longer, as TRUNCATE leaves entries, is replaced. A key with a null is not
+entered, as it is a duplicate of none [X3.135-1986 §6.4 GR2]. The
+reads of the entries are checked at commit at every isolation level, as
+a constraint's are (D3785), so of two transactions entering one key on
+two ranges, both read the one range holding it and the second to commit
+is refused. Entries are not made for a constraint NULLS NOT DISTINCT or
+WITHOUT OVERLAPS, which a key of its values cannot hold; such a
+constraint over ranges is refused with SQLCODE -900, and ALTER TABLE
+ADD of one is taken only while its table holds no row on each range
+running it, as a definition run on one range cannot enter the rows of
+another. `src/db/alter/entries.rs`, `src/db/integrity/keys/entries.rs`.
+
+#### D3785. A referential check reads its parent's key, and a parent's action its children, where they lie, checked at every isolation level
+
+A referential check is serializable at every isolation level [ISO/IEC
+9075:1992 §4.28] (D29), and so must its reads be on every range. A
+child's check reads its parent's key, and a parent's delete or update
+reads its children, on its own range as any check does and on every
+other range holding keys they read, through the transaction's branches
+by MATCH, which names the table, the keys and the columns' values, and
+which a branch reads with its reads checked at commit whatever its
+isolation level and with no privilege of its user, as a check reads
+what its user may not. Values that fix the primary key read the one key
+they name on the one range holding it, so a child's check of a parent
+here sends nothing, and one of a parent elsewhere sends one message.
+Other values, as a parent's search for its children, are cut into
+pieces and asked of every range at once, as a scan is (D3774). A row of
+another range comes with an id naming its branch, so a referential
+action writes it where it lies (D3775). Deferred constraints are checked
+as the transaction commits, before any branch prepares, so a violation
+rolls back every range [ISO/IEC 9075:1992 §14.3 GR5a]. Shipping each
+check to the child's range was ruled out, as the check would then read
+the parent's range from there, a second hop for nothing.
+`src/db/integrity/references/spanned.rs`,
+`src/db/rollback/branch/served/keyed.rs`.
+
+#### D3787. A sequence generator's counter lives on the range holding its tag's key, and another range draws its values in blocks it keeps
+
+A sequence generator's current base value is outside every transaction
+[ISO/IEC 9075-2:2023 §4.29.1], and only one place may give out its
+values, so its counter lives on one range: an identity column's on the
+range holding its table's least key, as the generator is named as its
+table and takes its span tag; any other's on the range holding the key
+of the XXH3 of its schema's and its own names, the same on every range,
+which spreads the generators of a database over its ranges. NEXT VALUE
+FOR on another range asks that range, over a range link of its own
+opened with NEXT, for a block of values, and keeps them for its
+statements, as a counter reserves a block in its log (D62). A block
+doubles from 32 values with each one asked up to 1024, so a long run of
+draws asks rarely, and the values a node keeps when it stops are
+skipped, never given twice. Values drawn on two nodes interleave, as the
+standard asks only that no value be given twice [§9.35 GR3]. Asking the
+generator's range for every value was ruled out, as each draw would
+cost a round trip. `src/db/sequences/ranged.rs`.
 
 #### D3788. The writers of a spanning database link to each other at the address their claims name, each serving the others' branches on its range as their sessions' users
 
