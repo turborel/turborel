@@ -5,7 +5,7 @@
 use std::net::TcpStream;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use turborel_client::connection::{self, Connection, Mechanism, Outcome, Trust};
 use turborel_client::ranges::{Proof, RangeError, Ranges, Route, SCHEMA_DEFAULT, State, in_the_clear, through};
@@ -19,6 +19,21 @@ const ACCOUNTS: [&str; 8] = ["a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7"];
 /// The transfers committed before the split, after it and after the
 /// merge, each phase running until its own have committed.
 const PER_PHASE: u32 = 2;
+/// The clients' records' deadline, and so their wait limit (RULES.md
+/// D3924).
+const DEADLINE: Duration = Duration::from_secs(2);
+/// The longest a node waits for most log nodes, CLUSTER.LOG_WAIT_MS's
+/// default, which the cluster keeps (RULES.md D3923).
+const LOG_WAIT: Duration = Duration::from_secs(10);
+/// The steps of a transfer: its two reads, its record, a prepare of each
+/// of the two ranges it may write, and its decision.
+const TRANSFER_STEPS: u32 = 6;
+/// How long a phase waits for its transfers. A step waits on another's
+/// work at most the clients' wait limit, past which it is refused to be
+/// run again (D3924), and its commit waits on the log nodes at most
+/// `LOG_WAIT` (D3923), so each transfer of a phase commits or is refused
+/// within its steps' waits.
+const PHASE_WAIT: Duration = DEADLINE.saturating_add(LOG_WAIT).saturating_mul(TRANSFER_STEPS.saturating_mul(PER_PHASE));
 
 /// A client of the cluster's ranges, `me` its number, told compute node
 /// 1's address alone, every key sent to range 1 first.
@@ -26,7 +41,7 @@ fn routed(cluster: &Cluster, me: u64) -> Arc<Ranges> {
     let proof: Proof = Arc::new(|| -> Box<dyn Mechanism> { Box::new(Trust) });
     let connect = through(vec![format!("127.0.0.1:{}", cluster.nodes.ports.compute[0])], "X", (in_the_clear(), proof));
     let route: Route = Arc::new(|_: &str| 1);
-    Arc::new(Ranges::new(connect, route, SCHEMA_DEFAULT, (me, Duration::from_secs(2))))
+    Arc::new(Ranges::new(connect, route, SCHEMA_DEFAULT, (me, DEADLINE)))
 }
 
 /// `step` run until it is done, run again while it fails as a client is
@@ -89,11 +104,16 @@ fn transfers(ranges: &Arc<Ranges>, me: usize, (stop, committed): (&AtomicBool, &
 }
 
 /// Waits until `PER_PHASE` more transfers have committed than had now,
-/// failing the test telling every node's diagnostics if they do not.
+/// for `PHASE_WAIT` at most, failing the test telling every node's
+/// diagnostics if they do not.
 fn phase(cluster: &Cluster, what: &str, committed: &AtomicU32) {
-    let target = committed.load(Ordering::Acquire).saturating_add(PER_PHASE);
-    let done = || committed.load(Ordering::Acquire) >= target;
-    assert!(eventually(done), "{what}: {} transfers committed\n{}", committed.load(Ordering::Acquire), cluster.told());
+    let (began, target) = (Instant::now(), committed.load(Ordering::Acquire).saturating_add(PER_PHASE));
+    while committed.load(Ordering::Acquire) < target {
+        let waited = began.elapsed();
+        let seen = committed.load(Ordering::Acquire);
+        assert!(waited < PHASE_WAIT, "{what}: {seen} transfers committed in {waited:?}\n{}", cluster.told());
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }
 
 /// Stops the clients' transfers as it is dropped, so a phase that fails
@@ -127,8 +147,9 @@ fn keys_of(cluster: &Cluster, range: usize) -> Vec<String> {
 /// writer, serves range 1, and settings naming range 2 and compute node 1
 /// alone reach range 2. Clients told compute node 1 alone move amounts
 /// between eight accounts held by range 1 while range 1 is split at a4
-/// into range 2 and range 2 merged back into it, transfers committing
-/// before the split, after it and after the merge. The total holds, every
+/// into range 2 and range 2 merged back into it, two transfers committing
+/// before the split, after it and after the merge, each two within the
+/// clients' and the log nodes' waits. The total holds, every
 /// account is held by one range only, and range 2 sends every step on. A
 /// client asking for no capability, as one of an earlier release, is
 /// served by a range until it keeps bounds, and refused with SQLSTATE 08T04
