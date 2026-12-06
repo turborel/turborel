@@ -53,7 +53,7 @@ fn tags_13_and_14_need_asked_view_changes() {
 #[test]
 fn the_set_both_have_is_what_each_offers() {
     let built = Capabilities::built();
-    assert_eq!(built.names(), ["asked view changes", "heartbeats", "whole runs", "offers", "owner recoveries", "fragments"]);
+    assert_eq!(built.names(), ["asked view changes", "heartbeats", "whole runs", "offers", "owner recoveries", "fragments", "asked checkpoints"]);
     let older = built.without(ASKED_CHANGES);
     assert_eq!(built.both(older), older);
     assert_eq!(older.both(built), older, "the same both ways");
