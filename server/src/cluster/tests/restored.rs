@@ -301,8 +301,17 @@ fn a_restore_cut_short_is_finished_whole() {
     committed(&one.1, true, &[0]);
     let mut expected = vec![0_i64];
     for (n, step) in (1_i64..).zip([Step::Decided, Step::Marked, Step::Finished, Step::Logged, Step::Ended]) {
+        let epoch = one.0.epoch();
         committed(&one.1, false, &[n]);
         expected.push(n);
+        let page_has_n = || c.pages.database(33).is_some_and(|p| held(&p) == Some(as_held(&expected)));
+        assert!(
+            within(JOINING, page_has_n),
+            "{step:?}: {n} reaches the page node: {:?}, claims {epoch} {}, {:?}",
+            c.pages.database(33).map(|p| held(&p)),
+            one.0.epoch(),
+            c.failed()
+        );
         one.1.create_restore_point(&format!("P{n}")).unwrap();
         committed(&one.1, false, &[100 + n]);
         let before = as_held(&[expected.as_slice(), &[100 + n]].concat());
