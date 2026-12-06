@@ -61,7 +61,7 @@ pub fn writer_of(db: &Database, range: u64) -> Result<Option<String>> {
 
 /// The table the ranges client keeps a range's bounds in, in its schema
 /// (RULES.md D3612).
-const BOUNDS: &str = "BOUNDS";
+pub(super) const BOUNDS: &str = "BOUNDS";
 
 /// \[EXTENSION\] Whether `db`'s node holds a range's database, so a client
 /// that does not read bounds is looked at (RULES.md D3619).

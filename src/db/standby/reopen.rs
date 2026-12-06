@@ -270,7 +270,7 @@ impl Database {
         if mode == Mode::Follow {
             let tx = Arc::clone(&self.snapshot()?.tx);
             let replayed = Lsn(start.0.saturating_sub(1));
-            tx.follow_from(Following { image: through, replayed, replicated: true, covered: covered.clone() });
+            tx.follow_from(Following { image: through, replayed, replicated: true, covered: covered.clone(), marked: None });
             tx.hold(Some(Held::Following));
             // [DESIGN] RULES.md D1580. Its indexes train nothing of their own.
             self.follow_indexes(true)?;

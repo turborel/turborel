@@ -34,6 +34,7 @@ use std::sync::Arc;
 use turborel::backup::seed::RecoveryTarget;
 use turborel::db::Database;
 use turborel::db::backup::{RestoreOptions, RestoreReport};
+use turborel::diagnostics::Restored;
 use turborel::disk::io::FileSystem;
 use turborel::error::{Code, Result, SqlError};
 use turborel_replication::Lsn;
@@ -102,6 +103,7 @@ impl Ranges {
             // page node may be: it is opened as made.
             return Ok(None);
         }
+        self.seed_begins(n, seed)?;
         range.seeding.store(true, std::sync::atomic::Ordering::Release);
         let seeded = seed_range(&fs, range, seed);
         range.seeding.store(false, std::sync::atomic::Ordering::Release);
@@ -166,18 +168,35 @@ pub(super) fn logged_from(client: &LogClient, number: u64, first: u64, records: 
     }
     #[cfg(test)]
     held::wait(number);
+    appended(client, (epoch, nonce), first, records).map(drop)
+}
+
+/// Appends `records` under the claim `epoch` of `nonce` through `client`,
+/// each at its own position, the first at `first`, and syncs them, as a
+/// seed, a copy and a restore in place do theirs (RULES.md D3600, D3731,
+/// D3752). The last position taken, or the one before `first` if there
+/// are none.
+///
+/// # Errors
+///
+/// SQLCODE -910 if a record lands elsewhere than its position; as the log
+/// fails.
+pub(super) fn appended(client: &LogClient, (epoch, nonce): (u64, u64), first: u64, records: &[(Lsn, Vec<u8>)]) -> Result<u64> {
+    if records.iter().zip(first..).any(|((at, _), n)| at.0 != n) {
+        return Err(refused("the restore's own records are not numbered one by one"));
+    }
     let mut next = first;
     for batch in batches(records, usize::try_from(client.request_bytes()).unwrap_or(usize::MAX)) {
         let bodies: Vec<Vec<u8>> = batch.iter().map(|(_, body)| body.clone()).collect();
         let (view, positions) = client.append((epoch, nonce), &bodies)?;
         if positions.iter().zip(next..).any(|(at, n)| at.0 != n) || positions.len() != bodies.len() {
-            return Err(refused("the seed's records were not appended at their own positions"));
+            return Err(refused("the restore's records were not appended at their own positions"));
         }
         let last = positions.last().copied().unwrap_or(Lsn(next));
         client.sync(last, view)?;
         next = last.0.saturating_add(1);
     }
-    Ok(())
+    Ok(next.saturating_sub(1))
 }
 
 /// `records` in runs of about `most` bytes each, CLUSTER.REQUEST_BYTES's,
@@ -195,8 +214,23 @@ fn batches(records: &[(Lsn, Vec<u8>)], most: usize) -> Vec<&[(Lsn, Vec<u8>)]> {
     runs
 }
 
+/// What the restore that seeded range `range` did, `done`, as an event
+/// tells it (RULES.md D3609).
+pub(super) fn restored(range: u64, done: &RestoreReport) -> Restored {
+    Restored {
+        range,
+        backup: done.backup.clone(),
+        chosen: done.chosen.why().to_owned(),
+        records: done.records,
+        last: done.last.0,
+        timeline: done.timeline,
+        branch: None,
+    }
+}
+
 /// A seed held after its claim and before its records, as a test holds
-/// it to show no writer claims the range meanwhile (RULES.md D3604).
+/// it to show no writer claims the range meanwhile (RULES.md D3604), or
+/// to crash it there (RULES.md D3980).
 #[cfg(test)]
 pub(crate) mod held {
     use std::collections::BTreeSet;
@@ -205,6 +239,20 @@ pub(crate) mod held {
 
     /// The ranges whose seeds are held.
     static HELD: Mutex<BTreeSet<u64>> = Mutex::new(BTreeSet::new());
+    /// The ranges whose seeds crash once let go.
+    static CRASHING: Mutex<BTreeSet<u64>> = Mutex::new(BTreeSet::new());
+
+    /// Has the seed of `range`, held, end its thread where it stands once
+    /// let go, its group claimed and its seed's path in the store, as a
+    /// crash of its page node leaves them.
+    pub(crate) fn crash(range: u64) {
+        CRASHING.lock().unwrap().insert(range);
+    }
+
+    /// Whether the seed of `range` is still to crash.
+    pub(crate) fn crashing(range: u64) -> bool {
+        CRASHING.lock().unwrap().contains(&range)
+    }
 
     /// Holds the seed of `range` until `release`.
     pub(crate) fn hold(range: u64) {
@@ -216,10 +264,12 @@ pub(crate) mod held {
         HELD.lock().unwrap().remove(&range);
     }
 
-    /// Waits while the seed of `range` is held.
+    /// Waits while the seed of `range` is held, then crashes it if asked.
     pub(crate) fn wait(range: u64) {
         while HELD.lock().unwrap().contains(&range) {
             std::thread::sleep(Duration::from_millis(10));
         }
+        let crashed = CRASHING.lock().unwrap().remove(&range);
+        assert!(!crashed, "the seed of range {range} crashed where it was held");
     }
 }

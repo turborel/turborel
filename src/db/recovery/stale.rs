@@ -58,6 +58,7 @@ impl Database {
             | Change::Abort { .. }
             | Change::Checkpoint
             | Change::RestorePoint { .. }
+            | Change::RangeRestored { .. }
             | Change::StatementUndone { .. }
             | Change::Schema { .. }
             | Change::Defined { .. }

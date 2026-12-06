@@ -38,6 +38,10 @@ impl Database {
     /// held, timed into `took`.
     fn take_shut(&self, files: &DatabaseFiles, turn: Turned<'_>, took: &mut CheckpointTook) -> Result<()> {
         let current = self.snapshot()?;
+        // [DESIGN] RULES.md D4040. The last checkpoint's image first, if it
+        // could not be recorded, so its capture is committed before this
+        // one seals.
+        current.record_unrecorded(files)?;
         // [DESIGN] RULES.md D2753. Each index method writes anew what its
         // open would otherwise rebuild, before the gate shuts, so writers
         // go on as it writes, and the capture holds what it wrote.

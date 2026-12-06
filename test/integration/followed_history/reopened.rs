@@ -17,7 +17,7 @@ use crate::common::rows;
 use crate::replicated_state::committed;
 
 /// A log storage giving one log, as a replica's driver gives its own.
-struct Given(Arc<MemoryLog>);
+pub(super) struct Given(pub(super) Arc<MemoryLog>);
 
 impl LogStorage for Given {
     fn name(&self) -> &'static str {
