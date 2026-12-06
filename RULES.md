@@ -44402,7 +44402,16 @@ itself and never refuses it (a pool of 32 GiB under a budget set to
 clients the process peaked at 520 MB with a pool of 96 MiB, so a pool
 of 256 MiB leaves a third of the machine to the system's cache. A
 store's cache keeps a sixth of the budget, what the pool's third and
-eight work areas' half leave (D3910).
+eight work areas' half leave (D3910). It is not swept. The cache holds a
+store's objects beneath the pool, so its hits are the pool's misses, and
+a byte it takes comes from the pool, whose sweep gained at every step,
+or from the work areas, whose eight at once are what the budget must
+hold. What a miss costs is the store's latency, which differs from a
+directory to a remote object store by orders of magnitude, so a sweep
+under one injected latency would choose for that store alone. The
+remainder of the two parts that are measured or counted is then the
+cache's, and an operator whose store is slow sets STORAGE.CACHE_BYTES
+higher.
 
 MEMORY.WORK_BYTES was a fixed 256 MiB, two thirds of a 512 MB machine's
 budget. Its default is now a sixteenth of the budget, at most 256 MiB.
@@ -44627,9 +44636,8 @@ clock cost somewhat less than a positioned read of the file and its
 parse, a million reads each on one thread. The kernel serves a thread's
 CPU clock by a system call, not from the page it maps for the wall
 clock, so the clock saves the formatting and the parse of a line, not
-the call. The gain is
-then mostly that a connection's thread holds no descriptor for it. The
-server then counts two descriptors for each connection and none for each
+the call. The gain is then mostly that a connection's thread holds no
+descriptor for it. The server then counts two descriptors for each connection and none for each
 worker (D3703). macOS gives no thread's CPU clock that another thread
 reads by id, so there CPU_MICROS stays null as before.
 
