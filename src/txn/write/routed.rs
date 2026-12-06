@@ -83,7 +83,7 @@ impl State {
     /// and gives the row it replaced. `Here` if the row stays on its own
     /// range, for the write to be made here.
     fn change_elsewhere(&self, tx: &Txn, (writing, id): (&Writing<'_>, RowId), (write, how): (&Write<'_>, How)) -> Result<Elsewhere> {
-        if !is_remote(id) { self.leave_range(tx, (writing, id), (write, how)) } else { self.change_remote(tx, (writing, id), (write, how)) }
+        if is_remote(id) { self.change_remote(tx, (writing, id), (write, how)) } else { self.leave_range(tx, (writing, id), (write, how)) }
     }
 
     /// `change_elsewhere`'s work for row `id` of its own range, which

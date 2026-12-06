@@ -50,7 +50,7 @@ fn number(n: i64) -> Value {
 
 /// Measures reads of local keys, the join's messages and the batch sweep.
 pub fn sweep(bench: &Bench) {
-    let plain = Database::new();
+    let plain = logged();
     plain.schema(SCHEMA).unwrap();
     fill(&plain.session("R"));
     let (dbs, ranges) = three();
@@ -103,14 +103,12 @@ fn joined(bench: &Bench, db: &Database, ranges: &LocalRanges) {
         s.run(&format!("INSERT INTO T VALUES {}", ts.join(", "))).unwrap();
     }
     s.commit().unwrap();
-    let join = "SELECT COUNT(*), SUM(T.V) FROM L, T WHERE T.K = L.B";
+    let join = s.prepare("SELECT COUNT(*), SUM(T.V) FROM L, T WHERE T.K = L.B").unwrap();
     let before = ranges.messages();
-    s.run(join).unwrap();
-    s.commit().unwrap();
+    read(&s, &join, &[]);
     note(&format!("join of {JOINED} rows of L with rows of T on ranges 2 and 3: {} messages", ranges.messages() - before));
     bench.measure(Case::new("join of L with T on ranges 2 and 3", "rows"), || {
-        s.run(join).unwrap();
-        s.commit().unwrap();
+        read(&s, &join, &[]);
         JOINED as u64
     });
 }
@@ -132,15 +130,18 @@ fn fill(s: &Session) {
     s.commit().unwrap();
 }
 
+/// A database of no rows, logged in memory as each range is, so the
+/// unranged one pays what a ranged one pays but its ranges.
+fn logged() -> Database {
+    let db = Database::new();
+    db.set_log(Arc::new(MemoryLog::new())).unwrap();
+    db
+}
+
 /// The three ranges, range 1's database given the ranger, T and L made on
 /// each with the tags range 1 drew, and each told its bounds.
 fn three() -> ([Database; 3], Arc<LocalRanges>) {
-    let empty = || {
-        let db = Database::new();
-        db.set_log(Arc::new(MemoryLog::new())).unwrap();
-        db
-    };
-    let dbs = [empty(), empty(), empty()];
+    let dbs = [logged(), logged(), logged()];
     let ranges = LocalRanges::new(1);
     ranges.hold(2, &dbs[1]);
     ranges.hold(3, &dbs[2]);

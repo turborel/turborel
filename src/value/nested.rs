@@ -204,17 +204,21 @@ pub(crate) fn held_whole(row: &[Value]) -> Result<Option<Vec<Value>>> {
                 .map_err(|_| SqlError::new(Code::Corrupt, "[DESIGN] a character large object is not UTF-8")),
         }
     };
-    let held = row.iter().map(|v| match v {
-        Value::Lob(l) => whole(l).map(Value::Lob),
-        Value::Xml(x) => {
+    let held = row.iter().map(|v| {
+        if let Value::Lob(l) = v {
+            return whole(l).map(Value::Lob);
+        }
+        if let Value::Xml(x) = v {
             let lob = match x.stored_lob() {
                 Some(l) => l.clone(),
                 None => x.lob()?,
             };
-            whole(&lob).map(|l| Value::Xml(XmlValue::stored(l)))
+            return whole(&lob).map(|l| Value::Xml(XmlValue::stored(l)));
         }
-        v if parts_of(v).is_some() && holds(v, 0) => inlined(v, 0),
-        v => Ok(v.clone()),
+        if parts_of(v).is_some() && holds(v, 0) {
+            return inlined(v, 0);
+        }
+        Ok(v.clone())
     });
     held.collect::<Result<Vec<_>>>().map(Some)
 }

@@ -283,7 +283,7 @@ fn branched(
     let mut after = Vec::new();
     if let Plan::SeqScan { table, columns, watch, .. } = plan {
         let steps = judged(above(&below).chain(here).collect());
-        return Ok(scan_branch(db, (table, columns, watch), (tx, rows), (None, &below), out)? && stepped(out, first, steps));
+        return scan_branch(db, (table, columns, watch), (tx, rows), (None, &below), out).map(|split| split && stepped(out, first, steps));
     }
     if let Plan::IndexScan { .. } = plan {
         return index_branch(plan, (db, tx, rows), told, out);
@@ -308,8 +308,8 @@ fn branched(
         let (scanned, unscanned) = taken(input, &below, db);
         after.extend(judged(above(&scanned).chain(unscanned).chain(here).collect()));
         let cond = settled(cond, (db, tx))?;
-        let split = scan_branch(db, (table, columns, watch), (tx, rows), (Some(&cond), &scanned), out)?;
-        return Ok(split && counted_scan(input, out) && stepped(out, first, after));
+        let split = scan_branch(db, (table, columns, watch), (tx, rows), (Some(&cond), &scanned), out);
+        return split.map(|split| split && counted_scan(input, out) && stepped(out, first, after));
     }
     let mut filters = below;
     let Some((steps, input)) = step_of(plan, (db, tx), (limit, &mut *passed), &mut filters)? else { return Ok(false) };

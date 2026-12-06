@@ -168,8 +168,10 @@ pub struct Spanned {
     /// The node's ranges and clock.
     pub(crate) ranger: Arc<dyn Ranger>,
     /// The transaction's name, which every branch and its record carry:
-    /// its anchor range and the anchor's clock reading as it began, each
-    /// eight bytes big-endian, so no two are alike (RULES.md D3779).
+    /// its anchor range and the anchor's clock reading as it opened its
+    /// first branch, each eight bytes big-endian, so no two are alike
+    /// (RULES.md D3779). Empty until then, as one that opens none needs
+    /// none.
     pub(crate) name: Vec<u8>,
     /// What each branch opens with but its name.
     pub(crate) open: Open,
@@ -198,11 +200,10 @@ impl Spanned {
     /// the ranges `ranger` reaches, none open yet, its writes sent in
     /// batches as `batch` says.
     pub fn new(ranger: Arc<dyn Ranger>, open: Open, (types, batch): (TypeRegistry, Batch)) -> Spanned {
-        let name = [ranger.own().to_be_bytes(), ranger.now().to_be_bytes()].concat();
         Spanned {
             ranger,
-            open: Open { name: name.clone(), ..open },
-            name,
+            open,
+            name: Vec::new(),
             types,
             branches: BTreeMap::new(),
             order: Vec::new(),
@@ -222,6 +223,10 @@ impl Spanned {
     /// writer refused the branch with.
     pub fn branch(&mut self, range: u64) -> Result<&mut Branch> {
         if !self.branches.contains_key(&range) {
+            if self.name.is_empty() {
+                self.name = [self.ranger.own().to_be_bytes(), self.ranger.now().to_be_bytes()].concat();
+                self.open.name.clone_from(&self.name);
+            }
             let link = self.ranger.open(range)?;
             let told = (!self.savepoints.is_empty()).then(|| self.savepoint_ids());
             let (queued, wire, known) = (Vec::new(), Vec::new(), Vec::new());

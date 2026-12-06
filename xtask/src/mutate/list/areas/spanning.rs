@@ -34,13 +34,15 @@ const OWN_USER: &str = "branches::served::a_branch_reads_and_writes_only_as_its_
 const LINKED: &str = "cluster::tests::spanned::a_writer_opens_branches_on_another_over_range_links";
 const TAGGED: &str = "branches::spanned::a_base_table_takes_a_span_tag_of_its_anchor";
 const COORDINATED: &str = "branches::spanned::a_transaction_commits_and_rolls_back_with_its_branches";
+/// A transaction of its own range alone's test.
+const ALONE: &str = "branches::routed::a_transaction_of_its_own_range_alone_commits_with_no_prepare";
 /// The decisions' tests.
 const TOLD_BY_ANCHOR: &str = "branches::decided::a_commit_lost_on_its_link_is_learned_from_the_anchor";
 const ANCHORED: &str = "branches::prepared::an_anchor_keeps_its_decision_until_every_range_learned_it";
 
 /// Each mechanism of the keyspace, the map and the clock taken away, which
 /// its tests must then fail.
-pub const SPANNING: [Mutation; 20] = [
+pub const SPANNING: [Mutation; 21] = [
     Mutation {
         name: "span-key-tag",
         package: Package::Core,
@@ -199,6 +201,16 @@ pub const SPANNING: [Mutation; 20] = [
         original: "            Some(mut spanned) => commit::committed(self, tx, &mut spanned),",
         replacement: "            Some(_) => self.commit(tx),",
         integration: &[COORDINATED],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-commit-alone",
+        package: Package::Core,
+        breaks: "a transaction that opened no branch prepares and logs a prepare record, as one with branches does",
+        file: "src/txn/spanned.rs",
+        original: "        match tx.spanned(Option::take)?.filter(|spanned| !spanned.branches.is_empty()) {",
+        replacement: "        match tx.spanned(Option::take)? {",
+        integration: &[ALONE],
         unit: &[],
     },
     Mutation {

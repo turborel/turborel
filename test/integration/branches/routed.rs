@@ -9,10 +9,12 @@ use std::sync::Arc;
 use turborel::catalog::QualifiedName;
 use turborel::db::Database;
 use turborel::error::Code;
-use turborel::log::MemoryLog;
+use turborel::log::record::{Change as Logged, Record};
+use turborel::log::{Log, Lsn, MemoryLog};
 use turborel::span::remote::INSERTED;
 use turborel::span::wire::{Change, Message};
 use turborel::span::{Bounds, Interval, Ranger};
+use turborel::value::types::TypeRegistry;
 use turborel::value::{Decimal, Value};
 use turborel_test_support::spans::LocalRanges;
 
@@ -29,10 +31,10 @@ fn t() -> QualifiedName {
     QualifiedName { auth: "APP".into(), ident: "T".into() }
 }
 
-/// A database with a log, and nothing in it.
-fn empty() -> Database {
+/// A database with `log`, and nothing in it.
+fn empty(log: Arc<MemoryLog>) -> Database {
     let db = Database::new();
-    db.set_log(Arc::new(MemoryLog::new())).unwrap();
+    db.set_log(log).unwrap();
     db
 }
 
@@ -44,7 +46,12 @@ pub(super) fn table(db: &Database) -> Vec<String> {
 /// The three ranges, range 1's database given the ranger and T made on
 /// each with the tag range 1 drew, and each told its bounds.
 pub(super) fn three() -> ([Database; 3], Arc<LocalRanges>) {
-    let dbs = [empty(), empty(), empty()];
+    three_with(Arc::new(MemoryLog::new()))
+}
+
+/// `three`'s ranges, range 1's database logging to `log`.
+fn three_with(log: Arc<MemoryLog>) -> ([Database; 3], Arc<LocalRanges>) {
+    let dbs = [empty(log), empty(Arc::new(MemoryLog::new())), empty(Arc::new(MemoryLog::new()))];
     let ranges = LocalRanges::new(1);
     ranges.hold(2, &dbs[1]);
     ranges.hold(3, &dbs[2]);
@@ -181,4 +188,28 @@ fn a_statement_reads_and_changes_the_rows_of_every_range() {
     assert_eq!(tables(&dbs), [strings(&["50,1"]), strings(&["1500,12"]), strings(&["7000,13"])]);
     assert_eq!(rows(&s, "SELECT K, V FROM T ORDER BY K DESC").unwrap(), strings(&["7000,13", "1500,12", "50,1"]));
     s.commit().unwrap();
+}
+
+/// Verifies: [EXTENSION] RULES.md D3773. A transaction of a spanning
+/// database that opened no branch commits as any transaction does. It
+/// sends nothing, its row is committed on its own range, and its log
+/// holds no prepare record, as it has no branch to agree with.
+#[test]
+fn a_transaction_of_its_own_range_alone_commits_with_no_prepare() {
+    let log = Arc::new(MemoryLog::new());
+    let (dbs, ranges) = three_with(Arc::clone(&log));
+    let s = dbs[0].session("APP");
+    let before = ranges.messages();
+    exec(&s, "INSERT INTO T VALUES (50, 1)").unwrap();
+    assert_eq!(rows(&s, "SELECT V FROM T WHERE K = 50").unwrap(), strings(&["1"]));
+    s.commit().unwrap();
+    assert_eq!(ranges.messages(), before);
+    assert_eq!(rows(&dbs[0].session("APP"), "SELECT K, V FROM T").unwrap(), strings(&["50,1"]));
+    let types = TypeRegistry::default();
+    let prepared = log
+        .read_from(Lsn(0))
+        .map(|read| Record::decode(&read.unwrap().1, &types).unwrap())
+        .filter(|record| matches!(record.change, Logged::Prepared { .. }))
+        .count();
+    assert_eq!(prepared, 0);
 }

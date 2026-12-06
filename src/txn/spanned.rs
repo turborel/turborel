@@ -53,7 +53,9 @@ impl State {
     /// transaction was decided, every branch and `tx` then rolled back.
     pub(crate) fn commit_spanning(&self, tx: &Arc<Txn>) -> Result<()> {
         self.jobs.ranging().ended(tx.id);
-        match tx.spanned(Option::take)? {
+        // One that opened no branch, with nothing queued for one, as a
+        // change queued opens its branch, commits as any transaction does.
+        match tx.spanned(Option::take)?.filter(|spanned| !spanned.branches.is_empty()) {
             None => self.commit(tx),
             Some(mut spanned) => commit::committed(self, tx, &mut spanned),
         }
