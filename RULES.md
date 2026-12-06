@@ -1518,6 +1518,9 @@ as the core of its verification approach (§8).
 | D3822 | A transaction rolled back once its database's changes stopped appends no abort record, as recovery undoes it and its log may now be another service's |
 | D3823 | A database whose log failed closes with no checkpoint, as a crash leaves it, and gives its directory's lock up; the server closes so any database it cannot close cleanly |
 | D3824 | Each service of a database opens its files through a view of its own, which makes none of the database's own files once the service has ended or its changes stopped |
+| D3840 | XXH3's checksums run their stripes on the kernels a database registers, of files, spill areas and pages kept in memory, digests unchanged |
+| D3841 | A missed page is read over the frame's reused buffer, checked there and its content moved to the front, so a miss allocates and copies nothing more |
+| D3842 | A read of a shadow file looks each granule up once, and reads the blocks of a page's granules lying end to end in a side file with one read |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -14534,8 +14537,9 @@ a reader of any release reads both.
 The blocks of granules written together are appended together and lie
 end to end, so a page written again is framed in one buffer and written
 over with one write (`BlockFile::overwrite_each`). Blocks not end to end
-are written apart. A read already took a granule at a time (D409), and
-a commit copies granules in runs as before (D811). A frame for each
+are written apart. A read took a granule at a time (D409), and now
+takes the blocks of a page's granules lying end to end with one read
+(D3842). A commit copies granules in runs as before (D811). A frame for each
 granule costs its two lengths and its digest, a few dozen bytes beside
 a granule's 4 KiB.
 
@@ -14977,10 +14981,10 @@ allocated another would make two calls of the allocator per miss. Each
 takes a lock of an arena the session threads share, so sessions
 missing at once would wait on each other there.
 
-So a frame emptied hands its buffer, cleared, to the page read into it,
-and a miss allocates nothing in the pool. A page's body read from its
-file is the page read cut to its front, not a copy of it
-(`disk/pager/sealed.rs`). A buffer grown past `REUSED_BYTES`, 64 KiB, as
+So a frame emptied hands its buffer to the page read into it, and a
+miss allocates nothing in the pool. The page is read over that buffer's
+bytes and its content moved to the front, not copied from another
+(`disk/pager/sealed.rs`, D3841). A buffer grown past `REUSED_BYTES`, 64 KiB, as
 a page with an overflow grows it, is let go. So a frame keeps no more
 than that once the page leaves (`disk/buffer/pool.rs`).
 
@@ -45626,6 +45630,103 @@ segment and makes no file, while a spill file is still made and a log
 through the next service's view begins its segments
 (`files/served/tests.rs`). Another sees the end reached as the changes
 stop (`txn/service/tests.rs`).
+
+#### D3840. XXH3's checksums run their stripes on the kernels a database registers, of files, spill areas and pages kept in memory, digests unchanged
+
+A page missed in the buffer pool is checked by its file's hash function
+before the pool takes it, and XXH3-64 is the default (D460). Its loops
+over an input past 240 bytes, accumulate and scramble, are kernels
+(`xxh3_accumulate`, `xxh3_scramble`), and `turborel-simd` gives them on
+SSE2, AVX2, AVX-512 and NEON. But the checksum ran the core's scalar
+loops whatever kernels the database had, so every miss of a small pool
+hashed its 8 KiB a lane at a time.
+
+So a database registering kernels (`Database::register_kernels`)
+replaces XXH3-64 and XXH3-128 among its hash functions, as it replaces
+CRC-32/ISCSI (D572), by functions of the same id, name and digest whose
+stripes the set runs (`db/kernels.rs`). Every file opened or made after
+takes them, the data file's pages, the log's and the column store's
+blocks among them. The pages of its spill areas
+(`WorkAreas::use_checksum`) and of its pages kept in memory
+(`MemoryPages::use_checksum`), which the core checksums by XXH3-64 alone,
+take the same function. A block's length and payload are hashed as one
+stream, and the streamed state takes the set's loops too
+(`Xxh3::update_on`, `digest64_on`).
+
+The digests are those of the built-in functions bit for bit, because each
+set's loops give what the portable ones give (D460, D570). So a file
+checksummed either way reads either way, and no format changes. The
+simd crate's tests hold every level the processor has to the built-in
+functions, of every length up to past several blocks of stripes, of the
+lengths of pages and blocks a byte either side, whole, cut in two and
+streamed in pieces (`simd/src/tests.rs`). An integration test registers
+kernels that count their runs and shows them run as pages are written
+and read, as a sort spills and as pages kept in memory are written, and
+a database without them reading what they wrote
+(`test/integration/kernels.rs`). The hashes of keys and texts short
+enough to need no stripe are unchanged, and a batch's long texts already
+hash on the set (D573).
+
+#### D3841. A missed page is read over the frame's reused buffer, checked there and its content moved to the front, so a miss allocates and copies nothing more
+
+D474 hands a frame's buffer to the page read into it, but the pager still
+allocated a zeroed buffer of a page, read into it, checked it, copied
+the content into the frame's buffer and freed it. That is an allocation
+and a free, a page of zeros and a second copy of the page on every miss,
+and the second buffer's lines in the cache besides.
+
+Now a miss reads the page over the bytes the frame's buffer holds
+(`Pager::read_body_into`), so only what the buffer lacks of a page is
+zeroed, and checks it there. A page in plain form whose content it holds
+whole, with no overflow page, as nearly every page is, has its content
+moved to the buffer's front and the rest cut (`format::inline_whole`).
+A page with overflow or encodings is loaded from that buffer as before,
+the decoded content put back in it. A frame emptied no longer clears its
+buffer, as the read overwrites it, and a frame given a new page clears
+it then (`pool.rs`). A read that fails leaves the buffer to be dropped
+with the frame's claim, as before.
+
+The pager notes on each read whether the page has overflow (`known.rs`).
+A page with none no longer looks itself up among those with some when
+none is kept, which hashed its number on every miss, and that map hashes
+by XXH3 now, as R-SAFE-6 asks.
+
+#### D3842. A read of a shadow file looks each granule up once, and reads the blocks of a page's granules lying end to end in a side file with one read
+
+A page the pool missed is read through its shadow file (D30). While its
+granules are written since the last commit, which is the case for most
+of a table loaded or changed since its last checkpoint, a read found
+each granule in its side file twice, once to learn which side file held
+it and again to copy it. Each lookup hashed the granule's number twice,
+in the map of granules held in memory and in that of their blocks, by
+SipHash, though R-SAFE-6 keeps it for keys an attacker may choose and a
+granule's number is none. Each
+granule was then read on its own, so an 8 KiB page of two 4 KiB granules
+cost two reads of the side file though D3490 lays their blocks end to
+end. In a small pool's profile of point reads the lookups were 3% of the
+time and the reads of the side file a third.
+
+Now a granule is looked up once (`Side::found`, `disk/shadow/side.rs`),
+which says whether its newest content is in memory or in a block, and
+the maps of a side file hash by XXH3. A read gathers the granules next
+to each other in it whose blocks are in one side file (`placed`,
+`disk/shadow/file.rs`), and reads them when the run ends
+(`Side::read_blocks`). `BlockFile::read_payloads_at` reads blocks that
+lie end to end with one read into a buffer of the run and copies each
+payload's bytes out of it. A block not after the last is read on its
+own, as before. The run is read under the file's lock, as each granule
+was, and a granule in flight (D472) is waited for before its run is
+read. None takes off while the lock is held, so none can between.
+
+The copy out of the run's buffer costs a page copied in memory, far less
+than the system call it saves. The bytes read are those the granules'
+blocks hold, so what a read gives and the side file's format are
+unchanged.
+
+Rejected. A vectored read straight into the page, which would skip the
+copy, needs a call the standard library does not yet make stable, or
+unsafe code the core does not hold (R-SAFE-1). Laying a page's granules in
+one block would change the side file's format and undo D3490.
 
 ## 2. Project layout
 

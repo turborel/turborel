@@ -12,14 +12,18 @@
 //! The set registered also sums the built-in vector metrics, with the
 //! vector indexes and quantizers that measure by them (RULES.md D571).
 //! Where STORAGE.CHECKSUM names CRC-32/ISCSI, the set's CRC-32C kernel
-//! checksums the files (RULES.md D572). The function keeps its id, name and
-//! digests, so every file reads as before.
+//! checksums the files (RULES.md D572). XXH3-64 and XXH3-128, the default
+//! checksum among them, run their stripes on the set's loops wherever a
+//! file, a spill area's page or a page kept in memory is checksummed
+//! (RULES.md D3840). Each function keeps its id, name and digests, so
+//! every file reads as before.
 
 use std::sync::Arc;
 
 use super::{Database, State, api};
 use crate::error::Result;
 use crate::hash::crc::CRC32_ISCSI;
+use crate::hash::xxhash::{self, XXH3_64, XXH3_64_NAME, XXH3_128, XXH3_128_NAME};
 use crate::hash::{Digest, HashFunction, HashId};
 use crate::kernels::{Kernels, PORTABLE, Portable};
 use crate::settings::EXECUTOR_KERNELS;
@@ -46,10 +50,18 @@ impl Database {
                 engine.use_kernels(Arc::clone(&kernels));
             }
             st.vectors.use_kernels(Arc::clone(&kernels));
-            let crc: Arc<dyn HashFunction> = Arc::new(Crc32c(Arc::clone(&kernels)));
-            for hash in st.hashes.iter_mut().filter(|h| h.id() == CRC32_ISCSI.id) {
-                *hash = Arc::clone(&crc);
+            let on: [Arc<dyn HashFunction>; 3] =
+                [Arc::new(Crc32c(Arc::clone(&kernels))), Arc::new(Xxh3On(Arc::clone(&kernels))), Arc::new(Xxh128On(Arc::clone(&kernels)))];
+            for hash in &mut st.hashes {
+                if let Some(replaced) = on.iter().find(|h| h.id() == hash.id()) {
+                    *hash = Arc::clone(replaced);
+                }
             }
+            // [DESIGN] RULES.md D3840. A spill area's pages and pages kept
+            // in memory are checksummed by XXH3-64 alone, on these loops.
+            let [_, xxh3, _] = on;
+            st.pages.use_checksum(Arc::clone(&xxh3));
+            st.work.use_checksum(xxh3);
             Ok(())
         })
     }
@@ -90,5 +102,42 @@ impl HashFunction for Crc32c {
         // ones, and its register is reflected, as the kernel keeps it.
         let register = parts.iter().fold(u32::MAX, |r, part| self.0.crc32c(r, part));
         Digest::from_le(u64::from(register ^ u32::MAX), CRC32_BYTES).unwrap_or_default()
+    }
+}
+
+/// \[DESIGN\] XXH3-64 whose stripes a set's loops run (RULES.md D3840),
+/// with the built-in function's id, name and digest, each bit the same.
+struct Xxh3On(Arc<dyn Kernels>);
+
+impl HashFunction for Xxh3On {
+    fn id(&self) -> HashId {
+        XXH3_64
+    }
+    fn name(&self) -> &'static str {
+        XXH3_64_NAME
+    }
+    fn digest_len(&self) -> usize {
+        size_of::<u64>()
+    }
+    fn hash_parts(&self, parts: &[&[u8]]) -> Digest {
+        xxhash::digest64_on(&*self.0, parts)
+    }
+}
+
+/// \[DESIGN\] XXH3-128 whose stripes a set's loops run, as `Xxh3On`.
+struct Xxh128On(Arc<dyn Kernels>);
+
+impl HashFunction for Xxh128On {
+    fn id(&self) -> HashId {
+        XXH3_128
+    }
+    fn name(&self) -> &'static str {
+        XXH3_128_NAME
+    }
+    fn digest_len(&self) -> usize {
+        size_of::<u128>()
+    }
+    fn hash_parts(&self, parts: &[&[u8]]) -> Digest {
+        xxhash::digest128_on(&*self.0, parts)
     }
 }

@@ -17,6 +17,10 @@ pub struct Store {
     pub sync: bool,
     /// The bytes of the buffer pool, enough to hold every table.
     pub pool_bytes: i128,
+    /// What registers the database's kernels before it opens, as a server
+    /// program does, if anything does. The core's bench has none to
+    /// register, and runs on the portable kernels.
+    pub kernels: Option<fn(&Database)>,
 }
 
 /// The memory budget beyond the pool, for sorts, groupings and caches.
@@ -40,6 +44,9 @@ impl Store {
     pub fn open(&self, dir: &Path) -> Database {
         let _ = std::fs::remove_dir_all(dir);
         let db = Database::new();
+        if let Some(register) = self.kernels {
+            register(&db);
+        }
         db.set_setting("MEMORY.BUDGET_BYTES", &number(self.pool_bytes + WORK_BYTES)).unwrap();
         db.set_setting("STORAGE.POOL_BYTES", &number(self.pool_bytes)).unwrap();
         db.set_setting("LOG.DURABILITY", &word("DATA")).unwrap();

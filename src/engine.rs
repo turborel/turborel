@@ -65,13 +65,16 @@ pub const MEMORY_POOL_BYTES: usize = 2 << 20;
 /// SQLCODE -918 if the budget cannot grant the pool; the pager's errors.
 #[cfg(test)]
 pub(crate) fn memory_file(budget: &Arc<MemoryBudget>, what: &str) -> Result<(Arc<BufferPool>, FileId), SqlError> {
-    memory_file_of(budget, MEMORY_POOL_BYTES, what)
+    memory_file_of(budget, (MEMORY_POOL_BYTES, Arc::new(crate::hash::xxhash::Xxh3Hash)), what)
 }
 
-/// As `memory_file`, its pool of `bytes`.
-fn memory_file_of(budget: &Arc<MemoryBudget>, bytes: usize, what: &str) -> Result<(Arc<BufferPool>, FileId), SqlError> {
+/// As `memory_file`, its pool of `bytes`, its pages checksummed by `hash`.
+fn memory_file_of(
+    budget: &Arc<MemoryBudget>,
+    (bytes, hash): (usize, Arc<dyn HashFunction>),
+    what: &str,
+) -> Result<(Arc<BufferPool>, FileId), SqlError> {
     let fs = MemoryFileSystem::within(Arc::clone(budget), &format!("the pages of {what}"));
-    let hash: Arc<dyn HashFunction> = Arc::new(crate::hash::xxhash::Xxh3Hash);
     let pager = Pager::create(&fs, Path::new("/pages"), hash, Pipeline::none(), DEFAULT_PAGE_SIZE)?;
     let pool = Arc::new(BufferPool::in_budget(budget, (bytes, pager.page_size()), what)?.standing());
     let file = pool.add_pager(Arc::new(pager));
@@ -92,6 +95,9 @@ pub(crate) struct MemoryPages {
     read_ahead: AtomicUsize,
     /// What reads ahead for their pool, if a database's.
     reader: Mutex<Option<Arc<AheadReader>>>,
+    /// What their pages are checksummed by, XXH3-64 on the database's
+    /// kernels once it registers a set (RULES.md D3840).
+    checksum: Mutex<Arc<dyn HashFunction>>,
     made: Mutex<Option<(Arc<BufferPool>, FileId, usize)>>,
 }
 
@@ -104,6 +110,7 @@ impl MemoryPages {
             bytes: AtomicUsize::new(bytes),
             read_ahead: AtomicUsize::new(READ_AHEAD_PAGES),
             reader: Mutex::new(None),
+            checksum: Mutex::new(Arc::new(crate::hash::xxhash::Xxh3Hash)),
             made: Mutex::new(None),
         })
     }
@@ -111,6 +118,12 @@ impl MemoryPages {
     /// Makes `budget` the one their pool draws on, if made after.
     pub(crate) fn use_budget(&self, budget: Arc<MemoryBudget>) {
         *lock_builtin(&self.budget) = budget;
+    }
+
+    /// Checksums their pages by `hash` if their file is made after, as
+    /// XXH3-64 gives them on a database's kernels (RULES.md D3840).
+    pub(crate) fn use_checksum(&self, hash: Arc<dyn HashFunction>) {
+        *lock_builtin(&self.checksum) = hash;
     }
 
     /// The budget their pool draws on. The index methods that share these
@@ -166,7 +179,8 @@ impl MemoryPages {
         }
         let budget = Arc::clone(&lock_builtin(&self.budget));
         let bytes = self.bytes.load(Ordering::Acquire);
-        let (pool, file) = memory_file_of(&budget, bytes, what)?;
+        let hash = Arc::clone(&lock_builtin(&self.checksum));
+        let (pool, file) = memory_file_of(&budget, (bytes, hash), what)?;
         pool.set_read_ahead(self.read_ahead.load(Ordering::Acquire));
         if let Some(reader) = lock_builtin(&self.reader).as_ref() {
             reader.serve(&pool);
