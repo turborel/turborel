@@ -1,6 +1,6 @@
 //! The mutations of what a node grows on its own held within
-//! STORAGE.MAX_BYTES (R-TEST-9, RULES.md D3420 to D3424). Of the core, the
-//! checkpoint owed under the limit, retention's share, a spill file's and
+//! STORAGE.MAX_BYTES (R-TEST-9, RULES.md D3420 to D3424, D3926). Of the
+//! core, the checkpoint owed under the limit, retention's bound, a spill file's and
 //! a staged file's writes admitted and counted, and what a killed process
 //! left cleared at open. Of replication, the bound retention keeps told
 //! and a fetch refused room left to wait.
@@ -10,7 +10,7 @@ use super::super::{Mutation, Package};
 /// Checkpoints owed and scratch writes admitted.
 const SCRATCH: &str = "src/files/room/scratch.rs";
 /// The core's test of a checkpoint due.
-const DUE: &str = "storage_bounds::a_checkpoint_comes_due_as_the_log_takes_its_share_of_the_limit";
+const DUE: &str = "storage_bounds::a_checkpoint_comes_due_as_the_log_takes_the_room_left";
 /// The core's test of a query's spill refused.
 const SPILL: &str = "storage_bounds::a_spill_past_the_limit_is_refused";
 /// The core's test of a recovery's spill refused.
@@ -21,7 +21,7 @@ const STAGED: &str = "storage_bounds::staged_files_count_as_written_and_stay_wit
 const LEFT: &str = "storage_bounds::files_a_killed_process_left_are_removed_as_the_next_opens";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const STORAGE_BOUNDS: [Mutation; 10] = [
+pub const STORAGE_BOUNDS: [Mutation; 12] = [
     Mutation {
         name: "storage-checkpoint-never-owed",
         package: Package::Core,
@@ -40,26 +40,46 @@ pub const STORAGE_BOUNDS: [Mutation; 10] = [
         original: ".saturating_mul(STAGED_COPIES.saturating_add(1));",
         replacement: ".saturating_mul(1);",
         integration: &[],
-        unit: &["files::room::scratch::tests::a_checkpoint_is_owed_once_the_log_and_side_files_take_their_share"],
+        unit: &["files::room::scratch::tests::a_checkpoint_is_owed_once_what_it_gives_back_reaches_the_room_left"],
+    },
+    Mutation {
+        name: "storage-checkpoint-owed-giving-nothing",
+        package: Package::Core,
+        breaks: "a checkpoint is owed though it would give nothing back, once no room is free (RULES.md D3926)",
+        file: SCRATCH,
+        original: "given > 0 && given >= space.free()",
+        replacement: "given >= space.free()",
+        integration: &[],
+        unit: &["files::room::scratch::tests::a_checkpoint_is_owed_once_what_it_gives_back_reaches_the_room_left"],
+    },
+    Mutation {
+        name: "storage-checkpoint-owed-past-the-room",
+        package: Package::Core,
+        breaks: "a checkpoint is owed only once what it gives back passes the room left, not as it reaches it (RULES.md D3926)",
+        file: SCRATCH,
+        original: "given > 0 && given >= space.free()",
+        replacement: "given > 0 && given > space.free()",
+        integration: &[],
+        unit: &["files::room::scratch::tests::a_checkpoint_is_owed_once_what_it_gives_back_reaches_the_room_left"],
     },
     Mutation {
         name: "storage-retention-unbounded",
         package: Package::Core,
-        breaks: "retention keeps all REPLICATION.RETAIN_BYTES asks, whatever the limit (RULES.md D3421)",
+        breaks: "retention keeps all REPLICATION.RETAIN_BYTES asks, whatever room the limit leaves (RULES.md D3421, D3926)",
         file: "src/files/room.rs",
-        original: "asked.min(self.max.checked_div(RETAINED_SHARE).unwrap_or(0))",
-        replacement: "asked.max(self.max.checked_div(RETAINED_SHARE).unwrap_or(0))",
+        original: "asked.min(self.free())",
+        replacement: "asked.max(self.free())",
         integration: &[],
-        unit: &["files::room::scratch::tests::retention_keeps_no_more_than_its_share_of_the_limit"],
+        unit: &["files::room::scratch::tests::retention_keeps_no_more_than_the_room_left_free"],
     },
     Mutation {
         name: "storage-retention-untold",
         package: Package::Replication,
-        breaks: "retention held to its share tells no one (RULES.md D3421)",
+        breaks: "retention held to the room left tells no one (RULES.md D3421)",
         file: "replication/src/driver/room.rs",
         original: "bites.map(|held| StorageBound::Retained { kept: held, asked, max: own.max })",
         replacement: "bites.and(None)",
-        integration: &["storage_bounds::retention_keeps_its_share_of_the_limit_and_says_so"],
+        integration: &["storage_bounds::retention_keeps_the_room_left_free_and_says_so"],
         unit: &[],
     },
     Mutation {

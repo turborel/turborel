@@ -46,11 +46,11 @@
 //! a transaction ends after CHECKPOINT.AFTER_CHANGES row changes, or after
 //! CHECKPOINT.AFTER_BYTES written to the side file or the log (RULES.md
 //! D1137), or, under STORAGE.MAX_BYTES, once the log since the last and
-//! the side files take their share of the limit (D3420, `files/room.rs`),
-//! or once CHECKPOINT.AFTER_MS has passed with something logged since
-//! (D3960). A failed checkpoint leaves its changes counted. The ending
-//! thread asks for the checkpoint job (`db/background.rs`), so no
-//! transaction waits for it. Checkpoints overdue are told (`overdue.rs`).
+//! the side files reach the room the limit leaves free (D3926), or once
+//! CHECKPOINT.AFTER_MS has passed with something logged since (D3960). A
+//! failed checkpoint leaves its changes counted. The ending thread asks
+//! for the checkpoint job (`db/background.rs`), so no transaction waits
+//! for it. Checkpoints overdue are told (`overdue.rs`).
 //!
 //! A close needs no transaction open. It collects every table's garbage,
 //! checkpoints every index method, and logs and syncs its checkpoint
@@ -78,9 +78,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use super::files::DatabaseFiles;
-use super::image::Image;
-use super::{Database, State, api};
+use super::{Database, State, api, files::DatabaseFiles, image::Image};
 use crate::catalog::{IndexDesc, QualifiedName, TableDesc};
 use crate::diagnostics::Event;
 use crate::error::{Code, Result, SqlError};

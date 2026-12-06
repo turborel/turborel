@@ -2,8 +2,8 @@
 //! (RULES.md D25). One is due as a transaction ends once enough row changes
 //! or bytes were logged since the last (D1137), once a log holding its
 //! records in memory takes its share of the budget (D3306), under
-//! STORAGE.MAX_BYTES once what it gives back takes its share of the limit
-//! (D3420), or once CHECKPOINT.AFTER_MS has passed with something logged
+//! STORAGE.MAX_BYTES once what it gives back reaches the room the limit
+//! leaves free (D3926), or once CHECKPOINT.AFTER_MS has passed with something logged
 //! since (D3960).
 //!
 //! The period is counted on the database's clock (RULES.md D54). It
@@ -159,8 +159,8 @@ impl Database {
     /// counted to `at`, a commit's record, or else to its end (RULES.md
     /// D1231). A log that holds its records in memory has it due too once
     /// they take their share of the budget (RULES.md D3306), and under
-    /// STORAGE.MAX_BYTES once what it gives back takes its share of the
-    /// limit (RULES.md D3420). Else, with something logged since the last
+    /// STORAGE.MAX_BYTES once what it gives back reaches the room the limit
+    /// leaves free (RULES.md D3926). Else, with something logged since the last
     /// checkpoint's record, it comes due once CHECKPOINT.AFTER_MS has
     /// passed (RULES.md D3960).
     fn due(&self, at: Option<Lsn>) -> Due {

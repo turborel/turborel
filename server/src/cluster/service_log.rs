@@ -38,9 +38,6 @@ use super::client::LogClient;
 
 mod settle;
 
-/// \[DESIGN\] The bytes of records a read asks for at once.
-const READ_BYTES: u32 = 1 << 20;
-
 /// \[EXTENSION\] A range's log, kept by the log service.
 pub struct ServiceLog {
     client: Arc<LogClient>,
@@ -204,7 +201,7 @@ impl ServiceLog {
         let mut out = Vec::new();
         let mut next = from;
         loop {
-            let (committed, records) = self.client.read(next, READ_BYTES)?;
+            let (committed, records) = self.client.read_next(next)?;
             self.committed_through(committed);
             let Some(&(last, _)) = records.last() else { break };
             next = Lsn(last.0.saturating_add(1));

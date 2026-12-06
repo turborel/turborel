@@ -615,6 +615,17 @@ blocks the keys it wrote until a reader meets one past its deadline and
 aborts it. Each client is given its own number, so no two take the same
 timestamp.
 
+A step that meets another's work, an intent still pending, a range
+whose keys move, a transaction to push again, or an anchor's answer
+lost, tries again after waits that double from a millisecond, until the
+client's wait limit has passed. The limit is the deadline given to
+`Ranges::new` unless `waiting` sets another. An intent is resolved
+within its transaction's deadline at most, as the first reader past it
+aborts the transaction, so with every client of the ranges given one
+deadline the default ends every wait that can end. Past the limit a step
+fails with `RangeError::Conflict`, to be run again, or the commit with
+`RangeError::Unknown`. A limit of zero tries each once.
+
 `ranges::through` makes a `Connect` that reaches each range's writer
 through any of the compute nodes it is told, each node reached as a
 `Reach` says and the user proved by a mechanism a `Proof` makes.
@@ -634,7 +645,12 @@ while transactions run, each key held by one range at every moment, and
 either, cut off by a failure, is finished by running it again. A
 transaction that read keys a move changed fails with
 `RangeError::Conflict` and is run again. `bounds` tells what a range
-holds.
+holds. A move copies its rows in batches of `DEFAULT_BATCH_BYTES`, 256
+KiB, unless `batched` sets from 1 byte to `MOST_BATCH_BYTES`, 4 MiB, a
+quarter of the longest message a server takes by default, and refuses
+another with SQLCODE -910. A larger batch moves the keys in fewer
+statements, and a smaller one holds back steps on the keys being moved
+for less time.
 
 ```rust
 use std::sync::Arc;
@@ -649,7 +665,7 @@ let config = turborel_client::tls::modes::config(TlsMode::VerifyFull, &files)?.o
 let proof: Proof = Arc::new(|| -> Box<dyn Mechanism> { Box::new(Scram::new("ann's")) });
 let connect = through(vec!["compute1:7422".to_owned()], "ann", (secured(config, None), proof));
 let route: Route = Arc::new(|_: &str| 1);
-let ranges = Arc::new(Ranges::new(connect, route, SCHEMA_DEFAULT, (7, Duration::from_secs(5))));
+let ranges = Arc::new(Ranges::new(connect, route, SCHEMA_DEFAULT, (7, Duration::from_secs(5))).batched(1 << 20)?);
 ranges.prepare_ranges(&[1, 2, 3])?;
 ranges.bound(1)?;
 ranges.split(1, "m", 2)?;
