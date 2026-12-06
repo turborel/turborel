@@ -16,7 +16,7 @@
 //! class needs no character decoded to know its class. These are the
 //! automaton's classes of the input it cannot tell apart (Cox, "Regular
 //! Expression Matching in the Wild", 2010, where the bytes a program
-//! treats alike share a step). A program of more pieces than `MOST_CUTS`,
+//! treats alike share a step). A program of more cuts than `MOST_CUTS`,
 //! of more classes than `MOST`, or with a back-reference, which may match
 //! any character, has no classes and reads each such character alone.
 
@@ -36,14 +36,16 @@ const FIRST_PAST: u32 = 0x80;
 /// twentieth.
 pub(in crate::regex) const MOST: usize = 8;
 
-/// \[DESIGN\] (RULES.md D3650, D3938) The most pieces past ASCII the code
-/// points are cut into before they are put in classes. A class is found by
-/// a binary search of the cuts, four bytes each, so 64 of them are four
-/// lines of 64 bytes and at most seven comparisons, a search that stays in
-/// the nearest cache for each character past ASCII. A program of more, as
-/// one of a category of letters, has too many bounds for that, and reads
-/// each character alone.
-const MOST_CUTS: usize = 64;
+/// \[DESIGN\] (RULES.md D3650, D3938) The most cuts of the code points
+/// past ASCII before they are put in classes. A class is found by a binary
+/// search of the cuts, which replaces a search of its set by each
+/// instruction that reads the character. Swept on a loop of a set of 4 to
+/// 128 ranges past ASCII, 8 to 256 cuts, over texts of its characters, the
+/// classes ran two and a half to three times as fast as reading each
+/// character alone at every count. So the bound is the most measured, 256
+/// cuts, a kilobyte that stays in the nearest cache. A program of more,
+/// as one of a category of letters, reads each character alone.
+const MOST_CUTS: usize = 256;
 
 /// The classes of the characters past ASCII a program reads in.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,7 +100,7 @@ pub(super) fn past(insts: &[Inst]) -> Option<Past> {
     }
     cuts.sort_unstable();
     cuts.dedup();
-    if cuts.len() >= MOST_CUTS {
+    if cuts.len() > MOST_CUTS {
         return None;
     }
     // Each piece's mark, whether each instruction holds its first code point.

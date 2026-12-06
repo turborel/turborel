@@ -1541,7 +1541,7 @@ as the core of its verification approach (§8).
 | D3935 | A vector candidate is counted as the bytes it holds |
 | D3936 | A wait that an event wakes looks for a cancel every STOP_POLL, and a member waiting on its log looks every 5 ms |
 | D3937 | A hash chain is held whole up to eight pages, and an R-tree's cuts read at most 4096 nodes of a level |
-| D3938 | A regular expression's classes past ASCII are at most a byte's bits, its cuts at most four cache lines, and a loop's stops at most three |
+| D3938 | A regular expression's classes past ASCII are at most a byte's bits and its cuts at most 256, and its steps take loops of one stop and two optional groups |
 | D3939 | A geometry constructor reads a large object as long as its parameter's type, and a table function returns as many rows as the default work area holds |
 | D3940 | The watching jobs look once a second, and the statement log's and plan text's bounds stay |
 | D3941 | REPLICATION.TICK_MS runs from 10 ms to a minute, and SERVER.DATABASES holds up to 64 KiB |
@@ -31238,8 +31238,8 @@ The steps are these:
 
 - a literal's octets, compared at once;
 - an optional group of literals;
-- a greedy loop of a class that holds every character but at most three
-  octets of ASCII, crossed by a search for those octets;
+- a greedy loop of a class that holds every character but one octet of
+  ASCII (`STOPS`, D3938), crossed by a search for that octet;
 - the wildcard's greedy loop under `s`, which takes the rest of the
   text;
 - `^` and `$` of the string;
@@ -31256,8 +31256,8 @@ A pattern is so compiled under three conditions.
 - An optional group is taken where its octets are next and the steps
   after it then match, else passed over with its group unset. That is
   the order the matchers prefer, so the match and every group are
-  theirs. At most four are tried, so a text is tried at most sixteen
-  ways.
+  theirs. At most two are tried (`MAYBES`, D3938), so a text is tried
+  at most four ways.
 - The pattern must begin with `^`, so a match begins at the text's start
   or nowhere.
 
@@ -44961,8 +44961,8 @@ the rest; a class of one character past ASCII in two.
   (`Past::holds`). The matcher that marks tests a character past ASCII
   by its class's bit (`bounded.rs`, `Search::takes`). Of one class it
   needs no character decoded, as D1345 has it.
-- A program with more than eight classes (`past::MOST`), more than
-  sixty-four pieces (`MOST_CUTS`), as one of a category of letters has,
+- A program with more than eight classes (`past::MOST`), more than 256
+  cuts (`MOST_CUTS`, D3938), as one of a category of letters has,
   or a back-reference reads each such character alone as before. Eight
   bits fit a byte of mark per instruction and grow a state's steps by a
   twentieth.
@@ -46161,19 +46161,39 @@ EXPLAIN's test aid asks an index to cut a scan into `PARTS` parts only
 to see whether it gives cuts (`db/explain/scans.rs`), which no count
 above one changes, so that count is no tuning value.
 
-#### D3938. A regular expression's classes past ASCII are at most a byte's bits, its cuts at most four cache lines, and a loop's stops at most three
+#### D3938. A regular expression's classes past ASCII are at most a byte's bits and its cuts at most 256, and its steps take loops of one stop and two optional groups
 
 The classes past ASCII a program reads in are a bit each of an
 instruction's mark, a `u8`, so `MOST` in `regex/compile/past.rs` is the
-mark's bits, a layout bound. A class is found by a binary search of the
-cuts, four bytes each, so the `MOST_CUTS` of 64 are four lines of 64
-bytes and at most seven comparisons, a search that stays in the nearest
-cache for each character past ASCII. A loop crossed by a search for the
-octets its class leaves out (D1444) compares each octet with each of
-them, so the search costs in step with their count, while the matchers
-test an octet against a class by one load, shift and test. Three
-compares cost about that test, so `STOPS` in `regex/onepass.rs` stays
-three.
+mark's bits, a layout bound.
+
+The other three were swept on the in-repo bench, each value against the
+code's other path, in runs ordered A B B A.
+
+- A class is found by a binary search of the cuts, which replaces a
+  search of a set by each instruction reading the character. On a loop
+  of a set of 4 to 128 ranges past ASCII, 8 to 256 cuts, the classes ran
+  two and a half to three times as fast as reading each character alone
+  at every count. `MOST_CUTS` was 64, and is now the most measured, 256
+  cuts, a kilobyte.
+- A loop crossed by a search for the octets its class leaves out (D1444)
+  finds one octet by the kernels' search for bytes and more by comparing
+  each octet with each. On a loop of a few thousand octets the steps of
+  one stop ran as fast as the matchers, and those of two and three
+  slower, by a fifth and two fifths. `STOPS` in `regex/onepass.rs` is so
+  one, where it was three.
+- A text that matches a pattern of optional groups ran about as fast by
+  the steps as by the matchers up to three groups and faster past them.
+  One that takes every group and then fails, the worst, ran slower by the
+  steps as twice as many ways were tried for each group more, about four
+  times the matchers' time at two groups and eight at four. `MAYBES` is
+  so two, where it was four, keeping that worst within a few times the
+  matchers' time.
+
+The one-pass tests now put the patterns of loops of two and three stops
+and of three optional groups among those the matchers take
+(`regex/onepass/tests.rs`). The mutations raising `STOPS` or `MAYBES` by
+one fail them.
 
 #### D3939. A geometry constructor reads a large object as long as its parameter's type, and a table function returns as many rows as the default work area holds
 
