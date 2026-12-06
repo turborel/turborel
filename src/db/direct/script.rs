@@ -194,7 +194,7 @@ impl Item {
     }
 
     /// It, run as `acting`.
-    pub(super) fn as_who(mut self, acting: Acting) -> Item {
+    pub(super) fn acted_by(mut self, acting: Acting) -> Item {
         self.acting = acting;
         self
     }
