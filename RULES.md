@@ -14861,8 +14861,9 @@ on that transaction's end and waits. When it ends, the waiters go on one
 at a time in ticket order, each once the one before has tried its write
 again.
 
-A shared hold of a table's lock is taken in one of sixteen stripes
-(`STRIPES`), chosen by the transaction's id, while no exclusive request
+A shared hold of a table's lock is taken in one of its stripes, sixteen
+or more as the processors are (`stripes`, D3893), chosen by the
+transaction's id, while no exclusive request
 blocks them (`txn/locks/fast.rs`). An exclusive request marks the lock
 blocked under its holders' lock, then waits for the stripes to hold no
 one else.
@@ -18015,9 +18016,9 @@ lock.
 The database's flags every change reads, whether it takes changes,
 whether it is held and whether tables await collection, each sit alone
 on their cache lines (D782). So does the count of changes logged, which
-every commit raises. The checkpoint's gate has 64 stripes
-(`GATE_STRIPES`, `sync.rs`), given to threads in turn, so any 64 threads
-made one after another take a stripe each. The cost is on the exclusive
+every commit raises. The checkpoint's gate has 64 stripes or more as the
+processors are (`GATE_STRIPES`, `sync.rs`, D3893), given to threads in
+turn, so any as many threads made one after another take a stripe each. The cost is on the exclusive
 side alone, a lock taken for each stripe by a checkpoint or an index
 build as it publishes, which is rare next to the commits taking one.
 

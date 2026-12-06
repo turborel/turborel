@@ -35,7 +35,9 @@ use crate::txn::{Timestamp, TxId};
 const SLOTS: u64 = 16384;
 /// Half of `SLOTS`.
 const HALF: u64 = 8192;
-/// The bits of an id that are its thread's stripe, and their mask.
+/// The bits of an id that are its thread's stripe of the least 64 the ids
+/// are striped in (`txn/clock.rs`), and their mask. A thread past them
+/// takes every other seq of its run, or fewer, and shares no slot.
 const STRIPE_BITS: u32 = 6;
 const STRIPE_MASK: u64 = 63;
 /// The bits of a stripe's run of slots, `SLOTS` over the 64 stripes.
