@@ -184,7 +184,7 @@ impl HeaderCache {
     /// it there as a holder that yields (RULES.md D3856, D3858). It is
     /// replaced whole, as a slot's header is (`Slot::set`).
     pub fn use_budget(self: &Arc<Self>, budget: Arc<MemoryBudget>) {
-        let yielding: Arc<dyn Yields> = Arc::clone(self) as Arc<dyn Yields>;
+        let yielding: Arc<dyn Yields> = Arc::<Self>::clone(self);
         budget.register_yielding(Arc::downgrade(&yielding));
         *self.budget.write().unwrap_or_else(PoisonError::into_inner) = Some(budget);
         self.budget.clear_poison();
