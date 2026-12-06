@@ -296,12 +296,6 @@ pub trait Versions: Send + Sync {
     fn let_go_restore(&self, dir: &Path) -> Result<()>;
 }
 
-/// \[EXTENSION\] The pin a restore in place of `dir` holds its checkpoint
-/// by. It names no space a copy could be (RULES.md D3752).
-fn restore_pin(dir: &Path) -> PathBuf {
-    dir.join(keys::INTENT)
-}
-
 /// The refusal of `why`, a misuse of the API.
 fn refused(why: &str) -> crate::error::SqlError {
     crate::error::SqlError::new(crate::error::Code::Api, format!("[DESIGN] RULES.md D1539: {why}"))
@@ -309,7 +303,7 @@ fn refused(why: &str) -> crate::error::SqlError {
 
 impl StoreFileSystem {
     /// The space locked at `dir`.
-    fn locked_space(&self, dir: &Path) -> Result<Arc<Space>> {
+    pub(super) fn locked_space(&self, dir: &Path) -> Result<Arc<Space>> {
         let found = space_of(&self.shared, dir)?.filter(|(_, rel)| rel.as_os_str().is_empty());
         found.map(|(space, _)| space).ok_or_else(|| refused(&format!("{} is not a database open on the store", dir.display())))
     }
@@ -331,7 +325,7 @@ impl StoreFileSystem {
 
     /// The manifest of kept checkpoint `through` of `space`, whose object
     /// must name it.
-    fn kept_manifest(&self, space: &Space, through: u64) -> Result<Manifest> {
+    pub(super) fn kept_manifest(&self, space: &Space, through: u64) -> Result<Manifest> {
         let Some(seq) = space.live()?.kept.iter().find(|k| k.through == through).map(|k| k.seq) else {
             return Err(refused(&format!("checkpoint {through} of {} is not kept", space.dir.display())));
         };
@@ -515,79 +509,23 @@ impl Versions for StoreFileSystem {
     }
 
     fn intend_restore(&self, dir: &Path, intent: &Descriptor) -> Result<()> {
-        let space = self.locked_space(dir)?;
-        let name = keys::marked(&space.name, keys::INTENT);
-        if get_if(&self.shared, &name)?.is_some() {
-            return Err(refused(&format!("a restore in place of {} is decided already", dir.display())));
-        }
-        self.kept_manifest(&space, intent.checkpoint)?;
-        space.pin(&self.shared, Pin { copy: restore_pin(dir), through: intent.checkpoint })?;
-        if put_new(&self.shared, &name, &intent.encode())? { Ok(()) } else { Err(crate::disk::io::locked(dir)) }
+        self.intend_in_place(dir, intent)
     }
 
     fn restore_intent(&self, dir: &Path) -> Result<Option<Descriptor>> {
-        let name = keys::marked(&keys::space_name(dir), keys::INTENT);
-        get_if(&self.shared, &name)?.map(|bytes| Descriptor::decode(&name, &bytes)).transpose()
+        self.intent_in_place(dir)
     }
 
     fn rewind(&self, dir: &Path, intent: &Descriptor) -> Result<()> {
-        let name = keys::space_name(dir);
-        let last = newest(&self.shared, &name)?.ok_or_else(|| refused(&format!("{} has no manifest", dir.display())))?;
-        let Some(seq) = last.kept.iter().find(|k| k.through == intent.checkpoint).map(|k| k.seq) else {
-            return Err(refused(&format!("checkpoint {} of {} is not kept", intent.checkpoint, dir.display())));
-        };
-        let at = Manifest::decode(&keys::manifest(&name, seq), &get(&self.shared, &keys::manifest(&name, seq))?)?;
-        let rewound = rewound(&last, at, intent.branch);
-        if put_new(&self.shared, &keys::manifest(&name, rewound.seq), &rewound.encode())? {
-            Ok(())
-        } else {
-            Err(crate::disk::io::locked(dir))
-        }
+        self.rewind_in_place(dir, intent)
     }
 
     fn end_restore_in_place(&self, dir: &Path) -> Result<()> {
-        let name = keys::marked(&keys::space_name(dir), keys::INTENT);
-        if get_if(&self.shared, &name)?.is_some() {
-            self.shared.store.remove(&name)?;
-        }
-        Ok(())
+        self.end_in_place(dir)
     }
 
     fn let_go_restore(&self, dir: &Path) -> Result<()> {
-        if self.restore_intent(dir)?.is_some() {
-            return Ok(());
-        }
-        let space = self.locked_space(dir)?;
-        let pin = restore_pin(dir);
-        if space.live()?.pins.iter().any(|p| p.copy == pin) {
-            space.unpin(&self.shared, &pin)?;
-        }
-        let log = self.restore_log(dir);
-        if get_if(&self.shared, &log)?.is_some() {
-            self.shared.store.remove(&log)?;
-        }
-        Ok(())
-    }
-}
-
-/// The manifest after `last` that puts its space back to the checkpoint
-/// whose manifest is `at`, as `Versions::rewind` says: `at`'s files and
-/// directories but its log and member file, which the opening makes anew
-/// as a copy's does, numbered and claimed after `last`, its pins, and its
-/// checkpoints through `branch` or pinned.
-fn rewound(last: &Manifest, at: Manifest, branch: u64) -> Manifest {
-    let next_file = last.next_file.max(at.next_file);
-    let first = first_manifest(at);
-    let pinned = |through: u64| last.pins.iter().any(|p| p.through == through);
-    let kept = last.kept.iter().filter(|k| k.through <= branch || pinned(k.through)).copied().collect();
-    Manifest {
-        seq: last.seq.saturating_add(1),
-        epoch: last.epoch,
-        next_file,
-        dirs: first.dirs,
-        files: first.files,
-        pins: last.pins.clone(),
-        kept,
+        self.let_go_in_place(dir)
     }
 }
 
@@ -599,7 +537,7 @@ pub(super) const FIRST_SEQ: u64 = 1;
 /// `parent`. It names the parent's files but its log, which the copy
 /// makes anew, and its member file, and nothing of its pins or
 /// checkpoints.
-fn first_manifest(parent: Manifest) -> Manifest {
+pub(super) fn first_manifest(parent: Manifest) -> Manifest {
     let log = Path::new(crate::db::LOG_DIR);
     // The member file is its node's own (RULES.md D3670), so the copy's
     // first opening records what the copy is.
@@ -624,66 +562,4 @@ fn apart(parent: &Path, copy: &Path) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The throughs `retained` keeps of checkpoints at 10, taken at
-    /// `taken`, and 20, the newest, with retention `retain` at time 100 and
-    /// the copies pinned to `pinned`.
-    fn kept_of(taken: i64, retain: i64, pinned: &[u64]) -> Vec<u64> {
-        let mut kept =
-            vec![Kept { through: 10, start: 5, seq: 2, wall: 0, taken }, Kept { through: 20, start: 15, seq: 3, wall: 100, taken: 100 }];
-        let pins: Vec<Pin> = pinned.iter().map(|&through| Pin { copy: PathBuf::from("/c"), through }).collect();
-        let (streams, image) = (Vec::new(), Vec::new());
-        let checkpointed =
-            Checkpointed { through: 20, start: 15, streams, wall: 100, highest_id: 0, highest_timestamp: 0, image, retain, now: 100 };
-        retained(&mut kept, &pins, &checkpointed);
-        kept.iter().map(|k| k.through).collect()
-    }
-
-    /// Verifies: [DESIGN] RULES.md D1541, D1542, R-TEST-8. A checkpoint is
-    /// kept while it is the newest, younger than the retention, or pinned,
-    /// shown to MC/DC. The newest, against the older of no condition. The
-    /// retention on, against off, its checkpoint young. Young, against
-    /// old, the retention on. Pinned, against not, the retention off.
-    #[test]
-    fn checkpoints_are_kept_while_newest_young_or_pinned() {
-        assert_eq!(kept_of(0, 0, &[]), [20], "the newest alone");
-        assert_eq!(kept_of(90, 50, &[]), [10, 20], "young, the retention on");
-        assert_eq!(kept_of(90, 0, &[]), [20], "young, the retention off");
-        assert_eq!(kept_of(10, 50, &[]), [20], "old, the retention on");
-        assert_eq!(kept_of(0, 0, &[10]), [10, 20], "pinned");
-    }
-
-    /// Verifies: [EXTENSION] RULES.md D3752. A space put back to a
-    /// checkpoint names that checkpoint's files but its log, after the
-    /// newest manifest and of its claim, keeps every pin, and keeps the
-    /// checkpoints through the branch and those pinned, not the others.
-    #[test]
-    fn a_space_is_put_back_to_its_checkpoint() {
-        let kept = |through: u64, seq: u64| Kept { through, start: through, seq, wall: 0, taken: 0 };
-        let entry = |id: u64| super::super::manifest::FileEntry { id, size: 1, leaves: super::super::manifest::Leaves::Inline(Vec::new()) };
-        let mut at = Manifest { seq: 3, epoch: 2, next_file: 4, ..Manifest::default() };
-        at.files.insert(PathBuf::from("data"), entry(1));
-        at.files.insert(Path::new(crate::db::LOG_DIR).join("seg"), entry(2));
-        let mut last = Manifest { seq: 9, epoch: 5, next_file: 8, ..Manifest::default() };
-        last.files.insert(PathBuf::from("data"), entry(6));
-        last.pins = vec![Pin { copy: PathBuf::from("/c"), through: 30 }];
-        last.kept = vec![kept(10, 3), kept(20, 6), kept(30, 7), kept(40, 8)];
-        let rewound = rewound(&last, at, 15);
-        assert_eq!((rewound.seq, rewound.epoch, rewound.next_file), (10, 5, 8));
-        assert_eq!(rewound.files.keys().collect::<Vec<_>>(), [Path::new("data")]);
-        assert_eq!(rewound.files[Path::new("data")].id, 1, "the checkpoint's file");
-        assert_eq!(rewound.pins.len(), 1);
-        assert_eq!(rewound.kept.iter().map(|k| k.through).collect::<Vec<_>>(), [10, 30], "through the branch, and pinned");
-    }
-
-    /// Verifies: [DESIGN] RULES.md D1539. A copy's directory lies apart
-    /// from its parent's, neither within the other.
-    #[test]
-    fn a_copy_lies_apart_from_its_parent() {
-        assert!(apart(Path::new("/s/main"), Path::new("/s/copy")));
-        assert!(!apart(Path::new("/s/main"), Path::new("/s/main/copy")));
-        assert!(!apart(Path::new("/s/main/x"), Path::new("/s/main")));
-    }
-}
+mod tests;

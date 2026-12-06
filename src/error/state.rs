@@ -56,8 +56,7 @@ impl SqlState {
     pub const CARDINALITY_VIOLATION: SqlState = SqlState(*b"21000");
     /// Connection exception [ISO/IEC 9075:1992 §22.1, Table 23].
     pub const CONNECTION_EXCEPTION: SqlState = SqlState(*b"08000");
-    /// Connection exception: SQL-server rejected establishment of
-    /// SQL-connection.
+    /// Connection exception: SQL-server rejected establishment of SQL-connection.
     pub const CONNECTION_REJECTED: SqlState = SqlState(*b"08004");
     /// Connection exception: SQL-client unable to establish SQL-connection.
     pub const UNABLE_TO_CONNECT: SqlState = SqlState(*b"08001");
@@ -95,8 +94,7 @@ impl SqlState {
     pub const DYNAMIC_SQL_ERROR: SqlState = SqlState(*b"07000");
     /// Dynamic SQL error: using clause does not match dynamic parameter specifications.
     pub const USING_CLAUSE_MISMATCH: SqlState = SqlState(*b"07001");
-    /// Dynamic SQL error: using clause does not match target
-    /// specifications.
+    /// Dynamic SQL error: using clause does not match target specifications.
     pub const USING_CLAUSE_TARGETS_MISMATCH: SqlState = SqlState(*b"07002");
     /// Dynamic SQL error: cursor specification cannot be executed.
     pub const CURSOR_SPECIFICATION_NOT_EXECUTED: SqlState = SqlState(*b"07003");
@@ -491,9 +489,7 @@ impl SqlState {
     /// Transaction rollback: integrity constraint violation [ISO/IEC
     /// 9075:1992 §14.3 GR5a].
     pub const TRANSACTION_ROLLBACK_INTEGRITY: SqlState = SqlState(*b"40002");
-    /// Transaction rollback: statement completion unknown [ISO/IEC
-    /// 9075-2:2023 §4.44], as ALTER RANGE whose page node's answer was lost
-    /// raises (RULES.md D3750).
+    /// Transaction rollback: statement completion unknown [ISO/IEC 9075-2:2023 §4.44] (RULES.md D3750).
     pub const STATEMENT_COMPLETION_UNKNOWN: SqlState = SqlState(*b"40003");
     /// With check option violation.
     pub const WITH_CHECK_OPTION_VIOLATION: SqlState = SqlState(*b"44000");

@@ -32,6 +32,7 @@ use std::sync::Arc;
 use turborel::backup::seed::RecoveryTarget;
 use turborel::db::Database;
 use turborel::db::backup::{RestoreOptions, RestoreReport};
+use turborel::diagnostics::Restored;
 use turborel::disk::io::FileSystem;
 use turborel::error::{Code, Result, SqlError};
 use turborel_replication::Lsn;
@@ -214,6 +215,20 @@ fn batches(records: &[(Lsn, Vec<u8>)]) -> Vec<&[(Lsn, Vec<u8>)]> {
 
 /// A seed held after its claim and before its records, as a test holds
 /// it to show no writer claims the range meanwhile (RULES.md D3604).
+/// What the restore that seeded range `range` did, `done`, as an event
+/// tells it (RULES.md D3609).
+pub(super) fn restored(range: u64, done: &RestoreReport) -> Restored {
+    Restored {
+        range,
+        backup: done.backup.clone(),
+        chosen: done.chosen.why().to_owned(),
+        records: done.records,
+        last: done.last.0,
+        timeline: done.timeline,
+        branch: None,
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod held {
     use std::collections::BTreeSet;

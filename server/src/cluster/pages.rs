@@ -36,9 +36,8 @@
 //! kept for its own keep, CLUSTER.RANGE_KEEP_SECONDS's or else
 //! CLUSTER.KEEP_SECONDS (RULES.md D3733), and the floor told the log nodes
 //! is the start of the oldest checkpoint kept within it (RULES.md D3734).
-//! A range is restored in place as of a point at its compute node's asking,
-//! keeping its number, group and bounds (`pages/restored.rs`, RULES.md
-//! D3750 to D3754).
+//! A range is restored in place, keeping its number, group and bounds
+//! (`pages/restored.rs`, RULES.md D3750 to D3754).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -49,7 +48,6 @@ use std::time::Duration;
 
 use tokio::runtime::Handle;
 use turborel::backup::{BackupTarget, DirectoryTarget};
-use turborel::db::backup::RestoreReport;
 use turborel::db::{Database, OpenOptions, Standby};
 use turborel::diagnostics::{Event, Restored};
 use turborel::disk::io::FileSystem;
@@ -143,8 +141,7 @@ struct Range {
     seed: Option<RangeSeed>,
     /// Whether it is being seeded now.
     seeding: AtomicBool,
-    /// \[EXTENSION\] Whether it is being restored in place now, so no
-    /// checkpoint of it is pinned (`pages/restored.rs`, RULES.md D3752).
+    /// \[EXTENSION\] Whether it is being restored in place (RULES.md D3752).
     restoring: AtomicBool,
     /// Whether it was let go, so its thread ends.
     gone: AtomicBool,
@@ -481,7 +478,7 @@ impl Ranges {
         match &range.seed {
             Some(seed) => {
                 if let Some(done) = self.seeded(range, seed)? {
-                    node.tell(&Event::Restored(restored(range.number, &done)));
+                    node.tell(&Event::Restored(seeded::restored(range.number, &done)));
                 }
             }
             None => {
@@ -502,8 +499,7 @@ impl Ranges {
         let log = Arc::new(ServiceLog::new(Arc::clone(&range.client)));
         db.set_log_storage(Box::new(ServiceLogs(Arc::clone(&log))))?;
         let fs = self.store_fs()?;
-        // [EXTENSION] RULES.md D3752. A restore in place decided is finished
-        // before the range opens, as after a crash.
+        // [EXTENSION] RULES.md D3752. A restore decided is finished first.
         if let Some(done) = self.finish_restore(range, &fs)? {
             node.tell(&Event::Restored(done));
         }
@@ -512,7 +508,6 @@ impl Ranges {
         // (RULES.md D3731).
         let path = range_path(range.number);
         let holds = db.open_following(&fs, &path, &OpenOptions::default())?;
-        // What a restore finished kept, its pin and its records, goes.
         if let Err(e) = db.let_go_restore() {
             node.tell(&Event::Failed(e));
         }
@@ -528,20 +523,6 @@ impl Ranges {
     fn keep_of(&self, range: u64) -> u64 {
         let own = self.node.get().and_then(|db| super::range_keeps(db).ok()).and_then(|keeps| keeps.get(&range).copied());
         own.unwrap_or(self.config.keep_seconds)
-    }
-}
-
-/// What the restore that seeded range `range` did, `done`, as an event
-/// tells it (RULES.md D3609).
-fn restored(range: u64, done: &RestoreReport) -> Restored {
-    Restored {
-        range,
-        backup: done.backup.clone(),
-        chosen: done.chosen.why().to_owned(),
-        records: done.records,
-        last: done.last.0,
-        timeline: done.timeline,
-        branch: None,
     }
 }
 

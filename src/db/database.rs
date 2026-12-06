@@ -68,8 +68,7 @@ struct Shared {
     /// The current snapshot of the definitions. Held only to copy the `Arc`
     /// or to replace it, never while a statement runs.
     current: RwLock<Arc<State>>,
-    /// The snapshots published, as sessions' own copies are checked
-    /// against (`database/published.rs`).
+    /// The snapshots published, as sessions' own copies are checked against (`database/published.rs`).
     publications: AtomicU64,
     /// The thread changing the definitions, if one is. Changes take turns.
     changing: Mutex<Option<ThreadId>>,
@@ -81,8 +80,7 @@ struct Shared {
     closed: AtomicBool,
     /// Where its events go (RULES.md D40).
     diagnostics: RwLock<Arc<dyn Diagnostics>>,
-    /// Where it keeps its catalog and its log, once it is kept in a
-    /// directory (`db/stores.rs`).
+    /// Where it keeps its catalog and its log, once it is kept in a directory (`db/stores.rs`).
     storages: Storages,
     /// What makes users' verifiers, if set (`db/users.rs`).
     credentials: RwLock<Option<Arc<dyn Credentials>>>,
@@ -135,8 +133,7 @@ struct Shared {
     /// run of its whole structure asked for was logged, so asks made
     /// before it are taken as answered (`Database::whole_wanted`).
     wholes: Mutex<std::collections::HashMap<String, crate::log::Lsn>>,
-    /// \[EXTENSION\] What restores its cluster range in place, if set
-    /// (`backup/in_place.rs`, RULES.md D3750).
+    /// \[EXTENSION\] What restores its cluster range in place (RULES.md D3750).
     restorer: RwLock<Option<Arc<dyn super::backup::RangeRestorer>>>,
 }
 
