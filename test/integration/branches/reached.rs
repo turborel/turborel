@@ -1,7 +1,8 @@
 //! \[EXTENSION\] Reads that reach the other ranges of a spanning table, and
 //! reads that do not (RULES.md D3774). The three ranges of `routed.rs`
-//! hold T, and L besides, keyed by A, whose keys are all range 1's, each
-//! row of L naming a row of T by B, half on range 2 and half on range 3.
+//! hold T, and L besides, keyed by A, its keys wholly on the range its tag
+//! puts them on, as the bounds are T's keys. Each row of L names a row of
+//! T by B, half on range 2 and half on range 3.
 
 use std::sync::Arc;
 
@@ -44,9 +45,8 @@ fn filled() -> ([Database; 3], Arc<LocalRanges>) {
 
 /// Verifies: [EXTENSION] RULES.md D3774. A read of keys range 1 holds,
 /// a point read and a range of its primary key, sends no message though
-/// T spans three ranges, and a whole read of L, whose keys range 1 holds
-/// though its bounds do not hold all of L's, reads every range. A point
-/// read of a key of range 3 finds its row there.
+/// T spans three ranges. A point read of a key of range 3 finds its row
+/// there, and a whole read of L reads it wherever it lies.
 #[test]
 fn a_read_of_keys_its_own_range_holds_sends_nothing() {
     let (dbs, ranges) = filled();
