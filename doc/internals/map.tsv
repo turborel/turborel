@@ -298,7 +298,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	tree	src/catalog	14eed9eeb6c464f0	
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
-05-catalog	tree	src/settings	e319e9d1564c276a	the byte sizes of memory settings moved to settings/sizes.rs unchanged
+05-catalog	tree	src/settings	42c300f60cf56035	settings/checkpoint.rs added for CHECKPOINT.AFTER_MS, a setting like the others; nothing this chapter says changes
 05-catalog	tree	src/system	5b04d1877af7d990	the tree gained INFORMATION_SCHEMA.STATEMENT_LOG and a USERS column, system tables made from state as the chapter describes
 06-tables	chapter	-	834a6b999fb58774	
 06-tables	decision	D100	843615caa252f0ff	
@@ -563,7 +563,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	item	src/txn/capabilities.rs#Persistence	c0441cf8bbb737a8	
 08-log	tree	src/backup	201d502fff4d6702	src/backup and src/db/backup add the check of a target against BACKUP.TARGETS before it is opened, and the log, its archive and its backups are as they were
 08-log	tree	src/db/backup	a86e01f43d4dfba2	src/db/backup and src/db/checkpoint add the store journal kept beside the database and ended as it closes, which chapter 9 describes, and the log, its archive and its backups are as they were
-08-log	tree	src/db/checkpoint	49f0484458448a4c	
+08-log	tree	src/db/checkpoint	7e46a1c88e2bc64e	checkpoint/due.rs added, when a checkpoint comes due moved there with the period of CHECKPOINT.AFTER_MS (D3960); nothing this chapter says changes
 08-log	tree	src/db/recovery	01fa9a63d5b1aa50	
 08-log	tree	src/log	09c217566312adfc	
 08-log	tree	src/log/file	65aec4e60f539c53	
@@ -1032,12 +1032,12 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-14-cluster	chapter	-	c84a6956d182810e	
+14-cluster	chapter	-	223fdb5ed07c4b09	
 14-cluster	decision	D1621	6217a09a0a92a91a	
 14-cluster	decision	D25	fb05accf539590b7	
 14-cluster	decision	D3100	02fcb24980f0bc6d	
 14-cluster	decision	D3101	976553cb5468f2dd	
-14-cluster	decision	D3102	a239587ef4155ef4	
+14-cluster	decision	D3102	fb8a5832a0d01297	
 14-cluster	decision	D3103	b37502aaf2b8bb11	
 14-cluster	decision	D3104	86e6183f2fb10d40	
 14-cluster	decision	D3105	2c7e69b2631a9584	

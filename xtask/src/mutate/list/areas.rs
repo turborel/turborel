@@ -17,6 +17,7 @@ mod certificate_roles;
 mod char_strings;
 mod checkpoint;
 mod checkpoint_cost;
+mod checkpoint_period;
 mod client_sync;
 mod closed_cluster;
 mod cluster_copies;

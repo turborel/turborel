@@ -13,8 +13,8 @@ use turborel_test_support::database::rows;
 use super::super::follower::{FollowConfig, FollowerNode};
 use super::super::logs::LogNode;
 use super::super::pages::PageNode;
-use super::nodes::{LogNodes, compute, compute_config, page_node_of};
-use super::{addresses, configured, eventually, listening_at, log_node, node_ports};
+use super::nodes::{LogNodes, compute, compute_config, log_service, page_node_of};
+use super::{addresses, configured, eventually, listening_at, node_ports};
 use crate::settings::REPLICATION_TLS;
 
 /// Three log nodes and a page node keeping range 1, and a port for a
@@ -36,7 +36,7 @@ impl Cluster {
         let runtime = crate::runtime::runtime(Some(2)).unwrap();
         let ports = node_ports(5);
         let log_nodes = addresses(&ports[..3]);
-        let logs: Vec<_> = (1..=3).map(|me| log_node(&scratch, &runtime, (me, &log_nodes))).collect();
+        let logs = log_service(&scratch, &runtime, &log_nodes);
         let listen = listening_at(&format!("127.0.0.1:{}", ports[3]));
         let pages = page_node_of(&scratch, runtime.handle(), (&listen, &log_nodes), (&[1], None));
         assert!(eventually(|| pages.0.replayed(1).is_some()), "range 1 is opened: {:?}", pages.0.failure(1));
