@@ -191,6 +191,17 @@ fn a_replicas_events_are_lines_of_json() {
     }
 }
 
+/// Verifies: [EXTENSION] RULES.md D40, D3624. A refused state transfer
+/// is a replica's line of JSON, a warning naming the member and why.
+#[test]
+fn a_refused_state_transfer_is_a_line_of_json() {
+    let change = ReplicaChange::StateRefused { member: 2, why: "not whole: gone".into() };
+    assert_eq!(
+        line(at(0, 0), &Event::Replica { change }),
+        r#"{"time":"1970-01-01T00:00:00.000Z","level":"warning","event":"replica","change":"state_refused","member":2,"why":"not whole: gone"}"#
+    );
+}
+
 /// Verifies: [DESIGN] RULES.md D40, D3661. A state transfer refused room
 /// is a warning line of JSON naming the member fetched from, the export's
 /// bytes, the limit that would admit it and SQLSTATE 53100. Regression
