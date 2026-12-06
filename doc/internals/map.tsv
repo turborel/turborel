@@ -179,7 +179,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	tree	src/parser	cae2f4c9d10d1193	COMMENT ON is one more schema statement parsed and bound the way the chapter describes
 03-statements	tree	src/physical	8234aff63e52ef71	What it rests on changed in wording or by a merge alone, and nothing the chapter says changed
 03-statements	tree	src/stats	f80cd331506849b1	
-04-execution	chapter	-	a97682b63c625a10	
+04-execution	chapter	-	4f6c8df0e3f2f7f9	
 04-execution	decision	D104	cae35370174551e9	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D1072	e3627ca14cec9af9	
 04-execution	decision	D1181	136208760eee1346	
@@ -231,6 +231,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D364	51097ccdad2adb3f	
 04-execution	decision	D369	d23d10feab0c1ceb	
 04-execution	decision	D376	86889fefc42ba35a	
+04-execution	decision	D3774	bd991a64d3b1d668	
 04-execution	decision	D378	16887255efab5c3c	
 04-execution	decision	D379	ed0d499e48ef3e33	D379 states the late share as a third, measured, and the chapter states no share
 04-execution	decision	D38	2274628ff1bacfe1	
@@ -260,12 +261,12 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	rule	R-SAFE-1	7b71b084a106f1d1	
 04-execution	rule	R-TEST-10	55dce9e135c4895e	
 04-execution	tree	simd/src	0b979bf5d0d9781e	
-04-execution	tree	src/exec	b6db504357f2d152	
+04-execution	tree	src/exec	f7dfb6af0cf853d0	
 04-execution	tree	src/kernels	7a9c5a148224ceb2	
 04-execution	tree	src/spill	e9014e051e39935d	
 04-execution	tree	src/storage	ad2f3702b76011d5	
 04-execution	tree	src/threads	cf4dbab197382109	src/threads gains the clocks that sum a database's thread CPU and a seam a host is told by around a commit wait for the log sync, which chapters 10 and 11 tell; the executor chapter names neither
-05-catalog	chapter	-	dafd89c2ba8a0d2e	
+05-catalog	chapter	-	f71a499755ade733	
 05-catalog	decision	D25	fb05accf539590b7	
 05-catalog	decision	D27	aab6135718f39d8d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	decision	D33	6821cc69cec538d2	
@@ -278,6 +279,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	decision	D36	78f4edb9a89e19f3	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	decision	D3630	fc86976b0b73e812	
 05-catalog	decision	D37	8a5d3e381fd9b7f9	
+05-catalog	decision	D3771	687600425ffb9067	
+05-catalog	decision	D3775	21d1dcaf14cfa12a	
 05-catalog	decision	D39	3f7a3ce993de1b04	
 05-catalog	decision	D41	bdc5b861300a643d	
 05-catalog	decision	D47	fa678de7cafbcff0	
@@ -289,16 +292,16 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	decision	D88	dfc997e9a64b1cda	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	item	src/catalog.rs#Catalog::duplicate	973404907e0abc1c	
 05-catalog	item	src/catalog.rs#IndexDesc	513cf7b24b7eb935	
-05-catalog	item	src/catalog.rs#TableDesc	1ebcae36af7bec0b	
+05-catalog	item	src/catalog.rs#TableDesc	8059d8eef71a0e3e	
 05-catalog	item	src/db/stores.rs#CatalogStorage	11f5c8437bb1c026	
 05-catalog	item	src/db/stores.rs#CatalogStore	1b8d12baeaa9f416	
 05-catalog	item	src/settings.rs#Effect	06e8279b7c6467ac	
 05-catalog	item	src/settings/configurable.rs#Configurable	abc2ee202c341e10	
 05-catalog	item	src/system.rs#SystemTable	19cf8399b4d4807d	
 05-catalog	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-05-catalog	tree	src/catalog	14eed9eeb6c464f0	
+05-catalog	tree	src/catalog	e36a418bfbc06f9e	
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
-05-catalog	tree	src/settings	d6a8d77a9d0c63fe	settings now choose who sees their values, USERS gains PINNED and a monitor's rows, SERVER the client authorities taken (D3520 to D3525), which the chapter does not describe, so what it says stays true
+05-catalog	tree	src/settings	4380a47165f5b10a	
 05-catalog	tree	src/system	5b04d1877af7d990	the tree gained INFORMATION_SCHEMA.STATEMENT_LOG and a USERS column, system tables made from state as the chapter describes
 06-tables	chapter	-	aa5ce1fcf79d8d04	
 06-tables	decision	D100	843615caa252f0ff	
@@ -403,7 +406,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	tree	src/engine/tree	21035bcdb0d80eb8	a B-link tree may now hold back the taking out of leaves its deletes leave sparse until one thread takes them out, which the tables chapter does not describe, so it stays true
 06-tables	tree	src/index	edebb08417905864	Rank's statistics moved to a capability an index hands out, in a module of its own, and what the chapter says of indexes and Rank stays true
 06-tables	tree	src/storage	ad2f3702b76011d5	A table storage now gives its history through a trait of its own, which chapter 12 covers, and no table layout changed
-07-transactions	chapter	-	7a08230b31c75b23	
+07-transactions	chapter	-	5cc951ab03bd1359	
 07-transactions	decision	D1236	7604e29620c090f5	
 07-transactions	decision	D1259	e3568c0d929a50d5	
 07-transactions	decision	D1505	cda210a8e974e931	
@@ -422,6 +425,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	decision	D33	6821cc69cec538d2	
 07-transactions	decision	D3401	41cfcfad777a8ab1	
 07-transactions	decision	D3711	7b8fe21a3d85a72c	
+07-transactions	decision	D3775	21d1dcaf14cfa12a	
 07-transactions	decision	D3776	19eebdb010959000	
 07-transactions	decision	D3777	0e3972205d07a3e4	
 07-transactions	decision	D38	2274628ff1bacfe1	
@@ -466,7 +470,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	item	src/txn/capabilities.rs#Undo	f7ea969ccc0a99d8	
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
-07-transactions	tree	src/txn	057d70e9b0612890	src/txn gains a commit wait that gives its worker up, the hints its index entries carry, a service end kept with its transactions that its files watch, and a session that makes each transaction in the object of its last; the log, storage, index and session texts tell each, and the transaction rules this chapter tells are unchanged
+07-transactions	tree	src/txn	6f1874b29b9edf19	
 08-log	chapter	-	979a58eb927f2cfe	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
@@ -555,14 +559,14 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 08-log	item	src/db/stores.rs#LogStorage	6d7b16bf3e069bff	
 08-log	item	src/log.rs#Log	c4c0f054503450a3	
-08-log	item	src/log/record.rs#Change	85cc69d48c7aa3ad	
+08-log	item	src/log/record.rs#Change	a3d2470070aa2069	
 08-log	item	src/storage/table.rs#TableStorage::apply	80f5658502b11b5d	
 08-log	item	src/storage/table.rs#TableStorage::durable_through	d4e00e3da775e2ca	
 08-log	item	src/txn/capabilities.rs#Persistence	c0441cf8bbb737a8	
 08-log	tree	src/backup	201d502fff4d6702	src/backup and src/db/backup add the check of a target against BACKUP.TARGETS before it is opened, and the log, its archive and its backups are as they were
 08-log	tree	src/db/backup	b87cd81c8705600b	
 08-log	tree	src/db/checkpoint	49f0484458448a4c	
-08-log	tree	src/db/recovery	01fa9a63d5b1aa50	
+08-log	tree	src/db/recovery	72c1023660ff6827	
 08-log	tree	src/log	09c217566312adfc	
 08-log	tree	src/log/file	65aec4e60f539c53	
 09-storage	chapter	-	dbc2567e509bdfc5	

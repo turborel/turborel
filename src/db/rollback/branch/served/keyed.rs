@@ -197,12 +197,12 @@ impl Session {
         }
     }
 
-    /// Sends the rows of `table` the asking node names by `names` over
+    /// Sends the rows of `table` the asking node names by `ids` over
     /// `link`, in order, a row of no values for one gone, then their count.
     pub(super) fn branch_fetch(
         &self,
         open: &Open,
-        (table, names): (&QualifiedName, &[u64]),
+        (table, ids): (&QualifiedName, &[u64]),
         named: &Named,
         link: &dyn BranchLink,
     ) -> Result<()> {
@@ -213,8 +213,8 @@ impl Session {
             return Err(not_allowed("SELECT", table));
         }
         st.read_lock(&tx, table)?;
-        let mut found = Vec::with_capacity(names.len());
-        for name in names {
+        let mut found = Vec::with_capacity(ids.len());
+        for name in ids {
             let row = named.held(st, &tx, table, *name)?.map(|id| st.storage_of(table)?.get(tx.id, id)).transpose()?.flatten();
             found.push(row.unwrap_or_default());
         }

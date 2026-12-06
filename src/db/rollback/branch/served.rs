@@ -160,7 +160,7 @@ fn answered(
     match message {
         Message::Scan(scan) => session.branch_scan(open, &scan, link).map(|()| Next::On),
         Message::Get(table, keys) => session.branch_get(open, &table, &keys, link).map(|()| Next::On),
-        Message::Fetch(table, names) => session.branch_fetch(open, (&table, &names), named, link).map(|()| Next::On),
+        Message::Fetch(table, ids) => session.branch_fetch(open, (&table, &ids), named, link).map(|()| Next::On),
         Message::Write(table, changes) => {
             let answer = session.branch_write(open, &table, &changes, named)?;
             link.send(answer.encode()).map(|()| Next::On)

@@ -360,8 +360,10 @@ it begin, takes a savepoint of each engine that undoes its own changes,
 and notes the log place of its first change. Going back applies the
 entries, returns each engine to its savepoint and logs the changes since
 as undone, with the record a failed statement writes. So a savepoint has
-no record, undo entry or message of its own, and recovery and replicas
-skip what it canceled. Staged definitions are canceled too (D33, D88).
+no record or undo entry of its own, and recovery and replicas skip what
+it canceled. A transaction with branches on other ranges tells each
+branch its savepoints before it next sends the branch work, and going
+back undoes on each branch what it did since (D3775, 14.11). Staged definitions are canceled too (D33, D88).
 
 An undo that fails damages its table rather than leave a state no
 transaction made (D19). The table refuses statements, and no checkpoint
@@ -431,8 +433,8 @@ decisions and for commits ahead in that order, which wait for no lock.
 - Decisions D19, D25, D28, D29, D31, D33, D38, D44, D49, D79, D88,
   D224, D296, D440, D441, D442, D443, D445, D448, D450, D451,
   D452, D453, D454, D455, D456, D470, D533, D743, D746, D747, D844,
-  D851, D920, D925, D1236, D1259, D1886, D1889, D3776 and D3777 in
-  RULES.md.
+  D851, D920, D925, D1236, D1259, D1886, D1889, D3775, D3776 and D3777
+  in RULES.md.
 - The contracts `TableStorage`, `StorageEngine`, `Index` and `Log`.
 - The modules `src/txn`, `src/storage`, `src/engine/rows`,
   `src/engine/columns`, `src/db` and `test/integration`.

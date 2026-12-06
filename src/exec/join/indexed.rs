@@ -109,6 +109,7 @@ pub(in crate::exec) fn projected_over(plan: Plan, (output, read): (Option<Column
                     told: Telling::of(&watch),
                 },
                 budget: prepared::budget(db).filter(|_| matches!(probe, JoinProbe::Predicate { .. })).map(Arc::clone),
+                remote: spanned::Remote::of(db, tx, (&table, &probe, located)),
                 prepared: None,
                 probe,
                 cond: cond.map(|c| *c),
@@ -120,7 +121,6 @@ pub(in crate::exec) fn projected_over(plan: Plan, (output, read): (Option<Column
                 candidates: 0,
                 output,
                 refinement: None,
-                remote: spanned::Remote::of(db, tx, (&table, &probe, located)),
                 pending: None,
             };
             driven(joined, (spatial, *left, read), (inner, needed.into_vec()), db)

@@ -66,6 +66,21 @@ impl Remote {
         Ok(self.ahead.pop_front())
     }
 
+    /// The key `bound`, a probe bound of an outer row, reads, and its
+    /// values, if it is of the whole primary key and another range holds
+    /// it.
+    fn remote_key(&self, bound: Option<Probe>) -> Result<Option<Asked>> {
+        let Some(Probe::Prefix { equal, then: None }) = bound else { return Ok(None) };
+        if equal.len() != self.width {
+            return Ok(None);
+        }
+        let key = self.keyed.key_of(&equal)?;
+        Ok(match route(self.db.jobs.ranging(), &key)? {
+            Route::Here => None,
+            Route::Range(_) => Some((key, equal)),
+        })
+    }
+
     /// Reads a batch of outer rows, and finds on other ranges the rows of
     /// the keys they hold.
     fn read_ahead(&mut self, left: &mut RowIter, probe: &JoinProbe) -> Result<()> {
@@ -75,21 +90,13 @@ impl Remote {
         let mut keys: Vec<Option<Vec<u8>>> = Vec::new();
         while self.ahead.len() < batch.changes {
             let Some(l) = left.next().transpose()? else { break };
-            let key = match probe.bind(&l, self.width)? {
-                Some(Probe::Prefix { equal, then: None }) if equal.len() == self.width => {
-                    let key = self.keyed.key_of(&equal)?;
-                    match route(ranging, &key)? {
-                        Route::Here => None,
-                        Route::Range(_) => {
-                            if seen.insert(key.clone()) {
-                                asked.push((key.clone(), equal));
-                            }
-                            Some(key)
-                        }
-                    }
-                }
-                _ => None,
-            };
+            let key = self.remote_key(probe.bind(&l, self.width)?)?;
+            if let Some((key, equal)) = &key
+                && seen.insert(key.clone())
+            {
+                asked.push((key.clone(), equal.clone()));
+            }
+            let key = key.map(|(key, _)| key);
             keys.push(key);
             self.ahead.push_back((l, None));
         }
