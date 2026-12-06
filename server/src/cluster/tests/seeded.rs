@@ -21,7 +21,7 @@ use crate::settings::cluster::{RANGES, SEED_ARCHIVE, SEED_BACKUP, SEED_UNTIL_POI
 /// A database of its own in `scratch`, archiving, with rows 1 to 3 in its
 /// backup, and rows 4 and 5, the restore point FIVE and row 6 in its
 /// archive alone. The backup's location and the archive's.
-fn source(scratch: &Scratch) -> (String, String) {
+pub(super) fn source(scratch: &Scratch) -> (String, String) {
     let db = Database::new();
     let fs: Arc<dyn FileSystem> = Arc::new(OsFileSystem);
     db.open_files(&fs, &scratch.path("source"), &OpenOptions::default()).unwrap();
