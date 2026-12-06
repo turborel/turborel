@@ -468,7 +468,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	057d70e9b0612890	src/txn gains a commit wait that gives its worker up, the hints its index entries carry, a service end kept with its transactions that its files watch, and a session that makes each transaction in the object of its last; the log, storage, index and session texts tell each, and the transaction rules this chapter tells are unchanged
-08-log	chapter	-	d4c5aec0c92fe57d	
+08-log	chapter	-	7e2fcd043b4afd77	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -526,7 +526,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D30	e85a3ab45c33729a	D30 and D590 now say each granule is held once in a block of its own, which a capture goes over; the chapter tells only that writes go to a side file and pages are captured copy on write, so it stays true
 08-log	decision	D3022	eafd229beca5b2ec	
 08-log	decision	D31	fa52b9a1fb8dadfe	
-08-log	decision	D3306	e58ae88c61937256	
+08-log	decision	D3306	3409164651fcc26c	
 08-log	decision	D3401	41cfcfad777a8ab1	
 08-log	decision	D3410	7909964b1ddb7894	
 08-log	decision	D3412	6d27eed18c939e18	
@@ -809,7 +809,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	945204e2529a9c1b	
 11-server	tree	server/src/native	0a22c7b215cc4c4d	
-12-replication	chapter	-	609a9e802dd3f541	
+12-replication	chapter	-	fa65bf50f8354149	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
@@ -910,7 +910,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3303	6ba84c356e3da1ae	
 12-replication	decision	D3304	9480215bfdde8802	
 12-replication	decision	D3305	55b42a67dd141560	
-12-replication	decision	D3306	e58ae88c61937256	
+12-replication	decision	D3306	3409164651fcc26c	
 12-replication	decision	D3307	6c3502fc01ddb159	
 12-replication	decision	D3308	1d8a70f4aef071d2	
 12-replication	decision	D3330	56c57461f31f5b36	
