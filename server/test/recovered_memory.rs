@@ -102,7 +102,7 @@ fn written(nodes: &[Node], from: u64) -> u64 {
 /// each replay, hundreds a round.
 fn checkpoints_allowed() -> usize {
     let rows = usize::try_from(2 * PHASE * BATCH).unwrap();
-    rows.saturating_mul(FILLER).div_ceil(BUDGET / HELD_LOG_SHARE).saturating_mul(2)
+    rows.saturating_mul(FILLER).div_ceil(BUDGET.div_euclid(HELD_LOG_SHARE)).saturating_mul(2)
 }
 
 /// Whether `node` holds `count` rows of R.
