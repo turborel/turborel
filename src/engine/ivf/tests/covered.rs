@@ -21,12 +21,17 @@ fn engine_metric(name: &str) -> Metric {
     Metric::new(m.name(), distance(&m, column)).with_norms(normed(&m)).with_ball(ball(&m))
 }
 
+/// The vectors of `flat`, `DIMS` each.
+fn vectors(flat: &[f32]) -> impl Iterator<Item = &[f32]> {
+    flat.as_chunks::<DIMS>().0.iter().map(<[f32; DIMS]>::as_slice)
+}
+
 /// A trained index by `metric` of `flat`, rows numbered from 0.
 fn trained(flat: &[f32], metric: &Metric) -> (Ivf, Arc<MemoryBudget>) {
     let budget = MemoryBudget::new(usize::MAX);
     let (pool, file) = pages(&budget);
     let ivf = Ivf::create(pool, file, &config(DIMS), (metric.clone(), None), &budget).unwrap();
-    for (i, v) in flat.chunks_exact(DIMS).enumerate() {
+    for (i, v) in vectors(flat).enumerate() {
         ivf.insert(v, row(i)).unwrap();
     }
     assert!(ivf.maintain().unwrap());
@@ -52,14 +57,14 @@ fn found(ivf: &Ivf, q: &[f32], (radius, reach): (f32, Reach)) -> Vec<u64> {
 fn radii(live: &[(u64, &[f32])], metric: &Metric, q: &[f32], ks: &[usize]) -> Vec<f32> {
     let mut d: Vec<f32> = live.iter().map(|(_, v)| metric.distance(q, v)).collect();
     d.sort_by(f32::total_cmp);
-    ks.iter().filter_map(|k| Some((*d.get(k.checked_sub(1)?)? + *d.get(*k)?) / 2.0_f32)).collect()
+    ks.iter().filter_map(|k| Some(f32::midpoint(*d.get(k.checked_sub(1)?)?, *d.get(*k)?))).collect()
 }
 
 /// The queries, from the data's clusters and some far from them.
 fn queries() -> Vec<Vec<f32>> {
     let near = clustered(12, DIMS, 10, 11);
     let far = clustered(4, DIMS, 10, 29).into_iter().map(|x| x * 3.0_f32);
-    near.chunks_exact(DIMS).map(<[f32]>::to_vec).chain(far.collect::<Vec<f32>>().chunks_exact(DIMS).map(<[f32]>::to_vec)).collect()
+    vectors(&near).map(<[f32]>::to_vec).chain(vectors(&far.collect::<Vec<f32>>()).map(<[f32]>::to_vec)).collect()
 }
 
 /// Verifies: [DESIGN] RULES.md D3930 (Uhlmann 1991). By EUCLIDEAN_SQUARED,
@@ -69,7 +74,7 @@ fn queries() -> Vec<Vec<f32>> {
 #[test]
 fn a_range_by_a_metric_finds_every_row_within() {
     let flat = clustered(3_000, DIMS, 10, 9);
-    let live: Vec<(u64, &[f32])> = flat.chunks_exact(DIMS).enumerate().map(|(i, v)| (row(i), v)).collect();
+    let live: Vec<(u64, &[f32])> = vectors(&flat).enumerate().map(|(i, v)| (row(i), v)).collect();
     for name in [EUCLIDEAN_SQUARED, EUCLIDEAN, MANHATTAN, COSINE] {
         let metric = engine_metric(name);
         assert_ne!(metric.ball(), Ball::Unbounded, "{name} bounds");
@@ -98,7 +103,7 @@ fn a_range_by_a_metric_finds_every_row_within() {
 #[test]
 fn a_range_asking_an_accuracy_finds_that_share() {
     let flat = clustered(3_000, DIMS, 10, 9);
-    let live: Vec<(u64, &[f32])> = flat.chunks_exact(DIMS).enumerate().map(|(i, v)| (row(i), v)).collect();
+    let live: Vec<(u64, &[f32])> = vectors(&flat).enumerate().map(|(i, v)| (row(i), v)).collect();
     let metric = engine_metric(EUCLIDEAN_SQUARED);
     let (ivf, _budget) = trained(&flat, &metric);
     for accuracy in [50_u8, 90] {
@@ -134,25 +139,21 @@ fn covering_radii_hold_after_deletes_and_inserts() {
     let metric = engine_metric(EUCLIDEAN_SQUARED);
     let (ivf, budget) = trained(&flat, &metric);
     let gone = |r: u64| r % 10 < 3;
-    for (i, v) in flat.chunks_exact(DIMS).enumerate().filter(|(i, _)| gone(row(*i))) {
+    for (i, v) in vectors(&flat).enumerate().filter(|(i, _)| gone(row(*i))) {
         ivf.remove(v, row(i)).unwrap();
     }
     // Each new row lies far out along the first dimension, past any row
     // of its list, so its list's radius must grow to find it.
-    let far: Vec<f32> = flat
-        .chunks_exact(DIMS)
-        .step_by(97)
-        .flat_map(|v| v.iter().enumerate().map(|(d, x)| if d == 0 { x + 2.5_f32 } else { *x }))
-        .collect();
-    let first = flat.len() / DIMS;
-    for (i, v) in far.chunks_exact(DIMS).enumerate() {
+    let far: Vec<f32> =
+        vectors(&flat).step_by(97).flat_map(|v| v.iter().enumerate().map(|(d, x)| if d == 0 { x + 2.5_f32 } else { *x })).collect();
+    let first = flat.len().checked_div(DIMS).unwrap();
+    for (i, v) in vectors(&far).enumerate() {
         ivf.insert(v, row(first + i)).unwrap();
     }
-    let mut live: Vec<(u64, &[f32])> =
-        flat.chunks_exact(DIMS).enumerate().filter(|(i, _)| !gone(row(*i))).map(|(i, v)| (row(i), v)).collect();
-    live.extend(far.chunks_exact(DIMS).enumerate().map(|(i, v)| (row(first + i), v)));
+    let mut live: Vec<(u64, &[f32])> = vectors(&flat).enumerate().filter(|(i, _)| !gone(row(*i))).map(|(i, v)| (row(i), v)).collect();
+    live.extend(vectors(&far).enumerate().map(|(i, v)| (row(first + i), v)));
     let check = |index: &Ivf, what: &str| {
-        for q in far.chunks_exact(DIMS).step_by(3).map(<[f32]>::to_vec).chain(queries()) {
+        for q in vectors(&far).step_by(3).map(<[f32]>::to_vec).chain(queries()) {
             for radius in radii(&live, &metric, &q, &[1, 10, 200]) {
                 assert_eq!(found(index, &q, (radius, Reach::All)), brute(&live, &metric, &q, radius), "{what}, radius {radius}");
             }
