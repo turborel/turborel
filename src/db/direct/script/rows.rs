@@ -19,7 +19,6 @@
 //! are read without its privileges, as the statement is the owner's or a
 //! backup's (D4162), and written as they are fetched.
 
-use std::fmt::Write as _;
 use std::sync::Arc;
 
 use super::{Acting, Cx, Load, Phase, ident, qualified, row_of, switched};
@@ -31,8 +30,11 @@ use crate::logical::LogicalPlan;
 use crate::parser::ScriptRows;
 use crate::storage::Row;
 use crate::txn::Txn;
-use crate::value::lob::LobKind;
 use crate::value::{DataType, Value};
+
+mod literals;
+
+pub(super) use literals::{Shapes, value_literal};
 
 /// \[EXTENSION\] The kind of a row that inserts a table's row.
 const ROW: &str = "ROW";
@@ -54,6 +56,7 @@ pub(super) fn loaded(cx: &Cx<'_>, loads: Vec<Load>, (tx, mut acting): (&Txn, Act
     if cx.rows == ScriptRows::None {
         return Ok((Box::new(std::iter::empty()), reads.into(), acting));
     }
+    let shapes = Arc::new(Shapes::of(&*cx.st.catalog));
     for load in loads {
         let Some(desc) = cx.st.catalog.table(&load.table).cloned() else { continue };
         let head = switched(cx, Phase::Rows, &acting, &load.acting);
@@ -69,7 +72,7 @@ pub(super) fn loaded(cx: &Cx<'_>, loads: Vec<Load>, (tx, mut acting): (&Txn, Act
             located: false,
         };
         let stream = Stream::planned(cx.st, tx, scan)?;
-        let insert = Inserting::of(&desc, &load);
+        let insert = Inserting::of(&desc, &load, Arc::clone(&shapes));
         let rows = stream.into_rows().map(move |row| row.and_then(|r| insert.row(&r)));
         parts.push(Box::new(head.into_iter().map(Ok).chain(rows)));
         reads.push(desc.name.clone());
@@ -111,15 +114,18 @@ struct Inserting {
     head: String,
     /// The positions of the columns given values, and their types.
     columns: Vec<(usize, DataType)>,
+    /// The structured types' attributes, which a structured value is
+    /// written by.
+    shapes: Arc<Shapes>,
 }
 
 impl Inserting {
     /// The INSERTs of `load`, of `desc`.
-    fn of(desc: &TableDesc, load: &Load) -> Inserting {
+    fn of(desc: &TableDesc, load: &Load, shapes: Arc<Shapes>) -> Inserting {
         let overriding = if load.always.is_empty() && load.kept.is_empty() { "" } else { " OVERRIDING SYSTEM VALUE" };
         let head = format!("INSERT INTO {} ({}){overriding} VALUES (", qualified(&desc.name), column_list(desc, &load.columns));
         let columns = load.columns.iter().filter_map(|p| desc.columns.get(*p).map(|c| (*p, c.data_type.clone()))).collect();
-        Inserting { table: desc.name.clone(), head, columns }
+        Inserting { table: desc.name.clone(), head, columns, shapes }
     }
 
     /// The row of the script that inserts `row`.
@@ -133,71 +139,9 @@ impl Inserting {
             if i > 0 {
                 sql.push_str(", ");
             }
-            sql.push_str(&value_literal(row.get(*p).unwrap_or(&Value::Null), t)?);
+            sql.push_str(&value_literal(row.get(*p).unwrap_or(&Value::Null), t, &self.shapes)?);
         }
         sql.push(')');
         Ok(row_of(Phase::Rows, ROW, Some(&self.table), sql))
-    }
-}
-
-/// `v`, a value of a column of type `t`, written so an INSERT gives the
-/// column that value. A large object is read whole. A value of a type
-/// whose literal is of another, as a user-defined type's, is cast to `t`.
-///
-/// # Errors
-///
-/// A large object cannot be read.
-pub(super) fn value_literal(v: &Value, t: &DataType) -> Result<String> {
-    if let Value::Lob(lob) = v {
-        let octets = lob.bounded(u64::MAX)?.unwrap_or_default();
-        return Ok(match lob.kind() {
-            LobKind::Character => format!("'{}'", String::from_utf8_lossy(&octets).replace('\'', "''")),
-            LobKind::Binary => {
-                octets.iter().fold("X'".to_owned(), |mut out, b| {
-                    // Writing to a `String` cannot fail.
-                    let _ = write!(out, "{b:02X}");
-                    out
-                }) + "'"
-            }
-        });
-    }
-    // No literal is of a reference type, so a reference is its octets
-    // cast (RULES.md D4179).
-    if let Value::Reference(octets) = v {
-        return Ok(format!("CAST({} AS {t})", Value::Binary(octets.clone()).to_literal()));
-    }
-    let literal = v.to_literal();
-    if v.is_null() || literal_is_typed(t) {
-        return Ok(literal);
-    }
-    Ok(format!("CAST({literal} AS {t})"))
-}
-
-/// Whether a value of type `t` is written as a literal of `t`'s kind,
-/// which assignment takes as it is [ISO/IEC 9075-2:2023 §9.2].
-fn literal_is_typed(t: &DataType) -> bool {
-    match t {
-        DataType::Character { .. }
-        | DataType::Varying { .. }
-        | DataType::Exact { .. }
-        | DataType::Approximate { .. }
-        | DataType::Binary { .. }
-        | DataType::VarBinary { .. }
-        | DataType::Lob { .. }
-        | DataType::Boolean
-        | DataType::Date
-        | DataType::Time { .. }
-        | DataType::Timestamp { .. }
-        | DataType::Interval(_) => true,
-        DataType::DecFloat { .. }
-        | DataType::Array(_)
-        | DataType::Multiset(_)
-        | DataType::Row(_)
-        | DataType::Distinct(_)
-        | DataType::Structured(_)
-        | DataType::Reference(_)
-        | DataType::Json
-        | DataType::Xml(_)
-        | DataType::Extension(_) => false,
     }
 }

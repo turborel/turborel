@@ -8,11 +8,13 @@
 //! PROPERTY GRAPH of its element tables, each with its alias, key, ends,
 //! labels and properties, and its mode. It is made after the rows and the
 //! foreign keys of an ENFORCED graph, and after the adjacency indexes of
-//! its edge tables, so it makes none of its own beside them. The models
+//! its edge tables, so it makes none of its own beside them. A schema's
+//! SYS_GRAPH, the graph the database keeps of its node and edge tables,
+//! is made again with them and is not written. The models
 //! and pipelines of embedding are in `embedding.rs`.
 
 use super::{Cx, Item, Load, Phase, Script, Space, ident, qualified, schema_object};
-use crate::catalog::{ElementTableDesc, EndpointDesc, GraphDesc, GraphMode, LabelDesc, QualifiedName};
+use crate::catalog::{ElementTableDesc, EndpointDesc, GraphDesc, GraphMode, LabelDesc, QualifiedName, SYS_GRAPH};
 use crate::error::Result;
 use crate::index::ADJACENCY_METHOD;
 
@@ -153,7 +155,9 @@ pub(super) fn add(cx: &Cx<'_>, script: &mut Script) -> Result<()> {
     for g in gql.gql_graphs().into_iter().filter(|g| cx.holds(&g.name.auth)) {
         gql_graph(cx, (&g.name, g.graph_type.as_ref()), script)?;
     }
-    for g in cx.st.catalog.graphs() {
+    // A schema's SYS_GRAPH is the graph the database keeps of its node and
+    // edge tables, made again as they are (§4.2).
+    for g in cx.st.catalog.graphs().into_iter().filter(|g| g.name.ident != SYS_GRAPH) {
         if cx.holds(&g.name.auth) && gql.gql_graph(&g.name).is_none() {
             script.push(property_graph_item(cx, g));
         }

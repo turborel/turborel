@@ -133,7 +133,7 @@ fn type_needs(t: &DataType, own: Option<&QualifiedName>) -> Vec<(Space, Qualifie
 /// Its value, a large object, cannot be read.
 fn default_sql(default: &ColumnDefault, t: &DataType) -> Result<String> {
     Ok(match default {
-        ColumnDefault::Value(v) => super::rows::value_literal(v, t)?,
+        ColumnDefault::Value(v) => super::rows::value_literal(v, t, &super::rows::Shapes::default())?,
         ColumnDefault::User(f) => match f {
             UserFunction::Current => "CURRENT_USER",
             UserFunction::Session => "SESSION_USER",

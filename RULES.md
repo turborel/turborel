@@ -48343,7 +48343,7 @@ An index CREATE INDEX made is written as CREATE INDEX name ON table (key parts) 
 
 A graph type is written as the CREATE GRAPH TYPE the catalog keeps, its name qualified (D144). A GQL graph is written as CREATE GRAPH name TYPED type, or ANY, which makes its tables, its sequence and its property graph again. Its tables' rows are loaded as any table's, vertices before edges. ALTER SEQUENCE ... RESTART WITH the counter's next value is written if the sequence has drawn any. Any other property graph is written as CREATE PROPERTY GRAPH with VERTEX TABLES and EDGE TABLES. Each element table has its table or query, its alias, KEY, [UNDIRECTED] SOURCE and DESTINATION by KEY ... REFERENCES alias (...), and each label by name with PROPERTIES (expression AS name) or NO PROPERTIES. Then come OPTIONS (ENFORCED or TRUSTED MODE) and WITH INVOKER RIGHTS. It is written in the default schema it was defined in, so its unqualified names read alike. It comes after the rows and foreign keys and after the adjacency indexes of its edge tables, so an ENFORCED graph finds its ends kept and makes no index of its own (GS §13.2).
 
-An embedding model is written as CREATE EMBEDDING MODEL with TYPE its plug-in and each option as written, a string as a literal, a number as its digits, a word as an identifier. FROM FILE names its path again, and FROM BLOB writes the octets the catalog keeps as a binary string literal, so the script needs no file beside it. A vector pipeline is written as CREATE VECTOR PIPELINE with SOURCE, CHUNK as its kept specification, EMBED USING, TARGET and MODE. It comes after the rows, so it fills its target of them and makes its triggers again. A pipeline, table of chunks and index a hybrid index keeps are left to the hybrid index, and the property graph of a GQL graph to CREATE GRAPH. The basis is the vector standard §12.1, §12.5 and R12.6, the property graph standard §4.1 (R4.2 to R4.6) and §4.3, and GS §13.2.
+An embedding model is written as CREATE EMBEDDING MODEL with TYPE its plug-in and each option as written, a string as a literal, a number as its digits, a word as an identifier. FROM FILE names its path again, and FROM BLOB writes the octets the catalog keeps as a binary string literal, so the script needs no file beside it. A vector pipeline is written as CREATE VECTOR PIPELINE with SOURCE, CHUNK as its kept specification, EMBED USING, TARGET and MODE. It comes after the rows, so it fills its target of them and makes its triggers again. A pipeline, table of chunks and index a hybrid index keeps are left to the hybrid index, the property graph of a GQL graph to CREATE GRAPH, and a schema's SYS_GRAPH to its node and edge tables, which the database keeps it of. The basis is the vector standard §12.1, §12.5 and R12.6, the property graph standard §4.1 (R4.2 to R4.6) and §4.3, and GS §13.2.
 
 #### D4178. A script makes each user but the owner by CREATE USER WITH CERTIFICATE, with its limits, and writes no password and no verifier
 
@@ -48388,7 +48388,11 @@ change it takes.
 No `<literal>` is of a reference type [§5.3], so a script could write no
 reference a row holds. Turborel casts a binary string of at most 1,024
 octets, the most a reference has, to the reference of its octets, and a
-script writes each reference as `CAST(X'...' AS REF(t) SCOPE s)`. The
+script writes each reference as `CAST(X'...' AS REF(t) SCOPE s)`. A
+structured value, of which no literal is either, is written as NEW of
+its most specific type with each attribute set by its mutator in turn
+[§6.19, §4.9.3.2], and a collection or row that holds either is written
+element by element so. The
 octets are what the reference was, so the row it identified is the one
 its copy identifies. Assignment takes no binary string, so a reference is
 given only by the cast written.
