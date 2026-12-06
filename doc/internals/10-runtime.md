@@ -207,7 +207,7 @@ they decay, over a second, by a thread of its own, so they leave even
 while nothing allocates (D3910). The crate's `purge` asks every arena to give them back at
 once, which the server does as its limit falls (D2964).
 
-That crate is one of two allowed unsafe code, each block one call of
+That crate is one of three allowed unsafe code, each block one call of
 jemalloc (R-SAFE-1). An allocator only makes allocation cheaper, and the
 core cuts its own allocations in the paths that make them, which every
 build gains (D765).
