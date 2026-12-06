@@ -1448,6 +1448,7 @@ as the core of its verification approach (§8).
 | D3690 | The file manager reads each file's last use and unsynced writes once before it sorts the files to close one, so the sort sees a total order while other threads use them |
 | D3840 | XXH3's checksums run their stripes on the kernels a database registers, of files, spill areas and pages kept in memory, digests unchanged |
 | D3841 | A missed page is read over the frame's reused buffer, checked there and its content moved to the front, so a miss allocates and copies nothing more |
+| D3842 | A read of a shadow file looks each granule up once, and reads the blocks of a page's granules lying end to end in a side file with one read |
 
 ### The project
 
@@ -14378,8 +14379,9 @@ a reader of any release reads both.
 The blocks of granules written together are appended together and lie
 end to end, so a page written again is framed in one buffer and written
 over with one write (`BlockFile::overwrite_each`). Blocks not end to end
-are written apart. A read already took a granule at a time (D409), and
-a commit copies granules in runs as before (D811). A frame for each
+are written apart. A read took a granule at a time (D409), and now
+takes the blocks of a page's granules lying end to end with one read
+(D3842). A commit copies granules in runs as before (D811). A frame for each
 granule costs its two lengths and its digest, a few dozen bytes beside
 a granule's 4 KiB.
 
@@ -43946,6 +43948,43 @@ The pager notes on each read whether the page has overflow (`known.rs`).
 A page with none no longer looks itself up among those with some when
 none is kept, which hashed its number on every miss, and that map hashes
 by XXH3 now, as R-SAFE-6 asks.
+
+#### D3842. A read of a shadow file looks each granule up once, and reads the blocks of a page's granules lying end to end in a side file with one read
+
+A page the pool missed is read through its shadow file (D30). While its
+granules are written since the last commit, which is the case for most
+of a table loaded or changed since its last checkpoint, a read found
+each granule in its side file twice, once to learn which side file held
+it and again to copy it. Each lookup hashed the granule's number twice,
+in the map of granules held in memory and in that of their blocks, by
+SipHash, though R-SAFE-6 keeps it for keys an attacker may choose and a
+granule's number is none. Each
+granule was then read on its own, so an 8 KiB page of two 4 KiB granules
+cost two reads of the side file though D3490 lays their blocks end to
+end. In a small pool's profile of point reads the lookups were 3% of the
+time and the reads of the side file a third.
+
+Now a granule is looked up once (`Side::found`, `disk/shadow/side.rs`),
+which says whether its newest content is in memory or in a block, and
+the maps of a side file hash by XXH3. A read gathers the granules next
+to each other in it whose blocks are in one side file (`placed`,
+`disk/shadow/file.rs`), and reads them when the run ends
+(`Side::read_blocks`). `BlockFile::read_payloads_at` reads blocks that
+lie end to end with one read into a buffer of the run and copies each
+payload's bytes out of it. A block not after the last is read on its
+own, as before. The run is read under the file's lock, as each granule
+was, and a granule in flight (D472) is waited for before its run is
+read. None takes off while the lock is held, so none can between.
+
+The copy out of the run's buffer costs a page copied in memory, far less
+than the system call it saves. The bytes read are those the granules'
+blocks hold, so what a read gives and the side file's format are
+unchanged.
+
+Rejected. A vectored read straight into the page, which would skip the
+copy, needs a call the standard library does not yet make stable, or
+unsafe code the core does not hold (R-SAFE-1). Laying a page's granules in
+one block would change the side file's format and undo D3490.
 
 ## 2. Project layout
 

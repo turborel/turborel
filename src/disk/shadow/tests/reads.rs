@@ -67,6 +67,12 @@ impl FileSystem for Counted {
     fn read_dir(&self, path: &Path) -> Result<Vec<PathBuf>> {
         self.disk.read_dir(path)
     }
+    fn sync_dir(&self, path: &Path) -> Result<()> {
+        self.disk.sync_dir(path)
+    }
+    fn lock(&self, path: &Path) -> Result<FileLock> {
+        self.disk.lock(path)
+    }
 }
 
 /// Granule `number`'s content in these tests, a byte of its own.

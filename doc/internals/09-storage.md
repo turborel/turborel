@@ -244,6 +244,9 @@ framed (D3490). The blocks of granules written together lie end to end,
 so a page written back again is one write. Blocks are checked when a side file is
 opened after a crash. While the database runs they are read back with no
 second check, since the page they hold checks itself where it is read.
+A read looks each granule up once, and reads the blocks of a page's
+granules lying end to end with one read, so a page missed while its
+granules wait in a side file costs one system call (D3842).
 
 So the log reaches the disk before the data it explains with no log
 position on any page. Eviction writes only to a side file, and 8.8 gives

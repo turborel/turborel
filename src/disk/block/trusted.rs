@@ -84,7 +84,7 @@ impl BlockFile {
                 self.read_payload_at(*id, *from, out.get_mut(range.clone()).unwrap_or_default())?;
                 continue;
             }
-            let at = |block: BlockId, within: usize| self.payload_start(block).saturating_add(u64::try_from(within).unwrap_or(u64::MAX));
+            let at = |block: BlockId, past: usize| self.payload_start(block).saturating_add(u64::try_from(past).unwrap_or(u64::MAX));
             let start = at(*id, *from);
             let len = at(*last, last_from.saturating_add(last_range.len())).saturating_sub(start);
             let mut read = vec![0_u8; usize::try_from(len).unwrap_or_default()];
