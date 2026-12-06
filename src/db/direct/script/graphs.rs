@@ -12,7 +12,7 @@
 //! and pipelines of embedding are in `embedding.rs`.
 
 use super::{Cx, Item, Load, Phase, Script, Space, ident, qualified, schema_object};
-use crate::catalog::{ElementTableDesc, EndpointDesc, GraphDesc, GraphMode, QualifiedName};
+use crate::catalog::{ElementTableDesc, EndpointDesc, GraphDesc, GraphMode, LabelDesc, QualifiedName};
 use crate::error::Result;
 use crate::index::ADJACENCY_METHOD;
 
@@ -32,33 +32,35 @@ fn endpoint(e: &EndpointDesc) -> String {
     format!("KEY ({}) REFERENCES {} ({})", listed(&e.columns), ident(&e.vertex), listed(&e.references))
 }
 
+/// The label `label` and its properties, as an element table definition
+/// writes them.
+fn labelled(label: &LabelDesc) -> String {
+    if label.properties.is_empty() {
+        return format!("LABEL {} NO PROPERTIES", ident(&label.name));
+    }
+    let each: Vec<String> = label.properties.iter().map(|p| format!("{} AS {}", p.expression, ident(&p.name))).collect();
+    format!("LABEL {} PROPERTIES ({})", ident(&label.name), each.join(", "))
+}
+
 /// The element table definition of `e`.
 fn element(e: &ElementTableDesc) -> String {
-    let mut sql = format!("{} AS {} KEY ({})", e.from_text(), ident(&e.alias), listed(&e.key));
+    let mut parts = vec![format!("{} AS {} KEY ({})", e.from_text(), ident(&e.alias), listed(&e.key))];
     if let Some(ends) = &e.endpoints {
-        let undirected = if ends.undirected { " UNDIRECTED" } else { "" };
-        sql.push_str(&format!("{undirected} SOURCE {} DESTINATION {}", endpoint(&ends.source), endpoint(&ends.destination)));
-    }
-    for label in &e.labels {
-        sql.push_str(&format!(" LABEL {}", ident(&label.name)));
-        if label.properties.is_empty() {
-            sql.push_str(" NO PROPERTIES");
-            continue;
+        if ends.undirected {
+            parts.push("UNDIRECTED".to_owned());
         }
-        let each: Vec<String> = label.properties.iter().map(|p| format!("{} AS {}", p.expression, ident(&p.name))).collect();
-        sql.push_str(&format!(" PROPERTIES ({})", each.join(", ")));
+        parts.push(format!("SOURCE {} DESTINATION {}", endpoint(&ends.source), endpoint(&ends.destination)));
     }
-    sql
+    parts.extend(e.labels.iter().map(labelled));
+    parts.join(" ")
 }
 
 /// The CREATE PROPERTY GRAPH of `g`.
 fn property_graph(g: &GraphDesc) -> String {
     let tables = |of: Vec<&ElementTableDesc>| of.into_iter().map(element).collect::<Vec<_>>().join(", ");
-    let mut sql = format!("CREATE PROPERTY GRAPH {} VERTEX TABLES ({})", qualified(&g.name), tables(g.vertices().collect()));
     let edges: Vec<&ElementTableDesc> = g.edges().collect();
-    if !edges.is_empty() {
-        sql.push_str(&format!(" EDGE TABLES ({})", tables(edges)));
-    }
+    let edges = if edges.is_empty() { String::new() } else { format!(" EDGE TABLES ({})", tables(edges)) };
+    let mut sql = format!("CREATE PROPERTY GRAPH {} VERTEX TABLES ({}){edges}", qualified(&g.name), tables(g.vertices().collect()));
     sql.push_str(match g.mode {
         GraphMode::Enforced => " OPTIONS (ENFORCED MODE)",
         GraphMode::Trusted => " OPTIONS (TRUSTED MODE)",
@@ -165,7 +167,7 @@ pub(super) fn made_by_graph(cx: &Cx<'_>, name: &QualifiedName) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::catalog::{ElementKind, Endpoints, LabelDesc, PropertyDesc};
+    use crate::catalog::{ElementKind, Endpoints, PropertyDesc};
     use crate::value::DataType;
 
     /// The endpoint of the vertex table `vertex` by column `column`.

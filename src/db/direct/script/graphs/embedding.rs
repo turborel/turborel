@@ -9,6 +9,8 @@
 //! makes its triggers again. A pipeline a hybrid index keeps is left to
 //! the index.
 
+use std::fmt::Write;
+
 use super::super::indexes::embedding;
 use super::super::{Cx, Item, Phase, Script, Space, ident, literal, qualified, schema_object};
 use crate::catalog::{ModelDesc, ModelOption, PipelineDesc};
@@ -31,7 +33,14 @@ fn option_value(o: &ModelOption) -> String {
 fn model(m: &ModelDesc) -> String {
     let from = match (&m.file, &m.blob) {
         (Some(file), _) => format!(" FROM FILE {}", literal(file)),
-        (None, Some(octets)) => format!(" FROM BLOB X'{}'", octets.iter().map(|b| format!("{b:02X}")).collect::<String>()),
+        (None, Some(octets)) => {
+            let digits = octets.iter().fold(String::with_capacity(octets.len().saturating_mul(2)), |mut out, o| {
+                // Writing to a `String` cannot fail.
+                let _ = write!(out, "{o:02X}");
+                out
+            });
+            format!(" FROM BLOB X'{digits}'")
+        }
         (None, None) => String::new(),
     };
     let mut options = vec![format!("TYPE = {}", literal(&m.plugin))];
