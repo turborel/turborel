@@ -6,10 +6,10 @@ use std::sync::Arc;
 
 use crate::disk::buffer::{BufferPool, Clock};
 use crate::disk::encoding::Pipeline;
+use crate::disk::io::FileSystem;
 use crate::disk::memory::MemoryFileSystem;
 use crate::disk::pager::Pager;
 use crate::engine::rows::options::{Columns, LoadTo, Places};
-use crate::disk::io::FileSystem;
 use crate::engine::rows::{RowTable, SegmentPlace, TableFiles, TableOptions};
 use crate::hash::crc::{CRC32_ISCSI, Crc};
 use crate::log::MemoryLog;
@@ -168,7 +168,7 @@ fn a_merge_writes_to_a_segment_and_frees_the_ones_it_replaced() {
     loaded(&table, 10, 1, (0, 8));
     let before = seen(&table, NO_TRANSACTION);
     let loads = segments(&fs);
-    assert!(!loads.is_empty());
+    assert_ne!(loads.len(), 0);
     ended(&table, 3);
     assert_eq!(sizes(&table), [2048, 2048]);
     assert!(table.groups().unwrap().groups.iter().all(|e| e.extent.is_some()), "each merged group in a segment");
