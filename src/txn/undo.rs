@@ -26,6 +26,7 @@ use crate::value::codec::{put_row, row as read_row};
 use crate::value::types::TypeRegistry;
 
 mod loading;
+pub(crate) use loading::LoadLeaves;
 mod rehint;
 
 /// A table's storage that has begun a transaction, and so takes part in its

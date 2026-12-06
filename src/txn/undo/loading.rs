@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use super::{UndoEntry, entry_of};
 use crate::catalog::QualifiedName;
+use crate::engine::tree::hints::NO_LEAF;
 use crate::error::Result;
 use crate::index::{Index, Key};
 use crate::spill::SpillList;
@@ -30,6 +31,46 @@ pub(crate) struct Loading {
     /// The rows of a group, if its rows go straight to groups (RULES.md
     /// D533).
     grouped: Option<usize>,
+    /// The leaves its rows went into.
+    leaves: LoadLeaves,
+}
+
+/// \[DESIGN\] (RULES.md D3716) The leaves a load's rows went into, as runs,
+/// each the first row of a run of rows written into one leaf and that
+/// leaf. The rows of a load are written in their ids' order, so a run is
+/// kept a leaf, not a row, and the entries held back, given in their rows'
+/// order as the load ends, find their rows' leaves by a cursor moving
+/// forward, with no read of the table.
+#[derive(Default)]
+pub(crate) struct LoadLeaves {
+    runs: Vec<(RowId, u64)>,
+    at: usize,
+}
+
+impl LoadLeaves {
+    /// Adds rows `ids`, each written into the leaf of `leaves` in turn,
+    /// `NO_LEAF` for one in no leaf.
+    fn push(&mut self, ids: &[RowId], leaves: &[u64]) {
+        for (&id, &leaf) in ids.iter().zip(leaves) {
+            if self.runs.last().is_none_or(|&(_, last)| last != leaf) {
+                self.runs.push((id, leaf));
+            }
+        }
+    }
+
+    /// The leaf row `id` went into, if it went into one.
+    pub(crate) fn leaf_of(&mut self, id: RowId) -> Option<u64> {
+        let runs = &self.runs;
+        // A row before the cursor's run is found again by a search, as an
+        // index's entries begin again from the load's first row.
+        if runs.get(self.at).is_none_or(|&(first, _)| first > id) {
+            self.at = runs.partition_point(|&(first, _)| first <= id).checked_sub(1)?;
+        }
+        while runs.get(self.at.saturating_add(1)).is_some_and(|&(first, _)| first <= id) {
+            self.at = self.at.saturating_add(1);
+        }
+        runs.get(self.at).map(|&(_, leaf)| leaf).filter(|&leaf| leaf != NO_LEAF)
+    }
 }
 
 /// What ends a load. It is called with each index held back and its
@@ -67,7 +108,7 @@ impl Txn {
             return Ok(false);
         }
         let mark = st.undo.mark();
-        st.undo.loading = Some(Loading { table: table.clone(), mark, indexes, grouped });
+        st.undo.loading = Some(Loading { table: table.clone(), mark, indexes, grouped, leaves: LoadLeaves::default() });
         Ok(true)
     }
 
@@ -79,6 +120,29 @@ impl Txn {
     /// SQLCODE -910 if the transaction's state is poisoned.
     pub(crate) fn load_rows(&self) -> Result<Option<usize>> {
         Ok(self.state()?.undo.loading.as_ref().and_then(|l| l.grouped))
+    }
+
+    /// Notes that rows `ids` of a load under way went into `leaves`, each
+    /// row's in turn (RULES.md D3716).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the transaction's state is poisoned.
+    pub(crate) fn load_wrote(&self, ids: &[RowId], leaves: &[u64]) -> Result<()> {
+        if let Some(loading) = self.state()?.undo.loading.as_mut() {
+            loading.leaves.push(ids, leaves);
+        }
+        Ok(())
+    }
+
+    /// The leaves the rows of a load under way went into, taken from it,
+    /// none if no load is under way.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the transaction's state is poisoned.
+    pub(crate) fn load_leaves(&self) -> Result<LoadLeaves> {
+        Ok(self.state()?.undo.loading.as_mut().map(|l| std::mem::take(&mut l.leaves)).unwrap_or_default())
     }
 
     /// The table a load under way is into, if one is.

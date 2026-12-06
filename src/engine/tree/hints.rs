@@ -50,6 +50,16 @@ pub(crate) fn leaf_of(row: u64) -> Option<u64> {
     noted(row).filter(|&leaf| leaf != NO_LEAF)
 }
 
+/// \[DESIGN\] (RULES.md D3715) The leaf of the newest note, if it is row
+/// `row`'s, as a write that just noted its row finds it, with no search.
+pub(crate) fn last(row: u64) -> Option<u64> {
+    NOTES.with(|notes| {
+        let notes = notes.try_borrow().ok()?;
+        let at = notes.next.checked_add(KEPT)?.checked_sub(1)?.checked_rem(KEPT)?;
+        (notes.rows.get(at) == Some(&row)).then(|| notes.leaves.get(at).copied()).flatten().filter(|&leaf| leaf != NO_LEAF)
+    })
+}
+
 /// \[DESIGN\] (RULES.md D3718) What was last noted for row `row` on this
 /// thread, `NO_LEAF` too, if anything was. A read through an index entry
 /// with no hint notes `NO_LEAF`, which tells it from a read through none.

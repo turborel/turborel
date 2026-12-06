@@ -10,7 +10,17 @@
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const ROW_HINTS: [Mutation; 17] = [
+pub const ROW_HINTS: [Mutation; 18] = [
+    Mutation {
+        name: "load-leaves-unkept",
+        package: Package::Core,
+        breaks: "a load keeps none of its rows' leaves, so its held-back entries take no hint (RULES.md D3716)",
+        file: "src/db/write/bulk.rs",
+        original: "            tx.load_wrote(&ids, &leaves)?;",
+        replacement: "",
+        integration: &["row_hints::a_loads_held_back_index_carries_the_leaves"],
+        unit: &[],
+    },
     Mutation {
         name: "version-over-found-unnoted",
         package: Package::Core,
@@ -36,7 +46,7 @@ pub const ROW_HINTS: [Mutation; 17] = [
         package: Package::Core,
         breaks: "a batch keeps no row's leaf beside its id (RULES.md D3715)",
         file: "src/db/write/bulk.rs",
-        original: "        stored.leaves.push(hints::leaf_of(id).unwrap_or(hints::NO_LEAF));",
+        original: "        stored.leaves.push(hints::last(id).unwrap_or(hints::NO_LEAF));",
         replacement: "        stored.leaves.push(hints::NO_LEAF);",
         integration: &["row_hints::rows_copied_and_merged_carry_their_leaves"],
         unit: &[],
@@ -46,8 +56,8 @@ pub const ROW_HINTS: [Mutation; 17] = [
         package: Package::Core,
         breaks: "a load's held-back index is built with no hint but the few the thread noted (RULES.md D3716)",
         file: "src/db/write/bulk/load.rs",
-        original: "        hints::note(id, leaf);",
-        replacement: "        let _ = (id, leaf);",
+        original: "                hints::note(id, leaf);",
+        replacement: "                let _ = (id, leaf);",
         integration: &["row_hints::a_loads_held_back_index_carries_the_leaves"],
         unit: &[],
     },

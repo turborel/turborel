@@ -44336,8 +44336,9 @@ rows, as a load script sends, left nearly every primary key entry of its
 table without one. Every read by key of such a row then descended the
 table's tree from the root, a read that a hint makes one page.
 
-Now each row's leaf is read from the notes as the row is written, while
-it is the newest, and kept beside its id (`db/write/bulk.rs`). Before a
+Now each row's leaf is taken from the newest note as the row is written,
+the write's own, with no search of the notes, and kept beside its id
+(`db/write/bulk.rs`, `hints::last`). Before a
 row's entry goes into an index, its leaf is noted again, so the entry
 takes it as an entry of a row inserted alone does. Rows written as a
 column store's group are in no leaf, and none is kept. This holds for
@@ -44360,14 +44361,17 @@ each row by id. A read notes no leaf, so these entries took a hint only
 for the few rows the thread happened to have noted, and recovery's
 mend took none at all.
 
-Now a read by id tells the leaf it ended in (`Near::leaf`). A load's end
-reads each entry's row through one `Near`, with no column decoded and
-outside any transaction, so rows side by side cost one page, and notes
-the leaf before the entry goes in (`db/write/bulk/load.rs`). The mend
-takes the leaf its read of the row ended in as the entry's hint
-(`db/recovery/mend.rs`). The read is the one the mend made already, and
-a load's end reads its table's leaves once more in order, which are
-those its rows were just written to.
+Now a load keeps the leaves its rows went into, as each batch's rows
+are written, a run of rows a leaf, each the run's first row and the
+leaf (`LoadLeaves`, `txn/undo/loading.rs`). Its rows are written in
+their ids' order, so it keeps an entry a leaf and not a row. As it ends,
+its held-back entries come in their rows' order, and each row's leaf is
+found by a cursor moving forward through the runs and noted before the
+entry goes in (`db/write/bulk/load.rs`). The table is not read again. A
+row a later split moved right keeps the run's leaf, which a read follows
+right from. A read by id tells the leaf it ended in (`Near::leaf`), and
+the mend takes the leaf its read of the row ended in as the entry's hint
+(`db/recovery/mend.rs`). That read is the one the mend made already.
 
 Integration tests load rows past a batch with a held-back index, crash
 a database after rows were committed and replay a follower, then show

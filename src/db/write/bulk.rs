@@ -168,6 +168,10 @@ impl State {
         let _gate = self.tx.gate.enter();
         let Stored { ids, leaves } = self.stored_together(tx, together, rows)?;
         self.counted_inserts(table, ids.len());
+        // The leaves of a load's rows, for the entries it holds back (RULES.md D3716).
+        if together.indexes.iter().any(|ix| ix.held) && !leaves.is_empty() {
+            tx.load_wrote(&ids, &leaves)?;
+        }
         let mut alone = vec![true; ids.len()];
         for ix in &together.indexes {
             index_rows(tx, ix, (rows, &ids, &leaves), (notes, &mut alone))?;
@@ -229,8 +233,8 @@ fn stored_rows(tx: &Txn, together: &Together<'_>, rows: &[Row], stored: &mut Sto
     for row in rows {
         let id = together.storage.insert_from(tx.id, row)?;
         stored.ids.push(id);
-        // Taken now, the newest note, before a later row's pushes it out.
-        stored.leaves.push(hints::leaf_of(id).unwrap_or(hints::NO_LEAF));
+        // The newest note, the write's own, so no search of the notes.
+        stored.leaves.push(hints::last(id).unwrap_or(hints::NO_LEAF));
         if together.undo == Undo::Log {
             tx.log(UndoEntry::Inserted { table: together.table.clone(), storage: Arc::clone(&together.storage), id })?;
         }
@@ -374,7 +378,7 @@ fn index_rows(tx: &Txn, ix: &Indexed, (rows, ids, leaves): (&[Row], &[RowId], &[
             continue;
         }
         let id = State::entry_id(ix.partition, id)?;
-        if let Some(&leaf) = leaves.get(n).filter(|&&leaf| leaf != hints::NO_LEAF) {
+        if let Some(&leaf) = leaves.get(n).filter(|&&leaf| leaf != hints::NO_LEAF && !ix.held) {
             hints::note(id, leaf);
         }
         // For a unique index, whether it is the key's only entry, so its

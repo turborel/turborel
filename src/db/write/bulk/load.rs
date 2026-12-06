@@ -17,11 +17,11 @@
 //! load ends.
 //!
 //! An entry held back is made long after its row was written, so the
-//! thread's notes no longer hold its row's leaf. Each row's leaf is read
-//! again as its entry is given, in the rows' order, one leaf after another
-//! through one `Near`, and noted, so the entry's hint is its row's leaf
-//! (RULES.md D500, D3716). The read decodes no column and, outside any
-//! transaction, is noted as no read of the load's.
+//! thread's notes no longer hold its row's leaf. The load keeps the leaf
+//! each batch's rows went into, a run of rows a leaf, and as its entries
+//! are given in their rows' order each row's leaf is found there and
+//! noted, so the entry's hint is its row's leaf with no read of the table
+//! (RULES.md D500, D3716).
 
 use std::sync::Arc;
 
@@ -32,8 +32,8 @@ use crate::engine::tree::hints;
 use crate::error::Result;
 use crate::index::Key;
 use crate::params::Load;
-use crate::storage::{Near, RowId, TableStorage};
-use crate::txn::{LockMode, NO_TRANSACTION, Txn};
+use crate::storage::RowId;
+use crate::txn::{LockMode, Txn};
 
 impl Indexed {
     /// Whether a load may hold back its entries. It may of an empty index
@@ -148,19 +148,17 @@ pub(in crate::db) fn end(st: &State, tx: &Txn, load: Option<Load>) -> Result<()>
         return Ok(());
     }
     let _gate = st.tx.gate.enter();
-    let storage = match tx.loading_table()? {
-        Some(table) => Some(Arc::clone(st.storage_of(&table)?)),
-        None => None,
-    };
-    if let Some(loading) = storage.as_ref().and_then(|s| s.loading()) {
+    if let Some(table) = tx.loading_table()?
+        && let Some(loading) = st.storage_of(&table)?.loading()
+    {
         loading.end_load(tx.id);
     }
+    let mut leaves = tx.load_leaves()?;
     tx.end_load(&mut |index, entries| {
-        let mut near = Near::default();
         let mut hinted = entries.map(|entry: Result<(Key, RowId)>| -> Result<(Key, RowId)> {
             let (key, id) = entry?;
-            if let Some(storage) = &storage {
-                noted_leaf(&**storage, id, &mut near)?;
+            if let Some(leaf) = leaves.leaf_of(id) {
+                hints::note(id, leaf);
             }
             Ok((key, id))
         });
@@ -173,19 +171,4 @@ pub(in crate::db) fn end(st: &State, tx: &Txn, load: Option<Load>) -> Result<()>
         }
         Ok(())
     })
-}
-
-/// \[DESIGN\] (RULES.md D3716) Notes the leaf row `id` of `storage` is in,
-/// read through `near` with no column decoded, so the entry made of it
-/// next takes it as its hint. An engine that keeps no leaves notes none.
-///
-/// # Errors
-///
-/// As the read fails.
-fn noted_leaf(storage: &dyn TableStorage, id: RowId, near: &mut Near) -> Result<()> {
-    storage.get_near(NO_TRANSACTION, id, Some(&[]), near)?;
-    if let Some(leaf) = near.leaf() {
-        hints::note(id, leaf);
-    }
-    Ok(())
 }
