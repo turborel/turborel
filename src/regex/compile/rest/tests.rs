@@ -25,7 +25,26 @@ const LOOPS: [(&str, bool); 10] = [
 /// marks, every newline of UTS #18 RL1.6, and characters past ASCII of
 /// two, three and four octets.
 const LETTERS: [char; 20] = [
-    '\u{1}', '\u{7f}', 'a', 'q', 'z', 'A', '/', '~', '\t', ' ', '\n', '\u{b}', '\u{c}', '\r', 'é', '\u{85}', '\u{2028}', '\u{2029}', '日', '\u{1F600}',
+    '\u{1}',
+    '\u{7f}',
+    'a',
+    'q',
+    'z',
+    'A',
+    '/',
+    '~',
+    '\t',
+    ' ',
+    '\n',
+    '\u{b}',
+    '\u{c}',
+    '\r',
+    'é',
+    '\u{85}',
+    '\u{2028}',
+    '\u{2029}',
+    '日',
+    '\u{1F600}',
 ];
 
 /// The next number of a fixed sequence (xorshift), so the texts are the
@@ -76,7 +95,11 @@ fn a_scan_a_word_at_a_time_stops_where_one_a_character_at_a_time_does() {
                 let chars: Vec<char> = text.chars().collect();
                 let at = text.get(..from).unwrap().chars().count();
                 let by_chars = stops.first(chars.as_slice(), at, chars.len()).unwrap();
-                assert_eq!(text.char_indices().map(|(o, _)| o).chain([text.len()]).nth(by_chars), Some(wanted), "{pattern:?} of characters");
+                assert_eq!(
+                    text.char_indices().map(|(o, _)| o).chain([text.len()]).nth(by_chars),
+                    Some(wanted),
+                    "{pattern:?} of characters"
+                );
                 if wanted < text.len() {
                     stopped = stopped.saturating_add(1);
                 } else {

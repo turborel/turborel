@@ -127,7 +127,24 @@ fn the_steps_find_what_the_matcher_of_threads_does() {
 /// optional groups, loops of classes of one octet left out and of many,
 /// of characters past ASCII, the wildcard's loops, and groups of them.
 const PIECES: [&str; 18] = [
-    "a", "w", "/", "\\.", "(www\\.)?", "(a)?", "(/)?", "[^/]+", "[^/]*", "([^/]+)", "[a-z]*", "[^\\n]*", ".*", ".+", "(.*)", "[^é]*", "[^a]+", "x",
+    "a",
+    "w",
+    "/",
+    "\\.",
+    "(www\\.)?",
+    "(a)?",
+    "(/)?",
+    "[^/]+",
+    "[^/]*",
+    "([^/]+)",
+    "[a-z]*",
+    "[^\\n]*",
+    ".*",
+    ".+",
+    "(.*)",
+    "[^é]*",
+    "[^a]+",
+    "x",
 ];
 
 /// How the made patterns end: at the string's end alone or after a loop
@@ -186,7 +203,8 @@ fn made_patterns_matched_as_steps_find_what_the_matcher_of_threads_does() {
         let regex = if n % 3 == 2 { Regex::xquery(&pattern, flag) } else { Regex::new(&pattern, flag) }.unwrap();
         let Some(onepass) = regex.program.passed.onepass.as_ref() else { continue };
         stepped = stepped.saturating_add(1);
-        stopping = stopping.saturating_add(usize::from(onepass.steps.iter().any(|step| matches!(step, super::Step::Rest { stops: Some(_), .. }))));
+        stopping =
+            stopping.saturating_add(usize::from(onepass.steps.iter().any(|step| matches!(step, super::Step::Rest { stops: Some(_), .. }))));
         for _ in 0..40_usize {
             let text = made_text(&mut state);
             let threads = pike::search(&regex.program, &Utf8::of(&text), 0, true).unwrap();
