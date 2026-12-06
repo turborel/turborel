@@ -18,6 +18,7 @@ mod char_strings;
 mod checkpoint;
 mod checkpoint_cost;
 mod client_sync;
+mod closed_cluster;
 mod cluster_copies;
 mod cluster_followers;
 mod cluster_ranges;
