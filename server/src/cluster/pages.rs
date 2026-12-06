@@ -198,8 +198,7 @@ struct Ranges {
     copying: Mutex<()>,
     /// Held while the seed's or the drops' record is read and written.
     recording: Mutex<()>,
-    /// \[EXTENSION\] Its name as the owner of copies, once read
-    /// (`owned.rs`, RULES.md D4082).
+    /// \[EXTENSION\] Its name owning copies (`owned.rs`, RULES.md D4082).
     owner: OnceLock<String>,
     /// Itself, held weakly, so a copy takes on the range it made.
     me: Weak<Ranges>,
