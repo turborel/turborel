@@ -600,7 +600,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D3540	da1d1369af7a1638	
 09-storage	decision	D3541	d59ecd285e5a67f0	
 09-storage	decision	D3591	c6da4fd154372007	
-09-storage	decision	D3592	465e36a1b0f2dc49	
+09-storage	decision	D3592	e33eb7351c4bf550	D3592 adds that STORAGE.JOURNAL is the owner alone to see, and src/settings with it, which the chapter does not describe, and what it says of the journal stays true
 09-storage	decision	D3593	c1d5ce43579b3b05	
 09-storage	decision	D3594	564e9741fc11001b	
 09-storage	decision	D3595	608ceb9f4be688f6	
