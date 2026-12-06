@@ -87,8 +87,8 @@ pub(in crate::db) fn point_change(
     {
         let ObjectRows::Point(kept, reads, _) = &w.rows else { return Ok(Err(w)) };
         let Some(point) = kept.point(st) else { return Ok(Err(w)) };
-        // [EXTENSION] The plan its statement finds its row by (RULES.md D2545).
-        tx.stop.activity().planned(kept.plan_id());
+        // [EXTENSION] The plan its statement finds its row by (RULES.md D2545, D3573).
+        crate::db::compiled::plans_listed::noted_kept(st, tx.stop.activity(), kept);
         if !delete && let Some(guarded) = reserving(st, tx, &w, shown) {
             let reserved = escrowed((session, cx), (&w, straight), (point, reads), guarded)?;
             return Ok(reserved.ok_or(w));

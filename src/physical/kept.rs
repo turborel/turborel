@@ -27,7 +27,7 @@ mod shape;
 
 #[cfg(test)]
 use filled::filled_plan;
-pub(crate) use filled::{Kept, filled_plan_as_is, prepared_plan};
+pub(crate) use filled::{Described, Kept, filled_plan_as_is, prepared_plan};
 
 pub(crate) use shape::same_shape;
 
