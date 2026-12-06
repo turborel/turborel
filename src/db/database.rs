@@ -65,11 +65,9 @@ pub struct Database(
 
 /// What every handle to one database shares.
 struct Shared {
-    /// The current snapshot of the definitions. Held only to copy the `Arc`
-    /// or to replace it, never while a statement runs. It is alone on its
-    /// lines, so a copy of it, which writes its lock and its count, never
-    /// takes from the sessions the line of the snapshots' count, which
-    /// every statement reads (RULES.md D4000).
+    /// The current snapshot of the definitions, held only to copy the `Arc`
+    /// or to replace it. Alone on its lines, so a copy never moves the line
+    /// of `publications`, which every statement reads (RULES.md D4000).
     current: Alone<RwLock<Arc<State>>>,
     /// The snapshots published, as sessions' own copies are checked
     /// against (`database/published.rs`).
