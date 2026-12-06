@@ -44,6 +44,7 @@ what is made of the rows, as property graphs, and the comments.
 
 ```sql
 SCRIPT DATABASE SCHEMA SHOP;
+COMMIT;
 ```
 
 A statement the database kept as written, as a view's query or a

@@ -105,13 +105,13 @@ fn word_of(space: Space) -> Option<&'static str> {
 /// SELECT on it.
 pub(super) fn privileges_needed(items: &mut [Item]) {
     for item in items.iter_mut() {
-        let (who, space) = match &item.acting {
+        let (who, kind) = match &item.acting {
             Acting::Owner => continue,
             Acting::User(who) => (who.clone(), Space::User),
             Acting::Role(who) => (who.clone(), Space::Role),
         };
         // Whom it runs as is made before it.
-        let mut granted: Vec<(Space, QualifiedName)> = vec![(space, global(&who))];
+        let mut granted: Vec<(Space, QualifiedName)> = vec![(kind, global(&who))];
         for (space, name) in &item.needs {
             let Some(word) = word_of(*space) else { continue };
             let on = format!("{word}{}", qualified(name));
