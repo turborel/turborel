@@ -46638,9 +46638,9 @@ by removing its directory `tls` and running `tls init` again, and its
 file handed to clients again. The CA/Browser Forum's Baseline
 Requirements for publicly trusted server certificates, whose §1.2.2
 holds them to 200 days from 2026-03-15, falling to 47 by 2029, were
-weighed and not taken. They are for authorities that
-browsers trust and that renew by automation, not for an authority that
-a database's own clients trust by its file. A unit test sees the
+weighed and not taken. They are for authorities that browsers trust and
+that renew by automation, not for an authority that a database's own
+clients trust by its file. A unit test sees the
 certificates' notAfter move with the years given, the default of two,
 the 28th kept for a day a month lacks, and the years past 9999 refused,
 and another the option parsed and its wrong values refused

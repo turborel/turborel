@@ -86,7 +86,7 @@ fn a_node_is_refused_before_it_opens_if_its_settings_are_wrong() {
 #[test]
 fn an_attempt_to_connect_is_given_up_when_its_time_is_out() {
     let runtime = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
-    let attempt = std::time::Duration::from_millis(1);
+    let attempt = Duration::from_millis(1);
     let never = std::future::pending::<std::io::Result<()>>();
     let late = runtime.block_on(within(attempt, "a:1", never)).unwrap_err();
     assert!(late.contains("a:1: no answer within"), "{late}");
