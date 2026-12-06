@@ -254,3 +254,34 @@ fn a_decfloat_sum_is_judged_as_a_total() {
     assert_eq!(mean.finish().unwrap().to_string(), "9E6144");
     assert!(!mean.write_state(&mut Vec::new()), "no state of a DECFLOAT mean");
 }
+
+/// Verifies: [ISO/IEC 9075:1992 §6.5 GR2b ii, iv] [DESIGN] RULES.md D4020,
+/// sums given to SUM and AVG. A sum of values given with their number
+/// finishes as the values given one at a time do, of SUM and AVG alike,
+/// at the values' scale, and a sum out of range raises as theirs does.
+/// COUNT takes no sum, and raises SQLCODE -910 if given one.
+#[test]
+fn a_sum_given_finishes_as_its_values_do() {
+    let values: Vec<Value> = [125_i128, -7, 40_000].iter().map(|&u| Value::Exact(Decimal::new(u, 2))).collect();
+    let total = Value::Exact(Decimal::new(125 - 7 + 40_000, 2));
+    let avg_type = Avg.result_type(Some(DataType::Exact { precision: 9, scale: 2, spelled: Spelled::Numeric })).unwrap();
+    for (function, result) in [(&Sum as &dyn AggregateFunction, WHOLE), (&Avg, avg_type)] {
+        let mut each = function.accumulator(result.clone());
+        values[..2].iter().try_for_each(|v| each.update(v)).unwrap();
+        each.update(&values[2]).unwrap();
+        let mut summed = function.accumulator(result.clone());
+        summed.update_summed(&Value::Exact(Decimal::new(118, 2)), 2).unwrap();
+        summed.update_summed(&values[2], 1).unwrap();
+        assert_eq!(summed.finish().unwrap().to_string(), each.finish().unwrap().to_string(), "{}", function.name());
+        let mut once = function.accumulator(result);
+        once.update_summed(&total, 3).unwrap();
+        assert_eq!(once.finish().unwrap().to_string(), each.finish().unwrap().to_string(), "{} in one", function.name());
+    }
+    let mut past = Sum.accumulator(WHOLE);
+    let most = Value::Exact(Decimal::new(pow10(MAX_EXACT_PRECISION).unwrap() - 1, 0));
+    past.update_summed(&most, 1).unwrap();
+    past.update_summed(&most, 1).unwrap();
+    assert_eq!(past.finish().unwrap_err().code, Code::Data, "out of range, as of the values");
+    let mut count = super::super::Count.accumulator(WHOLE);
+    assert_eq!(count.update_summed(&total, 3).unwrap_err().code, Code::Api);
+}

@@ -1,6 +1,7 @@
 //! \[DESIGN\] A frozen row group's chunks of a column, as `group.rs`
 //! writes them. Each chunk gets its zone, with its least and greatest
-//! values and its nulls and those of each part of it, and the parts get
+//! values and its nulls and those of each part of it, and the sum of its
+//! exact numbers (RULES.md D4020), and the parts get
 //! their Bloom filters. All are made of the column's values read where
 //! they are (`column.rs`).
 
@@ -50,17 +51,18 @@ fn parts_in((from, to): (usize, usize)) -> impl Iterator<Item = (usize, usize)> 
 }
 
 /// The zone of the chunk of `run`, of its column `column`, with its nulls
-/// and bounds and those of each part of it.
+/// and bounds and those of each part of it, and its sum (RULES.md D4020).
 pub(super) fn zone_of<C: Column + ?Sized>(column: &C, run: Run) -> Zone {
     let held = rows_of(column, &run);
     let (bounds, nulls) = column.bounds(held);
+    let sum = column.sum(held);
     let parts = parts_in(held)
         .map(|part| {
             let (part_bounds, part_nulls) = column.bounds(part);
             Part { nulls: part_nulls, bounds: part_bounds, filter: None, imprint: None, sketch: None }
         })
         .collect();
-    Zone { run, nulls, bounds, parts, table: None, found: FrameNote::default() }
+    Zone { run, nulls, bounds, sum, parts, table: None, found: FrameNote::default() }
 }
 
 /// Writes a Bloom filter of each part of `zones`, of its column `column`,

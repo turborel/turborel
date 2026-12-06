@@ -78,6 +78,18 @@ pub trait Accumulator {
     fn update_rows(&mut self, rows: usize) -> Result<()> {
         (0..rows).try_for_each(|_| self.update(&Value::Null))
     }
+    /// \[DESIGN\] (RULES.md D4020) Takes in `values` values, none null,
+    /// whose sum, as `update` adds them, is `total`, as if it had been
+    /// given them. A group's summary gives SUM and AVG so the sum of its
+    /// column, none of its values read. By default it raises, as only those
+    /// two are given sums.
+    ///
+    /// # Errors
+    ///
+    /// As `update`, and by default SQLCODE -910.
+    fn update_summed(&mut self, _total: &Value, _values: usize) -> Result<()> {
+        fail(Code::Api, "[DESIGN] a set function given a sum that takes none")
+    }
     /// \[DESIGN\] Appends its state so far to `out`, as bytes `merge` takes
     /// in another accumulator of its function and result type (RULES.md
     /// D38, D53). A grouping past its work area then writes groups partly

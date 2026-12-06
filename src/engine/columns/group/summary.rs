@@ -1,10 +1,12 @@
 //! \[DESIGN\] What a table holds in memory of each of its frozen row
 //! groups (RULES.md D31). It holds the group's range of row ids, its rows,
 //! the columns its rows are sorted by, the columns it keeps Bloom filters
-//! of, the columns named for sketches, and of each column its nulls and
-//! its least and greatest values. So a scan passes over a group no
-//! condition may match without reading its header, which is read only as
-//! it is needed (`columns/cache.rs`).
+//! of, the columns named for sketches, and of each column its nulls, its
+//! least and greatest values and the sum of its exact numbers. So a scan
+//! passes over a group no condition may match without reading its header,
+//! which is read only as it is needed (`columns/cache.rs`), and a set
+//! function takes a group no change shadows from it alone (RULES.md
+//! D1181, D4020).
 
 use std::mem::size_of;
 
@@ -14,7 +16,7 @@ use crate::disk::pager::PageId;
 use crate::error::Result;
 use crate::spill::heap_bytes;
 use crate::storage::{Conjunct, Conjunction, RowId};
-use crate::value::Value;
+use crate::value::{Decimal, Value};
 
 /// \[DESIGN\] A frozen row group, as a table holds it in memory.
 #[derive(Debug, Clone)]
@@ -36,7 +38,8 @@ pub struct Summary {
     pub sketched: Vec<usize>,
     /// Whether it is of the hybrid layout (`Group::pax`).
     pub pax: bool,
-    /// Of each column, its nulls and its least and greatest values.
+    /// Of each column, its nulls, its least and greatest values and its
+    /// sum.
     pub columns: Vec<Overall>,
     /// The extent of a segment it is, if a load wrote it so (RULES.md
     /// D1146). If not, it is on pages of its table's file.
@@ -54,14 +57,35 @@ pub struct Placed {
     pub length: u64,
 }
 
-/// Of a column of a group, its nulls, and its least and greatest values
-/// that are not null, if any.
+/// Of a column of a group, its nulls, its least and greatest values that
+/// are not null, if any, and their sum.
 #[derive(Debug, Clone)]
 pub struct Overall {
     /// How many of its values are null.
     pub nulls: u32,
     /// Its least and greatest values that are not null, if any.
     pub bounds: Option<(Value, Value)>,
+    /// \[DESIGN\] (RULES.md D4020) The sum of its values that are not
+    /// null, if each is an exact number and 128 bits hold their sum. It is
+    /// a zero of no scale if every value is null, and is known then of
+    /// every type. None means not known, and the group is read to learn it.
+    pub sum: Option<Decimal>,
+}
+
+impl Overall {
+    /// Of a column whose chunks have `zones`, all of them, its nulls,
+    /// bounds and sum, the sum of its chunks' sums.
+    pub(super) fn of(zones: &[Zone]) -> Overall {
+        let ends: Vec<Value> = zones.iter().filter_map(|z| z.bounds.clone()).flat_map(|(least, greatest)| [least, greatest]).collect();
+        Overall { nulls: zones.iter().map(|z| z.nulls).fold(0, u32::saturating_add), bounds: bounds_of(&ends).0, sum: sum_of(zones) }
+    }
+}
+
+/// The sum of the sums of `zones`, those of no value not null passed over,
+/// added as `Column::sum` adds values. None if a chunk's is not known or
+/// 128 bits cannot hold it.
+fn sum_of(zones: &[Zone]) -> Option<Decimal> {
+    zones.iter().filter(|z| z.nulls < z.run.rows).try_fold(Decimal::new(0, 0), |sum, z| sum.wide_add(z.sum?))
 }
 
 impl Summary {
@@ -74,9 +98,7 @@ impl Summary {
     pub fn of(group: &Group, header: PageId) -> Result<Summary> {
         let mut columns = Vec::with_capacity(group.columns.len());
         for c in 0..group.columns.len() {
-            let zones = group.zones(c)?.unwrap_or_default();
-            let ends: Vec<Value> = zones.iter().filter_map(|z| z.bounds.clone()).flat_map(|(least, greatest)| [least, greatest]).collect();
-            columns.push(Overall { nulls: zones.iter().map(|z| z.nulls).fold(0, u32::saturating_add), bounds: bounds_of(&ends).0 });
+            columns.push(Overall::of(group.zones(c)?.unwrap_or_default()));
         }
         Ok(Summary {
             header,

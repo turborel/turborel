@@ -3,7 +3,7 @@
 
 use std::mem::size_of;
 
-use super::super::header::{HYBRID, LANED, TABLED};
+use super::super::header::{HYBRID, LANED, SUMMED, TABLED};
 use super::*;
 use crate::engine::columns::encoded::{DICTIONARY, FSST};
 use crate::engine::columns::fsst::Symbols;
@@ -32,11 +32,16 @@ fn pages_of(pool: &BufferPool, file: FileId, pax: bool) -> Pages<'_, Plain> {
     Pages { pax, imprints: false, ..plain_pages(pool, file, 1024) }
 }
 
-/// A group of `ROWS` rows of `line`, and the rows.
+/// A group of `ROWS` rows of `line`, and the rows. Its chunks' sums are
+/// taken out, so its header ends with its tables (RULES.md D4020).
 fn lines(pages: &Pages<'_, Plain>) -> (Group, Vec<Row>) {
     let all: Vec<Row> = (0..ROWS).map(line).collect();
     let ids: Vec<RowId> = (1..=u64::from(ROWS)).collect();
-    (Group::write(pages, &KINDS, (&ids, &all), (&[], &[], &[])).unwrap(), all)
+    let mut group = Group::write(pages, &KINDS, (&ids, &all), (&[], &[], &[])).unwrap();
+    for zone in group.columns.iter_mut().flatten().flatten() {
+        zone.sum = None;
+    }
+    (group, all)
 }
 
 /// The kind of each chunk of column `column` of `group`, and the byte
@@ -158,7 +163,7 @@ fn a_group_with_no_coded_chunk_holds_no_table_and_the_hybrid_layout_holds_them_t
         let plain = Group::write(&pages, &KINDS, (&ids, &few), (&[], &[], &[])).unwrap();
         assert!((0..3).all(|c| plain.table(c).is_none()), "pax {pax}");
         let bytes = header::encode(&plain, &KINDS).unwrap();
-        assert_eq!(bytes[LAYOUT], if pax { HYBRID } else { LANED }, "no table follows");
+        assert_eq!(bytes[LAYOUT], if pax { HYBRID | SUMMED } else { LANED | SUMMED }, "no table follows, the key's sums do");
         assert_eq!(header::encode(&untabled(&plain), &KINDS).unwrap(), bytes, "nothing of tables in it");
         assert_eq!(read_rows(&read(&pages, plain.header[0], &KINDS, None).unwrap(), &pages).unwrap(), shown(&few));
         let (group, all) = lines(&pages);
@@ -214,7 +219,8 @@ fn a_header_whose_tables_are_cut_or_damaged_is_refused() {
         read_back(&bad).map_err(|e| e.code)
     };
     assert_eq!(damaged(LAYOUT, 0), Err(Code::Corrupt), "tables there, none said");
-    assert_eq!(damaged(LAYOUT, bytes[LAYOUT] | 8), Err(Code::Corrupt), "a bit of no section");
+    assert_eq!(damaged(LAYOUT, bytes[LAYOUT] | (SUMMED << 1_u32)), Err(Code::Corrupt), "a bit of no section");
+    assert_eq!(damaged(LAYOUT, bytes[LAYOUT] | SUMMED), Err(Code::Corrupt), "sums said, none there");
     assert_eq!(damaged(LAYOUT, HYBRID | LANED | TABLED), Err(Code::Corrupt), "a hybrid said to have lanes");
     assert_eq!(damaged(section + 4, 3), Err(Code::Corrupt), "a table of a column it has not");
     assert_eq!(damaged(section + 12, bytes[section + 12] - 1), Err(Code::Corrupt), "a table of fewer symbols than its bytes");

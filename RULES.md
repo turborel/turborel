@@ -796,6 +796,7 @@ as the core of its verification approach (§8).
 | D1175 | A column's texts are judged UTF-8 by the database's kernels, on AVX2 32 bytes a step |
 | D1180 | A bare COUNT(*) of a table that holds groups adds its groups' rows from its directory and reads only the tree |
 | D1181 | MIN and MAX of a table that holds groups take each group no entry shadows from its summary |
+| D4020 | A group's summary keeps the sum of each column of exact numbers, and SUM, AVG and COUNT of a column take each group no entry shadows from it |
 | D1183 | A collation of NO PAD that orders strings as their octets do is compared in place, no sort key made |
 | D1184 | A DISTINCT set function's pair of groupings under a collation of octets runs as one part |
 | D1185 | A sort by a column under a collation of NO PAD by octets reads the column in place, its key marked to order by octets |
@@ -24535,10 +24536,84 @@ functions order them. A bare COUNT(*) stays D1180's. EXPLAIN adds the
 line `-- summarized by storage: <table>`, and the planner keeps the
 aggregation whole, as D351 keeps a count.
 
-Two other ways are rejected. COUNT of a column from a group's rows less
-its nulls would need an accumulator that takes counts, not values.
-Keeping a group's bounds exact as its rows are deleted would have to be
-written by every delete of a frozen row.
+D4020 adds COUNT, SUM and AVG of a column, a group's rows less its
+nulls fed to COUNT as counts of rows. Keeping a group's bounds exact as
+its rows are deleted is rejected, as it would have to be written by
+every delete of a frozen row.
+
+#### D4020. A group's summary keeps the sum of each column of exact numbers, and SUM, AVG and COUNT of a column take each group no entry shadows from it
+
+A group of frozen rows never changes once written, so whatever is known
+of its values when it is written stays true of it. Moerkotte ("Small
+Materialized Aggregates. A Light Weight Index Structure for Data
+Warehousing", VLDB 1998) keeps of each bucket of a table such a small
+aggregate, its count, sum, least and greatest values, and answers an
+aggregation over many buckets from them, reading only the buckets a
+query cannot take whole. D1181 took MIN and MAX so. This takes SUM, AVG
+and COUNT of a column so too.
+
+Each chunk of a group keeps the sum of its values that are not null, if
+each is an exact number and 128 bits hold their sum, at the column's
+scale (`Zone::sum`). It is made where the chunk's zone is made, of the
+values or records the chunk is written of (`zones.rs`, `column.rs`), and
+records of exact numbers are summed as their integer units, none
+decoded. Every way a group is written, a freeze, a rewrite, a load
+straight to groups, an extent of a segment, and the hybrid layout,
+makes its zones there, so none can keep a sum
+that is not its values'. A group's header ends with its chunks' sums,
+said by a bit of its layout byte, so a group read back from its header,
+as a load is redone from its log, has them as written. The group's
+summary keeps, of each column, the sum of its chunks' sums, and the
+directory writes it beside the column's nulls and bounds. A chunk or a
+summary whose sum passes what 128 bits hold keeps none, and is read.
+These change the group's header and the directory in place, both of
+format 1.
+
+`TableStorage::summarized` gives each group no entry of the tree shadows
+whole, as D1181 does, and with it the sum of each column asked for. A
+group that knows no sum of a column of exact numbers asked for is read
+by batch with the shadowed ones, so a group given whole knows its sums.
+The snapshot and the shadow bits decide what is whole exactly as for
+MIN and MAX, so a reader sees by the sums what its scan sees, its own
+changes, others' uncommitted ones and later commits included.
+
+The executor feeds a group given whole to an aggregation of one group,
+over a bare scan, whose set functions are COUNT(*), and MIN, MAX,
+COUNT, SUM and AVG of a column (`exec/batch/count.rs`). COUNT takes the
+group's rows less the column's nulls. SUM and AVG take the column's sum
+and its values' number at once (`Accumulator::update_summed`), so their
+states are those the values would leave. A group with no value not
+null gives them nothing, so a SUM of no value stays null. SUM(x + c)
+reads SUM(x) and COUNT(x) once D1216 has shared it, so it is answered
+so too.
+
+SUM and AVG are fed so only of a column of exact numbers whose declared
+type keeps every sum of it within an exact number's digits (D1060). SUM
+keeps its total in 128 bits and judges it once, as it finishes (D15). A
+total of such a column never passes 128 bits on the way, in any order,
+so the sum taken a group at a time is the one the scan's rows make, and
+neither raises. Of any other exact column, a NUMERIC(38) for one, the
+order the rows come in decides whether a total on the way passes 128
+bits, so such a SUM is left to the scan and raises as it does. A
+decimal's sum is exact at its declared scale, so its result is the
+scan's to the digit.
+
+Approximate numbers are left out. A sum of floating point numbers rounds
+at each addition, so its bits depend on the order its values are added
+in. A group's sum added to others' would round where the scan's rows do
+not, and the answer could differ from the scan's in its last bits.
+DECFLOAT rounds too, and intervals and other types are summed by no
+such rule, so they are left out alike.
+
+EXPLAIN adds the line `-- summarized by storage: <table>` as D1181
+does, and the planner keeps the aggregation whole. A sum is general
+metadata of each group, kept as its bounds are. Nothing recognizes a
+query or its data, and nothing of a result is kept.
+
+Two other ways are rejected. Keeping each group's sums in memory only,
+made again as a table opens, would read every group's values at each
+start. Keeping them of each part of a chunk, as zones keep bounds, would
+answer nothing more, as a part is never taken whole without its chunk.
 
 #### D1183. A collation of NO PAD that orders strings as their octets do is compared in place, no sort key made
 

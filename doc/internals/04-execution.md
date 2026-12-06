@@ -312,8 +312,8 @@ their scans decode, skip, cut and count.
   tells its scan the bound of its first key, so groups past it are not
   read (D379, D1241).
 - A bare count is summed from the row store's settled zones or the
-  column store's directory, and MIN and MAX come from groups' summaries
-  (D351, D1181).
+  column store's directory, and MIN, MAX, COUNT, SUM and AVG come from
+  groups' summaries (D351, D1181, D4020).
 - A frozen row fetched by id reads a page per column (D31).
 
 A plug-in engine's table gets the defaults of the `TableStorage`
@@ -366,8 +366,8 @@ statement that ends takes its progress with it.
   D79, D104, D145, D152, D290 to D299, D350 to D352, D354, D355,
   D360 to D362, D364, D369, D376, D378, D379, D389, D460, D570, D600,
   D620, D621, D665, D683, D699, D752, D841, D1072, D1181, D1241, D1246,
-  D1267, D1294, D1486, D1520, D1565 to D1569, D2545 and D2640 to
-  D2645, and the rules R-CF-6, R-ERR-1, R-SAFE-1 and R-TEST-10.
+  D1267, D1294, D1486, D1520, D1565 to D1569, D2545, D2640 to D2645
+  and D4020, and the rules R-CF-6, R-ERR-1, R-SAFE-1 and R-TEST-10.
 - The contracts `TableStorage`, `Spill` and `Kernels`.
 - The modules `src/exec`, `src/spill`, `src/kernels`, `src/threads`,
   `src/storage` and `simd/`.

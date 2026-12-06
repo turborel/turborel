@@ -127,8 +127,8 @@ fn pieces(table: &Arc<RowTable>, tx: TxId) -> (u64, Vec<String>, usize) {
         match piece.unwrap() {
             crate::storage::Piece::Whole { rows, columns } => {
                 whole = whole.checked_add(rows).unwrap();
-                let (nulls, b) = &columns[0];
-                bounds.push(format!("{nulls} {}", b.as_ref().map_or("none".to_owned(), |(l, g)| format!("{l}..{g}"))));
+                let column = &columns[0];
+                bounds.push(format!("{} {}", column.nulls, column.bounds.as_ref().map_or("none".to_owned(), |(l, g)| format!("{l}..{g}"))));
             }
             crate::storage::Piece::Batch(batch) => batched = batched.checked_add(batch.rows).unwrap(),
         }

@@ -207,9 +207,9 @@ pub trait TableStorage: Send + Sync {
     fn count(self: Arc<Self>, _tx: TxId) -> Option<Counts> {
         None
     }
-    /// \[DESIGN\] (RULES.md D1181) The rows `scan_batches` gives `tx` of `columns` with no conditions. Rows it holds whole come as
-    /// their summaries (`Piece::Whole`) and the rest by batch. They are read once asked for, and the read is noted as the scan's.
-    /// The default gives none.
+    /// \[DESIGN\] (RULES.md D1181, D4020) The rows `scan_batches` gives `tx` of `columns` with no conditions. Rows it holds whole
+    /// come as their summaries (`Piece::Whole`), the sum known of each column of exact numbers, and the rest by batch. They are
+    /// read once asked for, and the read is noted as the scan's. The default gives none.
     fn summarized(self: Arc<Self>, _tx: TxId, _columns: &[usize]) -> Option<Pieces> {
         None
     }

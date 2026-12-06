@@ -382,6 +382,7 @@ pub(super) fn zone_of(fields: &Fields<'_>) -> group::Zone {
         run,
         nulls: 0,
         bounds: None,
+        sum: None,
         parts: Vec::new(),
         table: fields.coded_by(),
         found: crate::disk::buffer::FrameNote::default(),

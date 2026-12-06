@@ -175,6 +175,11 @@ impl Accumulator for SumAcc {
         }
         Ok(())
     }
+    /// The sum added as one value. Exact sums are exact, so the total is
+    /// the one `update` makes of the values themselves.
+    fn update_summed(&mut self, total: &Value, _values: usize) -> Result<()> {
+        self.update(total)
+    }
     /// \[DESIGN\] (RULES.md D53) Of an exact or interval result the state is
     /// the total so far, unjudged, as the value codec writes it, and null of
     /// none. There is none of an approximate or a DECFLOAT result, because
@@ -301,6 +306,11 @@ impl Accumulator for AvgAcc {
     fn update_floats(&mut self, floats: &Floats, rows: Option<&[u32]>) -> Result<()> {
         self.count = self.count.saturating_add(i128::try_from(floats::count(floats, rows)).unwrap_or(i128::MAX));
         self.sum.update_floats(floats, rows)
+    }
+    /// `values` counted and `total` added to the sum, as `SumAcc` adds it.
+    fn update_summed(&mut self, total: &Value, values: usize) -> Result<()> {
+        self.count = self.count.saturating_add(i128::try_from(values).unwrap_or(i128::MAX));
+        self.sum.update_summed(total, values)
     }
     /// \[DESIGN\] (RULES.md D53) Its count, 16 bytes, then its sum's state.
     /// None if its sum has none.

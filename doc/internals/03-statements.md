@@ -363,8 +363,9 @@ plan differently only because their `TableStorage` answers differently
   being read a page per column, so index paths lose sooner.
 - A column table kept in an order gives its rows in it, and a sort may
   be dropped (D550).
-- A bare count, and MIN and MAX of a column table, are answered from
-  what storage keeps, and EXPLAIN says so (D351, D1181).
+- A bare count, and MIN, MAX, COUNT, SUM and AVG of a column table, are
+  answered from what storage keeps, and EXPLAIN says so (D351, D1181,
+  D4020).
 - A scan of a column table read by batch stays on one thread, since it
   outruns workers that make rows, while a grouping, a join or a top-N
   over it runs in parallel (D291, D358, D1241).
@@ -413,7 +414,7 @@ few executions and then not at all.
   D381, D382, D384, D385, D386, D404, D473, D540 to D542, D550, D580,
   D640, D641, D651, D665, D666, D675, D752, D790, D1086, D1089, D1092,
   D1093, D1112, D1158, D1181, D1201, D1241, D1305, D1306, D1473, D2840,
-  D3200 to D3202, and
+  D3200 to D3202, D4020, and
   the rules R-CF-6 and R-ERR-4.
 - The contracts `Rule`, `TableStorage`, `Statistics`, `Index`,
   `IndexMethod` and `Catalog`.

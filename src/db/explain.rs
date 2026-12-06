@@ -158,7 +158,7 @@ fn shown(c: &Compiled) -> String {
 
 /// \[DESIGN\] `text`, a plan, with a line naming the table whose rows the
 /// bare COUNT(*) of `physical` counts by its storage, or whose summaries
-/// answer its MIN and MAX, if one does (RULES.md D351, D1181,
+/// answer its set functions, if one does (RULES.md D351, D1181, D4020,
 /// `exec/batch/count.rs`).
 fn with_count(st: &State, physical: &Plan, text: String) -> String {
     if let Some(table) = crate::exec::storage_counted(physical, st) {

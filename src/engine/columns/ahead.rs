@@ -75,6 +75,7 @@ mod tests {
             run: Run::whole(first, rows, PageId(page)),
             nulls: 0,
             bounds: None,
+            sum: None,
             parts: Vec::new(),
             table: None,
             found: FrameNote::default(),

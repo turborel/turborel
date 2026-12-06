@@ -14,7 +14,7 @@ use std::borrow::Cow;
 use std::cmp::Ordering;
 
 use crate::storage::lanes::Records;
-use crate::value::{DataType, Value, compare};
+use crate::value::{DataType, Decimal, Value, compare};
 
 /// Bytes of a narrow exact number's units, and of an instant.
 const NARROW: usize = 8;
@@ -39,6 +39,28 @@ pub trait Column {
     fn bounds(&self, (from, to): (usize, usize)) -> (Option<(Value, Value)>, u32) {
         bounds_by(self, (from, to))
     }
+
+    /// \[DESIGN\] (RULES.md D4020) The sum of those from `from` to `to`
+    /// that are not null, if each is an exact number and 128 bits hold
+    /// their sum. None if none is not null.
+    fn sum(&self, (from, to): (usize, usize)) -> Option<Decimal> {
+        sum_by(self, (from, to))
+    }
+}
+
+/// As `Column::sum`, each value added as SUM adds two exact numbers on its
+/// way, at the greater of their scales (`Decimal::wide_add`).
+fn sum_by<C: Column + ?Sized>(column: &C, (from, to): (usize, usize)) -> Option<Decimal> {
+    let mut sum: Option<Decimal> = None;
+    for n in from..to.min(column.len()) {
+        let v = column.value(n);
+        if v.is_null() {
+            continue;
+        }
+        let Value::Exact(d) = v.as_ref() else { return None };
+        sum = Some(sum.map_or(Some(*d), |s| s.wide_add(*d))?);
+    }
+    sum
 }
 
 /// As `Column::bounds`, each value compared as `compare` does. A value is
@@ -211,5 +233,19 @@ impl Column for Decoded<'_> {
 
     fn bounds(&self, (from, to): (usize, usize)) -> (Option<(Value, Value)>, u32) {
         self.ordinal.and_then(|o| self.ordered_bounds(o, (from, to))).unwrap_or_else(|| bounds_by(self, (from, to)))
+    }
+
+    /// Of exact numbers, their units summed as integers at the column's
+    /// scale, none decoded, a record not of the ordinal's width a null as
+    /// in `ordered_bounds`. Of other types, as `Column::sum`.
+    fn sum(&self, (from, to): (usize, usize)) -> Option<Decimal> {
+        let (Some(ordinal), DataType::Exact { scale, .. }) = (self.ordinal, self.t) else { return sum_by(self, (from, to)) };
+        let mut sum: Option<i128> = None;
+        for n in from..to.min(self.records.len()) {
+            if let Some(k) = self.records.record(n).and_then(|r| ordinal.read(r)) {
+                sum = Some(sum.map_or(Some(k), |s| s.checked_add(k))?);
+            }
+        }
+        sum.map(|units| Decimal::new(units, *scale))
     }
 }

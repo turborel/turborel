@@ -1,7 +1,11 @@
 //! \[DESIGN\] A frozen row group's header, written and read back as
 //! `group.rs` describes it.
 
+mod sums;
+
 use std::sync::Arc;
+
+use sums::{put_sum, put_sums, summed_bit};
 
 use super::super::fsst::Symbols;
 use super::super::sketch::Edges;
@@ -84,6 +88,7 @@ pub(super) fn encode(group: &Group, types: &[DataType]) -> Result<Vec<u8>> {
     }
     put_lanes(&mut out, group)?;
     put_tables(&mut out, group)?;
+    put_sums(&mut out, group)?;
     Ok(out)
 }
 
@@ -122,6 +127,10 @@ pub(super) const LANED: u8 = 2;
 /// header that holds none has neither the bit nor the section. One cut
 /// before them is refused, because its layout says they follow.
 pub(super) const TABLED: u8 = 4;
+/// \[DESIGN\] (RULES.md D4020) The bit of a header's layout byte set if
+/// the sums of chunks of exact numbers end the header, after its tables of
+/// symbols if it has any (`header/sums.rs`).
+pub(super) const SUMMED: u8 = 8;
 
 /// Whether `group` has a lengths lane of any column.
 fn laned(group: &Group) -> bool {
@@ -141,7 +150,8 @@ fn layout_of(group: &Group) -> u8 {
         (false, true) => LANED,
         (false, false) => 0,
     };
-    if tables_of(group).is_empty() { shape } else { shape | TABLED }
+    let tabled = if tables_of(group).is_empty() { shape } else { shape | TABLED };
+    tabled | summed_bit(group)
 }
 
 /// \[DESIGN\] (RULES.md D1319) Appends the lengths lanes of `group`, if
@@ -273,16 +283,17 @@ impl<'a> Reader<'a> {
     /// A group's layout as its header holds it, by its bits. They say
     /// whether it is the hybrid, whether lengths lanes follow its sketches
     /// (RULES.md D1319), and whether tables of symbols end the header
-    /// (RULES.md D1342). A bit this reader knows no section of is refused,
+    /// (RULES.md D1342), and whether sums follow those (RULES.md D4020). A
+    /// bit this reader knows no section of is refused,
     /// never passed over, because the bytes of its section would be read
     /// as another's. A hybrid group said to have lanes is refused too,
     /// because none is written so.
-    fn header_layout(&mut self) -> Result<(bool, bool, bool)> {
+    fn header_layout(&mut self) -> Result<(bool, bool, bool, bool)> {
         let byte = self.byte()?;
-        if byte & !(HYBRID | LANED | TABLED) != 0 || byte & (HYBRID | LANED) == HYBRID | LANED {
+        if byte & !(HYBRID | LANED | TABLED | SUMMED) != 0 || byte & (HYBRID | LANED) == HYBRID | LANED {
             return Err(corrupt("its layout is of another format"));
         }
-        Ok((byte & HYBRID != 0, byte & LANED != 0, byte & TABLED != 0))
+        Ok((byte & HYBRID != 0, byte & LANED != 0, byte & TABLED != 0, byte & SUMMED != 0))
     }
 
     /// \[DESIGN\] (RULES.md D1342) The tables of symbols a header ends
@@ -363,7 +374,7 @@ impl<'a> Reader<'a> {
         let nulls = self.u32()?;
         let bounds = self.bounds(t)?;
         let parts = (0..self.count()?).map(|_| self.part(t)).collect::<Result<Vec<_>>>()?;
-        Ok(Zone { run, nulls, bounds, parts, table: None, found: FrameNote::default() })
+        Ok(Zone { run, nulls, bounds, sum: None, parts, table: None, found: FrameNote::default() })
     }
 
     /// Passes over a bound, its value not decoded.
@@ -445,7 +456,7 @@ pub fn read<S: Seal>(pages: &Pages<'_, S>, first: PageId, types: &[DataType], wa
     }
     let (first_id, last, rows) = (r.u64()?, r.u64()?, r.u32()?);
     let order = r.places()?;
-    let (pax, with_lanes, with_tables) = r.header_layout()?;
+    let (pax, with_lanes, with_tables, with_sums) = r.header_layout()?;
     let ids = (0..r.count()?).map(|_| r.run()).collect::<Result<Vec<_>>>()?;
     let by_id = (0..r.count()?).map(|_| r.run()).collect::<Result<Vec<_>>>()?;
     let keys = r.keys(if by_id.is_empty() { ids.len() } else { by_id.len() })?;
@@ -466,6 +477,7 @@ pub fn read<S: Seal>(pages: &Pages<'_, S>, first: PageId, types: &[DataType], wa
     let sketches = types.iter().map(|t| r.sketch(t)).collect::<Result<Vec<_>>>()?;
     let lanes = r.lanes(types.len(), wanted, with_lanes)?;
     r.tables(&mut columns, with_tables)?;
+    r.sums(&mut columns, with_sums)?;
     if !r.0.is_empty() {
         return Err(corrupt("its header has bytes past its end"));
     }
@@ -481,7 +493,8 @@ pub fn read<S: Seal>(pages: &Pages<'_, S>, first: PageId, types: &[DataType], wa
 ///           length u64 | first id u64 | last id u64 | rows u32 |
 ///           order u32 | each: column u32 | blooms u32 | each: column u32 |
 ///           sketched u32 | each: column u32 | layout u8 (1 of the hybrid) |
-///           columns u32 | each: nulls u32 | bounds u8 | least | greatest
+///           columns u32 | each: nulls u32 | bounds u8 | least | greatest |
+///           sum u8 (1 if known) | units i128 | scale u32
 /// ```
 ///
 /// # Errors
@@ -506,6 +519,7 @@ pub fn put_summary(out: &mut Vec<u8>, summary: &Summary, types: &[DataType]) -> 
     for (overall, t) in summary.columns.iter().zip(types) {
         put_u32(out, overall.nulls);
         put_bounds(out, overall.bounds.as_ref(), t)?;
+        put_sum(out, overall.sum);
     }
     Ok(())
 }
@@ -528,7 +542,8 @@ pub fn read_summaries(bytes: &[u8], types: &[DataType]) -> Result<Vec<Summary>> 
         if r.count()? != types.len() {
             return Err(corrupt("its summary's columns are not its table's"));
         }
-        let columns = types.iter().map(|t| Ok(Overall { nulls: r.u32()?, bounds: r.bounds(t)? })).collect::<Result<Vec<_>>>()?;
+        let columns =
+            types.iter().map(|t| Ok(Overall { nulls: r.u32()?, bounds: r.bounds(t)?, sum: r.sum()? })).collect::<Result<Vec<_>>>()?;
         out.push(Summary { header, first, last, rows, order, blooms, sketched, pax, columns, extent });
     }
     Ok(out)

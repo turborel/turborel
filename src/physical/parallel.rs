@@ -197,9 +197,9 @@ fn whole_first(plan: &Plan, depth: usize) -> bool {
 
 /// Marks the parts of `plan`, `depth` below the root.
 fn walk(asked: Asked<'_>, plan: &mut Plan, depth: usize) {
-    // A bare COUNT(*) its table's storage counts, or MIN and MAX its
+    // A bare COUNT(*) its table's storage counts, or set functions its
     // summaries answer, faster than any split, stays whole (RULES.md D351,
-    // D1181).
+    // D1181, D4020).
     if depth >= MAX_DEPTH
         || crate::exec::storage_counted(plan, asked.db).or_else(|| crate::exec::storage_summarized(plan, asked.db)).is_some()
     {

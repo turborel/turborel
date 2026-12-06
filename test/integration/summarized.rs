@@ -84,9 +84,10 @@ fn min_and_max_by_summaries_are_the_scans() {
     alike(&other, BOUNDED, "maintained");
 }
 
-/// Verifies: [EXTENSION] [DESIGN] RULES.md D1181. EXPLAIN notes the table
-/// whose summaries answer MIN and MAX, never split in parallel; of a text
-/// column, a filter, a grouping, or a SUM beside them, it notes none, and
+/// Verifies: [EXTENSION] [DESIGN] RULES.md D1181, D4020. EXPLAIN notes
+/// the table whose summaries answer MIN and MAX, never split in parallel,
+/// and with them SUM and COUNT of a column; of a text column, a filter, a
+/// grouping, or a SUM of an expression beside them, it notes none, and
 /// those still answer as a scan does.
 #[test]
 fn explain_notes_min_and_max_by_summaries() {
@@ -96,16 +97,19 @@ fn explain_notes_min_and_max_by_summaries() {
     db.set_setting("EXECUTOR.WORKERS", &Value::Exact(Decimal::new(4, 0))).unwrap();
     a.run("SET EXECUTOR.PARALLEL_MIN_ROWS = 1").unwrap();
     a.run("SET EXECUTOR.MORSEL_ROWS = 100").unwrap();
-    assert!(plan("SELECT SUM(K) FROM {t}").contains("Parallel"), "a sum is split");
+    assert!(plan("SELECT SUM(K * G) FROM {t}").contains("Parallel"), "a sum of an expression is split");
     let noted = plan(BOUNDED);
     assert!(noted.contains("-- summarized by storage: A.C") && !noted.contains("Parallel"), "{noted}");
     assert!(plan("SELECT MIN(K) FROM {t}").contains("-- summarized by storage: A.C"));
+    for query in ["SELECT MIN(K), SUM(N) FROM {t}", "SELECT COUNT(N), MAX(K) FROM {t}"] {
+        assert!(plan(query).contains("-- summarized by storage: A.C"), "{query}");
+        alike(&a, query, "by the sums");
+    }
     for query in [
         "SELECT MIN(S), MAX(K) FROM {t}",
         "SELECT MIN(K) FROM {t} WHERE G = 3",
         "SELECT G, MIN(K) FROM {t} GROUP BY G",
-        "SELECT MIN(K), SUM(N) FROM {t}",
-        "SELECT COUNT(N), MAX(K) FROM {t}",
+        "SELECT MIN(K), SUM(N * G) FROM {t}",
     ] {
         assert!(!plan(query).contains("summarized by storage"), "{query}");
         alike(&a, query, "left to the scan");

@@ -17,6 +17,7 @@ use crate::value::{CompOp, Decimal, Spelled};
 mod bytes;
 mod lanes;
 mod records;
+mod summed;
 mod tabled;
 mod truncated;
 mod wanted;

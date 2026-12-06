@@ -161,22 +161,36 @@ pub type Rows = Box<dyn Iterator<Item = Result<(RowId, Row)>> + Send>;
 /// (`TableStorage::count`), read as they are pulled.
 pub type Counts = Box<dyn Iterator<Item = Result<u64>> + Send>;
 
-/// \[DESIGN\] (RULES.md D1181) A part of a table's rows as
+/// \[DESIGN\] (RULES.md D1181, D4020) A part of a table's rows as
 /// `TableStorage::summarized` gives it. It is either rows whole or a batch
 /// of rows of the columns asked for. Of rows whole, only how many there are
-/// is given, and of each column asked for its nulls and its least and
-/// greatest values that are not null, as the column's type compares them.
+/// is given, and of each column asked for its nulls, its least and
+/// greatest values that are not null, as the column's type compares them,
+/// and their sum.
 pub enum Piece {
     /// Rows given whole.
     Whole {
         /// How many there are.
         rows: u64,
-        /// Of each column asked for, its nulls and its least and greatest
-        /// values, if any is not null.
-        columns: Vec<(u64, Option<(Value, Value)>)>,
+        /// Of each column asked for, what it is of them.
+        columns: Vec<Summarized>,
     },
     /// Rows given as a batch.
     Batch(Batch),
+}
+
+/// \[DESIGN\] (RULES.md D1181, D4020) Of a column of rows given whole
+/// (`Piece::Whole`), what is known of its values with none of them read.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Summarized {
+    /// How many are null.
+    pub nulls: u64,
+    /// The least and greatest that are not null, if any is not.
+    pub bounds: Option<(Value, Value)>,
+    /// The sum of those not null, exact as SUM adds them, if each is an
+    /// exact number and the storage knows it. Of a column whose values are
+    /// all null it is a zero, of any scale.
+    pub sum: Option<Decimal>,
 }
 
 /// \[DESIGN\] The parts of a table's rows `TableStorage::summarized` gives,

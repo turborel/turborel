@@ -220,8 +220,9 @@ pub(super) fn aggregated(plan: Plan, db: &Db, tx: TxId) -> super::RowIter {
     if let Some(row) = count::counted_table(&read, &input).and_then(|table| count::counted(table, &aggs, db, tx)) {
         return Box::new(std::iter::once(row));
     }
-    // MIN and MAX of whole groups by their summaries (`count.rs`).
-    if let Some(row) = count::bounded_table(&read, &aggs, &input).and_then(|table| count::bounded(table, (&read, &aggs), db, tx)) {
+    // MIN, MAX, COUNT, SUM and AVG of whole groups by their summaries (`count.rs`).
+    let state: &State = db;
+    if let Some(row) = count::bounded_table(&read, &aggs, (&input, state)).and_then(|table| count::bounded(table, (&read, &aggs), db, tx)) {
         return Box::new(std::iter::once(row));
     }
     // A column it takes only the octet length of is asked of its scan measured (RULES.md D1267).

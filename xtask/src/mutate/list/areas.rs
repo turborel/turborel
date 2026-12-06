@@ -55,6 +55,7 @@ mod outside_bounds;
 mod pinned_users;
 mod row_hints;
 mod storage_bounds;
+mod summed_groups;
 mod write_costs;
 // The measures of codes' mutations, beside the areas as `list.rs` holds no more modules.
 #[path = "vector_codes.rs"]
@@ -459,7 +460,7 @@ fn plugins() -> [&'static [Mutation]; 15] {
 
 /// The last areas, in order, from graph compatibility's to those of
 /// RULES.md D330 to D336.
-fn last() -> [&'static [Mutation]; 48] {
+fn last() -> [&'static [Mutation]; 49] {
     [
         &super::graph_compat::GRAPH_COMPAT,
         &super::near::NEAR,
@@ -509,5 +510,6 @@ fn last() -> [&'static [Mutation]; 48] {
         &super::client::CLIENT,
         &joins::JOINS,
         &super::std_gaps::STD_GAPS,
+        &summed_groups::SUMMED_GROUPS,
     ]
 }

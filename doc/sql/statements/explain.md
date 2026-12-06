@@ -73,12 +73,17 @@ plan then ends with a line `-- counted by storage:` naming the table. A
 COUNT of a column declared NOT NULL, or of a literal that is not null,
 counts rows as COUNT(*) does, and is answered the same way.
 
-A query of only MIN, MAX and COUNT(*) of a table of the column store,
-with no WHERE clause or grouping, takes each column's least and greatest
-values of each frozen group from the group's summary, held in memory,
-and reads only the groups changed since they were frozen and the rows
-not yet frozen. MIN and MAX are taken so of numbers of exact type and of
-dates and times. The plan then ends with a line `-- summarized by
+A query of only COUNT(*), MIN, MAX, COUNT, SUM and AVG of a table of
+the column store, with no WHERE clause or grouping, takes each column's
+least and greatest values, nulls and sum of each frozen group from the
+group's summary, held in memory, and reads only the groups changed since
+they were frozen and the rows not yet frozen. MIN and MAX are taken so
+of numbers of exact type and of dates and times. SUM and AVG are taken
+so of integers and decimals whose declared precision keeps every sum of
+them within 38 digits, such as SMALLINT, INTEGER, BIGINT and
+DECIMAL(18), so the answer and any error are the scan's. A SUM of a
+column and a constant, as SUM(X + 1), is taken so once it is read as
+SUM(X) and COUNT(X). The plan then ends with a line `-- summarized by
 storage:` naming the table. A query with EXECUTOR.BATCHES OFF reads
 every row and has neither line.
 

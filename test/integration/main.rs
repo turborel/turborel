@@ -488,6 +488,7 @@ mod structured_values;
 mod subqueries;
 mod subquery_plans;
 mod summarized;
+mod summed;
 mod sums;
 mod syntax_states;
 mod system_tables;

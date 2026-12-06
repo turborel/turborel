@@ -161,8 +161,11 @@ committed before every snapshot, the maintenance thread freezes them
 into an immutable group, each column's values in chunks of their own,
 and takes their entries out of the tree (D31). It takes them out only
 once no reader still holds the directory from before the group, so no
-reader misses a row. The directory holds a summary of each group, and a
-table opened reads it only as a statement first needs it, or as the
+reader misses a row. The directory holds a summary of each group, its
+rows and of each column its nulls, bounds and sum, as small materialized
+aggregates do (Moerkotte 1998), and a set function takes a group no
+change shadows from it alone (D1181, D4020). A table opened reads it
+only as a statement first needs it, or as the
 maintenance job reads it soon after the open, so a start does not read
 more the more groups there are. Recovery reads it before it settles the
 groups of loads a crash left open, unless its first page says it holds
@@ -550,9 +553,9 @@ id changes. A load adds the entries of its new rows, a group at a time
 - Decisions D15, D19, D25, D27, D29, D30, D31, D34, D35, D36, D38, D39,
   D49, D55, D72, D79, D85, D86, D87, D91, D93, D94, D95, D99, D100,
   D106, D134, D138, D141, D149, D150, D224, D226, D227, D290, D443,
-  D500, D532, D533, D1092, D1142, D1146, D1147, D1158, D1235, D1520
-  to D1529, D1565 to D1570, D1572 to D1578, D1580 to D1582, D3200 and
-  D3202 in RULES.md,
+  D500, D532, D533, D1092, D1142, D1146, D1147, D1158, D1181, D1235,
+  D1520 to D1529, D1565 to D1570, D1572 to D1578, D1580 to D1582,
+  D3200, D3202 and D4020 in RULES.md,
   and rule R-ERR-4.
 - The contracts `StorageEngine`, `TableStorage`, `IndexMethod` and
   `Index`.

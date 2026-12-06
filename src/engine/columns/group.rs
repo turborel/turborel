@@ -79,7 +79,7 @@ use crate::disk::buffer::{BufferPool, FileId, FrameNote};
 use crate::disk::pager::PageId;
 use crate::error::{Code, Result, SqlError};
 use crate::storage::RowId;
-use crate::value::{DataType, Value};
+use crate::value::{DataType, Decimal, Value};
 
 /// The format of a group's header.
 const GROUP_FORMAT: u8 = 1;
@@ -290,6 +290,10 @@ pub struct Zone {
     pub nulls: u32,
     /// Its least and greatest values that are not null, if any.
     pub bounds: Option<(Value, Value)>,
+    /// \[DESIGN\] (RULES.md D4020) The sum of its values that are not
+    /// null, if each is an exact number and 128 bits hold their sum. None
+    /// of a chunk with no value that is not null.
+    pub sum: Option<Decimal>,
     /// What a scan may skip each `PART_ROWS` of its rows by, in order, the
     /// last part fewer. A chunk compressed holds many more rows than a scan
     /// should skip at once.
