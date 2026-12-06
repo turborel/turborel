@@ -13,6 +13,7 @@ use crate::common::{Scratch, after_crash, number, rows, small_pool, sorted};
 use crate::faults::{FaultyFs, Op, Rule};
 
 mod crash_loop;
+mod period;
 
 /// Rows of the table each run starts with.
 const ROWS: u32 = 400;

@@ -17,7 +17,7 @@ pub const CHECKPOINT_PERIOD: [Mutation; 3] = [
         file: "src/db/checkpoint/due.rs",
         original: "    if period_ms <= 0 || !logged() {",
         replacement: "    if true {",
-        integration: &["checkpoint_period::a_checkpoint_comes_due_by_time"],
+        integration: &["checkpoint_phases::period::a_checkpoint_comes_due_by_time"],
         unit: &[BOUND],
     },
     Mutation {
@@ -27,7 +27,7 @@ pub const CHECKPOINT_PERIOD: [Mutation; 3] = [
         file: "src/db/checkpoint/due.rs",
         original: "    if period_ms <= 0 || !logged() {",
         replacement: "    if period_ms <= 0 {",
-        integration: &["checkpoint_period::a_still_database_takes_its_checkpoint_by_time"],
+        integration: &["checkpoint_phases::period::a_still_database_takes_its_checkpoint_by_time"],
         unit: &[BOUND],
     },
     Mutation {
@@ -37,7 +37,7 @@ pub const CHECKPOINT_PERIOD: [Mutation; 3] = [
         file: "src/db/checkpoint/due.rs",
         original: "            self.request_checkpoint_after(left);",
         replacement: "            let _ = left;",
-        integration: &["checkpoint_period::a_still_database_takes_its_checkpoint_by_time"],
+        integration: &["checkpoint_phases::period::a_still_database_takes_its_checkpoint_by_time"],
         unit: &[],
     },
 ];

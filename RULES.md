@@ -47043,7 +47043,7 @@ turned alone, and when a thread is asked to look
 SET DATABASE and checks a checkpoint taken at the bound and not short of
 it, none after a checkpoint with nothing logged since, none at zero, and
 a database gone still after a row taking its checkpoint by its thread
-alone and then no more (`test/integration/checkpoint_period.rs`).
+alone and then no more (`test/integration/checkpoint_phases/period.rs`).
 
 ## 2. Project layout
 
