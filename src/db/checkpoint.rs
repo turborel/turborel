@@ -75,9 +75,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use super::files::DatabaseFiles;
-use super::image::Image;
-use super::{Database, State, api};
+use super::{Database, State, api, files::DatabaseFiles, image::Image};
 use crate::catalog::{IndexDesc, QualifiedName, TableDesc};
 use crate::diagnostics::Event;
 use crate::error::{Code, Result, SqlError};
