@@ -139,3 +139,22 @@ fn an_answer_of_many_rows_comes_back_whole() {
     assert_eq!(rows(&s, "SELECT COUNT(*), SUM(T.V) FROM L, T WHERE T.K = L.B AND L.A >= 2000").unwrap(), strings(&["400,400"]));
     s.commit().unwrap();
 }
+
+/// Verifies: diagnostic only.
+#[test]
+fn diag_reads() {
+    let (dbs, ranges) = filled();
+    let s = dbs[0].session("APP");
+    for sql in [
+        "SELECT V FROM T WHERE K = 50",
+        "SELECT K, V FROM T WHERE K BETWEEN 10 AND 900 ORDER BY K",
+        "SELECT V FROM T WHERE K = 70",
+        "SELECT COUNT(*), SUM(T.V) FROM L, T WHERE T.K = L.B",
+    ] {
+        let before = ranges.messages();
+        let got = s.run(sql).map(|_| ());
+        eprintln!("DIAG {sql}: {got:?} messages {}", ranges.messages() - before);
+        eprintln!("DIAG plan: {}", explained(&s, &format!("EXPLAIN {sql}")));
+    }
+    s.commit().unwrap();
+}

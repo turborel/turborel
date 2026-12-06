@@ -213,3 +213,25 @@ fn a_transaction_of_its_own_range_alone_commits_with_no_prepare() {
         .count();
     assert_eq!(prepared, 0);
 }
+
+/// Verifies: diagnostic only.
+#[test]
+fn diag_alone() {
+    let (dbs, ranges) = three();
+    let s = dbs[0].session("APP");
+    for sql in ["INSERT INTO T VALUES (50, 1)", "SELECT V FROM T WHERE K = 50"] {
+        let before = ranges.messages();
+        let got = s.run(sql).map(|_| ());
+        eprintln!("DIAG {sql}: {got:?} messages {}", ranges.messages() - before);
+    }
+    let before = ranges.messages();
+    eprintln!("DIAG commit {:?} messages {}", s.commit(), ranges.messages() - before);
+    let s = dbs[0].session("APP");
+    exec(&s, "INSERT INTO T VALUES (1500, 2)").unwrap();
+    let taken = s.run("INSERT INTO T VALUES (40, 0), (1501, 5), (1500, 6), (7001, 7)").map(|_| ());
+    eprintln!("DIAG taken {taken:?}");
+    ranges.release(3);
+    exec(&s, "SET CLUSTER.BATCH_CHANGES = 512").unwrap();
+    let values: Vec<String> = (1000..2100).map(|k| format!("({k}, 0)")).chain(["(41, 0)".to_owned(), "(9000, 0)".to_owned()]).collect();
+    eprintln!("DIAG down {:?}", s.run(&format!("INSERT INTO T VALUES {}", values.join(", "))).map(|_| ()));
+}
