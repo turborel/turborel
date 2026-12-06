@@ -65,7 +65,7 @@ fn a_scan_a_word_at_a_time_stops_where_one_a_character_at_a_time_does() {
     let (mut stopped, mut passed) = (0_usize, 0_usize);
     for (pattern, line_feeds) in LOOPS {
         let stops = stops_of(pattern, line_feeds);
-        for _ in 0..400 {
+        for _ in 0..400_usize {
             let text: String = (0..next(&mut state) % 41).map(|_| LETTERS[next(&mut state).checked_rem(LETTERS.len()).unwrap()]).collect();
             for (from, _) in text.char_indices().chain([(text.len(), ' ')]) {
                 let wanted = first_left_out(&stops.set, &text, from);

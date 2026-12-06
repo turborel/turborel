@@ -65,7 +65,7 @@ const STOPS: &str = "regex::dfa::tests::a_scan_that_can_match_nothing_more_stops
 const FEW_WAYS: &str = "regex::bounded::tests::a_program_of_few_ways_keeps_no_mark_and_finds_the_same";
 
 /// The mutations of regular expression functions over vectors, in the order they run.
-pub const REGEX_VECTORS: [Mutation; 42] = [
+pub const REGEX_VECTORS: [Mutation; 49] = [
     Mutation {
         name: "regex-entries-translated-unread",
         package: Package::Core,

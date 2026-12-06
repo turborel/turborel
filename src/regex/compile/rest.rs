@@ -26,7 +26,7 @@
 
 use super::Inst;
 use crate::error::Result;
-use crate::regex::class::CharSet;
+use crate::regex::class::{AFTER_SURROGATES, BEFORE_SURROGATES, CharSet, LAST};
 use crate::regex::text::{Lines, PAST_ASCII, Text};
 
 /// The characters a loop that takes the rest of a text stops at, those its
@@ -63,9 +63,11 @@ const WORD: usize = 8;
 const ASCII_LAST: u8 = 0x7F;
 
 impl Stops {
-    /// The characters the loop of `set` stops at.
+    /// The characters the loop of `set` stops at. A surrogate is no
+    /// character a text holds, so none is one it stops at, and the octet
+    /// that would begin one in UTF-8 marks no word (RULES.md D4031).
     pub(in crate::regex) fn of(set: &CharSet) -> Stops {
-        let left = set.complement();
+        let left = CharSet::of(vec![(0, BEFORE_SURROGATES), (AFTER_SURROGATES, LAST)]).minus(set);
         let held = |first: u32, last: u32| left.ranges().iter().any(|&(f, l)| f <= last && first <= l);
         let ascii = (0..128_u32).filter(|&c| held(c, c)).fold(0_u128, |bits, c| bits | 1_u128.checked_shl(c).unwrap_or(0));
         let leads = (0xC0..=0xFF_u32)

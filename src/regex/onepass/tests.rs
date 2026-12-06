@@ -187,7 +187,7 @@ fn made_patterns_matched_as_steps_find_what_the_matcher_of_threads_does() {
         let Some(onepass) = regex.program.passed.onepass.as_ref() else { continue };
         stepped = stepped.saturating_add(1);
         stopping = stopping.saturating_add(usize::from(onepass.steps.iter().any(|step| matches!(step, super::Step::Rest { stops: Some(_), .. }))));
-        for _ in 0..40 {
+        for _ in 0..40_usize {
             let text = made_text(&mut state);
             let threads = pike::search(&regex.program, &Utf8::of(&text), 0, true).unwrap();
             let mut slots = vec![Some(7); regex.program.slots];
