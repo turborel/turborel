@@ -175,12 +175,12 @@ pub(super) fn shown(home: &Database) -> Vec<String> {
 /// range 2 its table M, neither seeing the other's, and one naming no
 /// range enters the node's own database, which holds neither. A Hello
 /// naming a range and a database both is refused, SQLSTATE 08004. Range
-/// 2's budget, too small for its pool, refuses its statement (SQLCODE
-/// -918) while range 1 makes its table. CLUSTER.RANGES set to 1,2,3 while
-/// the node runs takes range 3 on, served to a client naming it, and set
-/// to 2,3 lets range 1 go, a client naming it then sent on (SQLSTATE
-/// 08T03), while range 2 serves throughout. The node's own database shows
-/// the ranges it writes.
+/// 2's budget, made smaller than it reserves, refuses its pool's growth
+/// (SQLCODE -918) while range 1 grows its own and makes its table.
+/// CLUSTER.RANGES set to 1,2,3 while the node runs takes range 3 on,
+/// served to a client naming it, and set to 2,3 lets range 1 go, a client
+/// naming it then sent on (SQLSTATE 08T03), while range 2 serves
+/// throughout. The node's own database shows the ranges it writes.
 #[test]
 fn each_range_is_a_database_of_its_own_taken_and_let_go_while_the_node_runs() {
     let cluster = Cluster::new("ranged_apart");
@@ -203,22 +203,24 @@ fn each_range_is_a_database_of_its_own_taken_and_let_go_while_the_node_runs() {
     let both = connected(&at, Offer::default().range(1).database("RANGE_1")).err();
     assert_eq!(both.map(|(state, _)| state), Some("08004".to_owned()), "a range and a database both");
 
-    budgets_apart(&two, (&mut c1, &mut c2));
+    budgets_apart((&one, &two), &mut c1);
     taken_and_let_go(&home, &node, &at);
     server.stop();
     node.stop();
     cluster.stop();
 }
 
-/// Range 2's budget, of `two`, made too small for its pool, refuses its
-/// statement on `c2` while range 1's on `c1` runs.
-fn budgets_apart(two: &Database, (c1, c2): (&mut Connection<TcpStream>, &mut Connection<TcpStream>)) {
+/// Range 2's budget, of `two`, made smaller than what its pool and cache
+/// reserve, refuses its pool's growth (SQLCODE -918), while range 1, of
+/// `one`, grows its own, and its statement on `c1` runs.
+fn budgets_apart((one, two): (&Database, &Database), c1: &mut Connection<TcpStream>) {
     const MIB: usize = 1 << 20;
+    two.set_setting("STORAGE.POOL_BYTES", &bytes(MIB)).unwrap();
     two.set_setting("MEMORY.BUDGET_BYTES", &bytes(3 * MIB)).unwrap();
-    two.set_setting("STORAGE.POOL_BYTES", &bytes(4 * MIB)).unwrap();
-    let make = "CREATE TABLE T (K INTEGER)";
-    assert_eq!(ran(c2, make), Some("TB918".to_owned()), "range 2's budget refuses it");
-    assert_eq!(ran(c1, make), None, "range 1's budget is its own");
+    let refused = two.set_setting("STORAGE.POOL_BYTES", &bytes(4 * MIB)).unwrap_err();
+    assert_eq!((refused.code, refused.sqlstate()), (Code::Resources, SqlState::RESOURCES), "range 2's budget refuses it: {refused}");
+    one.set_setting("STORAGE.POOL_BYTES", &bytes(4 * MIB)).unwrap();
+    assert_eq!(ran(c1, "CREATE TABLE T (K INTEGER)"), None, "range 1's budget is its own");
 }
 
 /// `home`'s node, served at `at`, takes range 3 on and lets range 1 go as
