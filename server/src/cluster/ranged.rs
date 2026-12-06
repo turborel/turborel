@@ -149,13 +149,13 @@ pub fn given(home: &Database, db: &Database) -> Result<()> {
         let Some(own) = held.iter().find(|h| h.definition.name == *name) else { continue };
         match (listed.source, own.source) {
             (Source::Node, Source::Node | Source::Default | Source::Database | Source::Session) => {
-                if own.source != Source::Node || own.value != listed.value {
+                if own.source != Source::Node || !same(&own.value, &listed.value) {
                     db.set_setting(name, &listed.value)?;
                 }
             }
             (Source::Default, Source::Node) => db.reset_setting(name)?,
             (Source::Database, Source::Default) => {
-                if read_before_open(name) && own.value != listed.value {
+                if read_before_open(name) && !same(&own.value, &listed.value) {
                     db.set_setting_default(name, &listed.value)?;
                 }
             }
@@ -165,6 +165,11 @@ pub fn given(home: &Database, db: &Database) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Whether `a` and `b` are the same value of a setting, as each is shown.
+fn same(a: &turborel::value::Value, b: &turborel::value::Value) -> bool {
+    a.to_string() == b.to_string()
 }
 
 /// \[EXTENSION\] What writes or serves one range of a node of several.
