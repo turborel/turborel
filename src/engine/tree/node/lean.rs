@@ -161,7 +161,11 @@ fn sought<'a>(bytes: &'a [u8], tree: u64, key: &[u8], first: Option<usize>) -> O
 /// the node's level, as `Node::child` gives it. It is none if they are no
 /// inner node whose range holds `key`, so a reader moves right or starts
 /// again, or if they are malformed.
-#[inline]
+#[expect(
+    clippy::inline_always,
+    reason = "R-DEV-1: a step of every read by key through the copies, which also reads a node in place, so with two callers it was kept a call, which a point read's instructions show"
+)]
+#[inline(always)]
 pub(in crate::engine::tree) fn child(bytes: &[u8], key: &[u8]) -> Option<(u64, u8)> {
     let lean = Lean::open(bytes)?;
     let (level, deleted) = lean.kind();
