@@ -573,9 +573,10 @@ its database again in place over a store of it
 refused with SQLSTATE 08006 and its transaction rolled back (D3753). A
 compute node whose claim is taken by one of no address joins the range
 so rather than stopping, and a standby takes no range whose writer has
-no address. A statement on the compute node meanwhile fails as what it
-meets fails and is never held, since its session ends with the restore
-and what it read is of the history undone (D4102).
+no address. A statement on the compute node meanwhile is answered from
+what the node holds until it opens the restored range, refused while it
+does, and never held, since its session ends with the restore and what
+it reads is of the history undone (D4102).
 
 ## See also
 

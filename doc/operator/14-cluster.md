@@ -850,15 +850,15 @@ range restored, so one that also wrote other ranges keeps its changes
 there. An answer lost on the way back is SQLSTATE 40003, and whether the
 range was restored is then seen once the compute node writes it again.
 
-A statement on the compute node while the range is restored fails at
-once and is not held until the restore ends. The node has fenced
-itself, so a change it makes is not committed, and once the page node
-lets the range go to restore it, a read of a page the node does not
-hold is refused with SQLSTATE TB910, as is any read of the range's
-pages while it is not open. Holding the statement would gain nothing.
-What it read or wrote belongs to the history the restore undoes, and
-its session is ended by the restore, so the client runs it again once
-it has connected anew and the compute node shows the range SERVING. A
+A statement on the compute node while the range is restored is not
+held until the restore ends. A read is answered from what the node
+holds, the range as it was, and a change is not committed, as the node
+has fenced itself. As the node opens the restored range, a statement is
+refused with SQLSTATE 08T02, as by a database being opened again, and
+then its session ends with SQLSTATE 08006. Holding the statement would
+gain nothing, since what it reads belongs to the history the restore
+undoes and its session ends with the restore. The client connects again
+and runs it once the compute node shows the range SERVING. A
 connection naming the range meanwhile is refused with SQLSTATE 08004
 and tried again ([Sending clients to their range](#sending-clients-to-their-range)).
 

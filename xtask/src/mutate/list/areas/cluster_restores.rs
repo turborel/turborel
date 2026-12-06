@@ -25,7 +25,7 @@ const SHOWN: &str = "cluster::tests::restored::a_page_node_shows_its_range_resto
 
 /// Each mechanism of a restore in place taken away, which its tests must
 /// then fail.
-pub const CLUSTER_RESTORES: [Mutation; 16] = [
+pub const CLUSTER_RESTORES: [Mutation; 17] = [
     Mutation {
         name: "restore-time-to-come",
         package: Package::Server,
@@ -155,6 +155,16 @@ pub const CLUSTER_RESTORES: [Mutation; 16] = [
         replacement: "MemoryLog::after(",
         integration: &[],
         unit: &[CUT],
+    },
+    Mutation {
+        name: "restore-state-cut",
+        package: Package::Server,
+        breaks: "CLUSTER_RANGES's state is too short for RESTORING, so a read of the view fails while a range is restored",
+        file: "server/src/cluster/shown.rs",
+        original: "const STATE_LENGTH: u32 = 9;",
+        replacement: "const STATE_LENGTH: u32 = 8;",
+        integration: &[],
+        unit: &[SHOWN, CUT],
     },
     Mutation {
         name: "restore-shown-waiting",

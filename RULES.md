@@ -47975,12 +47975,16 @@ word away is caught.
 
 #### D4101. A page node shows a range restored in place RESTORING from the decision until the restored range is open again
 
-A restore in place is decided by its intent and finished by the range's
-next opening (D3752), so the page node let the range go and took it on
-again. The range it took on was a new one, shown WAITING until it
-opened, and between the two the range had no row, so CLUSTER_RANGES
-showed RESTORING only while the decision and the finish ran, which a
-reader polling every few milliseconds did not see. A state in the view
+CLUSTER_RANGES's column STATE held eight characters, the length of
+CLAIMING, and RESTORING has nine, so a read of the view while a node
+showed a range RESTORING failed with SQLSTATE TB910, on the page node
+and on the compute node alike. The column holds nine now, its longest
+state's. And a restore in place is decided by its intent and finished by
+the range's next opening (D3752), so the page node let the range go and
+took it on again. The range it took on was a new one, shown WAITING
+until it opened, and between the two the range had no row, so the page
+node would have shown RESTORING only while the decision and the finish
+ran. A state in the view
 says what the node does with the range (D3552), and the range is being
 restored for as long as its intent stands, the whole of the shadow
 switch (Lorie, D3752). So the range is RESTORING from the moment the
@@ -47991,25 +47995,31 @@ and is marked so no more only after it is shown open. A range opened
 after a crash with an intent standing is RESTORING from the finish
 until it opens. The test reads the view on the page node every two
 milliseconds through a restore and finds SERVING, RESTORING and SERVING
-alone (`cluster/tests/restored.rs`). A mutation that takes the new
-range's mark away is caught.
+alone, and the test of a restore cut short finds it RESTORING while its
+intent stands (`cluster/tests/restored.rs`). Mutations that shorten the
+column, take the new range's mark away, keep the mark once the range is
+open or clear it once the restore is decided are caught.
 
-#### D4102. A statement on a compute node whose range is restored in place fails at once, never held until the restore ends
+#### D4102. A statement on a compute node whose range is restored in place is answered from what the node holds until it opens the restored range, refused while it does, and never held
 
 While its range is restored the compute node has fenced itself (D3750),
-and its page node lets the range go to restore it, so a change is not
-committed and a read of a page the node does not hold is refused. A
-statement could instead wait for the restore to end. It would gain
-nothing. What it read belongs to the history the restore undoes, and
-the restore ends its session (D3753), so a statement held would be
-refused with SQLSTATE 08006 once the range opened again, as a lost
-connection's is [ISO/IEC 9075-2:2023 §4.43.5], and a transaction held
-across the restore would hold locks of a database about to be opened
-again in place. So the statement fails at once as what it met fails, a
-read of a page the page node refuses with SQLSTATE TB910, and the client
-connects again and runs it once the range is open, a connection naming
-the range refused meanwhile with 08004 (D4100). The operator manual says
-so under restoring a range in place.
+and its database still holds the range as it was. A read is answered
+from it, as of the history the restore then undoes, and a change is not
+committed, as the log takes no record under the claim the node gave up.
+As the node opens the restored range in place, a statement is refused
+with SQLSTATE 08T02, as by any database being opened again (D3827), and
+every session of the old service from then on with 08006 (D3753). A
+statement could instead be held until the restore ends. It would gain
+nothing, since its session ends with the restore and a transaction held
+across it would hold locks of a database about to be opened again, so
+it is refused, the client connecting again as it does after any
+reopening (D2918). A connection naming the range meanwhile is refused
+with 08004 (D4100). The failure with SQLSTATE TB910 a reader of
+CLUSTER_RANGES met during a restore was the view's state column too
+short for RESTORING (D4101), not a refusal of the restore. The test
+reads the compute node through a restore and finds every read answered
+or refused with a connection's failure, and the view showing SERVING,
+RESTORING and SERVING (`cluster/tests/restored.rs`).
 
 
 ## 2. Project layout

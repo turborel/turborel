@@ -252,18 +252,23 @@ fn changes_until<T: PartialEq>(done: &AtomicBool, mut read: impl FnMut() -> T) -
     seen
 }
 
-/// Verifies: [EXTENSION] RULES.md D3552, D3752, D4100, D4101. Read again
+/// Verifies: [EXTENSION] RULES.md D3552, D3752, D4100, D4101, D4102. Read again
 /// and again while ALTER RANGE restores the range in place, CLUSTER_RANGES
 /// on the page node shows it SERVING, then RESTORING from the restore's
 /// decision until the range opens again, with no other state and never
 /// without its row between, and then SERVING. The compute node writes the
 /// range, then none while it is restored, and then the range again, so a
-/// connection naming the range is sent on meanwhile, not served.
+/// connection naming the range is sent on meanwhile, not served (D4100).
+/// It shows SERVING, RESTORING and SERVING, and its reads are answered,
+/// as it held the range and then as restored, or refused with a
+/// connection's failure while it opens the range again, never held and
+/// never failed otherwise (D4102).
 ///
-/// Regression test (R-TEST-7). The page node let the range go and took it
-/// on again to finish the restore, so it showed the range WAITING, or no
-/// row, while it opened again, and RESTORING only for a moment, which a
-/// reader could miss.
+/// Regression test (R-TEST-7). The view's state column was too short for
+/// RESTORING, so its read failed with SQLSTATE TB910 on either node while
+/// the range was restored, and the page node let the range go and took it
+/// on again to finish the restore, showing it WAITING, or with no row,
+/// while it opened again.
 #[test]
 fn a_page_node_shows_its_range_restoring_until_it_opens_again() {
     let c = Cluster::new("ranges_restoring", 37);
@@ -293,7 +298,14 @@ fn a_page_node_shows_its_range_restoring_until_it_opens_again() {
     });
     assert_eq!(paged, ["SERVING", "RESTORING", "SERVING"], "the page node's states");
     assert_eq!(written, [Some(37), None, Some(37)], "the range the compute node writes");
-    eprintln!("PROBE the compute node's states {computed:?} reads {read:?}");
+    let mut shown: Vec<&String> = computed.iter().filter(|state| *state != "Connection").collect();
+    shown.dedup();
+    assert_eq!(shown, ["SERVING", "RESTORING", "SERVING"], "the compute node's states, each read refused while it opens again");
+    let answered = read.iter().all(|got| ["3", "2", "Connection"].contains(&got.as_str()));
+    assert!(
+        answered && read.first().is_some_and(|n| n == "3") && read.last().is_some_and(|n| n == "2"),
+        "the compute node's reads {read:?}"
+    );
     one.0.stop();
     drop(one.1.close());
     c.stop();
