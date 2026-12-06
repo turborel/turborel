@@ -697,8 +697,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D3480	93796526dcb67f76	D3480, which the chapter already tells, is now mapped, and nothing it says changed
 10-runtime	decision	D3570	1d951ea18a236e6a	
 10-runtime	decision	D3579	af54891748f2259a	D3579 gains only the test of work run apart, and the CPU the chapter tells is unchanged
+10-runtime	decision	D3700	06eba730bedda154	
+10-runtime	decision	D3701	e5d48bed2ee9fd3d	
 10-runtime	decision	D38	2274628ff1bacfe1	
 10-runtime	decision	D3858	e95538547f62fc20	D3858 now names the module its test is in, which the chapter does not tell
+10-runtime	decision	D3910	07881dfc0799b6e4	
 10-runtime	decision	D40	073ebb54372ea65e	D40 says a setting change is told once, a fact of the events the chapter does not state
 10-runtime	decision	D405	e3f01a47c7bf4bba	
 10-runtime	decision	D44	b9b90085ec7f7425	
@@ -796,6 +799,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D3830	42fbf692f43fba08	
 11-server	decision	D3832	d22b8110374dcd16	D3832 now tells its server tests, of row and table lock waiters and of a worker held by a client taking no rows; what this chapter says of the permit given up stays true
 11-server	decision	D39	3f7a3ce993de1b04	
+11-server	decision	D3910	07881dfc0799b6e4	
 11-server	decision	D393	10ca12141daa4bbe	
 11-server	decision	D42	cc8e00fdc785667a	
 11-server	decision	D43	f433c9d056d11390	D43 now names the ALTER USER record and the drop that takes the leave to create roles, facts of the log chapter, and what this chapter says of users and the owner stays true
