@@ -88,6 +88,14 @@ pub trait StorageEngine: Send + Sync {
     fn open_table(&self, _desc: &TableDesc, _locator: &[u8]) -> Result<Option<Box<dyn TableStorage>>> {
         Ok(None)
     }
+    /// \[DESIGN\] (RULES.md D4040) Whether its capture seals a batch that
+    /// only the checkpoint's image commits. Such an engine captures after
+    /// every other and after the plug-ins' directories are sealed, so a
+    /// capture failing before it leaves no batch of its sealed. The default
+    /// is false.
+    fn captures_last(&self) -> bool {
+        false
+    }
     /// Captures every change logged before position `at`, for
     /// `checkpoint_finish` to make durable (RULES.md D25,
     /// `db/checkpoint.rs`). It is called with writers held, so it should be

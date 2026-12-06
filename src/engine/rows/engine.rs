@@ -26,6 +26,9 @@ impl StorageEngine for RowStore {
     fn seals(&self) -> bool {
         true
     }
+    fn captures_last(&self) -> bool {
+        true
+    }
     fn attach(&self, host: &Host) -> Result<()> {
         self.use_budget(Arc::clone(&host.memory));
         self.use_work(Arc::clone(&host.work));

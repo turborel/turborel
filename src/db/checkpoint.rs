@@ -372,10 +372,17 @@ impl State {
 
     /// Every engine's capture through `through`. What the plug-ins'
     /// shadowed directories write meanwhile is held in memory, then sealed
-    /// (RULES.md D56). The hold is given up if a capture fails.
+    /// (RULES.md D56). The hold is given up if a capture fails. An engine
+    /// whose batch only the image commits captures last, so a failure
+    /// before leaves none sealed (RULES.md D4040).
     fn capture_engines(&self, through: Lsn) -> Result<()> {
         self.plugins.hold()?;
-        let captured = self.engines.values().try_for_each(|engine| engine.checkpoint(through)).and_then(|()| self.plugins.seal_at(through));
+        let (last, first): (Vec<_>, Vec<_>) = self.engines.values().partition(|engine| engine.captures_last());
+        let captured = first
+            .iter()
+            .try_for_each(|engine| engine.checkpoint(through))
+            .and_then(|()| self.plugins.seal_at(through))
+            .and_then(|()| last.iter().try_for_each(|engine| engine.checkpoint(through)));
         if captured.is_err() {
             // The capture's error is the one reported, as it is the cause.
             // A release that fails leaves what was held in memory.
