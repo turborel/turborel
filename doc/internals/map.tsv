@@ -962,7 +962,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D4061	becedf1f718a10be	
 12-replication	decision	D4140	d5e5f7bff043c6e9	
 12-replication	decision	D4141	0c0df42267ed11d5	
-12-replication	decision	D4142	ce0827e5adc66faa	
+12-replication	decision	D4142	cc247a46beb1f492	D4142 now syncs only when an entry written is not yet durable, which the chapter does not state; it says a deposed primary makes its journal durable before it is opened again, still true
 12-replication	decision	D4143	deef08d3eb4db232	
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	
