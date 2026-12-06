@@ -78,10 +78,12 @@ fn both(s: &Session, sql: &str) -> (Rows, Rows, String) {
 fn set_functions_of_no_grouping_are_fed_by_vectors_in_parallel() {
     let (_db, a) = tables();
     // Each shape, and whether its set functions run in parallel. A sum of
-    // approximate numbers, whose total depends on its order, does not.
+    // approximate numbers, whose total depends on its order, does not. The
+    // groups' summaries would answer some of no condition (RULES.md D1181,
+    // D4020), so those keep all rows but one.
     let shapes = [
-        ("SELECT COUNT(*), COUNT(N), SUM(N), AVG(N), MIN(N), MAX(N) FROM {t}", true),
-        ("SELECT SUM(D), AVG(D), MIN(D), MAX(D), COUNT(D) FROM {t}", true),
+        ("SELECT COUNT(*), COUNT(N), SUM(N), AVG(N), MIN(N), MAX(N) FROM {t} WHERE K <> 3", true),
+        ("SELECT SUM(D), AVG(D), MIN(D), MAX(D), COUNT(D) FROM {t} WHERE K <> 3", true),
         ("SELECT SUM(F), AVG(F), MIN(F), MAX(F), COUNT(F) FROM {t}", false),
         ("SELECT MIN(F), MAX(F), COUNT(F) FROM {t}", true),
         ("SELECT MIN(T), MAX(T), COUNT(T), MIN(W), MAX(W), COUNT(W) FROM {t}", true),

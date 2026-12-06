@@ -106,8 +106,9 @@ fn the_column_store_holds_headers_as_its_setting_says() {
     a.run(&format!("INSERT INTO C VALUES {}", values.join(", "))).unwrap();
     a.commit().unwrap();
     db.maintain().unwrap();
-    let sum = || rows(&a, "SELECT SUM(K) FROM C").unwrap();
-    let total = vec!["8386560".to_owned()];
+    // A condition, so the sum reads the headers, not the summaries (RULES.md D4020).
+    let sum = || rows(&a, "SELECT SUM(K) FROM C WHERE K <> 3").unwrap();
+    let total = vec!["8386557".to_owned()];
     assert_eq!(db.setting("COLUMNSTORE.HEADER_CACHE_BYTES").unwrap().to_string(), "-1");
     assert_eq!(sum(), total);
     assert_ne!(header_bytes(&db), "0", "held");
