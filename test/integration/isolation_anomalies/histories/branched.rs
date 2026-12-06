@@ -279,7 +279,7 @@ fn branched_run(workload: &Workload, (sessions, txns): (u64, u64), seed: u64) {
     assert_eq!(store.stalled, 0, "{workload:?}, seed {seed}: crashes after which nothing committed");
     let checked = check(&history);
     assert!(checked.forbidden.is_empty(), "{workload:?}, seed {seed}:\n{}\nthe history: {:#?}", checked.report(), history.txns);
-    assert!(checked.committed >= store.crashes, "{workload:?}, seed {seed}: {} committed", checked.committed);
+    assert!(u64::try_from(checked.committed).unwrap() >= store.crashes, "{workload:?}, seed {seed}: {} committed", checked.committed);
 }
 
 /// Verifies: [EXTENSION] RULES.md D3776, D3777 (the serializability of
