@@ -24,8 +24,9 @@ pub const OVERDUE: u64 = 4;
 /// \[DESIGN\] How seldom it is told, once a minute at most, as files opened
 /// again too often are (`Event::FilesReopened`). It is fixed, not a setting
 /// (RULES.md D36). It is how often the diagnostics hear of one trouble, not
-/// a pace of work, and the same minute serves every such warning.
-const TOLD_EVERY: Duration = Duration::from_secs(60);
+/// a pace of work, and the same minute serves every such warning
+/// (`diagnostics::TOLD_EVERY`).
+const TOLD_EVERY: Duration = crate::diagnostics::TOLD_EVERY;
 
 impl Database {
     /// Tells `Event::CheckpointOverdue` if the log has grown past

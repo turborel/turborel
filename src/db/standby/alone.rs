@@ -66,8 +66,7 @@ const BASE: Duration = Duration::from_secs(1);
 
 /// \[DESIGN\] The most a ceiling grows to, so no wait is longer, and how
 /// long the database runs unstopped before the ceiling begins again from
-/// `BASE` (RULES.md D3825). It is the most a replica's driver waits
-/// (D1429).
+/// `BASE` (RULES.md D3825).
 const CAP: Duration = Duration::from_secs(64);
 
 /// \[DESIGN\] The least a wait is, so a draw near nothing does not try

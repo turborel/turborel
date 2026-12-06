@@ -60,9 +60,13 @@ pub(super) struct Served {
 }
 
 /// \[DESIGN\] The ticks an export served waits for the next request before
-/// it is let go, so a fetcher gone frees the checkpoints. It is a few
-/// heartbeats.
-pub(crate) const SOURCE_IDLE_TICKS: u64 = 20;
+/// it is let go, so a fetcher gone frees the checkpoints (RULES.md D3928).
+/// A live fetcher asks again each `transfer::ASK_AGAIN_TICKS` it hears no
+/// answer, so two asks lost in a row leave twice that between requests.
+/// A link found dead is made again within a view timeout
+/// (`transport::SILENT_TICKS`), so one more view timeout covers a link
+/// lost between them. A fetcher silent for longer is gone, 20 ticks.
+pub(crate) const SOURCE_IDLE_TICKS: u64 = crate::transfer::ASK_AGAIN_TICKS.saturating_mul(2).saturating_add(crate::vr::VIEW_TIMEOUT_TICKS);
 
 /// \[EXTENSION\] What the driver keeps of a state transfer's install
 /// (RULES.md D3621, D3622).
@@ -87,10 +91,10 @@ impl Installs {
 }
 
 /// \[DESIGN\] The least time between two tellings of a fetch refused room,
-/// a minute, as a storage refusal is told (RULES.md D3422, D3661). A fetch
-/// waiting for room is refused again at each try, which would otherwise
-/// fill the operator's log.
-const REFUSAL_RETOLD: Duration = Duration::from_secs(60);
+/// a minute, as a storage refusal is told (RULES.md D3422, D3661,
+/// `diagnostics::TOLD_EVERY`). A fetch waiting for room is refused again
+/// at each try, which would otherwise fill the operator's log.
+const REFUSAL_RETOLD: Duration = turborel::diagnostics::TOLD_EVERY;
 
 /// \[DESIGN\] How many times over the install holds the bytes it stages:
 /// the staging, and its copy as the export is put in place (RULES.md
@@ -354,10 +358,12 @@ fn needs(own: Option<Space>, bytes: u64) -> u64 {
     files.saturating_add(bytes.saturating_mul(INSTALL_COPIES))
 }
 
-/// \[DESIGN\] The bytes of an export's records read at a time, 64 KiB.
-/// That is enough that a read's cost is shared by many records, and few
-/// enough that the buffer is small beside the records it reads.
-const RECORDS_READ: usize = 64 * 1024;
+/// \[DESIGN\] The bytes of an export's records read at a time, a piece
+/// of a transfer's (`transfer::PIECE`, RULES.md D3928). The records came
+/// in pieces of that size, and are read whole into memory, so a buffer of
+/// one piece adds a share of them only, and a read is made for each piece
+/// that came.
+const RECORDS_READ: usize = crate::transfer::PIECE;
 
 /// The records `source` carries (`RECORDS_FILE`), if it carries any. They
 /// are the position the export's database holds the log through, and the

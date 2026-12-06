@@ -579,7 +579,7 @@ mod told;
 
 pub use classes::{FileClass, FileKind, FileOwner, OPENED, REMADE, TRANSFER};
 pub use noted::Noted;
-pub use room::{CHECKPOINT_SHARE, RETAINED_SHARE, Space, Staging, UNBOUNDED};
+pub use room::{Space, Staging, UNBOUNDED};
 pub(crate) use served::{ServedFiles, ServiceEnd, the_databases};
 
 // Unit tests of the limit, the files opened again as used, and the counts.
