@@ -44,8 +44,8 @@ pub use limit::{
     CONNECTION_CHARGE, COPIES_CHARGE, COPY_BYTES, Contained, FLOOR_BYTES, Followed, GivenLimit, LimitSource, Machine, MemoryShown,
     SOURCE_CONTAINER, SOURCE_MEMORY, SOURCE_NONE, SOURCE_PROGRAM, SOURCE_SETTING, contained,
 };
-pub use yielding::Yields;
 pub(crate) use limit::{Claim, Follow, Sizes, applied, defaults_of, pool_beside};
+pub use yielding::Yields;
 
 /// \[DESIGN\] The default MEMORY.BUDGET_BYTES. It is 1 GiB, eight of the
 /// default buffer pools (`db::POOL_BYTES`), as a database may hold several

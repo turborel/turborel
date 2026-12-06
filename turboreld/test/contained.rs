@@ -207,16 +207,20 @@ fn more_clients_than_the_memory_holds_are_refused_not_killed() {
     let said = scratch.path("said");
     let clients: Vec<_> = (0..CLIENTS).map(|_| connected(port, &said)).collect();
     let working = std::thread::scope(|threads| {
-        let ran: Vec<_> = clients.into_iter().enumerate().map(|(n, mut client)| {
-            threads.spawn(move || {
-                client.set_autocommit(true);
-                for k in (n..ROWS).step_by(CLIENTS * 4).take(20) {
-                    assert_eq!(rows(&client.query(&format!("SELECT K FROM T WHERE K = {k}")).unwrap()), [k.to_string()]);
-                }
-                assert_eq!(rows(&client.query("SELECT COUNT(*) FROM T WHERE F <> 'none'").unwrap()), [ROWS.to_string()]);
-                client
+        let ran: Vec<_> = clients
+            .into_iter()
+            .enumerate()
+            .map(|(n, mut client)| {
+                threads.spawn(move || {
+                    client.set_autocommit(true);
+                    for k in (n..ROWS).step_by(CLIENTS * 4).take(20) {
+                        assert_eq!(rows(&client.query(&format!("SELECT K FROM T WHERE K = {k}")).unwrap()), [k.to_string()]);
+                    }
+                    assert_eq!(rows(&client.query("SELECT COUNT(*) FROM T WHERE F <> 'none'").unwrap()), [ROWS.to_string()]);
+                    client
+                })
             })
-        }).collect();
+            .collect();
         ran.into_iter().map(|t| t.join().unwrap()).collect::<Vec<_>>()
     });
     let at: SocketAddr = format!("127.0.0.1:{port}").parse().unwrap();
