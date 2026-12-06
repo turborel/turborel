@@ -13,7 +13,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	decision	D31	fa52b9a1fb8dadfe	
 01-system	decision	D3100	02fcb24980f0bc6d	the decision names the cluster's chapter in place of the tracker, and says the same
 01-system	decision	D32	516c593a297e6476	
-01-system	decision	D3215	20e5101c7a4ca83d	
+01-system	decision	D3215	ef678a0a517e09ed	D3215 now says its certificates hold the years --valid-years gives, which this chapter does not describe
 01-system	decision	D34	e90ba851fb2d7c6b	
 01-system	decision	D35	4f6e262f9659f0e5	
 01-system	decision	D39	3f7a3ce993de1b04	
@@ -480,7 +480,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1235	53271643fc7be744	
 08-log	decision	D1250	3dab04c19f6eee43	
 08-log	decision	D1258	96b43bceeb6b476f	
-08-log	decision	D1429	3beca8f33f420e4e	
+08-log	decision	D1429	127a7eb7ab5c3639	
 08-log	decision	D1497	3d5a6d27617e2297	
 08-log	decision	D1500	16696d56d5c5e5e2	
 08-log	decision	D1501	96c5c41e43d656a2	
@@ -541,7 +541,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D3822	687cd63db7a033f5	
 08-log	decision	D3823	fabefd999c98cfec	
 08-log	decision	D3824	b9bd9c389525deb1	
-08-log	decision	D3825	2b24cd1b1de97f5c	
+08-log	decision	D3825	8e031f5b72bfbd1f	D3825 lost only its claim that 64 s is the most a replica waits, and the chapter says only that the wait doubles up to a cap
 08-log	decision	D3826	61a9065288f20a6a	
 08-log	decision	D3827	2c73397c61aeb2b3	
 08-log	decision	D3830	42fbf692f43fba08	D3830 now names the wait seam that also tells lock waits (LongWait, threads/waits.rs); what this chapter says of the group's sync and the worker given up for it stays true
@@ -570,7 +570,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	tree	src/db/recovery	01fa9a63d5b1aa50	
 08-log	tree	src/log	09c217566312adfc	
 08-log	tree	src/log/file	65aec4e60f539c53	
-09-storage	chapter	-	6e299efa0bb302dd	
+09-storage	chapter	-	8841c35a57033ca0	
 09-storage	decision	D1122	521a50a69d762520	
 09-storage	decision	D1136	9145eb52141596ee	
 09-storage	decision	D1139	3447b581ea0d4101	
@@ -613,11 +613,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D3	5b745a14e38fb413	D3 and D26 now name rcgen in turboreld for tls init (D3215), which this chapter does not describe
 09-storage	decision	D30	e85a3ab45c33729a	
 09-storage	decision	D31	fa52b9a1fb8dadfe	
-09-storage	decision	D3420	a548a2aea353454e	D3420 reworded to state its finding without a tracker number, the decision unchanged
+09-storage	decision	D3420	1245947786f1cf08	
 09-storage	decision	D3422	575b0ddbc6192d31	
 09-storage	decision	D3423	947c03c638e28dce	
 09-storage	decision	D3424	28b67fdf76b2ea32	
-09-storage	decision	D3425	aeaf28310536e069	
+09-storage	decision	D3425	01d7d41b4b39ef3c	
 09-storage	decision	D3426	0c91c80f303d6792	
 09-storage	decision	D3490	321795278218db6f	
 09-storage	decision	D3540	da1d1369af7a1638	
@@ -632,6 +632,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D38	2274628ff1bacfe1	
 09-storage	decision	D3840	71a27d455d5f85d4	
 09-storage	decision	D3842	ba1af140f1f72394	
+09-storage	decision	D3926	0b4c25282878e69b	
 09-storage	decision	D460	073e3b1a27e53ee4	
 09-storage	decision	D471	0726c7c7b36372c0	
 09-storage	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -783,11 +784,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D3061	87a4fdb491a0dc4c	
 11-server	decision	D3062	cd158d27708cfbe6	
 11-server	decision	D3090	6c2135362cc360af	D3090 is the decision the passage on the server closing its own side cites, mapped as written
-11-server	decision	D3215	20e5101c7a4ca83d	
+11-server	decision	D3215	ef678a0a517e09ed	D3215 now gives the certificates the years of --valid-years, which this chapter does not describe
 11-server	decision	D335	f4b4ae963a31380d	
 11-server	decision	D3450	ed4bca9fd771d944	
 11-server	decision	D36	78f4edb9a89e19f3	
-11-server	decision	D3610	dece7d068135ee39	
+11-server	decision	D3610	cd444e9b9e7bbc5f	a connection sent on to a range writer is sent on twice at most, a count this chapter does not state, so it stays true
 11-server	decision	D3611	fe5bce247b69f6a6	
 11-server	decision	D3619	be2c301259a71853	
 11-server	decision	D3830	42fbf692f43fba08	
@@ -813,7 +814,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	945204e2529a9c1b	
 11-server	tree	server/src/native	0a22c7b215cc4c4d	
-12-replication	chapter	-	48ded188686ef05f	
+12-replication	chapter	-	609a9e802dd3f541	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
@@ -821,7 +822,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1421	1886db26d69c0a6d	
 12-replication	decision	D1423	3a6da16065830b69	
 12-replication	decision	D1425	ed320be850940ed7	
-12-replication	decision	D1429	3beca8f33f420e4e	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
+12-replication	decision	D1429	127a7eb7ab5c3639	
 12-replication	decision	D1431	e2c22ee17317f1ad	
 12-replication	decision	D1483	ab423bc8e712f5b8	
 12-replication	decision	D1490	6fb9efb271ead81e	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
@@ -896,7 +897,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D2930	883cb5d20496def9	
 12-replication	decision	D2931	cfa00eae501c9e23	
 12-replication	decision	D2932	31580ce118b9ee0c	
-12-replication	decision	D2933	24117a2a662c44db	
+12-replication	decision	D2933	afafb14ebdc13ca6	
 12-replication	decision	D2934	b8c46e23f888f1ba	
 12-replication	decision	D2935	c6523ed168529860	
 12-replication	decision	D2937	d062c698d8165a7c	
@@ -911,9 +912,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3300	33030fa18e3737d8	
 12-replication	decision	D3301	07aae6c299723eea	
 12-replication	decision	D3302	d5575cf3193a1721	
-12-replication	decision	D3303	94a2e43719503c8b	
+12-replication	decision	D3303	6ba84c356e3da1ae	
 12-replication	decision	D3304	9480215bfdde8802	
-12-replication	decision	D3305	27c9ee12e4be307d	
+12-replication	decision	D3305	55b42a67dd141560	
 12-replication	decision	D3306	e58ae88c61937256	
 12-replication	decision	D3307	6c3502fc01ddb159	
 12-replication	decision	D3308	1d8a70f4aef071d2	
@@ -922,7 +923,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3333	a31ff1996582350f	
 12-replication	decision	D3401	41cfcfad777a8ab1	
 12-replication	decision	D3402	e4a87da8d85dd3c5	
-12-replication	decision	D3421	645fb39b9e739d31	
+12-replication	decision	D3421	ed5d08a616c56ede	
 12-replication	decision	D3423	947c03c638e28dce	
 12-replication	decision	D3424	28b67fdf76b2ea32	
 12-replication	decision	D3426	0c91c80f303d6792	
@@ -935,7 +936,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3622	0186888b96e7534d	
 12-replication	decision	D3623	227d1a3136dcfaa6	
 12-replication	decision	D3624	e2437ffa306e6258	
-12-replication	decision	D3640	329de0ab50ac96ca	its text on a replica started again was brought true in the change that maps the decision it cites
+12-replication	decision	D3640	f5ba05531497d3da	
 12-replication	decision	D3641	d69917fedce1b883	
 12-replication	decision	D3642	8fbd30b3310e8821	
 12-replication	decision	D3660	657b9f72ab1de7ae	
@@ -951,6 +952,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3804	173b17c63cd41688	the decisions changed only in where their tests stand and in naming the lost log a replica event
 12-replication	decision	D3805	027e785f54a7b652	
 12-replication	decision	D3806	33469e7daf4a9dda	the decisions changed only in where their tests stand and in naming the lost log a replica event
+12-replication	decision	D3921	e78a4840494ea24e	
+12-replication	decision	D3926	0b4c25282878e69b	
+12-replication	decision	D3928	728aee65388f6c5c	
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	
 12-replication	decision	D57	87f1e2e2a0d31475	
@@ -1032,7 +1036,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-14-cluster	chapter	-	54dc7ba3b5db2a9b	
+14-cluster	chapter	-	c84a6956d182810e	
 14-cluster	decision	D1621	6217a09a0a92a91a	
 14-cluster	decision	D25	fb05accf539590b7	
 14-cluster	decision	D3100	02fcb24980f0bc6d	
@@ -1049,7 +1053,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3114	9f9518099dc1ee86	
 14-cluster	decision	D3115	1cc63f4dfad3aded	
 14-cluster	decision	D3116	f57450619d653984	
-14-cluster	decision	D3425	aeaf28310536e069	
+14-cluster	decision	D3425	01d7d41b4b39ef3c	D3425 now names the room the limit leaves in place of the retained share, which this chapter does not state
 14-cluster	decision	D3552	97a2268323ceb071	the chapter already cites D3552 and D3591, whose rows are now mapped
 14-cluster	decision	D3590	df1f63de181d8d91	a range a certificate does not bind is now refused with SQLCODE -104 (D3720), which the chapter does not name, so what it says stays true
 14-cluster	decision	D3591	c6da4fd154372007	the chapter already cites D3552 and D3591, whose rows are now mapped
@@ -1063,13 +1067,13 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3607	41a501279b2730d3	
 14-cluster	decision	D3608	bfd8ba768a7658aa	D3608 adds who sees a seed's time and point, which the chapter does not state
 14-cluster	decision	D3609	ff3d9ff2cf06e874	
-14-cluster	decision	D3610	dece7d068135ee39	
+14-cluster	decision	D3610	cd444e9b9e7bbc5f	the client waits on held steps and hops back until its wait limit, which this chapter states only as asking again, so it stays true
 14-cluster	decision	D3611	fe5bce247b69f6a6	
 14-cluster	decision	D3612	5a4e58c9f279f94b	
-14-cluster	decision	D3613	50811d3574746e61	
-14-cluster	decision	D3614	82a2e184e7156b86	
+14-cluster	decision	D3613	b512dee96f69fe03	the client waits on held steps and hops back until its wait limit, which this chapter states only as asking again, so it stays true
+14-cluster	decision	D3614	3bd785f59b70ab63	the client waits on held steps and hops back until its wait limit, which this chapter states only as asking again, so it stays true
 14-cluster	decision	D3615	f8010bc9bbc959b6	
-14-cluster	decision	D3616	bfa76dfdc56bba4e	
+14-cluster	decision	D3616	0a6c6cedcb056e75	the client waits on held steps and hops back until its wait limit, which this chapter states only as asking again, so it stays true
 14-cluster	decision	D3617	205a5c654c6bb6a7	
 14-cluster	decision	D3619	be2c301259a71853	
 14-cluster	decision	D3642	8fbd30b3310e8821	
@@ -1096,8 +1100,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3763	279853089caed7b4	
 14-cluster	decision	D3880	4e623b0074d3142d	
 14-cluster	decision	D3881	603cba3a5739f789	
+14-cluster	decision	D3920	2307de2480c1d6c2	
+14-cluster	decision	D3922	be5852bb49764619	
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	
-14-cluster	tree	client/src/ranges	c0d57b30ba0e6e32	
+14-cluster	tree	client/src/ranges	d64f285c47d3aa9e	the client waits on held steps and hops back until its wait limit, which this chapter states only as asking again, so it stays true
 14-cluster	tree	replication/src/service	7a132df295a6e95c	
 14-cluster	tree	server/src/cluster	602de1264bd2d46e	
