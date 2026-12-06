@@ -46,7 +46,27 @@ struct Branched {
     time: u64,
     /// The crashes so far.
     crashes: u64,
+    /// The branches the last crash left kept again and not yet decided.
+    kept: Vec<Vec<u8>>,
+    /// The commits asked for since the last crash.
+    since: u64,
+    /// The most commits asked for after a crash before every branch it
+    /// left was decided.
+    longest: u64,
+    /// Whether a transaction committed since the last crash's branches
+    /// were all decided.
+    resumed: bool,
+    /// The crashes after which no transaction committed between the
+    /// deciding of their branches and the next crash.
+    stalled: u64,
 }
+
+/// The commits asked for after a crash by which every branch it left
+/// kept again is decided. Before each commit the coordinator decides the
+/// oldest branches until no more stay pending than the commits so far
+/// leave over a multiple of four, so one of any four commits in a row
+/// decides every branch pending.
+const DECIDED_WITHIN: u64 = 4;
 
 /// The commits between two crashes.
 const CRASH_EVERY: u64 = 13;
@@ -95,6 +115,11 @@ impl Branched {
             commits: 0,
             time: 0,
             crashes: 0,
+            kept: Vec::new(),
+            since: 0,
+            longest: 0,
+            resumed: true,
+            stalled: 0,
         }
     }
 
@@ -132,6 +157,19 @@ impl Branched {
         }
     }
 
+    /// Notes the branches the last crash left that are decided by now, and
+    /// once all are, how many commits that took.
+    fn settle(&mut self) {
+        if self.kept.is_empty() {
+            return;
+        }
+        let held: Vec<Vec<u8>> = self.db.prepared_branches().into_iter().map(|b| b.name).collect();
+        self.kept.retain(|name| held.contains(name));
+        if self.kept.is_empty() {
+            self.longest = self.longest.max(self.since);
+        }
+    }
+
     /// Crashes the database and opens it again from its files. Every
     /// branch pending is held prepared again, and every other session's
     /// transaction is lost.
@@ -142,6 +180,11 @@ impl Branched {
         let mut pending: Vec<Vec<u8>> = pending;
         pending.sort();
         assert_eq!(kept, pending, "every branch pending is kept again, and no other");
+        assert!(self.kept.is_empty(), "the branches the last crash left were decided before this one");
+        if !self.resumed {
+            self.stalled += 1;
+        }
+        (self.kept, self.since, self.resumed) = (kept, 0, false);
         let old = std::mem::replace(&mut self.db, db);
         self.crashed.push((old, std::mem::take(&mut self.sessions)));
         self.lost = self.begun.iter().copied().filter(|&s| s != session).collect();
@@ -181,11 +224,13 @@ impl Store for Branched {
             return Outcome::Aborted;
         }
         self.commits += 1;
+        self.since += 1;
         // A few stay pending, so branches prepared meet the transactions
         // after them.
         while self.pending.len() > usize::try_from(self.commits % 4).unwrap() {
             self.decide_oldest();
         }
+        self.settle();
         self.time = self.time.max(self.db.greatest_global()) + 1;
         let name = format!("branch {}", self.commits).into_bytes();
         let time = self.time;
@@ -198,6 +243,7 @@ impl Store for Branched {
         // time. So each is decided after every branch prepared before it,
         // and none waits for another on this one thread.
         let commits = !self.commits.is_multiple_of(7);
+        self.resumed |= commits && self.kept.is_empty();
         self.pending.push_back((name, time, commits));
         if self.commits.is_multiple_of(CRASH_EVERY) {
             self.crash(session);
@@ -229,6 +275,10 @@ fn branched_run(workload: &Workload, (sessions, txns): (u64, u64), seed: u64) {
     let checked = check(&history);
     assert!(checked.forbidden.is_empty(), "{workload:?}, seed {seed}:\n{}\nthe history: {:#?}", checked.report(), history.txns);
     assert!(checked.committed > 50, "{workload:?}, seed {seed}: {} committed", checked.committed);
+    // Progress, not a count alone: each crash's branches are decided by
+    // the coordinator's own schedule, and commits resume after them.
+    assert!(store.longest <= DECIDED_WITHIN, "{workload:?}, seed {seed}: decided after {} commits", store.longest);
+    assert_eq!(store.stalled, 0, "{workload:?}, seed {seed}: crashes after which nothing committed");
 }
 
 /// Verifies: [EXTENSION] RULES.md D3776, D3777 (the serializability of
@@ -239,7 +289,9 @@ fn branched_run(workload: &Workload, (sessions, txns): (u64, u64), seed: u64) {
 /// crashed every few commits and its branches kept again, hold no G0, G1
 /// or G2 and no wrong bank total. A branch kept again counts as having
 /// read its tables whole, so until it is decided it refuses every writer
-/// of them, and each history runs enough transactions for many to commit.
+/// of them. Its coordinator decides it within four commits after the
+/// crash (`DECIDED_WITHIN`), and a transaction commits after that before
+/// the next crash, so the refusals end and the history goes on.
 #[test]
 fn branches_prepared_stay_serializable_through_crashes() {
     for workload in [Workload::ListAppend { keys: 4 }, Workload::Register { keys: 4 }, Workload::Bank { accounts: 4, each: 100 }] {
