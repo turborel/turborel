@@ -59,6 +59,11 @@ fn copied(db: &Database, base: &[&str], tail: &str) -> Database {
     copy
 }
 
+/// `BASE`, and a routine made first, so a specific name made in a copy so
+/// set up is not the one made in the database.
+const SPARED: [&str; 7] =
+    [BASE[0], BASE[1], BASE[2], BASE[3], BASE[4], "CREATE FUNCTION S.SPARE () RETURNS INTEGER CONTAINS SQL RETURN 0", "COMMIT"];
+
 /// A database of each kind of the family. Views, one over another, with
 /// either check option; functions, one called in another and one in a
 /// view; a procedure; a method; a module whose function calls one of
@@ -98,12 +103,20 @@ fn texts() -> Database {
 /// XQuery module again, each after what it reads, a view over a view
 /// after it and a function after the one it calls, its names without a
 /// schema resolving where they did; the copy holds the same, and its
-/// views and trigger work as the database's do.
+/// views and trigger work as the database's do, their check options and
+/// the assertions' deferral as they were.
 #[test]
 fn every_text_is_made_again() {
     let db = texts();
     let copy = copied(&db, &BASE, "");
     same(&db, &copy, &[OWNER]);
+    for defined in [
+        "SELECT TABLE_NAME, CHECK_OPTION FROM INFORMATION_SCHEMA.VIEWS WHERE TABLE_SCHEMA = 'S' ORDER BY TABLE_NAME",
+        "SELECT CONSTRAINT_NAME, IS_DEFERRABLE, INITIALLY_DEFERRED FROM INFORMATION_SCHEMA.ASSERTIONS ORDER BY CONSTRAINT_NAME",
+    ] {
+        let (was, is) = (rows(&db.session(OWNER), defined).unwrap(), rows(&copy.session(OWNER), defined).unwrap());
+        assert_eq!(was, is, "{defined}");
+    }
     for d in [&db, &copy] {
         run(d, &["INSERT INTO S.T VALUES (1, 1), (2, 0)", "COMMIT"]);
     }
@@ -139,7 +152,7 @@ fn made_specific_names_are_kept() {
             "COMMIT",
         ],
     );
-    let copy = copied(&db, &BASE, "");
+    let copy = copied(&db, &SPARED, "");
     let names = "SELECT SPECIFIC_SCHEMA, SPECIFIC_NAME, ROUTINE_NAME, ROUTINE_TYPE FROM INFORMATION_SCHEMA.ROUTINES \
                  WHERE ROUTINE_SCHEMA = 'S' AND ROUTINE_NAME IN ('PLUS', 'LOGGED', 'TEN') ORDER BY SPECIFIC_NAME";
     let (was, is) = (rows(&db.session(OWNER), names).unwrap(), rows(&copy.session(OWNER), names).unwrap());
@@ -206,7 +219,7 @@ fn distance_functions_keep_their_specific_names() {
                     AS 'VECTOR_NORM(VECTOR_SUBTRACT(X, Y), ''NORM1'') * 2'";
     let named = weighted.replace("S.WEIGHTED", "S.NAMED").replace("RETURNS FLOAT64", "RETURNS FLOAT64 SPECIFIC NAMED_ONE");
     run(&db, &[weighted, &named, "COMMIT"]);
-    let copy = copied(&db, &BASE, "");
+    let copy = copied(&db, &SPARED, "");
     let specifics = "SELECT SPECIFIC_SCHEMA, SPECIFIC_NAME, ROUTINE_NAME FROM INFORMATION_SCHEMA.ROUTINES \
                      WHERE ROUTINE_NAME IN ('WEIGHTED', 'NAMED') ORDER BY ROUTINE_NAME";
     let (was, is) = (rows(&db.session(OWNER), specifics).unwrap(), rows(&copy.session(OWNER), specifics).unwrap());

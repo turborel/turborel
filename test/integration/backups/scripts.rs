@@ -99,8 +99,8 @@ pub fn remade(db: &Database, tail: &str) -> Database {
 
 /// What `db` holds, as each of `readers` sees it, table by table. These
 /// are the rows of each table, of the system's and its own, but those of
-/// `HISTORY`, without the columns of `MADE_AT`, sorted, and the count of
-/// each index's entries.
+/// `HISTORY`, without the columns of `MADE_AT`, sorted, the remarks on
+/// tables and columns, and the count of each index's entries.
 pub fn held(db: &Database, readers: &[&str]) -> Vec<(String, Vec<String>)> {
     db.maintain().unwrap();
     let mut found = Vec::new();
@@ -135,6 +135,14 @@ pub fn held(db: &Database, readers: &[&str]) -> Vec<(String, Vec<String>)> {
             };
             read.sort();
             found.push((format!("{user} {schema}.{name}"), read));
+        }
+        for remarked in [
+            "SELECT TABLE_SCHEMA, TABLE_NAME, REMARKS FROM INFORMATION_SCHEMA.TABLES WHERE REMARKS IS NOT NULL",
+            "SELECT TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME, REMARKS FROM INFORMATION_SCHEMA.COLUMNS WHERE REMARKS IS NOT NULL",
+        ] {
+            let mut remarks = rows(&s, remarked).unwrap();
+            remarks.sort();
+            found.push((format!("{user} remarks"), remarks));
         }
         let indexes = rows(&s, "SELECT INDEX_NAME FROM INFORMATION_SCHEMA.INDEXES").unwrap();
         let entries = indexes.iter().map(|ix| format!("{ix}: {} entries", db.index_entries(ix.trim()).unwrap())).collect();
