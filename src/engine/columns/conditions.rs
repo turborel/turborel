@@ -123,7 +123,7 @@ fn steady(c: &Conjunct) -> bool {
         Conjunct::Any(each) => each.iter().all(steady),
         Conjunct::In { values, .. } | Conjunct::NotIn { values, .. } => values.iter().all(plain),
         Conjunct::Condition(c) => match &c.probe {
-            Probe::Columns(each) => each.iter().all(|c| plain(&c.value)),
+            Probe::Columns(each) => each.iter().all(|compared| plain(&compared.value)),
             Probe::Compare { value, .. } => plain(value),
             Probe::Prefix { equal, then } => equal.iter().all(plain) && then.as_ref().is_none_or(|(_, v)| plain(v)),
             Probe::Range { equal, low, high } => equal.iter().all(plain) && plain(&low.1) && plain(&high.1),
@@ -202,6 +202,12 @@ pub struct ConditionCache {
     misses: AtomicU64,
 }
 
+impl std::fmt::Debug for ConditionCache {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ConditionCache").field("counts", &self.counts()).finish()
+    }
+}
+
 impl Default for ConditionCache {
     fn default() -> ConditionCache {
         ConditionCache::new(bound(BY_BUDGET, crate::memory::DEFAULT_BUDGET))
@@ -241,7 +247,7 @@ impl ConditionCache {
     /// it with the budget as one that gives back what it holds (RULES.md
     /// D3858). It is replaced whole.
     pub fn use_budget(self: &Arc<Self>, budget: Arc<MemoryBudget>) {
-        let holder: Arc<dyn Yields> = Arc::clone(self) as Arc<dyn Yields>;
+        let holder: Arc<dyn Yields> = Arc::clone(self);
         budget.register_yielding(Arc::downgrade(&holder));
         *lock_builtin(&self.budget) = Some(budget);
     }
@@ -358,7 +364,7 @@ impl Entries {
 /// whole, though entries of one condition share it.
 fn held_bytes(kept: &[(u32, u32)], spelled: &str) -> usize {
     let base = size_of::<Held>().saturating_add(size_of::<(u64, (u64, u64))>()).saturating_add(size_of::<(u64, u64)>());
-    base.saturating_add(std::mem::size_of_val(kept)).saturating_add(spelled.len())
+    base.saturating_add(size_of_val(kept)).saturating_add(spelled.len())
 }
 
 /// `runs`, in order, those that meet joined.

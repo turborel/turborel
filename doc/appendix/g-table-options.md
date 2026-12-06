@@ -263,6 +263,15 @@ INFORMATION_SCHEMA.MEMORY_RESERVATIONS lists it as the headers of
 frozen row groups, a MiB at a time. What was read longest ago is given up
 first, and read again when it is needed.
 
+A query also keeps, of each group it reads whole, which runs of its
+rows its condition kept. A later query of the same condition reads only
+those runs, and passes over a group that kept none. A group written
+again is kept anew, so the rows are always those a query reads without
+it. EXECUTOR.CONDITION_CACHE turns this on or off, and
+EXECUTOR.CONDITION_CACHE_BYTES bounds it, by default a sixteenth of the
+budget. MEMORY_RESERVATIONS lists it as the condition cache, and
+INFORMATION_SCHEMA.SERVER shows the groups found in it and not.
+
 ### Choosing a store
 
 What a table holds, and what a query of it gives, is the same in either

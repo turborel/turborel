@@ -10,7 +10,10 @@ use crate::value::{Binary, CompOp, Decimal, Value};
 
 /// `column < n`.
 fn less(column: usize, n: i128) -> Conjunct {
-    Conjunct::Condition(Condition { columns: vec![column], probe: Probe::Compare { op: CompOp::Lt, value: Value::Exact(Decimal::new(n, 0)) } })
+    Conjunct::Condition(Condition {
+        columns: vec![column],
+        probe: Probe::Compare { op: CompOp::Lt, value: Value::Exact(Decimal::new(n, 0)) },
+    })
 }
 
 /// The name of the condition of `conjuncts`.
@@ -32,7 +35,7 @@ fn a_condition_is_named_by_its_conjuncts_in_any_order() {
     let bounded = Conjunct::Dynamic { column: 0, threshold: Arc::new(Threshold::new(false)) };
     assert!(asked(vec![less(0, 5), bounded]).is_none(), "a sort's bound");
     let reference = Value::Reference(Binary::new(vec![1]));
-    assert!(asked(vec![Conjunct::In { column: 0, values: vec![json] }]).is_none(), "a JSON constant");
+    assert!(asked(vec![Conjunct::In { column: 0, values: vec![reference] }]).is_none(), "a reference");
     assert!(asked(Vec::new()).is_none());
     let many: Vec<Value> = (0..20_000).map(|n| Value::Exact(Decimal::new(n, 0))).collect();
     assert!(asked(vec![Conjunct::In { column: 0, values: many }]).is_none(), "spelled too long");

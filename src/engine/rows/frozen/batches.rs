@@ -143,7 +143,7 @@ impl Batched {
         let judgment = Judgment::of(condition.as_ref(), table.format.types());
         let tally = GroupTally::of(&table.frozen.tallies);
         // What judging keeps is all the cache can be told.
-        let cache = Some(&table.conditions).filter(|c| c.is_on() && !judgment.is_empty());
+        let cache = table.frozen.conditions().filter(|_| !judgment.is_empty());
         let asked = cache.and_then(|c| Some((Arc::clone(c), Asked::of(condition.as_ref()?)?)));
         Batched {
             table,

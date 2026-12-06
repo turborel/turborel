@@ -158,11 +158,10 @@ impl RowTable {
             discarded: AtomicBool::new(false),
             sealing,
             kernels: files.kernels(),
-            frozen: Frozen::new(options.columns).placed((files.segments.as_ref(), &files.work), meta.0),
+            frozen: Frozen::new(options.columns).placed((files.segments.as_ref(), &files.work), meta.0).cached(&files.conditions),
             freezes: Arc::clone(&files.freezes),
             zones,
             headers: Arc::clone(&files.headers),
-            conditions: Arc::clone(&files.conditions),
             system_cache: Arc::clone(&files.system_cache),
         })
     }

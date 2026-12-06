@@ -185,7 +185,7 @@ impl Database {
         let held = data.as_ref().map(|(pool, _)| pool.counts()).unwrap_or_default();
         let pager = data.and_then(|(pool, file)| pool.pager_counts(file).ok()).unwrap_or_default();
         let log = st.as_ref().and_then(|st| st.log.clone());
-        let conditions = st.as_ref().map(|st| st.conditions.counts()).unwrap_or_default();
+        let conditions = st.as_ref().map(|st| st.ran.conditions.counts()).unwrap_or_default();
         DatabaseCounts {
             sessions: self.0.counts.sessions(),
             pool_hits: held.hits,

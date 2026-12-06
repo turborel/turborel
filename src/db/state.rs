@@ -153,11 +153,6 @@ pub struct State {
     /// The memory budget its caches draw on, shared by every snapshot
     /// (`memory.rs`).
     pub(crate) memory: Arc<MemoryBudget>,
-    /// \[DESIGN\] (RULES.md D3859) What its column store's scans found
-    /// their conditions keep of each frozen group, shared by every
-    /// snapshot and by the column store each attaching of its files makes
-    /// (`columns/conditions.rs`).
-    pub(crate) conditions: Arc<crate::engine::columns::conditions::ConditionCache>,
     /// The pages of its built-in engine and index methods, if it is kept
     /// in memory. Their pool is made when first needed, sized by the
     /// setting STORAGE.POOL_BYTES then (`engine.rs`).
@@ -247,7 +242,7 @@ impl State {
         let engine = RowStore::sharing(TableOptions::default(), Arc::clone(&st.pages));
         engine.use_work(Arc::clone(&st.work));
         engine.use_encodings(Arc::clone(&st.encodings));
-        let columns = RowStore::columns_sharing(TableOptions::default(), Arc::clone(&st.pages)).with_conditions(Arc::clone(&st.conditions));
+        let columns = RowStore::columns_sharing(TableOptions::default(), Arc::clone(&st.pages)).with_conditions(Arc::clone(&st.ran.conditions));
         // The headers of its frozen groups held of the budget too (RULES.md D38).
         columns.use_budget(Arc::clone(memory));
         columns.use_work(Arc::clone(&st.work));

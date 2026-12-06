@@ -66,9 +66,10 @@ pub use graph_runs::{GraphRun, GraphRuns, Held, Status};
 /// place. It holds the latest runs of the graph algorithms
 /// (`system/graph_runs.rs`), the tallies of its statements
 /// (`system/statements.rs`, RULES.md D521), the last version 7 UUID it
-/// made (RULES.md D183), when its counts began (RULES.md D2550), and the
+/// made (RULES.md D183), when its counts began (RULES.md D2550), the
 /// entries of its log of statements, which an image it is opened from
-/// replaces (RULES.md D2985).
+/// replaces (RULES.md D2985), and its column store's conditions' cache
+/// (RULES.md D3859).
 #[derive(Debug, Default)]
 pub struct Ran {
     /// The latest runs of the graph algorithms.
@@ -86,6 +87,11 @@ pub struct Ran {
     pub pace: crate::exec::progress::Paced,
     /// \[EXTENSION\] The entries of the log of statements (RULES.md D2985).
     pub statement_log: crate::db::StatementLog,
+    /// \[DESIGN\] (RULES.md D3859) What the column store's scans found
+    /// their conditions keep of each frozen group, and the hits and misses
+    /// SERVER shows of it. The column store each attaching of the
+    /// database's files makes shares it (`columns/conditions.rs`).
+    pub conditions: Arc<crate::engine::columns::conditions::ConditionCache>,
 }
 
 /// \[EXTENSION\] When counts began, in microseconds from 1970, by the

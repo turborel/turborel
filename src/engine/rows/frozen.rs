@@ -67,6 +67,7 @@ use super::{RowTable, corrupt};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
 use crate::engine::columns::cache::{HeaderCache, Slot};
+use crate::engine::columns::conditions::ConditionCache;
 use crate::engine::columns::group::{self, Group, Pages, Seal, Summary};
 use crate::engine::columns::scan::candidates;
 pub(super) use crate::engine::tree::LEAST_LOOKUPS;
@@ -296,6 +297,9 @@ pub(super) struct Frozen {
     pub(super) extents: Arc<extents::Extents>,
     /// \[EXTENSION\] What its scans and freezes did of its groups (`tallies.rs`).
     pub(super) tallies: Arc<tallies::GroupTallies>,
+    /// \[DESIGN\] (RULES.md D3859) Its store's conditions' cache
+    /// (`TableFiles::conditions`), none for a table made apart from one.
+    conditions: Option<Arc<ConditionCache>>,
 }
 
 /// What `Frozen::freezing_from` holds while no freeze is under way.
@@ -323,7 +327,19 @@ impl Frozen {
             loads: Loads::default(),
             extents: Arc::default(),
             tallies: Arc::default(),
+            conditions: None,
         }
+    }
+
+    /// As it is, its scans keeping what they judged in `conditions`
+    /// (RULES.md D3859).
+    pub(super) fn cached(self, conditions: &Arc<ConditionCache>) -> Frozen {
+        Frozen { conditions: Some(Arc::clone(conditions)), ..self }
+    }
+
+    /// Its store's conditions' cache, if it is on (RULES.md D3859).
+    pub(super) fn conditions(&self) -> Option<&Arc<ConditionCache>> {
+        self.conditions.as_ref().filter(|c| c.is_on())
     }
 
     /// Notes a frozen row given an entry of the tree, changed or deleted.

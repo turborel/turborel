@@ -151,8 +151,6 @@ pub struct RowTable {
     zones: Arc<Zones>,
     /// Its store's headers of frozen row groups held (`TableFiles::headers`).
     headers: Arc<cache::HeaderCache>,
-    /// Its store's conditions' cache (`TableFiles::conditions`).
-    conditions: Arc<crate::engine::columns::conditions::ConditionCache>,
     /// The bytes of its file the system's cache is taken to hold beyond the
     /// pool (`TableFiles::system_cache`).
     system_cache: Arc<AtomicU64>,
