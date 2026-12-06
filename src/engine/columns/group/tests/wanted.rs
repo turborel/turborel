@@ -24,7 +24,8 @@ fn headers_read_for_some_columns_hold_their_edges_alone() {
         let some = read(&pages, group.header[0], &TYPES, Some(&wanted)).unwrap();
         for c in 0..TYPES.len() {
             let held = wanted.contains(&c);
-            assert_eq!(some.edges[c], if held { all.edges[c].clone() } else { Vec::new() }, "{wanted:?}, column {c}");
+            let edges = |g: &Group| format!("{:?}", g.edges[c]);
+            assert_eq!(edges(&some), if held { edges(&all) } else { "[]".to_owned() }, "{wanted:?}, column {c}");
             assert_eq!(some.sketches[c], if held { all.sketches[c].clone() } else { sketch::Edges::default() }, "{wanted:?}, column {c}");
         }
     }
