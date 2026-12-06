@@ -169,9 +169,8 @@ fn fields(json: &mut Json, event: &Event) {
         }
         Event::TlsReloaded { certificate, ca_digest } => tls_reloaded(json, certificate, ca_digest),
         Event::TlsReloadFailed { message } => json.texts(&[("event", "tls_reload_failed"), ("message", message)]),
-        Event::LoginFailed { user, peer, mechanism, message } => {
-            json.texts(&[("event", "login_failed"), ("user", user), ("peer", peer), ("mechanism", mechanism), ("message", message)]);
-        }
+        Event::LoginFailed { user, peer, mechanism, message } => login(json, "login_failed", [user, peer, mechanism], Some(message)),
+        Event::Login { user, peer, mechanism } => login(json, "login", [user, peer, mechanism], None),
         Event::ConnectionsRefused { refused, limit } => counts(json, "connections_refused", &[("refused", *refused), ("limit", *limit)]),
         Event::Database { name, change } => database(json, name, change),
         Event::MemoryLimit { limit, source, budget, pool, refused } => {
@@ -179,6 +178,16 @@ fn fields(json: &mut Json, event: &Event) {
         }
         // An event of a later database than this sink knows is kept whole.
         other => json.texts(&[("event", "other"), ("debug", &format!("{other:?}"))]),
+    }
+}
+
+/// A login, `event`, of `who`, its user, peer and mechanism, refused for
+/// `message` if it was (RULES.md D43, D3571).
+fn login(json: &mut Json, event: &str, who: [&str; 3], message: Option<&str>) {
+    let [user, peer, mechanism] = who;
+    json.texts(&[("event", event), ("user", user), ("peer", peer), ("mechanism", mechanism)]);
+    if let Some(message) = message {
+        json.text("message", message);
     }
 }
 
@@ -286,11 +295,8 @@ fn replica(json: &mut Json, change: &ReplicaChange) {
         }
         ReplicaChange::Serving { view } => numbered(json, "serving", ("view", *view)),
         ReplicaChange::Stopped => json.text("change", "stopped"),
-        ReplicaChange::FrameRefused { from, why } => {
-            json.text("change", "frame_refused");
-            json.number("from", u64::from(*from));
-            json.text("why", why);
-        }
+        ReplicaChange::FrameRefused { from, why } => numbered_why(json, "frame_refused", ("from", u64::from(*from)), why),
+        ReplicaChange::StateRefused { member, why } => numbered_why(json, "state_refused", ("member", u64::from(*member)), why),
         ReplicaChange::AppendRefused => json.text("change", "append_refused"),
         ReplicaChange::Recovering => json.text("change", "recovering"),
         ReplicaChange::Recovered { view, from } => {
@@ -305,11 +311,7 @@ fn replica(json: &mut Json, change: &ReplicaChange) {
         }
         ReplicaChange::Removed => json.text("change", "removed"),
         ReplicaChange::Connected { member } => numbered(json, "connected", ("member", u64::from(*member))),
-        ReplicaChange::Disconnected { member, why } => {
-            json.text("change", "disconnected");
-            json.number("member", u64::from(*member));
-            json.text("why", why);
-        }
+        ReplicaChange::Disconnected { member, why } => numbered_why(json, "disconnected", ("member", u64::from(*member)), why),
         ReplicaChange::SendsDropped { member, bound, dropped } => {
             numbered(json, "sends_dropped", ("member", u64::from(*member)));
             json.number("bound", *bound);
@@ -349,6 +351,13 @@ fn positioned(json: &mut Json, change: &str, position: u64) {
 fn numbered(json: &mut Json, change: &str, (name, value): (&str, u64)) {
     json.text("change", change);
     json.number(name, value);
+}
+
+/// The fields of a replica's change `change` that names one number, its
+/// field `name` of `value`, and why, `why`.
+fn numbered_why(json: &mut Json, change: &str, named: (&str, u64), why: &str) {
+    numbered(json, change, named);
+    json.text("why", why);
 }
 
 /// The fields of checkpoints overdue, the log keeping `changes` row

@@ -145,6 +145,8 @@ fn stop(node: Running) {
 /// first start, kept as it installs the primary's state (RULES.md D3670).
 /// Regression test (R-TEST-7): the export the state transfer serves
 /// refused `tls/ca.pem`, so no member could be seeded from such a primary.
+/// Regression test (R-TEST-7): the log was read as soon as member 2
+/// showed the rows, and under load `state_installed` was not written yet.
 #[test]
 fn a_member_fetches_the_database_of_a_primary_with_its_own_certificates() {
     let scratch = Scratch::new("turboreld-node-tls-transfer");
@@ -168,8 +170,10 @@ fn a_member_fetches_the_database_of_a_primary_with_its_own_certificates() {
     let second = running(config(&line(&scratch, (2, &ports), &pki)));
     let read = "SELECT K FROM T ORDER BY K";
     assert!(eventually(|| rows_at(&second, "X", read) == ["1", "2"]), "member 2 joined");
-    let log = std::fs::read_to_string(scratch.path("node2.log")).unwrap();
-    assert!(log.contains(r#""change":"state_installed""#), "{log}");
+    // Told once the install is done, so after its rows may be seen, and
+    // written by the log's own thread in its time.
+    let installed = || std::fs::read_to_string(scratch.path("node2.log")).unwrap().contains(r#""change":"state_installed""#);
+    assert!(eventually(installed), "state_installed told");
     // The owner fetched with the database signs in at member 2, where it
     // was refused, SQLSTATE 28000, while no state was installed.
     let mut signed_in = connect(&second, "OWNER");

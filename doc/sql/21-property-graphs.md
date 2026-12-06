@@ -583,7 +583,8 @@ EXPLAIN SELECT * FROM GRAPH_TABLE (BANK
          Project ACCOUNT.ID, NULL
            Filter OWNER = 'Mike'  (est. rows=1)
              SeqScan ANN.ACCOUNT  (rows=4, cost=4.0)
-(31 rows)
+ -- plan id: 1f887ee8aa06c049
+(32 rows)
 ```
 
 A pattern whose edges close a cycle is matched by a worst-case optimal

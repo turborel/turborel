@@ -13,7 +13,7 @@ pub const HOMES: [Mutation; 9] = [
         package: Package::Server,
         breaks: "a connection's requests each handed to any free thread of the pool, its session moving between threads",
         file: "server/src/native/served.rs",
-        original: "    *home = services.hot().map(|place| Home::open(place, KEPT));",
+        original: "    *home = services.hot().map(|place| Home::open(place, KEPT, Some(services.served().db.clone())));",
         replacement: "    *home = None;",
         integration: &["homes::a_connections_statements_run_on_one_thread", "homes::connections_past_the_workers_wait_their_turn_at_home"],
         unit: &[],

@@ -191,6 +191,17 @@ fn a_replicas_events_are_lines_of_json() {
     }
 }
 
+/// Verifies: [EXTENSION] RULES.md D40, D3624. A refused state transfer
+/// is a replica's line of JSON, a warning naming the member and why.
+#[test]
+fn a_refused_state_transfer_is_a_line_of_json() {
+    let change = ReplicaChange::StateRefused { member: 2, why: "not whole: gone".into() };
+    assert_eq!(
+        line(at(0, 0), &Event::Replica { change }),
+        r#"{"time":"1970-01-01T00:00:00.000Z","level":"warning","event":"replica","change":"state_refused","member":2,"why":"not whole: gone"}"#
+    );
+}
+
 /// Verifies: [DESIGN] RULES.md D40, D3661. A state transfer refused room
 /// is a warning line of JSON naming the member fetched from, the export's
 /// bytes, the limit that would admit it and SQLSTATE 53100. Regression
@@ -301,6 +312,16 @@ fn a_servers_events_are_lines_of_json() {
         not_reopened(at(0, 0), "/var/log/t", "denied"),
         format!(r#"{head}"level":"error","event":"log_not_reopened","path":"/var/log/t","message":"denied"}}"#)
     );
+}
+
+/// Verifies: [EXTENSION] RULES.md D3571. A login that succeeds is a line
+/// of JSON, information, with its user, peer and mechanism, and no
+/// password.
+#[test]
+fn a_login_is_a_line_of_json() {
+    let event = Event::Login { user: "ANN".into(), peer: "local".into(), mechanism: "password".into() };
+    let told = r#"{"time":"1970-01-01T00:00:00.000Z","level":"info","event":"login","user":"ANN","peer":"local","mechanism":"password"}"#;
+    assert_eq!(line(at(0, 0), &event), told);
 }
 
 /// Verifies: [DESIGN] RULES.md D2963. A change of the memory limit

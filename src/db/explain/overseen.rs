@@ -4,6 +4,11 @@
 //! any user sees. One that does not sees it bound as if it held them, each
 //! literal of it shown as `?`.
 //!
+//! A text that writes `?`s, as a normalized text of STATEMENT_STATISTICS
+//! does, is planned as a statement prepared of it is, whoever explains it
+//! (RULES.md D3572). Each `?` its context types is a slot of the plan, and
+//! shown as `?`, so a monitor's plan of it holds no value either.
+//!
 //! Its binding goes through every privilege check as it is, against a copy
 //! of the definitions in which the owner of each schema is a role granted
 //! to PUBLIC, and the monitor's own identifier a role. Its enabled
@@ -26,6 +31,7 @@ use super::analyzed;
 use crate::catalog::{RoleAuthorization, owner_of};
 use crate::db::{Session, State};
 use crate::error::{Code, Result};
+use crate::lexer::{Tok, delim};
 use crate::params::Params;
 use crate::system::{SYSTEM_GRANTOR, may_monitor};
 
@@ -55,15 +61,46 @@ impl Session {
     /// may not monitor.
     pub(super) fn explained_text(&self, st: &Arc<State>, sql: &str, params: &Params) -> Result<String> {
         let change = analyzed::changes(sql)?;
-        let plan = |at: &Arc<State>| if change { self.unrun_change(at, sql, params) } else { self.planned(at, sql, params) };
+        // [EXTENSION] A text that writes `?`s, given no values, is planned
+        // as a statement prepared of it would be, each `?` shown as it is
+        // (RULES.md D3572).
+        let explaining = explaining(sql, params);
+        let params = explaining.as_ref().unwrap_or(params);
+        let plan = |at: &Arc<State>| {
+            if change { self.unrun_change(at, sql, params).map(|text| (text, None)) } else { self.planned(at, sql, params) }
+        };
         let shown = plan(st);
         let refused = shown.as_ref().is_err_and(|e| e.code == Code::Privilege);
         if !refused || !may_monitor(st, &self.auth()) {
-            return shown;
+            return shown.map(with_plan_id);
         }
         let widened = widened(st, &self.auth());
-        plan(&widened).map(|text| redacted(&text))
+        plan(&widened).map(|(text, id)| with_plan_id((redacted(&text), id)))
     }
+}
+
+/// \[EXTENSION\] `text`, a query's plan, with a last line giving the
+/// identifier `id` of its physical plan, as STATEMENT_STATISTICS,
+/// STATEMENT_PROGRESS and STATEMENT_PLANS show it (RULES.md D3574). It is
+/// added after literals are hidden, as it is none.
+fn with_plan_id((text, id): (String, Option<u64>)) -> String {
+    match id {
+        Some(id) => format!("{text}-- plan id: {}\n", crate::system::key_digits(id)),
+        None => text,
+    }
+}
+
+/// \[EXTENSION\] (RULES.md D3572) The parameters EXPLAIN plans `sql` with in
+/// place of `params`, if `params` give no dynamic parameter and `sql`
+/// writes `?`s, as a statement prepared of it has them. None otherwise,
+/// and of a text that does not lex, whose parse then tells why.
+fn explaining(sql: &str, params: &Params) -> Option<Params> {
+    if params.has_dynamic() {
+        return None;
+    }
+    let question = Tok::Delimiter(delim::QUESTION);
+    let count = crate::lexer::lex(sql).ok()?.iter().filter(|t| t.tok == question).count();
+    (count > 0).then(|| Params::explaining(count))
 }
 
 /// \[DESIGN\] A copy of `st` in which `auth` holds every privilege the
@@ -87,7 +124,7 @@ fn widened(st: &State, auth: &str) -> Arc<State> {
 /// binary string, a date or an interval is one by its quotes, and a
 /// number by its digits where no name, a column's place (`#2`) or an
 /// estimate is written. A delimited identifier is copied as it is.
-fn redacted(text: &str) -> String {
+pub(in crate::db) fn redacted(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
     let mut last = None;

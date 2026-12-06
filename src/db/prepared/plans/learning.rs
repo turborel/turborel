@@ -14,7 +14,7 @@ use super::Physical;
 use super::grown::Learnt;
 use crate::catalog::QualifiedName;
 use crate::db::State;
-use crate::physical::{Plan, Seen, prepared_plan, same_shape};
+use crate::physical::{Described, Plan, Seen, prepared_plan, same_shape};
 
 /// \[DESIGN\] The executions in a row whose plans, made with their values
 /// and with their slots, must have one shape before the one with slots is
@@ -56,13 +56,14 @@ impl Learning {
     /// (`grown.rs`), with its scalar calls prepared (RULES.md D610). It is
     /// nothing once learning fails, until a table it reads drifts. It is
     /// nothing of a plan that cannot be kept. Its tables are measured as the
-    /// execution that planned it saw them, `seen` (RULES.md D1089).
-    pub(super) fn kept(self, reads: &Arc<[QualifiedName]>, (st, seen): (&State, &Seen)) -> Physical {
+    /// execution that planned it saw them, `seen` (RULES.md D1089). Its plan
+    /// is planned again to be listed as `described` says (RULES.md D3578).
+    pub(super) fn kept(self, reads: &Arc<[QualifiedName]>, (st, seen): (&State, &Seen), described: Option<Described>) -> Physical {
         match self.outcome() {
             Learned::Kept(plan) => {
                 let learnt = Learnt::of((st, seen), reads, &plan);
                 match prepared_plan(*plan, crate::optimizer::prepared::budget(st)) {
-                    Ok(kept) => Physical::Fixed(Arc::new(kept), Arc::clone(reads), Some(learnt)),
+                    Ok(kept) => Physical::Fixed(Arc::new(kept.described_by(described)), Arc::clone(reads), Some(learnt)),
                     Err(_) => Physical::Varies(None),
                 }
             }
@@ -148,7 +149,7 @@ mod tests {
     #[test]
     fn a_plan_is_kept_once_learned_and_learning_stops_after_enough_runs() {
         let st = State::with_builtins(Box::new(crate::catalog::MemoryCatalog::default()));
-        let kept = |l: Learning| format!("{:?}", l.kept(&Arc::from(Vec::new()), (&st, &Seen::default())));
+        let kept = |l: Learning| format!("{:?}", l.kept(&Arc::from(Vec::new()), (&st, &Seen::default()), None));
         assert!(kept(learned(LEARNED_RUNS, LEARNED_RUNS)).starts_with("Fixed"));
         assert!(kept(learned(LEARNED_RUNS - 1, LEARNED_RUNS)).starts_with("Learning"), "one too few in a row");
         let planless = Learning { last: None, agreed: LEARNED_RUNS, runs: LEARNED_RUNS };

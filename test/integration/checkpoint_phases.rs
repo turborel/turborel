@@ -9,7 +9,7 @@ use std::thread;
 use turborel::db::{Database, OpenOptions, Opened};
 use turborel::error::Code;
 
-use crate::common::{Scratch, after_crash, number, small_pool, sorted};
+use crate::common::{Scratch, after_crash, number, rows, small_pool, sorted};
 use crate::faults::{FaultyFs, Op, Rule};
 
 mod crash_loop;
@@ -91,6 +91,37 @@ fn contents(db: &Database) -> (Vec<String>, Vec<String>) {
     (sorted(&s, "SELECT K, V FROM T"), sorted(&s, "SELECT V, COUNT(*) FROM T WHERE V >= '' GROUP BY V"))
 }
 
+/// The table as `contents` reads it, or why it could not be read.
+fn read(db: &Database) -> Result<(Vec<String>, Vec<String>), Code> {
+    let s = db.session("APP");
+    let sorted = |sql: &str| {
+        rows(&s, sql).map(|mut found| {
+            found.sort();
+            found
+        })
+    };
+    Ok((sorted("SELECT K, V FROM T")?, sorted("SELECT V, COUNT(*) FROM T WHERE V >= '' GROUP BY V")?))
+}
+
+/// Checks the table of `db` whole, as run `n` recovered it. Every row it
+/// began with is there, no key is there twice, and the index gives each
+/// value as many times as the rows hold it.
+fn assert_whole(db: &Database, n: usize) {
+    let (by_key, by_index) = contents(db);
+    let mut keys: Vec<u32> = by_key.iter().map(|row| row.split(',').next().unwrap().trim().parse().unwrap()).collect();
+    keys.sort_unstable();
+    keys.dedup();
+    assert_eq!(keys.len(), by_key.len(), "run {n}: a key twice");
+    assert!((0..ROWS).all(|k| keys.binary_search(&k).is_ok()), "run {n}: a row it began with gone");
+    let mut counted = std::collections::BTreeMap::<&str, u32>::new();
+    for row in &by_key {
+        *counted.entry(row.split_once(',').unwrap().1).or_default() += 1;
+    }
+    let mut derived: Vec<String> = counted.iter().map(|(value, count)| format!("{value},{count}")).collect();
+    derived.sort();
+    assert_eq!(by_index, derived, "run {n}: the index and the rows");
+}
+
 /// One run, the database changed throughout, then a checkpoint taken
 /// while writers run, `rule` failing one step of it or of a write back,
 /// then a crash. Gives whether the rule fired.
@@ -114,10 +145,21 @@ fn run(scratch: &Scratch, n: usize, rule: Rule) -> bool {
     assert!(matches!(checkpointed, Ok(()) | Err(Code::Io)), "run {n}: {checkpointed:?}");
     assert!(fired || checkpointed.is_ok(), "run {n}: failed with no fault");
     faults.clear();
-    let expected = contents(&db);
+    let live = read(&db);
     drop(db);
     let db = opened(&after_crash(), &dir, false);
-    assert_eq!(contents(&db), expected, "run {n}");
+    match live {
+        Ok(expected) => assert_eq!(contents(&db), expected, "run {n}"),
+        // A writer's write back the fault failed, to the side file writes
+        // go to, leaves that file taking no appends until it is opened
+        // again, and an undo then damages T (D19). So the database refuses
+        // T until it is opened again, and what recovery gives is checked
+        // whole, as no reader could see what was committed.
+        Err(code) => {
+            assert!(fired && matches!(code, Code::Io | Code::Damaged), "run {n}: {code:?}");
+            assert_whole(&db, n);
+        }
+    }
     fired
 }
 
@@ -129,7 +171,14 @@ fn run(scratch: &Scratch, n: usize, rule: Rule) -> bool {
 /// written, cut, grown and synced, as the side file is removed, and as the
 /// image is recorded. Each step fails in turn, at its first operation and
 /// later ones, then the database crashes. Recovery gives exactly the rows
-/// committed, by the key and by the index, the image recorded or not.
+/// committed, by the key and by the index, the image recorded or not. A
+/// fault on a side file may fail a writer's write back instead, which
+/// stops the database taking more, and recovery then gives a table whole.
+///
+/// Regression test (R-TEST-7): a fault meant for the data file's own
+/// writes matched a writer's write back to its side file, `data.shadow1`,
+/// under load. The database then refused T, as it should, and the test
+/// failed reading it before the crash.
 #[test]
 fn a_crash_at_each_step_of_a_checkpoint_recovers() {
     let scratch = Scratch::new("checkpoint-phases");
@@ -139,7 +188,11 @@ fn a_crash_at_each_step_of_a_checkpoint_recovers() {
     for (op, part) in steps.into_iter().chain(more) {
         for after in [0, 1, 3, 12, 48] {
             n += 1;
-            if !run(&scratch, n, Rule::fail(op).on(part).after(after).times(1)) {
+            let rule = Rule::fail(op).on(part).after(after).times(1);
+            // The data file's own operations, not those of its side files,
+            // which writers write back to.
+            let rule = if part == "/data" { rule.except(".shadow") } else { rule };
+            if !run(&scratch, n, rule) {
                 break;
             }
         }

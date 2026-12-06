@@ -204,7 +204,8 @@ OK
      Aggregate group by [] computing [COUNT(*), SUM(READINGS.READING)]
        Filter READINGS.READING < 50  (est. rows=99)
          IndexScan OWNER.READINGS using READINGS_SENSOR [btree]: READINGS.SENSOR = 3  (est. rows=198, cost=1714.8)
-(17 rows)
+ -- plan id: 3afb4f33355db78e
+(18 rows)
 ```
 
 ## A member lost
@@ -271,7 +272,8 @@ OK
      Aggregate group by [ORDERS.REGION] computing [SUM(ORDERS.AMOUNT)]
        Filter ORDERS.AMOUNT < 50  (est. rows=204)
          SeqScan OWNER.ORDERS  (rows=2000, cost=1866.7)
-(17 rows)
+ -- plan id: a965e8618cd70987
+(18 rows)
 ```
 
 ## See also

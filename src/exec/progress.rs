@@ -28,7 +28,7 @@ use std::sync::Arc;
 
 use crate::physical::{Count, Form, Plan, Telling, Watch, Watching, parallel_rows, pushed};
 
-pub use spread::Members;
+pub use spread::{Members, Told};
 
 /// \[EXTENSION\] The kind of a node that counts no plan's rows, of an index
 /// built (RULES.md D2643).
@@ -96,6 +96,10 @@ pub struct Progress {
     /// The rows done so far, none for a member's that told no count, as
     /// one of an older build does not.
     pub rows: Option<u64>,
+    /// \[EXTENSION\] Of a member's row, the microseconds from its feed's
+    /// start to the last message it sent, and the bytes its messages held,
+    /// none for the node's own row and before any message (RULES.md D3575).
+    pub moved: Option<(u64, u64)>,
     /// The rows the planner estimated it does, none if it made no
     /// estimate.
     pub estimated: Option<u64>,
@@ -136,17 +140,18 @@ impl Watched {
     pub fn progress(&self) -> Vec<Progress> {
         let mut shown = Vec::with_capacity(self.nodes.len());
         for node in &self.nodes {
-            let row = |member: Option<u64>, rows: Option<u64>| Progress {
+            let row = |member: Option<u64>, rows: Option<u64>, moved: Option<(u64, u64)>| Progress {
                 plan: self.plan,
                 began: self.began,
                 node: node.id,
                 kind: node.kind,
                 member,
                 rows,
+                moved,
                 estimated: node.estimated,
             };
-            shown.push(row(None, Some(node.rows.rows())));
-            shown.extend(node.rows.members().into_iter().map(|(member, rows)| row(Some(member), rows)));
+            shown.push(row(None, Some(node.rows.rows()), None));
+            shown.extend(node.rows.told().into_iter().map(|t| row(Some(t.member), t.rows, t.moved)));
         }
         shown
     }

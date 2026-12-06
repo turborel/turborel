@@ -299,3 +299,62 @@ fn an_insert_told_complete_across_a_hand_over_is_never_lost() {
         node.stop();
     }
 }
+
+/// Verifies: [EXTENSION] RULES.md D3620, D1490. A group of three holds
+/// 500 rows. The primary's catalog files are removed while it runs, its
+/// log staying, and its primacy is handed to another member. Deposed, it
+/// opens again in place, finds its log but no catalog, and refuses: its
+/// replica halts, it logs no database made, and its directory holds no
+/// catalog. The others serve every row. Regression test (R-TEST-7): it
+/// made an empty database over its log and logged it made.
+#[test]
+fn a_deposed_primary_whose_catalog_is_gone_refuses_rather_than_creating() {
+    let scratch = Scratch::new("replication-catalog-gone");
+    let runtime = turborel_server::runtime::runtime(Some(2)).unwrap();
+    let ports = ports(3);
+    let nodes: Vec<Node> = (1..=3).map(|me| start(&scratch, (me, &ports), None, &runtime, true)).collect();
+    owned(&nodes);
+    on_primary(&nodes, |db| {
+        let s = db.session("Y");
+        for k in 2..=500 {
+            s.run(&format!("INSERT INTO T VALUES ({k})")).map_err(|e| e.code)?;
+        }
+        s.commit().map_err(|e| e.code)
+    });
+    for node in &nodes {
+        assert!(eventually(|| node.rows("SELECT COUNT(*) FROM T") == Ok(vec!["500".to_owned()])), "{:?}", node.kept.all());
+    }
+    assert!(eventually(|| nodes.iter().any(Node::serves)), "a node serves");
+    let old = nodes.iter().find(|n| n.serves()).unwrap();
+    let dir = scratch.path(&format!("node{}", me(old)));
+    let catalogs = || (0..2).map(|n| dir.join(format!("catalog.{n}"))).filter(|p| p.exists()).collect::<Vec<_>>();
+    let made = old.kept.of("Opened(Created)").len();
+    for path in catalogs() {
+        std::fs::remove_file(path).unwrap();
+    }
+    assert!(dir.join("log").exists(), "its log stays");
+    let to = me(old) % 3 + 1;
+    hand_to(&nodes, to);
+    assert!(eventually(|| old.replica.driver().failed().is_some()), "the deposed member refuses: {:?}", old.kept.all());
+    let refused = old.replica.driver().failed().unwrap();
+    assert_eq!(refused.code, Code::Api, "{}", refused.msg);
+    assert!(refused.msg.contains("not made anew"), "{}", refused.msg);
+    assert_eq!(old.kept.of("Opened(Created)").len(), made, "no database made over its log: {:?}", old.kept.all());
+    assert!(catalogs().is_empty(), "no catalog made");
+    let member = nodes.iter().find(|n| me(n) == to).unwrap();
+    assert!(eventually(|| member.serves()), "member {to} serves: {:?}", member.kept.all());
+    for node in nodes.iter().filter(|n| me(n) != me(old)) {
+        assert!(eventually(|| node.rows("SELECT COUNT(*) FROM T") == Ok(vec!["500".to_owned()])), "{:?}", node.kept.all());
+    }
+    let gone = me(old);
+    for node in nodes {
+        if me(&node) == gone {
+            // Its replica halted and its files are gone, so its stop and
+            // close may fail, which this test does not look at.
+            drop(node.replica.stop(&node.db));
+            drop(node.db.close());
+        } else {
+            node.stop();
+        }
+    }
+}

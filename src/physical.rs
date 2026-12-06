@@ -87,7 +87,7 @@ pub use cost::{DEFAULT_REORDER_GAIN, DEFAULT_SORT_COMPARE, MOST_ESTIMATE_MARGIN,
 pub use enumerate::{ADAPTIVE, DEFAULT_DP_BUDGET, DEFAULT_LINEARIZED, ENUMERATIONS, GREEDY};
 pub use fingerprint::plan_id;
 pub(crate) use fingerprint::{Form, pushed};
-pub(crate) use kept::{Kept, filled_plan_as_is, keepable, placed, prepared_plan, same_shape};
+pub(crate) use kept::{Described, Kept, filled_plan_as_is, keepable, placed, prepared_plan, same_shape};
 pub use kept::{Place, ProbeSlot};
 
 use built::{Built, of_left};
@@ -546,6 +546,13 @@ impl<'a> PhysicalPlanner<'a> {
     /// described as EXPLAIN shows it.
     pub fn describing(db: &'a State) -> Self {
         PhysicalPlanner { db, shown: true, values: None, raising: false, first: None, fetch: None, est: None }
+    }
+
+    /// \[EXTENSION\] It, of plans to show, each operator described as
+    /// EXPLAIN shows it, its paths chosen as they were (RULES.md D3578).
+    #[must_use]
+    pub fn shown(self) -> Self {
+        PhysicalPlanner { shown: true, ..self }
     }
 
     /// The physical plan for `logical`, estimated by one estimator for

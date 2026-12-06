@@ -33,6 +33,10 @@ pub enum Code {
     /// Input matches the BNF but violates a numbered Syntax Rule.
     SyntaxRule = -103,
     /// The applicable `<privileges>` do not include the needed action [X3.135-1986 §6.6].
+    /// Or a statement's authorization is refused, its session kept, as SET
+    /// SESSION AUTHORIZATION's is (SQLSTATE 28000) [ISO/IEC 9075:1992 §16.4
+    /// GR5], and a cluster's range a certificate does not bind (28T02,
+    /// RULES.md D3720).
     Privilege = -104,
     /// An integrity constraint would be violated [X3.135-1986 §4.5]. It may
     /// be NOT NULL, UNIQUE or PRIMARY KEY, CHECK, FOREIGN KEY, a domain's or

@@ -278,7 +278,8 @@ EXPLAIN SELECT ID FROM ORDERS WHERE JSON_EXISTS(DOC, 'lax $.items[*] ? (@.sku ==
  Project ORDERS.ID
    Filter JSON_EXISTS 'lax $.items[*] ? (@.sku == $SKU)' PASSING AS "SKU" FALSE ON ERROR(ORDERS.DOC, 'PAD')  (est. rows=1)
      SeqScan ANN.ORDERS  (rows=3, cost=3.0)
-(13 rows)
+ -- plan id: 6500597810b1317c
+(14 rows)
 ```
 
 JSON_CONTAINS(document, candidate) is true of a document containing the
@@ -369,7 +370,8 @@ OK
      Aggregate group by [] computing [COUNT(*)]
        Filter JSON_VALUE 'lax $.kind' RETURNING CHARACTER VARYING(32767) NULL ON EMPTY NULL ON ERROR(EVENTS.DOC) = 'k7' AND EVENTS.ID > 1000  (est. rows=105)
          IndexScan ANN.EVENTS using EVENTS_DOC [json]: JSON_VALUE 'lax $.kind' RETURNING CHARACTER VARYING(32767) NULL ON EMPTY NULL ON ERROR(EVENTS.DOC) = 'k7'  (est. rows=120, cost=1050.0)
-(17 rows)
+ -- plan id: 1a9a85a5df29bbda
+(18 rows)
 OK
 OK
 ```
