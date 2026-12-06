@@ -1395,13 +1395,13 @@ as the core of its verification approach (§8).
 | D3300 | A replica's log held in memory is counted against its database's memory budget and held to a share of it derived from what a view change holds |
 | D3301 | A record is held once, shared by the consensus window, the driver's log, outputs and frames, and copied only as replay reads it |
 | D3302 | A DOVIEWCHANGE is encoded once in its view and sent again as the same bytes, and the new primary lets go every log it gathers but the best |
-| D3303 | A link's queue holds frames as shared bytes, bounded by a share of the budget, a newer frame of a replaceable kind replacing the older and a frame past the bound told as dropped |
+| D3303 | A link's queue holds frames as shared bytes, bounded by REPLICATION.LINK_BYTES, a newer frame of a replaceable kind replacing the older and a frame past the bound told as dropped |
 | D3304 | A message longer than MAX_FRAME crosses a link between nodes as pieces, a group link's once both ends offer FRAGMENTS, so a log, a transaction or an object of any size crosses |
-| D3305 | The inbox is bounded by an eighth of the budget, past which a replaceable frame replaces the older of its kind and any other is kept, and is counted as "replication inbox" |
+| D3305 | The inbox is bounded by the link bytes of every other member, past which a replaceable frame replaces the older of its kind and any other is kept, and is counted as "replication inbox" |
 | D3306 | A checkpoint comes due once the records since the last take a sixteenth of the budget, and retention keeps no more than that before it |
 | D3307 | A driver started again and its replay read records as shared counts and copy each one only as it is applied |
 | D3308 | INFORMATION_SCHEMA.MEMORY_RESERVATIONS shows a replica's log as "replication log", with the logs a view change holds beyond its window |
-| D3309 | A part's link counts what it holds of messages read in pieces as "replication part pieces", all parts' links within a sixteenth of the budget, past which the link ends as lost |
+| D3309 | A part's link counts what it holds of messages read in pieces as "replication part pieces", each link's message within REPLICATION.LINK_BYTES, past which the link ends as lost |
 | D3320 | Every member of a replica group sets the node's own settings its `--set` and configuration file give as it opens, a backup as the primary does, and defers only the database's |
 | D3321 | A database opened again in place keeps its node's values as they were, as no image or log holds them |
 | D3322 | A database's setting given at a backup's start waits until that node serves as primary, the group's committed value holding meanwhile |
@@ -1436,8 +1436,8 @@ as the core of its verification approach (§8).
 | D3411 | A generated specific name never changes once given, and a number a failed statement or a transaction rolled back took is skipped |
 | D3412 | A schema statement's record says by a bit of its flags byte whether its epochs hold orders of creation, and one that leaves it clear numbers its routines after the catalog as then |
 | D3413 | No other name made of no written one is numbered across the database, so none needs a counter |
-| D3420 | A checkpoint comes due once the log since the last and the side files take a quarter of STORAGE.MAX_BYTES |
-| D3421 | Retention keeps at most an eighth of STORAGE.MAX_BYTES of the log before a checkpoint, and says so as that bound bites |
+| D3420 | A checkpoint comes due once the log since the last and the side files take their room of STORAGE.MAX_BYTES, as D3926 bounds it |
+| D3421 | Retention keeps at most the room STORAGE.MAX_BYTES leaves of the log before a checkpoint, as D3926 bounds it, and says so as that bound bites |
 | D3422 | A write growing a spill file is admitted against STORAGE.MAX_BYTES as a change is, and one refused is SQLSTATE 53100 and told |
 | D3423 | A state transfer's staged files count as they are written, a write is admitted with the install's copy, and a fetch refused room waits |
 | D3424 | Every file of `tmp/` and of `transfer/` is removed as a database first opens, so no file a killed process left takes room |
@@ -1541,11 +1541,21 @@ as the core of its verification approach (§8).
 | D3842 | A read of a shadow file looks each granule up once, and reads the blocks of a page's granules lying end to end in a side file with one read |
 | D3832 | A statement waiting for a lock gives its worker's permit up and takes it again after, so waiters as many as the workers never leave the holder without one to end its transaction |
 | D3851 | Each morsel finds the groups of frozen rows it reads by binary search of the directory, not by a filter of every group |
+| D3894 | Five counts of the transaction path keep their values, each with its derivation or the reason it is a prior |
 | D3861 | A session's time zone displacement is parsed once as it is set, and its original one is the database's as its first statement begins |
 | D3870 | A read through an index entry that finds its row past a stale or missing hint gives the entry the row's leaf, in place, once the index's leaf is let go |
 | D3871 | A hint's repair by a read is made only if the index leaf is free, and is otherwise put off |
 | D3880 | STATUS is asked of any range, whatever ranges the asker's certificate binds, and by a log node too, so any node of a CLOSED cluster sends a client on to a range's writer |
 | D3881 | A page node's certificate is taken for CLAIM, APPEND and SYNC only as its seed's, a claim of a range no writer has claimed and appends under the claim it took |
+| D3920 | A page node's ranges share its STORAGE.CACHE_BYTES for their store caches, and every cluster node's store cache is reserved of its memory budget |
+| D3921 | Each link holds REPLICATION.LINK_BYTES of frames waiting, by default what a gigabit link drains between two heartbeats, and the inbox and a part's link follow it |
+| D3922 | A node catching up on a range's log asks for CLUSTER.REQUEST_BYTES of records in one request, its default chosen by the catch-up benchmark |
+| D3923 | A cluster's and a replica's waits are derived from their tick, their view timeout and CLUSTER.LOG_WAIT_MS |
+| D3924 | A client of ranges waits on another's work for a time limit, its record deadline by default, with waits doubling from a millisecond, in place of counts of tries and fixed sleeps |
+| D3925 | A move copies rows in batches of a client's batch bytes, 256 KiB by default and at most a quarter of a message, each read sized by the mean width of the rows read |
+| D3928 | A link's small frames count what holding them costs, a copy's parents are followed to the first, and the replication's other bounds are derived or shown as bounds |
+| D3926 | A checkpoint comes due under STORAGE.MAX_BYTES once what it gives back is as much as the room the limit leaves free, and retention keeps no more of the log than that room |
+| D3927 | `tls init` makes certificates that hold two years unless `--valid-years` gives the whole years, by the cryptoperiod of a private authentication key |
 | D4040 | A replica's database opened to follow undoes every row change its log holds past its image, as its tables may hold a later capture |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
@@ -30914,10 +30924,11 @@ I/O (SQLCODE -915) is started again this way. A defect stays a halt, and
 a replica served by host plug-ins stops its node (D270).
 
 The first try is at once. Each try, one that fails or one that starts
-it, waits twice as long before the next, up to 64 ticks, so a disk still
-full costs a reopen of the journal every few seconds, not every tick.
-The wait goes back to a tick once the driver has run unfailed for 64
-ticks past the last try (`MOST_WAITS` in `driver/job.rs`).
+it, waits twice as long before the next, up to a view timeout's ticks
+(D3923), so a disk still full costs a reopen of the journal once a view
+timeout, not every tick. The wait goes back to a tick once the driver
+has run unfailed for that long past the last try (`MOST_WAITS` in
+`driver/job.rs`).
 
 On a full disk the database's opening again fails too, of I/O, so it is
 tried again with the journal (D57). Meanwhile logins are refused with
@@ -39859,7 +39870,7 @@ is refused.
 The node started is given to what the server keeps its nodes by
 (`Keep`), so it is stopped before the database closes, as a node started
 by its settings is. The statement waits for the group of one to serve,
-four view timeouts at most (`SERVE_TICKS`), and fails, saying so, if it
+two view timeouts at most (`SERVE_TIMEOUTS`, D3923), and fails, saying so, if it
 does not. The database is a group of one by then, and the statement run
 again adds the members. A database served beside the default is offered
 a grouping as the default is, its node kept with the others.
@@ -42013,7 +42024,7 @@ cluster refuses a connection naming a range with 08004, as one naming a
 database it does not serve. A follower of the range (D3606) sends the
 connection on too, since a client naming its range asks for the range's
 writer. The client library follows 08T03 by the
-connection setting `range`, at most three sends in a row, and by
+connection setting `range`, at most two sends in a row (D3924), and by
 `ranges::through`, which keeps the writer it found for each range.
 
 #### D3611. The range a connection names travels as a Hello attribute under the capability `range`
@@ -42054,8 +42065,9 @@ hold runs nothing and answers the range toward the key, BELOW or ABOVE,
 and the bounds the range holds. The client notes them and asks there. A
 client so learns each range's bounds, and sends a key to the range it
 learned takes it, else to its `Route`. A key's range is reached in as
-many hops as there are ranges between, at most 64, past which the step
-fails with 08T03. A record of a transaction stays on its anchor, and a
+many hops as there are ranges between. A hop to a range the step met
+before waits, and past the client's wait limit the step fails with
+08T03 (D3924). A record of a transaction stays on its anchor, and a
 forwarded anchor sends its records on too. Every client of ranges that
 keep bounds must be of a release that reads them, since an earlier
 client would write a key where it no longer belongs, and a range of a
@@ -42077,9 +42089,9 @@ change of bounds is made only if they are still those read. So a split
 cut off anywhere is finished by running it again, which finds where it
 stopped by the two ranges' bounds.
 A step of a move that conflicts with a transaction that read the
-bounds it changes is run again, for as long as a step held back by a
-move is asked again, ten seconds, as the bounds it set are the next
-run's start. So a move under concurrent writes fails only if conflicts
+bounds it changes is run again, after waits that double, until the
+client's wait limit (D3924), as the bounds it set are the next run's
+start. So a move under concurrent writes fails only if conflicts
 outlast that.
 
 #### D3615. A merge copies into the range below, widens it, and forwards the range merged away
@@ -42097,8 +42109,8 @@ again, as a split is.
 #### D3616. A key being moved is held back by the target, never served twice
 
 A step on a key whose range is incoming or merging runs nothing and is
-asked again a moment later, for ten seconds at most, after which it
-fails as a conflict to be run again. A move holds a key back for the
+asked again after waits that double, until the client's wait limit,
+after which it fails as a conflict to be run again (D3924). A move holds a key back for the
 copy of the batches before the move's next change of bounds, so a step
 waits briefly. Serving the key at both ranges while it moved, or at the
 source until the copy ended, would let two transactions each see a
@@ -42583,8 +42595,9 @@ tool and a page of options. So `turboreld --dir PATH tls init [--name
 NAME]...` makes, on a database no server holds, a certificate authority
 of the database's own and a server certificate it signs, of
 `localhost`, 127.0.0.1, ::1 and each name given, ECDSA P-256 and valid
-ten years from the day (to the 28th of the month, so a 29th of
-February made into a common year still exists). It writes PATH/tls/ca.pem,
+for the years `--valid-years` gives, two by default (D3927), from the
+day (to the 28th of the month, so a 29th of February made into a common
+year still exists). It writes PATH/tls/ca.pem,
 chain.pem and key.pem, the key readable by its owner alone on Unix, and
 sets SERVER.TLS ON, SERVER.TLS_CERTIFICATE and SERVER.TLS_KEY to them,
 kept with the database as any setting. A client trusting `ca.pem`
@@ -43021,7 +43034,7 @@ one other member's window at most beside its own. The tests send a
 DOVIEWCHANGE again and find the same frame, and gather a shorter log
 that the next primary lets go (`replication/test/view_change_memory.rs`).
 
-#### D3303. A link's queue holds frames as shared bytes, bounded by a share of the budget, a newer frame of a replaceable kind replacing the older and a frame past the bound told as dropped
+#### D3303. A link's queue holds frames as shared bytes, bounded by REPLICATION.LINK_BYTES, a newer frame of a replaceable kind replacing the older and a frame past the bound told as dropped
 
 A frame waiting for a member's link is held as shared bytes, so a frame
 sent to several members or sent again is held once. The frames a newer
@@ -43037,11 +43050,10 @@ position. Nor is PREPAREOK, as one answering a PREPARE echoes no beat
 and would replace one echoing a COMMIT's beat, which the lease waits on
 (D1417). Nor are WHOLEWANTED, OWNERRECOVERY, CHECKPOINTWANTED or OFFER.
 
-Every other frame counts against the link's bound and against QUEUE
-frames. The bound is one part in SENDS_PART (8) of the memory budget
-split among the links. No size can be derived, as a record has no bound
-but a message's and what a link drains in a heartbeat depends on its
-network. A frame past the bound is dropped unless the queue holds none,
+Every other frame counts against the link's bound, its bytes and what
+the queue spends to hold it (`HELD`, D3928). The bound is
+REPLICATION.LINK_BYTES, by default what a gigabit link drains between
+two heartbeats (D3921). A frame past the bound is dropped unless the queue holds none,
 so any one frame crosses. Drops are counted, and told as
 `sends_dropped` with the count since the last telling at most once a
 minute for each link (`TOLD_EVERY`, as checkpoints overdue are told), so
@@ -43094,11 +43106,13 @@ group link does, holding at most the one message not yet whole. A test
 sends an Append over a service link in pieces made small and its answer
 back the same way, each read whole.
 
-#### D3305. The inbox is bounded by an eighth of the budget, past which a replaceable frame replaces the older of its kind and any other is kept, and is counted as "replication inbox"
+#### D3305. The inbox is bounded by the link bytes of every other member, past which a replaceable frame replaces the older of its kind and any other is kept, and is counted as "replication inbox"
 
-The inbox is bounded in bytes by one part in INBOX_PART (8) of the
-memory budget, or of the default budget before the node counts it. It is
-a share, as what arrives between two turns depends on load and windows.
+The inbox is bounded in bytes by REPLICATION.LINK_BYTES for each other
+member (D3921), what their links carry between two heartbeats, and is
+unbounded until the node bounds it as it serves. What arrives between
+two turns is at most what the links carry in that time, and a turn
+comes each tick, within a heartbeat.
 Under the bound every frame is kept. A frame arriving past it removes
 the older frames of its tag from the same member if the tag is
 replaceable (D3303), and is appended. Any other frame, a PREPARE among
@@ -43140,25 +43154,24 @@ rather than refuse, as the log cannot let go a record the group needs,
 so the pools and work areas are refused first. The view shows it with
 the others, so what recovery holds is seen, and the test reads it there.
 
-#### D3309. A part's link counts what it holds of messages read in pieces as "replication part pieces", all parts' links within a sixteenth of the budget, past which the link ends as lost
+#### D3309. A part's link counts what it holds of messages read in pieces as "replication part pieces", each link's message within REPLICATION.LINK_BYTES, past which the link ends as lost
 
 A part's link reads a long message in pieces (D3304), and held what it
 had read of one until its last piece came, up to MAX_MESSAGE on each
 link and counted nowhere, so a node asked many parts could hold far
 past MEMORY.BUDGET_BYTES. Now every part's link of a node counts those
 bytes in one counter, which the transport counts in its database's
-budget as "replication part pieces" once it serves. The counter holds
-no more than one part in PIECES_PART (16) of the budget's limit, all
-links together. A replica's window takes an eighth and its links to the
-members a quarter, and a part's messages are morsels a member sends one
-at a time as it reads, so a sixteenth of what the pools keep is ample.
-A piece that would take the counter past its share fails the read, and
+budget as "replication part pieces" once it serves. Each link holds no
+more of a message than REPLICATION.LINK_BYTES (D3921). A part's
+messages are morsels a member sends one at a time as it reads, so a
+message holds a morsel, far within what a link carries between two
+heartbeats. A piece that would take a message past it fails the read, and
 the link ends as lost, with SQLCODE -919, as a silent link does (D1519).
 The asking node then reads the part's morsels itself, so nothing is
 lost but the spread. What the link held is let go as it ends. A member's
 group link is not bounded so, as a view change must complete at any
 window size (D3304). The test sends a part's link one piece counted in
-the reservation and a second past the share, and sees the link lost and
+the reservation and a second past the link bytes, and sees the link lost and
 the reservation back at nothing
 (`server/src/replication/parts.rs`).
 
@@ -43756,7 +43769,7 @@ orders of creation name nothing. A trigger's is seen only as its place
 among its table's, whose exclusive lock its definition holds, so no other
 transaction defines one of that table meanwhile.
 
-#### D3420. A checkpoint comes due once the log since the last and the side files take a quarter of STORAGE.MAX_BYTES
+#### D3420. A checkpoint comes due once the log since the last and the side files take their room of STORAGE.MAX_BYTES, as D3926 bounds it
 
 Members of a group under a limit of 256 MiB were found with files
 past it, though every change was admitted (D1482). A checkpoint
@@ -43764,26 +43777,26 @@ came due only at CHECKPOINT.AFTER_BYTES, a GiB, or AFTER_CHANGES, so
 under a smaller limit none was ever taken. The log and the side files
 grew until they took the room, and each recovery read the whole log
 again. A checkpoint is the only thing that gives that room back, so it
-comes due as well once what it gives back reaches `CHECKPOINT_SHARE`, a
-quarter, of the limit (`Registry::checkpoint_owed`). The side files
-count thrice, as the reserve counts them, once as written and twice as a
-checkpoint may stage them (D1482). A quarter leaves three for the data
-the database holds, the reserve and the other bounded shares of this
-block, and it stays more than a segment for any limit that admits one.
+comes due as well once what it gives back reaches a quarter of the
+limit (`Registry::checkpoint_owed`). The side files count thrice, as the
+reserve counts them, once as written and twice as a checkpoint may stage
+them (D1482). D3926 replaced the quarter, a choice, by the room the
+limit leaves free, so the point a checkpoint comes due follows the data.
 With no limit nothing changes. The test fills a database under a limit
 of 16 MiB and waits for a checkpoint, which never came before
 (`test/integration/storage_bounds.rs`).
 
-#### D3421. Retention keeps at most an eighth of STORAGE.MAX_BYTES of the log before a checkpoint, and says so as that bound bites
+#### D3421. Retention keeps at most the room STORAGE.MAX_BYTES leaves of the log before a checkpoint, as D3926 bounds it, and says so as that bound bites
 
 REPLICATION.RETAIN_BYTES keeps 256 MiB of the log before a checkpoint
 by default, for a member behind to fetch the log rather than the state.
 Under a limit no larger the log alone could fill it. Retention keeps the
-least of what the setting asks and `RETAINED_SHARE`, an eighth, of its
-database's limit (`Space::retained`), read from the room its driver
-shares (D1483). An eighth beside the checkpoint's quarter (D3420) leaves
-a log within three eighths of the limit, and a member further behind
-fetches the state, as one behind the window always did (D57). When the
+least of what the setting asks and a bound of its database's limit
+(`Space::retained`), read from the room its driver shares (D1483). The
+bound was an eighth of the limit, which D3926 replaced by the room the
+limit leaves free as the checkpoint ends, so the log kept never takes
+more than it leaves for new data. A member further behind fetches the
+state, as one behind the window always did (D57). When the
 bound bites anew the database is told once, with what was kept, what was
 asked and the limit (`StorageBound::Retained`, the line
 `storage_retained`), so an operator sees why a member fetched state. The
@@ -43865,7 +43878,7 @@ version 1 peer sends it and one reading it gives an error rather than a
 wrong answer. A group's transfer stages through the staging file system,
 admitted and waiting as a replica's does (D3423), what a fetch left is
 removed as the group opens, and the bytes a journal retains are held to
-`RETAINED_SHARE` of the limit (D3421). The test opens a log node's
+the room the limit leaves free (D3421, D3926). The test opens a log node's
 database from its directory, sees the journal counted, and has an
 append past the limit refused while smaller ones go on
 (`server/src/cluster/tests/storage.rs`).
@@ -43924,9 +43937,9 @@ take the memory budget, so the spill stays. Reserving its room on every
 member was weighed. The group's room (D1483) would then keep, beside
 the reserve, room for what a recovery may spill, so the primary would
 refuse changes while a member could not open again. That room is bounded
-by the log since the last checkpoint, which D3420 keeps within a quarter
-of the limit, but keeping a quarter more free on every member would
-refuse a quarter of every limit to the data for an event that a raised
+by the log since the last checkpoint, which D3420 and D3926 keep within
+the room the limit leaves free, but keeping as much more free on every
+member would refuse that room to the data for an event that a raised
 limit or a freed file ends. So the spill is admitted as before, against
 the member's own limit, and a refusal is a wait that the operator ends,
 told as it begins, not a halt. The test fills a group of three, sets
@@ -46044,9 +46057,9 @@ the changes stopped. After the n-th failed try in a row the ceiling is
 from the seventh on, 64 seconds, and the wait is drawn evenly, to the
 millisecond, from `FLOOR`, 0.1 s, to the ceiling (`standby/alone.rs`).
 No wait is shorter than 0.1 s, so a draw near nothing does not try again
-at once, nor longer than 64 s, the most a replica's driver waits
-(D1429), and a wait is about half its ceiling on average, so a disk freed
-is found sooner than by waiting the whole ceiling. Full jitter was taken
+at once, nor longer than 64 s, and a wait is about half its ceiling on
+average, so a disk freed is found sooner than by waiting the whole
+ceiling. Full jitter was taken
 over drawing only the upper half of the ceiling, which spreads the tries
 less, and over a wait decorrelated from the last, whose bounds are
 harder to state. The job looks again at the time of the next try when it
@@ -46432,6 +46445,271 @@ built, as each stale entry is mended once and a repair never waits. A
 unit test shows a page owned by another not owned by the repair, and
 owned once let go (`disk/buffer/owned.rs`).
 
+#### D3920. A page node's ranges share its STORAGE.CACHE_BYTES for their store caches, and every cluster node's store cache is reserved of its memory budget
+
+Each range a page node keeps reads its store through a cache of its
+own, and so does the database of a compute node or a follower. Each
+cache was 64 MiB, a constant, and none was counted in a memory budget,
+so a page node of a hundred ranges held 6.4 GB that MEMORY.BUDGET_BYTES
+never saw, and a node with little memory could not make its caches
+smaller. How much cache a node wants moves with its memory and the
+ranges it keeps, so it is the node's setting, and the node already has
+one for a store's cache, STORAGE.CACHE_BYTES (D2521). Now a page node's
+ranges share its STORAGE.CACHE_BYTES evenly, each share at least one
+chunk of a file, which a read holds at once (`cluster/pages/cached.rs`).
+Each share is reserved of the node's budget as "the store's cache". At
+each step of a range's thread the share is taken again, so a change of
+the setting, or a range taken on or let go, moves every cache within a
+tick. A growth the budget cannot grant leaves the cache as it was and is
+tried again at the next step. A compute node and a follower give their
+one range's cache the whole of their own STORAGE.CACHE_BYTES, reserved
+of their budget as they open. A test sets a page node's STORAGE.CACHE_BYTES
+and sees its two ranges' reservations half each, then sees both follow a
+change, and starts a compute node whose reservation is its setting
+(`server/src/cluster/tests/tuned.rs`).
+
+#### D3921. Each link holds REPLICATION.LINK_BYTES of frames waiting, by default what a gigabit link drains between two heartbeats, and the inbox and a part's link follow it
+
+A link's queue held an eighth of the memory budget split among the
+links, the inbox another eighth, and the part links' pieces a sixteenth
+(D3303, D3305, D3309). The shares were borrowed from the pools' and
+derived from nothing a link does. What a link needs to hold is set by
+its network. A frame past a link's bound is dropped and sent again at
+the next heartbeat, as a primary sends the records past each backup's
+acknowledgement then (D3303). So a link needs hold no more than it
+drains between two heartbeats, its rate times their interval, the
+bandwidth-delay product of a link whose delay is the heartbeat's
+(Jacobson, Braden and Borman, "TCP Extensions for High Performance",
+RFC 1323, 1992, size a window so). Holding more keeps frames the next heartbeat sends again
+anyway, and holding less drops frames the link could have carried in
+time.
+
+Now each link is bounded by REPLICATION.LINK_BYTES, a node setting
+taken as the transport serves. Zero, its default, is LINK_RATE, a
+gigabit's 125,000,000 bytes a second, times the heartbeat's
+HEARTBEAT_TICKS of REPLICATION.TICK_MS, 25,000,000 bytes at the default
+tick (`replication/net/queue.rs`). A gigabit is the slowest link
+between servers in common use, so by default no link holds more than
+the slowest drains. A faster network whose links still fall behind
+their senders is given more. A part's link holds no more than the link
+bytes of one message read in pieces, and the inbox holds the link bytes
+of each other member before a replaceable frame replaces the older of
+its kind, as what arrives between two turns is what the links carry in
+that time. Every reservation is counted in the budget as before. The
+budget no longer sizes the bounds, so a node with a large budget does
+not hold more on its links than they drain. Tests check the derived
+bound at two ticks, a value set bounding a link, its parts' links and
+an inbox of three members, and a value out of range refused
+(`replication/net/queue/tests.rs`, `replication/net/sending/tests.rs`,
+`replication/src/driver/seams/inbox/tests.rs`).
+
+#### D3922. A node catching up on a range's log asks for CLUSTER.REQUEST_BYTES of records in one request, its default chosen by the catch-up benchmark
+
+A compute node, a follower and a page node read a range's log from the
+log nodes one request after another, and a page node's seed appends it
+one request at a time. Each asked a size of its own, 4 MiB to follow
+and replay, 1 MiB to read, look and append, and none had a reason.
+Each request costs a round trip besides its bytes, as the node asks
+again only once the answer comes. A request of `b` bytes over a link
+of rate `r` and round trip `t` so uses a share `b / (b + r t)` of the
+link, and a link with a longer round trip wants larger requests. Larger
+requests also hold more in memory at both ends. So the size is one node
+setting, CLUSTER.REQUEST_BYTES, for every read and seed append of a
+node (`LogClient::asking`, `LogClient::read_next`).
+
+Its default comes from a sweep of the catch-up benchmark
+(`server/examples/catchup`, `cargo xtask bench catchup`). Three log
+nodes in one process hold a range's log of 64 MiB of 4 KiB records,
+and a reader reads it whole, asking 256 KiB to 16 MiB at a time, over
+loopback links as they are and over links a proxy delays by 1 ms and
+by 25 ms each way. Over loopback and over the 1 ms link the rate rose
+with the size through 8 MiB and fell at 16 MiB, as a larger answer is
+gathered and copied whole before the next is asked. Over the 25 ms link
+the rate grew in step with the size through the whole sweep, as the
+round trip outweighs the bytes, the share above. So the default is
+8 MiB, the best over links within a building, and a node far from its
+log nodes is given more. A test asks a log of ten records with the setting at 250 bytes, at the
+default and at one byte, and sees three, ten and one record, and sees
+values out of range refused (`server/src/cluster/tests/tuned.rs`).
+
+#### D3923. A cluster's and a replica's waits are derived from their tick, their view timeout and CLUSTER.LOG_WAIT_MS
+
+Several waits were counted in ticks or seconds of their own. A compute
+node waited 600 ticks to start, a copy 500 ticks for its parent's
+replay and 30 request waits for a page node, a node looked whether it
+served every 100 ms whatever its tick, a group of one was given four
+view timeouts to serve, a watch asked whether its range was dropped
+every 50 ticks, and the job that starts a replica again backed off to
+64 intervals. Each had a reason no better than its value.
+
+Each now follows from a wait the node already has. A node waits for
+another node to answer, at each step of its start and of a copy, as
+long as it waits for most log nodes, CLUSTER.LOG_WAIT_MS, now given to
+page nodes too, and a copy is waited for two such waits, one for the
+parent's replay and one for making it. A node that waits to serve looks
+once a tick, as its driver begins to serve only at a turn
+(`taken_out` in `replication.rs`, `once_serving` in turboreld's
+`users.rs`). A group of one is given two view timeouts, one to hear no
+primary and one for turns run late. A watch asks whether its range was
+dropped once a view timeout, the time its group takes to replace a
+silent primary. A member without a node's tick holds a sync ten
+seconds, the default of CLUSTER.LOG_WAIT_MS. The asks for a whole
+index's run double their wait up to eight view timeouts, within the ten
+a writer waits by default.
+
+The job that starts a replica's driver again doubles its waits,
+truncated binary exponential backoff (Metcalfe and Boggs, "Ethernet:
+Distributed Packet Switching for Local Computer Networks", CACM 1976).
+The cap bounds how long a replica stays out once its disk has room
+again. It is a view timeout, what its group already waits on a silent
+member (D1429). A database kept by no group draws its waits as D3825
+says, to a cap of its own.
+
+Tests set CLUSTER.LOG_WAIT_MS and see a compute node's waits, a page
+node's, a copy's and a log node's hold follow it
+(`server/src/cluster/tests/tuned.rs`). Others change the tick and the
+view timeout's ticks and see a group of one's wait to serve, the asks
+for a whole index's run and a replica job's longest wait follow them
+(`server/src/replication/tests.rs`, `replication/src/driver/job/tests.rs`).
+
+#### D3924. A client of ranges waits on another's work for a time limit, its record deadline by default, with waits doubling from a millisecond, in place of counts of tries and fixed sleeps
+
+The client of a cluster's ranges (D3108, D3109) bounded its waits by
+counts chosen by guess. A step that met an intent still pending resolved
+it up to 50 times with 2 ms between, an anchor whose answer was lost was
+asked up to 50 times 20 ms apart, a transaction was pushed 3 times and
+its writes sent on 16 times as keys moved, a step was sent on 64 hops,
+and a step held back by a move was asked every 5 ms for 10 seconds. None
+of these follows from what the client waits on. An intent of a
+transaction whose record stays PENDING for many seconds outlasts 100 ms
+of tries, and a cluster of more than 64 ranges in a line is past 64 hops.
+
+Each wait now ends at one time limit, the client's wait, set by
+`Ranges::waiting` and by default the deadline its records stay PENDING
+(`client/src/ranges/patience.rs`). The default is derived. An intent met
+is resolved within its record's deadline at most, since the first reader
+past it aborts the record (`steps::expire`), so a wait of the deadline
+ends every wait that can end when the clients of a cluster share one
+deadline, and a shorter one would refuse transactions that would go on.
+The last try is made as the limit ends, so no margin is added for a
+resolve round. That try aborts a record past its deadline and frees the
+key, and only a read after it finds the key free, so a step whose try
+resolved an intent reads once more even past the limit
+(`Patience::progressed`). Without it the derived default refused the
+very waits it is derived to end, which the server's test found. Clocks of the clients that differ add their difference,
+and a try that still finds the intent pending refuses the step as a
+conflict, SQLSTATE 40001, to be run again, as before. A limit of zero
+tries each once.
+
+Between tries the waits double from `LEAST_PAUSE`, 1 ms (D3530), by the
+helper a client's rounds of the hosts use, each cut to what the limit
+leaves. This is the binary exponential backoff of Metcalfe and Boggs
+("Ethernet: Distributed Packet Switching for Local Computer Networks",
+CACM 19(7), 1976), which Jacobson carried to the retransmission timer
+of TCP ("Congestion Avoidance and Control", SIGCOMM 1988). A holder that
+ends soon is met within about the time it held, and one that holds long
+is asked a number of times that grows as the logarithm of the wait, so
+clients waiting on a hot key load its range little. A fixed pause either
+loads the range while the holder runs or adds its length to every wait.
+Linear backoff was weighed and lost, as its tries grow as the square
+root of the wait, many more than doubling's logarithm for a long hold.
+
+A push and a sending on of writes as keys move are tries made at once,
+as each follows another's progress, and go on while the limit leaves
+time (`PUSHES` and `SENT_ON` are gone). A step sent to a range it was
+not sent to before goes on at once, as it comes a range nearer its key
+and a cluster has finitely many ranges. A step sent back to a range it
+met waits as above, as the bounds changed under it, and fails with
+SQLSTATE 08T03 once the limit has passed (`HOPS` is gone). A forward
+learned is followed until a range forwarded nowhere or one met before.
+A move's steps that conflict are run again with the same waits.
+
+A connection sent on to a range's writer, SQLSTATE 08T03, is sent on at
+most twice (`SENDS` in `client/src/failover.rs`, shared by
+`ranges/through.rs`). The first send reaches the writer the claim named
+as the node answered. A second is needed only if a new writer claimed
+the range while the client connected, and no node claims twice within
+one connect, as a claim follows the opening of the range from a page
+node's checkpoint, many round trips long. A third would only chase a
+writer that does not stay for one connect. `turborel range` begins no
+transaction over ranges, so its deadline only sets its wait, which is
+its connect timeout, or 30 seconds (`CONNECT_WITHIN`) with none, as long
+as a person waits for an answer, rather than a fixed 30 seconds or a
+flag of its own. The unit tests take the waits as 1, 2 and 4 ms, cut to
+what is left and none past it, and the hops back and held steps within
+the limit (`ranges/patience.rs`, `ranges/route.rs`). The server's test
+has a client of no wait refused at once by a pending intent and by a
+push, the same push commit under the default, and a reader wait out a
+record's deadline with no sleep of its own (`server/test/ranges.rs`).
+
+#### D3925. A move copies rows in batches of a client's batch bytes, 256 KiB by default and at most a quarter of a message, each read sized by the mean width of the rows read
+
+A split or merge (D3614, D3615) read 500 rows at a time and wrote them in
+statements of at most 256 KiB, both numbers chosen by guess, and the row
+count ignored how wide the rows were. The batch is now one quantity,
+the client's batch bytes, set by `Ranges::batched` and by `turborel
+range --batch-bytes N` (`client/src/ranges/moves.rs`). A read takes as
+many rows as the batch bytes over the mean width of the rows read so far
+in the copy, the first read one row, at least one, so a batch holds
+about its bytes whatever the rows' width, and the statements that write
+the rows hold at most the batch bytes each.
+
+A batch trades the move's speed against how long it holds back a step
+on the keys moved, which waits for one batch's copy and commit. A batch
+costs a statement's fixed time, a round trip and the commit's sync,
+about 2 ms on a drive without power loss protection, beside the time its
+bytes take to cross. Taking a batch whose bytes cross in the fixed time
+spends half the move's time on its bytes and holds a step back at most
+twice the fixed time, the knee of the cost b over b plus rate times
+fixed time. At a gigabit link's 125 MB a second that is 250 KB, so the
+default stays 256 KiB, now derived. Operators of faster links or slower
+syncs move it, which is why it is an option and a flag.
+
+The most is a quarter of the longest message a server takes by default
+(`MAX_BODY`, `MOST_BATCH_BYTES`, 4 MiB). A row is written as SQL in at
+most twice its bytes, each quote doubled, and the quotes, commas and
+parentheses of its eight values add at most as much again as its least
+text, so the INSERT of a batch stays within four times its bytes. A
+batch of 0 bytes, or past the most, is refused, by the library with
+SQLCODE -910 and by the command as it reads its line. The unit test
+sizes reads by the mean width and splits rows into more statements under
+a smaller batch (`ranges/moves.rs`). The command's test refuses 0, one
+past the most and no number, and its moves run in batches of one byte,
+each row its own statement, and move the same keys
+(`cli/test/subcommands.rs`).
+
+#### D3928. A link's small frames count what holding them costs, a copy's parents are followed to the first, and the replication's other bounds are derived or shown as bounds
+
+A link's queue bounded frames that may not be replaced by their bytes
+and by a count of 4096 as well, the count standing for what a small
+frame costs beyond its bytes. Now each frame counts its bytes and what
+the queue spends to hold it (`HELD`), its place in the queue, a shared
+pointer and the pointer's two counts, so small frames are bounded by
+what they cost, as large ones are, and no count is kept. A test bounds
+a queue at three such frames and sees a fourth dropped and taken again
+once one is sent (`replication/net/queue/tests.rs`).
+
+A range's spaces were followed 64 copies deep, so a deeper copy was
+refused its oldest parents' objects. Each copy is made of a range that
+is there, so the chain ends, and it is now followed to its first parent.
+A chain that comes back to a space named already is damaged, and is
+refused with SQLCODE -910 rather than followed for ever. A test follows
+a chain of 100 and refuses one that loops (`cluster/pages/spaces.rs`).
+
+The others keep their values with the derivation written beside them.
+An export served waits for its fetcher's next request two of the
+fetcher's asks plus a view timeout, the time a link lost between them
+takes to be made again (`SOURCE_IDLE_TICKS`). An export's records are
+read a transfer's piece at a time, as they came (`RECORDS_READ`). A
+frame's buffer reserves at most 64 KiB before its bytes arrive, what
+one receive with offload hands up (`RESERVED`), past which it grows by
+doubling. MAX_FRAME is a bound of the links' format that every build
+reads, so it stays. Every warning of a trouble that goes on is told at
+most once a minute, one constant for the database, its server and its
+replication (`diagnostics::TOLD_EVERY`). CLUSTER.KEEP_SECONDS keeps a
+day by default, so a mistake found the next working day can still be
+undone by a copy.
+
 #### D3827. A statement of a session takes no state of its database being opened again in place but the opening's own, and asks its service again once it has taken its state, so no commit is told done that no log keeps
 
 A database opened again in place, a replica's deposed (D57) or one kept
@@ -46475,6 +46753,60 @@ and taking its state while another thread opens the database again,
 and the statement is refused as of a service ended (SQLSTATE 08006).
 Before, the first test's tries were told done and lost, and the second's
 statement ran in the later service.
+
+#### D3894. Five counts of the transaction path keep their values, each with its derivation or the reason it is a prior
+
+Five fixed values of the transaction path were set with no reason given.
+Each keeps its value, for the reason below.
+
+`PRICED_PAGE_ROWS`, the rows a page is priced as holding before a table
+has statistics (`engine/rows/frozen.rs`), stays a hundred. It is a prior,
+not a size, and it prices a table only until its tree has counted
+`LEAST_LOOKUPS` lookups or its statistics are gathered. The column types
+give no width to put in its place. Characters, fixed or varying, are
+kept varying in a record, so a record's fewest bytes leave them out and
+would price a table of text as rows of a few bytes, and a declared
+length is a bound, which would price a table of short values as rows of
+their longest. A hundred rows a page, about forty bytes a row on the
+smallest page, is the width of a short row of a few numbers and a short
+text.
+
+`MOST_COUNTED`, the most entries a built-in method counts for its
+estimate (`index.rs`), stays a thousand. An error of one over the square
+root of the count is that of a sample, and this count is not one. It is
+exact below the bound and a floor past it, which the planner prices as
+it prices an unknown count, the same thousand rows (`UNKNOWN_ROWS`). What
+it bounds is the estimate's own cost, a thousand entries of a few bytes,
+a few leaf pages of the smallest page size. A range of more rows than a
+thousand costs more than those pages to read whichever plan is chosen,
+so the estimate never costs more than a small part of the plan it
+chooses.
+
+`SWEEP_FLOOR`, the fewest hashes of shared plans kept before a sweep
+(`db/prepared/shared.rs`), stays sixty-four. A sweep runs as the hashes
+double, so each hash is visited twice in all, a cost shared by the
+places made whatever the floor. The floor only bounds what a database
+keeps of places gone, sixty-four words and their lists, a few
+kilobytes.
+
+`MOST_MEAN`, the most statements a sampling countdown's mean may be
+(`txn/stop/activity/sampling.rs`), stays 2^24. No statement takes under
+a microsecond, so a session runs under 2^20 a second, and 2^24 is the
+statements of the sixteen seconds of `WINDOW` at that rate. It never
+cuts a mean a session can learn, and a session that slows is read within
+the window its rate is averaged over.
+
+`WINDOW`, the seconds a session's rate is averaged over (D2546), stays
+sixteen. A countdown drawn uniform from 1 to twice its mean spreads by
+its mean over the square root of three, 58% of it. A burst that doubles
+a session's rate for one second moves its mean by a sixteenth, 6%, a
+tenth of the draw's own spread, so which statement is read is set by
+the draw and not by the burst. Eight would move it by an eighth, a fifth
+of the spread. Sixteen is the fewest seconds, as a power of two whose
+division is a shift, that keep it a tenth. This is the smoothing gain
+an estimator of a varying rate is set by, as Jacobson's estimator of
+round trip times sets its gains to powers of two for the same reason
+("Congestion Avoidance and Control", SIGCOMM 1988).
 
 #### D3861. A session's time zone displacement is parsed once as it is set, and its original one is the database's as its first statement begins
 
@@ -46535,6 +46867,100 @@ API refuses both, each leaving the displacement as it was [GR1b ii]. LOCAL and
 DEFAULT give the original again, which a change of the database's does
 not change, while a session begun after takes the new one [GR1a,
 §4.45.2]. A value of another type is refused [SR1].
+#### D3926. A checkpoint comes due under STORAGE.MAX_BYTES once what it gives back is as much as the room the limit leaves free, and retention keeps no more of the log than that room
+
+D3420 made a checkpoint due once the log since the last and the side
+files, counted thrice, took a quarter of the limit, and D3421 held
+retention to an eighth of it. Neither fraction was derived. Each split
+the limit between the data and the log by a choice, and the best split
+moves with how much of the limit the data takes. A database whose data
+was small checkpointed four times as often as its room needed, and one
+whose data nearly filled the limit, with less than a quarter given back
+since the last checkpoint and no room left, had its changes refused while
+no checkpoint came due to give the room back.
+
+The work on reclaiming room while writers go on was read first. An
+incremental collector must finish its cycle before the program it
+serves takes the free space left, and Baker (List processing in real
+time on a serial computer, CACM 21(4), 1978) paces it so that its work
+is done by the time the free space is gone, its work bounded by what it
+reclaims. Rosenblum and Ousterhout (The design and implementation of a
+log-structured file system, ACM TOCS 10(1), 1992) show the cost of
+reclaiming rising as the disk fills, as each pass then frees less, so a
+fixed share of the disk for the cleaner is wrong at both ends. The
+optimal checkpoint interval of Young (CACM 17(9), 1974) and Daly (FGCS
+22(3), 2006) weighs a checkpoint's cost against the work a failure
+loses. It was weighed and not taken, as under a limit the binding cost
+is room, not recovery time, which CHECKPOINT.AFTER_BYTES and
+AFTER_CHANGES already bound as the operator says.
+
+So a checkpoint is now due once what it gives back, the side files
+thrice and the log since the last, is some and at least the room the
+limit leaves free beside the files and the reserve
+(`Registry::checkpoint_owed`). The log grows in the room, so the rule
+has a checkpoint begin when half of the room free after the last is
+taken, and the writes that go on while it runs have as much room again
+as those that made it due. A checkpoint takes no longer than the
+writes before it took to fill their half, as it writes no more than
+those writes made dirty. A database with little data so checkpoints
+rarely, up to the operator's CHECKPOINT.AFTER_BYTES, and one whose data
+nearly fills the limit checkpoints as soon as it gives anything back, as
+only a checkpoint makes room there. That is the cost the log-structured
+work shows near a full disk, paid as checkpoints rather than as
+refusals. The reserve still holds what a checkpoint writes before it
+frees anything (D1482), so a checkpoint due always completes.
+
+Retention keeps the least of REPLICATION.RETAIN_BYTES and the room the
+limit leaves free as the checkpoint ends, measured while the log before
+it is still held (`Space::retained`). Once the log past what is kept is
+let go, at least as much room stays free as the log retained, so the
+log kept for members behind never takes more of the limit than it
+leaves for new data, and gives way first as the data grows. Together
+the two rules split the room the data leaves into the log retained, the
+log since the checkpoint and room left free, each bounded by the others,
+with no fraction of the limit chosen. Neither is a setting. The split
+follows the data, which is what the best value depended on, and the
+operator's bytes of CHECKPOINT.AFTER_BYTES and REPLICATION.RETAIN_BYTES
+stay the knobs, which the room only holds down. A share as a setting was
+weighed and not taken, as it would be a third knob over the same bytes
+whose best value still moved with the data. The unit tests make a
+checkpoint owed as what it gives back reaches the room free and not a
+byte before, none owed when nothing is given back though nothing is
+free, and retention held to the room left, none past the limit
+(`files/room/scratch/tests.rs`). The test of D3420 fills a database and
+sees a checkpoint taken within the limit, and that of D3421 sees
+retention held to a room of 20 bytes and told
+(`turborel-replication`'s `test/storage_bounds.rs`).
+
+#### D3927. `tls init` makes certificates that hold two years unless `--valid-years` gives the whole years, by the cryptoperiod of a private authentication key
+
+`turboreld tls init` made the authority's certificate and the server's
+hold ten years, a span chosen to spare a renewal with no source. The
+span is the site's policy, so `tls init` takes `--valid-years N`, a
+whole number from 1, and a value of 0, a negative one or none is
+refused, saying what it takes, before any file is made. A span that
+would end past 9999 is refused too, as a certificate's GeneralizedTime
+writes four digits of year (RFC 5280 §4.1.2.5.2).
+
+The default follows NIST SP 800-57 Part 1 Rev. 5, §5.3.6 and its
+Table 1, which suggest a cryptoperiod of one to two years for a private
+authentication key. The server's key is one, kept on its disk and used
+in every handshake. The authority's key signs once and is never written,
+so it bounds nothing, and the server's key sets the span. Two years, the
+longer end, is taken, as a database's own authority is renewed by hand,
+by removing its directory `tls` and running `tls init` again, and its
+file handed to clients again. The CA/Browser Forum's Baseline
+Requirements for publicly trusted server certificates, whose §1.2.2
+holds them to 200 days from 2026-03-15, falling to 47 by 2029, were
+weighed and not taken. They are for authorities that browsers trust and
+that renew by automation, not for an authority that a database's own
+clients trust by its file. A unit test sees the
+certificates' notAfter move with the years given, the default of two,
+the 28th kept for a day a month lacks, and the years past 9999 refused,
+and another the option parsed and its wrong values refused
+(`turboreld/src/certificates.rs`). The process test of `tls init` is
+refused years of 0 and makes no file (`turboreld`'s
+`test/subcommands.rs`).
 
 #### D4040. A replica's database opened to follow undoes every row change its log holds past its image, as its tables may hold a later capture
 

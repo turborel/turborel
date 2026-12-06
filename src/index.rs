@@ -98,7 +98,10 @@ use crate::value::{CompOp, DataType};
 
 /// \[DESIGN\] The most entries a built-in method's estimate counts. It is
 /// fixed, not a setting (RULES.md D36), as it is what a method spends on its
-/// own estimate. Past it an estimate is not cheap.
+/// own estimate. Past it an estimate is not cheap. The count is exact, not
+/// a sample, so below it an estimate has no error and past it is a floor;
+/// it is the planner's unknown row count too, so a range counted past it
+/// is priced as one not counted (RULES.md D3894).
 pub(crate) const MOST_COUNTED: usize = 1_000;
 /// `MOST_COUNTED` as a count of rows, which the planner's estimates take.
 pub(crate) const MOST_COUNTED_ROWS: f64 = 1_000.0;

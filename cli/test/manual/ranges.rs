@@ -94,7 +94,8 @@ fn ran(typed: &str, ports: [u16; 2], pki: &Pki) -> String {
     let Ok(Command::Range(invocation)) = turborel_cli::parse(&words, &env) else { panic!("{typed}") };
     let mut out = Vec::new();
     let done = turborel_cli::range::connect(&invocation.options, || Ok(String::new())).and_then(|connect| {
-        let ranges = turborel_cli::range::client(connect, &invocation.schema);
+        let wait = turborel_cli::range::wait_of(&invocation.options);
+        let ranges = turborel_cli::range::client(connect, &invocation.schema, (wait, invocation.batch_bytes))?;
         turborel_cli::range::run(&ranges, &invocation.command, &mut out)
     });
     let mut shown = String::from_utf8(out).unwrap();
@@ -122,7 +123,9 @@ fn written(port: u16, pki: &Pki) {
     let config = turborel_client::tls::modes::config(TlsMode::VerifyFull, &files).unwrap().unwrap();
     let proof: Proof = Arc::new(|| -> Box<dyn Mechanism> { Box::new(Scram::new(PASSWORD)) });
     let connect = through(vec![format!("localhost:{port}")], "OPS", (secured(config, None), proof));
-    let ranges = Arc::new(turborel_cli::range::client(connect, SCHEMA_DEFAULT));
+    let wait = std::time::Duration::from_secs(30);
+    let ranges =
+        Arc::new(turborel_cli::range::client(connect, SCHEMA_DEFAULT, (wait, turborel_client::ranges::DEFAULT_BATCH_BYTES)).unwrap());
     let mut txn = ranges.begin();
     for key in ["a", "b", "x", "y"] {
         txn.put(key, "1");

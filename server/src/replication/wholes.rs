@@ -35,7 +35,11 @@ use super::shown::Links;
 /// D1680).
 pub(super) const WHOLE_WANTED: u8 = turborel_replication::capabilities::tags::WHOLE_WANTED;
 /// \[DESIGN\] How many times the wait between asks doubles, so the longest
-/// is eight view timeouts.
+/// is eight view timeouts (RULES.md D3923). That is within the ten view
+/// timeouts a writer waits by default through a primary lost and replaced
+/// twice (CLUSTER.LOG_WAIT_MS), so an index still waiting is asked for
+/// again within the time the group's other waiters are held for the same
+/// loss, and a node cut off for long asks once each eight.
 const MOST_DOUBLINGS: u32 = 3;
 
 /// The bytes of an ask's position, a log sequence number's.

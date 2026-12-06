@@ -46,9 +46,10 @@
 //! transaction ends after CHECKPOINT.AFTER_CHANGES row changes, or after
 //! CHECKPOINT.AFTER_BYTES written to the side file or the log (RULES.md
 //! D1137), or, under STORAGE.MAX_BYTES, once the log since the last and
-//! the side files take their share of the limit (D3420, `files/room.rs`). A failed checkpoint leaves its changes counted. The ending
-//! thread asks for the checkpoint job (`db/background.rs`), so no
-//! transaction waits for it. Checkpoints overdue are told (`overdue.rs`).
+//! the side files reach the room the limit leaves free (D3926). A failed
+//! checkpoint leaves its changes counted. The ending thread asks for the
+//! checkpoint job (`db/background.rs`), so no transaction waits for it.
+//! Checkpoints overdue are told (`overdue.rs`).
 //!
 //! A close needs no transaction open. It collects every table's garbage,
 //! checkpoints every index method, and logs and syncs its checkpoint
@@ -74,9 +75,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use super::files::DatabaseFiles;
-use super::image::Image;
-use super::{Database, State, api};
+use super::{Database, State, api, files::DatabaseFiles, image::Image};
 use crate::catalog::{IndexDesc, QualifiedName, TableDesc};
 use crate::diagnostics::Event;
 use crate::error::{Code, Result, SqlError};
@@ -137,7 +136,7 @@ impl Database {
     /// record, or else to its end (RULES.md D1231). A log that holds its
     /// records in memory has it due too once they take their share of the
     /// budget (RULES.md D3306), and under STORAGE.MAX_BYTES once what it
-    /// gives back takes its share of the limit (RULES.md D3420).
+    /// gives back reaches the room the limit leaves free (RULES.md D3926).
     fn checkpoint_due(&self, at: Option<Lsn>) -> bool {
         let (Ok(Some(files)), Ok(current)) = (self.files(), self.snapshot()) else { return false };
         let (changes, bytes) = (current.settings.integer(CHECKPOINT_AFTER_CHANGES), current.settings.integer(CHECKPOINT_AFTER_BYTES));

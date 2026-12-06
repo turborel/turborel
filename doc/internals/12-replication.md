@@ -331,10 +331,11 @@ A replica keeps a window of the group's log, bounded by a setting, and
 lets go of records its database already holds in its files (D57). A
 backup replica behind by less than the window catches up from the log. A
 backup replica behind by more takes the primary's state, by state
-transfer. Under its database's limit on bytes the window is held to a
-share of that limit, read from the room its driver shares, and the
-database is told once as the share begins to bind (D3421), so the log
-never takes the room the limit leaves.
+transfer. Under its database's limit on bytes the window is held to the
+room that limit leaves free, read from the room its driver shares, and
+the database is told once as that bound begins to bind (D3421, D3926),
+so the log kept never takes more of the limit than it leaves for new
+data.
 
 The window is held in memory, and counted against the database's memory
 budget as one reservation, `replication log`, with the logs of other
@@ -346,11 +347,14 @@ that carries a log is encoded once and its frame shared, a DOVIEWCHANGE
 sent again at each heartbeat is the same bytes, and the next primary
 lets go every log it gathers but the best (D3302). A link's queue holds
 its frames shared, the newest only of a kind a newer one makes useless,
-and drops a PREPARE past its share of the budget, told and counted, as
+and drops a PREPARE past REPLICATION.LINK_BYTES, what a gigabit link
+drains between two heartbeats by default (D3921), its bytes and the
+cost of holding it counted (D3928), told and counted, as
 the primary sends again what a backup has not acknowledged (D3303). A
 message longer than a frame crosses in pieces between nodes that offer
 them, so a view change ends at any window (D3304). The inbox keeps every
-frame, past its share only the newest of a replaceable kind (D3305). The window is held to
+frame, past the link bytes of every other member only the newest of a
+replaceable kind (D3305). The window is held to
 an eighth of the budget, a checkpoint asked once the records since the
 last take a sixteenth and retention keeping no more than another before
 it. A view change holds at most three more copies beside it, so the log

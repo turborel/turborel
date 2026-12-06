@@ -19,9 +19,6 @@ use super::super::clock::passed;
 use super::super::follow;
 use super::ServiceLog;
 
-/// The bytes asked for at each read of the log looked through.
-const LOOK_BYTES: u32 = 1 << 20;
-
 impl ServiceLog {
     /// Settles the append of `records`, asked once the log ended at
     /// `from`, whose answer was lost as `lost` tells. Gives their positions
@@ -83,7 +80,7 @@ impl ServiceLog {
             clock.sleep(tick);
         };
         let mut log = Vec::new();
-        let reading = |next: Lsn| self.client.read(next, LOOK_BYTES);
+        let reading = |next: Lsn| self.client.read_next(next);
         let keep = |read: Vec<(Lsn, Vec<u8>)>| {
             log.extend(read);
             Ok(())

@@ -103,8 +103,11 @@ struct Places {
     sweep_at: usize,
 }
 
-/// The fewest hashes kept before a sweep. A sweep then runs when the hashes
-/// have doubled since the last, so its cost is shared by the places made.
+/// \[DESIGN\] (RULES.md D3894) The fewest hashes kept before a sweep. A
+/// sweep then runs when the hashes have doubled since the last, so its
+/// cost is shared by the places made, two visits a hash, whatever this is.
+/// It bounds only the hashes of gone places a database keeps unswept, a
+/// few kilobytes of words and lists at most.
 const SWEEP_FLOOR: usize = 64;
 
 impl Places {

@@ -6,7 +6,7 @@ pub const USAGE: &str = "usage: turboreld (--dir PATH | --memory) [options]
        turboreld --dir PATH [--config FILE] [--set NAME=VALUE]... alone
        turboreld --dir PATH [--keys DIR] reseal AUTH.TABLE
        turboreld --dir PATH [--keys DIR] rekey
-       turboreld --dir PATH tls init [--name NAME]...
+       turboreld --dir PATH tls init [--name NAME]... [--valid-years N]
        turboreld --dir PATH [--config FILE] [--set NAME=VALUE]... --discard-journal ID
        turboreld --dir PATH [--keys DIR] [--config FILE] [--set NAME=VALUE]... --restore TARGET [--backup ID]
                  [--archive TARGET] [--until-time 'YYYY-MM-DD HH:MM:SS' | --until-lsn N | --until-point NAME]
@@ -54,8 +54,9 @@ grow again by ALTER DATABASE REPLICATION MEMBERS:
 
 The database made a certificate authority of its own, on a database no server holds:
 a certificate it signs for this machine's loopback and each --name, SERVER.TLS ON with
-it, and the authority's file, PATH/tls/ca.pem, for clients to trust (--tls, tls_roots):
-  tls init [--name NAME]...
+it, and the authority's file, PATH/tls/ca.pem, for clients to trust (--tls, tls_roots),
+each certificate valid N years, 2 by default:
+  tls init [--name NAME]... [--valid-years N]
 
 A table's rows sealed again, through the encodings it names now, on a database no
 server holds: then a key it named before may be retired:

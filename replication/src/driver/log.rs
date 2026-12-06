@@ -536,7 +536,7 @@ impl Core {
     /// \[EXTENSION\] The database holds every record before `before` in its
     /// files. The log may go through the last position past which the
     /// records before `before` hold at least `retain_bytes` (RULES.md D57),
-    /// held to their share of the database's limit (D3421).
+    /// held to the room the database's limit leaves free (D3421, D3926).
     fn retain_before(&mut self, before: Lsn) -> Result<()> {
         // The export served is of the checkpoint before this one. It is let
         // go, so the next request takes a fresh one, which a fetcher behind
