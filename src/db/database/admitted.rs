@@ -11,7 +11,9 @@
 //! change is refused, as a connection lost, unless the database is in that
 //! service still and is not being opened again. A transaction's changes
 //! need no record, as its records and its commit go to the log of the
-//! state it began in.
+//! state it began in, and no statement takes the state of a database
+//! being opened again, which holds no log, but the opening's own
+//! (RULES.md D3827).
 
 use std::cell::Cell;
 use std::sync::Arc;
@@ -26,6 +28,21 @@ type Binding = (usize, u64);
 std::thread_local! {
     /// The binding of the session's call this thread runs, if it runs one.
     static ADMITTED: Cell<Option<Binding>> = const { Cell::new(None) };
+    /// The database whose files this thread opens again in place, by its
+    /// address, while `open_managed` runs on it.
+    static OPENS: Cell<Option<usize>> = const { Cell::new(None) };
+}
+
+/// This thread's mark of opening a database's files (`Database::opens_here`).
+/// Dropped, it gives the thread back the mark it had before.
+pub(in crate::db) struct OpensHere {
+    before: Option<usize>,
+}
+
+impl Drop for OpensHere {
+    fn drop(&mut self) {
+        OPENS.with(|opens| opens.set(self.before));
+    }
 }
 
 /// A call's binding to its service, kept on its thread while it runs.
@@ -98,6 +115,31 @@ impl Database {
         let snapshot = self.snapshot()?;
         self.refuse_unadmitted()?;
         Ok(snapshot)
+    }
+
+    /// Marks this thread, while the mark lasts, as the one opening this
+    /// database's files, so the sessions its opening runs, as of the
+    /// indexes it settles, are served while it is being opened again
+    /// (`refuse_unopened`).
+    pub(in crate::db) fn opens_here(&self) -> OpensHere {
+        OpensHere { before: OPENS.with(|opens| opens.replace(Some(self.address()))) }
+    }
+
+    /// \[DESIGN\] Refuses a statement of a session while the database is
+    /// being opened again in place (RULES.md D57, D1413, D3827), unless this
+    /// thread is the one opening its files. Until its log is opened again
+    /// into it its state holds no log, so a commit made on it would be
+    /// told done and kept nowhere, and lost as the database is next
+    /// recovered.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -919 (SQLSTATE 08T02) while it is being opened again.
+    pub(in crate::db) fn refuse_unopened(&self) -> Result<()> {
+        if OPENS.with(Cell::get) == Some(self.address()) {
+            return Ok(());
+        }
+        self.refuse_while_reopening()
     }
 
     /// \[DESIGN\] Runs `pause` on this thread as its next statement takes

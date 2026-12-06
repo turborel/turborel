@@ -58,18 +58,27 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// SQLCODE -917 if the database is retired or awaits its group's state
-    /// (RULES.md D3806), or its store claim was found lost (RULES.md
-    /// D3541); a definition its transaction changed no longer applies.
+    /// SQLCODE -919, with SQLSTATE 08006 if its database was opened again
+    /// since it began, or 08T02 while it is being opened again, unless this
+    /// thread opens it (RULES.md D3827); -917 if the database is retired or
+    /// awaits its group's state (RULES.md D3806), or its store claim was
+    /// found lost (RULES.md D3541); a definition its transaction changed no
+    /// longer applies.
     pub(super) fn current_state(&self) -> Result<Arc<State>> {
         let retired = |st: Arc<State>| match st.tx.held() {
             Some(held @ (crate::txn::Held::Retired | crate::txn::Held::Awaiting)) => Err(held.refusal()),
             Some(crate::txn::Held::Following | crate::txn::Held::Deposed) | None => st.files.refuse_if_claim_lost().map(|()| st),
         };
-        self.db.refuse_earlier(self.service)?;
+        // [DESIGN] RULES.md D3827. The service is asked again after the
+        // snapshot is taken. A reopen moves the service before it publishes
+        // its state, so a session of an earlier service that took the
+        // state of a later one is refused, and none takes the state of a
+        // database being opened again.
+        let served = || self.db.refuse_earlier(self.service).and_then(|()| self.db.refuse_unopened());
+        served()?;
         #[cfg(feature = "test-hooks")]
         crate::db::Database::statement_paused();
-        let published = self.own_snapshot().and_then(retired)?;
+        let published = self.own_snapshot().and_then(|st| served().map(|()| st)).and_then(retired)?;
         Ok(self.with_injected(self.with_own(self.with_temporaries(self.definitions(published)?))))
     }
 
