@@ -325,7 +325,8 @@ impl Wire {
         let (closed, _) = queue::unbounded_channel();
         drop(std::mem::replace(&mut self.out, closed));
         let [writer, _] = &mut self.tasks;
-        drop(runtime.block_on(tokio::time::timeout(wait, writer)));
+        // The timeout is made within the runtime, whose clock it needs.
+        drop(runtime.block_on(async { tokio::time::timeout(wait, writer).await }));
     }
 
     /// \[DESIGN\] The link, speaking `spoken` (RULES.md D1681).
