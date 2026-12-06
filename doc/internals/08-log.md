@@ -394,8 +394,13 @@ take the gate at all.
 
 The image may hold changes of transactions still open at L. Older row
 versions live in an undo store that does not outlive the process, so
-the log's before-images are what recovery undoes those changes with. The
-image may also hold index entries of versions waiting to be collected. A
+the log's before-images are what recovery undoes those changes with.
+The engines prepare their capture before the image is recorded and
+commit it after, so a crash between leaves the files as the image the
+database opens by left them, and never past it (D4040). A checkpoint
+that fails after its seal and before its image is recorded leaves its
+batch waiting, and none is taken until the database is opened again
+and recovered from its log. The image may also hold index entries of versions waiting to be collected. A
 crash loses the collection, so the checkpoint logs each such entry after
 L, and recovery from that checkpoint takes it back.
 
@@ -424,9 +429,10 @@ archive has copied (D163). A checkpoint falls due after enough row
 changes or bytes written (D25, D1137), and runs as a job no transaction
 waits for. A log that holds its records in memory, as a replica's does,
 also asks one once the records since the last take a sixteenth of the
-memory budget, so the memory it holds is let go (D3306). The one
-that holds a range's records as it is restored in place lets none go,
-so they all reach the range's log (D3752).
+memory budget, so the memory it holds is let go (D3306). A following
+database counts them to the last record it replayed, as its checkpoint
+holds no more. The one that holds a range's records as it is restored
+in place lets none go, so they all reach the range's log (D3752).
 
 ## 8.9 Recovery, the one replay
 

@@ -751,7 +751,8 @@ buffer pools and work areas are refused first.
 
 Two bounds hold the log to its share. A checkpoint comes due once the
 records logged since the last reach a sixteenth of the budget, whatever
-CHECKPOINT.AFTER_BYTES and CHECKPOINT.AFTER_CHANGES say,
+CHECKPOINT.AFTER_BYTES and CHECKPOINT.AFTER_CHANGES say, a backup
+counting only those it has replayed, as its checkpoint holds no more,
 and retention keeps before the checkpoint no more than another
 sixteenth, however much REPLICATION.RETAIN_BYTES asks. The log then holds
 an eighth of the budget at most between checkpoints. A view change holds

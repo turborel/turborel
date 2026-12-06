@@ -258,7 +258,7 @@ impl Database {
     /// the defaults that follow it for what `values` leave unset, each held
     /// to the limit, and the pool beside the connections and the yield, as
     /// the settings applied once it is open size them (RULES.md D2961,
-    /// D3912). Sized of the built-in budget instead, a pool set of the
+    /// D3912, D3913). Sized of the built-in budget instead, a pool set of the
     /// limit could not open.
     ///
     /// # Errors

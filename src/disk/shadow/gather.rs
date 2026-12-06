@@ -9,7 +9,7 @@
 //! `GATHERED_BYTES` whatever the bound.
 
 use super::GRANULE;
-use super::file::extends;
+use super::runs::extends;
 use super::side::{Side, offset};
 use crate::disk::io::DiskFile;
 use crate::error::Result;

@@ -94,6 +94,17 @@ fn written(nodes: &[Node], from: u64) -> u64 {
     next
 }
 
+/// The checkpoints a member started again may take as it catches up. Its
+/// share of the budget asks one for each share of the rows written since
+/// it was stopped, two phases, and twice that leaves room for each
+/// record's bytes beside its filler and a checkpoint come due by time.
+/// Counted to the log's end, past what it replayed, one came due after
+/// each replay, hundreds a round.
+fn checkpoints_allowed() -> usize {
+    let rows = usize::try_from(2 * PHASE * BATCH).unwrap();
+    rows.saturating_mul(FILLER).div_ceil(BUDGET.div_euclid(HELD_LOG_SHARE)).saturating_mul(2)
+}
+
 /// Whether `node` holds `count` rows of R.
 fn holds(node: &Node, count: u64) -> bool {
     node.rows("SELECT COUNT(*) FROM R").is_ok_and(|r| r == [count.to_string()])
@@ -108,7 +119,11 @@ fn holds(node: &Node, count: u64) -> bool {
 /// Without the count no reservation shows the log, and without the share
 /// the log holds every row written since the last checkpoint, past the
 /// budget. It is the regression test of a member's memory growing past
-/// its budget once restarted under writes (RULES.md R-TEST-7).
+/// its budget once restarted under writes (RULES.md R-TEST-7). A member
+/// started again takes no more checkpoints than its share asks of what it
+/// replays (D3306). Without the count to what it replayed, a checkpoint
+/// came due after each replay of a member behind, and it fell further
+/// behind while the writes went on, the regression test of that too.
 #[test]
 fn a_member_restarted_under_writes_stays_within_its_budget() {
     let scratch = Scratch::new("recovered_memory");
@@ -139,6 +154,8 @@ fn a_member_restarted_under_writes_stays_within_its_budget() {
         nodes.insert(at, again);
         next = written(&nodes, next);
         assert!(eventually(|| holds(&nodes[at], next)), "member {me} catches up to {next} rows");
+        let taken = nodes[at].kept.of("CheckpointTaken").len();
+        assert!(taken <= checkpoints_allowed(), "member {me} took {taken} checkpoints catching up");
         within_budget(&nodes);
     }
     assert!(eventually(|| nodes.iter().all(|n| holds(n, next))), "every member holds every row");

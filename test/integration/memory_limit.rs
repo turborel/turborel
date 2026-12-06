@@ -513,7 +513,7 @@ fn a_database_opened_again_in_place_keeps_the_limits_shares() {
     assert_eq!(db.setting("MEMORY.BUDGET_BYTES").unwrap().to_string(), (12 * GIB).to_string(), "the default followed");
 }
 
-/// Verifies: [DESIGN] RULES.md D2961, D3912. A database given
+/// Verifies: [DESIGN] RULES.md D2961, D3912, D3913. A database given
 /// MEMORY.LIMIT_BYTES and STORAGE.POOL_BYTES before it opens, and no
 /// budget, sizes its budget of the limit before its data file's pool is
 /// reserved, made and opened again from its files. A pool of half the

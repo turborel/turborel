@@ -225,18 +225,29 @@ committed. So the buffer pool may evict a dirty page at any moment.
 writes    into side file A                   reads find the newest
 seal      A becomes the batch, writes go into B
 capture   owed pages, as they stood, put into A
-commit    A synced, then its commit block synced
+prepare   A synced, then a block naming the checkpoint synced
+image     the catalog records the checkpoint's image, A's commit
 copy      A's granules copied into the data file, synced, A forgotten
 ```
 
 A checkpoint seals the side file being written, which writes nothing,
 and new writes go to the other. The pages it owes are captured into the
-sealed batch as writers go on (D590, D1139). Then it commits the batch,
-and the commit block is the data file's commit point. A crash before
-that block is durable leaves the file as the last checkpoint left it. A
-crash after it finds the block when the file is opened, and the copy is
-made again. At most one side file can hold a commit block, because a
-batch commits before the next is sealed.
+sealed batch as writers go on (D590, D1139). Then it prepares the batch,
+records its image, and only then commits the batch (D4040). The image
+is the commit point of every file the checkpoint wrote, since each file
+commits on its own. A crash before the image is recorded leaves each
+file as the last checkpoint left it, as a batch prepared for a later
+checkpoint than the image names is thrown away when the file is opened.
+A crash after it finds the prepared block or the commit block, and the
+copy is made again. So the tables are never ahead of the image they are
+opened by, whatever definitions, loads or index builds came between. At
+most one side file can hold either block, because a batch commits before
+the next is sealed. A batch sealed for a checkpoint that fails before
+its image is recorded is never committed nor sealed over, so no
+checkpoint is taken until the database is opened again. The row store
+therefore captures after every other engine and after the plug-ins'
+directories are sealed, so a capture refused before it leaves nothing of
+its sealed.
 
 The copy reads its runs from the side file together, up to the bound
 D3911 sets, before it writes them into the data file together. Past FILES.MAX_OPEN

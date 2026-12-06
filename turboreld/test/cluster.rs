@@ -8,8 +8,10 @@
 //! page node and joined again. The history checker finds nothing
 //! SERIALIZABLE excludes, and the bank's total holds. A client sent to its
 //! range's writer by any node, and ranges split and merged as clients
-//! write, are in `cluster/routed.rs`.
+//! write, are in `cluster/routed.rs`. A follower and a standby given the
+//! database's settings at start are in `cluster/followed.rs`.
 
+mod followed;
 mod links;
 mod routed;
 
