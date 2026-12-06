@@ -156,14 +156,33 @@ fn refused(answer: &Answer, why: &str) -> bool {
     matches!(answer, Answer::Refused(Refusal::Unbound(said)) if said.contains(why))
 }
 
+/// Asserts a seed's claim of range 1, a page node's, is refused as the
+/// range is claimed already. Each log node refuses it so, or refers it to
+/// the primary as a backup not yet given the writer's claim does, or a node
+/// between views, since only a primary claims (RULES.md D3101). The
+/// primary, found as a client finds it, holds the claim in force and
+/// refuses it so (RULES.md D3881).
+fn seed_claim_refused(authority: &Pki, nodes: &BTreeMap<ReplicaId, String>) {
+    let claim = Request::Claim { group: 1, nonce: 9, address: String::new() };
+    for log in nodes.values() {
+        let answered = answer(authority, log, &PAGES_ONE, &claim);
+        let referred = matches!(answered, Answer::Refused(Refusal::NotPrimary(_)));
+        assert!(referred || refused(&answered, "range 1 is claimed already"), "{answered:?}");
+    }
+    let primary = client(authority, 1, nodes, &PAGES_ONE).claim(9, "").unwrap_err();
+    assert!(primary.msg.contains("range 1 is claimed already"), "{primary}");
+}
+
 /// Verifies: [EXTENSION] RULES.md D3600, D3881. Three log nodes and a page
 /// node CLOSED, the page node's certificate of role pages bound to range
 /// 1, and a seed given. The page node claims range 1 as its seed, appends
 /// the restore's records and opens the range, which holds every row of
 /// the backup and the archive. A compute node of range 1 then claims it.
 /// The page node's certificate is refused a claim of range 1 now, as a
-/// writer has claimed it, and an append under the writer's claim, its
-/// nonce told by STATUS, as no seed took that claim.
+/// writer has claimed it, by the primary and by each log node given that
+/// claim, a backup not yet given it referring the claim to the primary.
+/// Each log node refuses an append under the writer's claim, its nonce
+/// told by STATUS, as no seed took that claim.
 ///
 /// Regression test (R-TEST-7). CLAIM, APPEND and SYNC were a compute
 /// node's alone, so a page node's seed was refused its claim, the range
@@ -186,9 +205,8 @@ fn a_closed_page_node_seeds_a_range_and_claims_no_other() {
     let epoch = writer.claim(8, "compute1:7400").unwrap();
     let status = writer.status().unwrap();
     assert_eq!((status.epoch, status.nonce), (epoch, 8), "the writer's claim is in force");
+    seed_claim_refused(&authority, &nodes);
     for log in nodes.values() {
-        let claim = answer(&authority, log, &PAGES_ONE, &Request::Claim { group: 1, nonce: 9, address: String::new() });
-        assert!(refused(&claim, "range 1 is claimed already"), "{claim:?}");
         let append = Request::Append { group: 1, epoch, nonce: status.nonce, records: vec![b"forged".to_vec()] };
         assert!(refused(&answer(&authority, log, &PAGES_ONE, &append), "no claim a seed took here"));
     }
@@ -207,7 +225,9 @@ fn a_closed_page_node_seeds_a_range_and_claims_no_other() {
 /// refused ORDERED by another order and without one, and claims the range
 /// by that order, which fences the writer. The claim is kept as a seed's,
 /// so the page node appends under it and syncs, and a seed's claim of
-/// the range is refused still.
+/// the range is refused still, by the primary and by each log node given
+/// the claim, a backup not yet given it referring the claim to the
+/// primary.
 #[test]
 fn a_closed_page_node_fences_a_writer_only_by_its_order() {
     let scratch = Scratch::new("closed_ordered");
@@ -238,10 +258,7 @@ fn a_closed_page_node_fences_a_writer_only_by_its_order() {
     assert!(forged.msg.contains("fenced"), "{forged}");
     let (_, at) = pages.append((fence, ordered::nonce_of(1, &order)), &[b"mark".to_vec()]).unwrap();
     assert_eq!(at, [Lsn(fence.saturating_add(1))], "the page node appends under its claim");
-    for log in nodes.values() {
-        let claim = answer(&authority, log, &PAGES_ONE, &Request::Claim { group: 1, nonce: 9, address: String::new() });
-        assert!(refused(&claim, "range 1 is claimed already"), "{claim:?}");
-    }
+    seed_claim_refused(&authority, &nodes);
     for node in &logs {
         node.stop();
     }

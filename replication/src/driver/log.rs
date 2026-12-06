@@ -264,7 +264,7 @@ impl Log for GroupLog {
     /// confirmation running late (`driver/reads.rs`, RULES.md D1417,
     /// D1623).
     fn confirm_reads(&self) -> Result<()> {
-        if self.driver.confirms_reads_within() { Ok(()) } else { Err(super::reads::unconfirmed()) }
+        if self.driver.confirms_reads_within() { Ok(()) } else { Err(super::reads::unconfirmed(self.driver.slow_links())) }
     }
 }
 

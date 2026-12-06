@@ -374,7 +374,7 @@ fn within_begun(
         heard(retaken, &db, node.replica.as_ref(), config);
     }
     let outcome = Server::new(db.clone()).map_err(|e| e.to_string()).and_then(|server| {
-        let begin = settled(config, &db, (node.replica.as_ref(), hearing.map(|(runtime, _)| runtime)), &late)?;
+        let begin = settled(config, &db, (&node, hearing.map(|(runtime, _)| runtime)), &late)?;
         work(server, begin)
     });
     let stopped = stop_node(&db, &node, &grown);

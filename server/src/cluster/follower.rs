@@ -177,6 +177,29 @@ impl FollowerNode {
         self.follower.taken.get().map(|writer| writer.epoch())
     }
 
+    /// \[EXTENSION\] What tells whether it writes the range, for work
+    /// that waits until it does (RULES.md D4070). It answers true once it
+    /// took the range, false once it never will, as it is no standby or
+    /// was stopped, and none while it stands by.
+    pub fn writing(&self) -> impl Fn() -> Option<bool> + Send + Sync + 'static {
+        let (follower, stopping) = (Arc::clone(&self.follower), Arc::clone(&self.stopping));
+        move || {
+            if follower.taken.get().is_some() {
+                Some(true)
+            } else if !follower.follow.standby || stopping.load(Ordering::Acquire) {
+                Some(false)
+            } else {
+                None
+            }
+        }
+    }
+
+    /// \[EXTENSION\] The time between its watch's looks at the log, its
+    /// CLUSTER tick.
+    pub fn tick(&self) -> Duration {
+        self.follower.config.tick
+    }
+
     /// \[EXTENSION\] Stops its hub and its watch, and its parts' links if
     /// it took the range. The database is closed by its node.
     pub fn stop(&self) {
