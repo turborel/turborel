@@ -46,11 +46,10 @@
 //! transaction ends after CHECKPOINT.AFTER_CHANGES row changes, or after
 //! CHECKPOINT.AFTER_BYTES written to the side file or the log (RULES.md
 //! D1137), or, under STORAGE.MAX_BYTES, once the log since the last and
-//! the side files are as much as the room the limit leaves free (D3420,
-//! D3926, `files/room.rs`). A failed checkpoint leaves its changes
-//! counted. The ending
-//! thread asks for the checkpoint job (`db/background.rs`), so no
-//! transaction waits for it. Checkpoints overdue are told (`overdue.rs`).
+//! the side files reach the room the limit leaves free (D3926). A failed
+//! checkpoint leaves its changes counted. The ending thread asks for the
+//! checkpoint job (`db/background.rs`), so no transaction waits for it.
+//! Checkpoints overdue are told (`overdue.rs`).
 //!
 //! A close needs no transaction open. It collects every table's garbage,
 //! checkpoints every index method, and logs and syncs its checkpoint
@@ -139,8 +138,7 @@ impl Database {
     /// record, or else to its end (RULES.md D1231). A log that holds its
     /// records in memory has it due too once they take their share of the
     /// budget (RULES.md D3306), and under STORAGE.MAX_BYTES once what it
-    /// gives back is as much as the room the limit leaves free (RULES.md
-    /// D3420, D3926).
+    /// gives back reaches the room the limit leaves free (RULES.md D3926).
     fn checkpoint_due(&self, at: Option<Lsn>) -> bool {
         let (Ok(Some(files)), Ok(current)) = (self.files(), self.snapshot()) else { return false };
         let (changes, bytes) = (current.settings.integer(CHECKPOINT_AFTER_CHANGES), current.settings.integer(CHECKPOINT_AFTER_BYTES));
