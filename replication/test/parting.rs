@@ -28,12 +28,13 @@ const FLAPPING: u64 = 100;
 /// D4182's change, which it bounds with room to spare.
 const VIEWS_PER_CUT: u64 = 2;
 
-/// The runs of `reports` that cut links, and the views they went through
-/// for each cut, on average.
-fn views_per_cut(reports: &[Report]) -> (usize, u64) {
+/// The runs of `reports` that cut links, and the views and cuts of them
+/// all, the views shown so the sweeps can be compared.
+fn views_and_cuts(replicas: u32, reports: &[Report]) -> (usize, u64, u64) {
     let cut = reports.iter().filter(|r| r.parted > 0).count();
     let (views, cuts) = reports.iter().fold((0, 0), |(views, cuts), r| (views + r.view, cuts + r.parted));
-    (cut, views.checked_div(cuts).unwrap_or(0))
+    eprintln!("groups of {replicas}: {views} views over {cuts} cuts in {cut} runs");
+    (cut, views, cuts)
 }
 
 /// Verifies: [DESIGN] RULES.md D4182, D4183 [VRR §8.1]. Groups of four and
@@ -46,10 +47,10 @@ fn views_per_cut(reports: &[Report]) -> (usize, u64) {
 fn groups_cut_in_part_stay_safe_and_change_views_little() {
     for replicas in [4, 5] {
         let reports = sweep(&plans::parting(replicas, STANDING), SEEDS_OF_PARTING);
-        let (cut, views) = views_per_cut(&reports);
+        let (cut, views, cuts) = views_and_cuts(replicas, &reports);
         assert!(cut > 80, "links hardly cut in groups of {replicas}: {cut}");
         assert!(reports.iter().all(|r| r.committed > 0), "every group of {replicas} commits");
-        assert!(views <= VIEWS_PER_CUT, "groups of {replicas} changed views {views} times a cut");
+        assert!(views <= VIEWS_PER_CUT * cuts, "groups of {replicas} went through {views} views over {cuts} cuts");
     }
 }
 
@@ -59,10 +60,10 @@ fn groups_cut_in_part_stay_safe_and_change_views_little() {
 fn groups_whose_links_flap_stay_safe_and_change_views_little() {
     for replicas in [4, 5] {
         let reports = sweep(&plans::parting(replicas, FLAPPING), SEEDS_OF_FLAPPING);
-        let (cut, views) = views_per_cut(&reports);
+        let (cut, views, cuts) = views_and_cuts(replicas, &reports);
         assert!(cut > 80, "links hardly flapped in groups of {replicas}: {cut}");
         assert!(reports.iter().all(|r| r.committed > 0), "every group of {replicas} commits");
-        assert!(views <= VIEWS_PER_CUT, "groups of {replicas} changed views {views} times a cut");
+        assert!(views <= VIEWS_PER_CUT * cuts, "groups of {replicas} went through {views} views over {cuts} cuts");
     }
 }
 
