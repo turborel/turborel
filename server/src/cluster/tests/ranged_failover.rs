@@ -61,19 +61,15 @@ fn one_range_fails_over_to_a_standby_while_the_other_serves() {
         crate::cluster::compute::ComputeConfig { address: standby_at.clone(), ..compute_config(1, &cluster.log_nodes, &cluster.listen) };
     let follow = FollowConfig { listen: None, standby: true };
     let standby = FollowerNode::start(&standby_db, &config, (&follow, Some(cluster.runtime.handle()))).unwrap();
-    let mut n = 1;
+    let mut n = 1_i64;
     let taken = eventually(|| {
-        n += 1;
+        n += 1_i64;
         assert_eq!(ran(&mut two, &format!("INSERT INTO M VALUES ({n})")), None, "range 2 writes while range 1 fails over");
         standby.epoch().is_some()
     });
     assert!(taken, "the standby takes range 1");
 
-    let s = one.session("APP");
-    let written = s.run("INSERT INTO L VALUES (1)").and_then(|_| s.commit());
-    assert!(written.is_err(), "the node's range 1 was fenced");
-    drop(s.rollback());
-    assert_eq!(node.with_node(1, |range| if let RangeNode::Compute(writer) = range { writer.step() } else { true }), Some(false));
+    let_go_once_fenced(&node, &one);
     assert!(
         eventually(|| {
             node.reconcile();
@@ -88,6 +84,27 @@ fn one_range_fails_over_to_a_standby_while_the_other_serves() {
     node.reconcile();
     assert_eq!(node.ranges(), [2], "range 1 is kept out while it is named");
     assert_eq!(ran(&mut connected(&at, Offer::default().range(2)).unwrap(), "INSERT INTO M VALUES (1000)"), None, "range 2 serves on");
+    standby_writes(&standby_db);
+
+    server.stop();
+    node.stop();
+    standby.stop();
+    drop(standby_db.close());
+    cluster.stop();
+}
+
+/// Finds a write of the node's range 1, of `one`, refused, as its claim
+/// was fenced, and runs its writer's watch once, which stops it.
+fn let_go_once_fenced(node: &RangesNode, one: &Database) {
+    let s = one.session("APP");
+    let written = s.run("INSERT INTO L VALUES (1)").and_then(|_| s.commit());
+    assert!(written.is_err(), "the node's range 1 was fenced");
+    drop(s.rollback());
+    assert_eq!(node.with_node(1, |range| if let RangeNode::Compute(writer) = range { writer.step() } else { true }), Some(false));
+}
+
+/// Finds the standby, of `standby_db`, writing range 1.
+fn standby_writes(standby_db: &Database) {
     let wrote = eventually(|| {
         let s = standby_db.session("APP");
         let done = s.run("INSERT INTO L VALUES (7)").and_then(|_| s.commit()).is_ok();
@@ -98,10 +115,4 @@ fn one_range_fails_over_to_a_standby_while_the_other_serves() {
     });
     assert!(wrote, "the standby writes range 1");
     assert_eq!(rows(&standby_db.session("APP"), "SELECT N FROM L").unwrap(), ["7"]);
-
-    server.stop();
-    node.stop();
-    standby.stop();
-    drop(standby_db.close());
-    cluster.stop();
 }

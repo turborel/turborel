@@ -87,7 +87,10 @@ impl Cluster {
 
 /// The maker of the tests' ranges, whose clients are trusted.
 pub(super) fn trusting() -> Arc<dyn RangeMaker> {
-    Arc::new(Plain::authenticating(Arc::new(|_: &Database| Ok(vec![Arc::new(Trusted) as Arc<dyn Authenticator>]))))
+    Arc::new(Plain::authenticating(Arc::new(|_: &Database| {
+        let trusted: Arc<dyn Authenticator> = Arc::new(Trusted);
+        Ok(vec![trusted])
+    })))
 }
 
 /// A server of a node's own database, run on a thread of its own until it
@@ -106,7 +109,7 @@ impl Serving {
     fn halt(&mut self) {
         if let Some(stop) = self.stop.take() {
             // The server may have stopped already.
-            drop(stop.send(()));
+            let _ = stop.send(());
         }
         if let Some(thread) = self.thread.take() {
             thread.join().unwrap();
@@ -146,7 +149,7 @@ pub(super) fn served(home: &Database, node: &RangesNode, port: u16) -> (Serving,
 /// A connection of APP to `address` offering `offer`, or the SQLSTATE of
 /// its refusal and the address it is sent to.
 pub(super) fn connected(address: &str, offer: Offer) -> Result<Connection<TcpStream>, (String, Option<String>)> {
-    let stream = TcpStream::connect(address).unwrap();
+    let stream = TcpStream::connect(address).map_err(|e| (e.to_string(), None))?;
     Connection::open_offering(stream, ("APP", &mut Trust), offer)
         .map_err(|refused| (refused.sqlstate.clone(), refused.diagnostics.as_ref().and_then(|told| told.detail.clone())))
 }
@@ -180,7 +183,6 @@ pub(super) fn shown(home: &Database) -> Vec<String> {
 /// the ranges it writes.
 #[test]
 fn each_range_is_a_database_of_its_own_taken_and_let_go_while_the_node_runs() {
-    const MIB: usize = 1 << 20;
     let cluster = Cluster::new("ranged_apart");
     let port = node_ports(1)[0];
     let home = cluster.home("1,2", port);
@@ -201,25 +203,36 @@ fn each_range_is_a_database_of_its_own_taken_and_let_go_while_the_node_runs() {
     let both = connected(&at, Offer::default().range(1).database("RANGE_1")).err();
     assert_eq!(both.map(|(state, _)| state), Some("08004".to_owned()), "a range and a database both");
 
-    two.set_setting("MEMORY.BUDGET_BYTES", &bytes(3 * MIB)).unwrap();
-    two.set_setting("STORAGE.POOL_BYTES", &bytes(4 * MIB)).unwrap();
-    let make = "CREATE TABLE T (K INTEGER)";
-    assert_eq!(ran(&mut c2, make), Some("TB918".to_owned()), "range 2's budget refuses it");
-    assert_eq!(ran(&mut c1, make), None, "range 1's budget is its own");
-
-    home.set_setting(RANGES, &Value::Char("1,2,3".into())).unwrap();
-    assert!(eventually(|| node.ranges() == [1, 2, 3]), "range 3 is taken on: {:?}", node.ranges());
-    assert_eq!(connected(&at, Offer::default().range(3)).map(|mut c| ran(&mut c, "VALUES 1")).ok(), Some(None), "range 3 served");
-    home.set_setting(RANGES, &Value::Char("2,3".into())).unwrap();
-    assert!(eventually(|| node.ranges() == [2, 3]), "range 1 is let go: {:?}", node.ranges());
-    let sent = connected(&at, Offer::default().range(1)).err();
-    assert_eq!(sent.map(|(state, _)| state), Some("08T03".to_owned()), "a client naming range 1 is sent on");
-    assert_eq!(ran(&mut connected(&at, Offer::default().range(2)).unwrap(), "INSERT INTO M VALUES (3)"), None, "range 2 serves on");
-    assert_eq!(shown(&home), ["2,SERVING", "3,SERVING"]);
-
+    budgets_apart(&two, (&mut c1, &mut c2));
+    taken_and_let_go(&home, &node, &at);
     server.stop();
     node.stop();
     cluster.stop();
+}
+
+/// Range 2's budget, of `two`, made too small for its pool, refuses its
+/// statement on `c2` while range 1's on `c1` runs.
+fn budgets_apart(two: &Database, (c1, c2): (&mut Connection<TcpStream>, &mut Connection<TcpStream>)) {
+    const MIB: usize = 1 << 20;
+    two.set_setting("MEMORY.BUDGET_BYTES", &bytes(3 * MIB)).unwrap();
+    two.set_setting("STORAGE.POOL_BYTES", &bytes(4 * MIB)).unwrap();
+    let make = "CREATE TABLE T (K INTEGER)";
+    assert_eq!(ran(c2, make), Some("TB918".to_owned()), "range 2's budget refuses it");
+    assert_eq!(ran(c1, make), None, "range 1's budget is its own");
+}
+
+/// `home`'s node, served at `at`, takes range 3 on and lets range 1 go as
+/// CLUSTER.RANGES changes, range 2 serving throughout.
+fn taken_and_let_go(home: &Database, node: &RangesNode, at: &str) {
+    home.set_setting(RANGES, &Value::Char("1,2,3".into())).unwrap();
+    assert!(eventually(|| node.ranges() == [1, 2, 3]), "range 3 is taken on: {:?}", node.ranges());
+    assert_eq!(connected(at, Offer::default().range(3)).map(|mut c| ran(&mut c, "VALUES 1")).ok(), Some(None), "range 3 served");
+    home.set_setting(RANGES, &Value::Char("2,3".into())).unwrap();
+    assert!(eventually(|| node.ranges() == [2, 3]), "range 1 is let go: {:?}", node.ranges());
+    let sent = connected(at, Offer::default().range(1)).err();
+    assert_eq!(sent.map(|(state, _)| state), Some("08T03".to_owned()), "a client naming range 1 is sent on");
+    assert_eq!(ran(&mut connected(at, Offer::default().range(2)).unwrap(), "INSERT INTO M VALUES (3)"), None, "range 2 serves on");
+    assert_eq!(shown(home), ["2,SERVING", "3,SERVING"]);
 }
 
 /// What `opens` makes of a range, a refusal naming it, as no range is
