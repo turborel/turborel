@@ -205,12 +205,7 @@ impl RangeStores {
     }
 
     /// `plan` made of `text`, as `retaken` says, `location` CLUSTER.STORE's.
-    fn replanned(
-        plan: &mut Plan,
-        text: &str,
-        location: &str,
-        (default, open): (&Arc<dyn BackupTarget>, Opener<'_>),
-    ) -> Result<bool> {
+    fn replanned(plan: &mut Plan, text: &str, location: &str, (default, open): (&Arc<dyn BackupTarget>, Opener<'_>)) -> Result<bool> {
         let named = sets(text, location)?;
         let wanted: BTreeMap<u64, &str> = named.iter().flat_map(|(ranges, at)| ranges.iter().map(move |r| (*r, at.as_str()))).collect();
         let located = |index: Option<usize>| index.and_then(|i| plan.stores.get(i)).map_or(location, |(l, _)| l.as_str());
