@@ -59,7 +59,7 @@ pub const SCALAR_BOUNDS: [Mutation; 9] = [
         file: "src/exec/scan/ran.rs",
         original: "        if value.is_null() {\n            return Ok(None);\n        }\n",
         replacement: "",
-        integration: &["order_entry_plans::scalar_bounds::each_operator_keeps_the_rows_a_filter_keeps"],
+        integration: &["order_entry_plans::scalar_bounds::a_null_bound_finds_no_null_key"],
         unit: &[],
     },
     Mutation {

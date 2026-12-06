@@ -210,3 +210,31 @@ fn a_subquery_bound_raises_its_errors_and_takes_parameters() {
         s.commit().unwrap();
     }
 }
+
+/// Verifies: [DESIGN] RULES.md D4111. An index of a column holding nulls,
+/// probed by a run-time constant whose value is null, finds no row by any
+/// operator, its nulls among them, as no comparison with a null is true.
+#[test]
+fn a_null_bound_finds_no_null_key() {
+    let db = Database::new();
+    db.schema("CREATE SCHEMA AUTHORIZATION ORDER_ENTRY").unwrap();
+    let s = db.session("ORDER_ENTRY");
+    s.run("CREATE TABLE NEXT_KEY (ID INTEGER NOT NULL PRIMARY KEY, NEXT INTEGER)").unwrap();
+    s.run("INSERT INTO NEXT_KEY VALUES (1, NULL), (2, 7)").unwrap();
+    s.run("CREATE TABLE HELD (K INTEGER, V INTEGER)").unwrap();
+    s.run("CREATE INDEX HELD_K ON HELD (K)").unwrap();
+    s.run(
+        "INSERT INTO HELD WITH RECURSIVE N (I) AS (VALUES (CAST(1 AS INTEGER)) UNION ALL SELECT I + 1 FROM N WHERE I < 2000) \
+         SELECT CASE WHEN MOD(I, 2) = 0 THEN CAST(NULL AS INTEGER) ELSE I END, I FROM N",
+    )
+    .unwrap();
+    s.commit().unwrap();
+    let equal = "SELECT COUNT(*) FROM HELD WHERE K = (SELECT NEXT FROM NEXT_KEY WHERE ID = 1)";
+    assert!(physical(&s, equal).contains("ORDER_ENTRY.HELD using ORDER_ENTRY.HELD_K"), "{}", physical(&s, equal));
+    for op in ["<", "<=", "=", ">=", ">"] {
+        let sql = format!("SELECT COUNT(*) FROM HELD WHERE K {op} (SELECT NEXT FROM NEXT_KEY WHERE ID = 1)");
+        assert_eq!(rows(&s, &sql).unwrap(), vec!["0"], "{op}");
+    }
+    let seven = "SELECT COUNT(*) FROM HELD WHERE K = (SELECT NEXT FROM NEXT_KEY WHERE ID = 2)";
+    assert_eq!(rows(&s, seven).unwrap(), vec!["1"]);
+}
