@@ -110,6 +110,84 @@ pub(super) struct Gathered {
     /// left here, or nothing, is told by its place, and nothing is
     /// cleared from chunk to chunk.
     given: Vec<u32>,
+    /// \[DESIGN\] (RULES.md D3853) The texts coded by symbols the run has
+    /// given an entry, found by their codes, of the table they were coded
+    /// by (`Seen`).
+    seen: Seen,
+}
+
+/// \[DESIGN\] (RULES.md D3853) The entries a run gave the texts coded by
+/// one table of symbols, by their codes. Equal codes of one table are one
+/// text, so a row whose codes were met before is given that entry and not
+/// decoded again. Its slots hold one more than the place of a text among
+/// those met, 0 of none, and are made anew for each table.
+#[derive(Debug, Default)]
+struct Seen {
+    /// The table the codes are of, by its address.
+    table: usize,
+    slots: Vec<u32>,
+    /// Each text met, its codes one after another, where each ends, and
+    /// its entry.
+    codes: Vec<u8>,
+    ends: Vec<usize>,
+    entries: Vec<u32>,
+}
+
+impl Seen {
+    /// Begins the texts of the table at `table`, room for `more` of
+    /// them, those of another table let go.
+    fn of(&mut self, table: usize, more: usize) {
+        let wanted = self.ends.len().saturating_add(more).saturating_mul(2).max(16).next_power_of_two();
+        if self.table != table || wanted > self.slots.len() {
+            if self.table != table {
+                self.codes.clear();
+                self.ends.clear();
+                self.entries.clear();
+            }
+            self.table = table;
+            self.slots.clear();
+            self.slots.resize(wanted, 0);
+            let mask = wanted.saturating_sub(1);
+            for (n, end) in self.ends.iter().enumerate() {
+                let from = n.checked_sub(1).and_then(|before| self.ends.get(before)).copied().unwrap_or(0);
+                let codes = self.codes.get(from..*end).unwrap_or_default();
+                let mut at = usize::try_from(crate::hash::xxhash::xxh3_64(codes)).unwrap_or(0) & mask;
+                while self.slots.get(at).is_some_and(|&slot| slot != 0) {
+                    at = at.wrapping_add(1) & mask;
+                }
+                if let Some(slot) = self.slots.get_mut(at) {
+                    *slot = u32::try_from(n.saturating_add(1)).unwrap_or(0);
+                }
+            }
+        }
+    }
+
+    /// The entry of the text `codes` give, if it was met, else where its
+    /// slot is.
+    fn find(&self, codes: &[u8]) -> Result<u32, usize> {
+        let mask = self.slots.len().saturating_sub(1);
+        let mut at = usize::try_from(crate::hash::xxhash::xxh3_64(codes)).unwrap_or(0) & mask;
+        loop {
+            let Some(&slot) = self.slots.get(at) else { return Err(at) };
+            let Some(n) = usize::try_from(slot).ok().and_then(|slot| slot.checked_sub(1)) else { return Err(at) };
+            let from = n.checked_sub(1).and_then(|before| self.ends.get(before)).copied().unwrap_or(0);
+            let to = self.ends.get(n).copied().unwrap_or(0);
+            if self.codes.get(from..to) == Some(codes) {
+                return self.entries.get(n).copied().ok_or(at);
+            }
+            at = at.wrapping_add(1) & mask;
+        }
+    }
+
+    /// Keeps `codes`, whose text is entry `entry`, at slot `at`.
+    fn keep(&mut self, codes: &[u8], entry: u32, at: usize) {
+        self.codes.extend_from_slice(codes);
+        self.ends.push(self.codes.len());
+        self.entries.push(entry);
+        if let Some(slot) = self.slots.get_mut(at) {
+            *slot = u32::try_from(self.ends.len()).unwrap_or(0);
+        }
+    }
 }
 
 /// Adds `field` to `octets`, then spaces up to `pad` characters if given,
@@ -430,13 +508,28 @@ impl Chunk<'_> {
             return None;
         }
         let mut decoder = coded.decoder();
-        asked.each(|n| {
+        into.coded()?;
+        let mut seen = std::mem::take(&mut into.seen);
+        seen.of(std::ptr::from_ref(coded.shared().as_ref()).addr(), asked.count());
+        let done = asked.each(|n| {
             if self.is_null(n) {
                 return into.null();
             }
-            decoder.decode(coded.codes_of(n)?, &mut into.octets)?;
-            into.own()
-        })
+            let codes = coded.codes_of(n)?;
+            let entry = match seen.find(codes) {
+                Ok(entry) => entry,
+                Err(at) => {
+                    decoder.decode(codes, &mut into.octets)?;
+                    let entry = into.entry()?;
+                    seen.keep(codes, entry, at);
+                    entry
+                }
+            };
+            into.codes.as_mut()?.push(entry);
+            Some(())
+        });
+        into.seen = seen;
+        done
     }
 }
 
