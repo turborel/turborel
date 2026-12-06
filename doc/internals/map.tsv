@@ -465,7 +465,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	057d70e9b0612890	src/txn gains a commit wait that gives its worker up, the hints its index entries carry, a service end kept with its transactions that its files watch, and a session that makes each transaction in the object of its last; the log, storage, index and session texts tell each, and the transaction rules this chapter tells are unchanged
-08-log	chapter	-	c219c0291bf6201a	
+08-log	chapter	-	734ac9562bf94da8	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -529,7 +529,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D3412	6d27eed18c939e18	
 08-log	decision	D3470	28f58cd34c0744ee	
 08-log	decision	D3591	c6da4fd154372007	
-08-log	decision	D3751		
+08-log	decision	D3751	d03ccf4e3e5dcd13	
 08-log	decision	D38	2274628ff1bacfe1	
 08-log	decision	D3820	34eec2d6d1a65b28	
 08-log	decision	D3821	b0eeeddd45b6249f	
@@ -552,17 +552,17 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 08-log	item	src/db/stores.rs#LogStorage	6d7b16bf3e069bff	
 08-log	item	src/log.rs#Log	c4c0f054503450a3	
-08-log	item	src/log/record.rs#Change	85cc69d48c7aa3ad	
+08-log	item	src/log/record.rs#Change	51fd26f281d9bc40	
 08-log	item	src/storage/table.rs#TableStorage::apply	80f5658502b11b5d	
 08-log	item	src/storage/table.rs#TableStorage::durable_through	d4e00e3da775e2ca	
 08-log	item	src/txn/capabilities.rs#Persistence	c0441cf8bbb737a8	
 08-log	tree	src/backup	201d502fff4d6702	src/backup and src/db/backup add the check of a target against BACKUP.TARGETS before it is opened, and the log, its archive and its backups are as they were
-08-log	tree	src/db/backup	b87cd81c8705600b	
+08-log	tree	src/db/backup	b2d0ec1e3937a847	
 08-log	tree	src/db/checkpoint	49f0484458448a4c	
 08-log	tree	src/db/recovery	01fa9a63d5b1aa50	
 08-log	tree	src/log	09c217566312adfc	
 08-log	tree	src/log/file	65aec4e60f539c53	
-09-storage	chapter	-	94145fa55f1642fe	
+09-storage	chapter	-	fb7c88fbf42ff8d3	
 09-storage	decision	D1122	521a50a69d762520	
 09-storage	decision	D1136	9145eb52141596ee	
 09-storage	decision	D1139	3447b581ea0d4101	
@@ -615,7 +615,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D3540	da1d1369af7a1638	
 09-storage	decision	D3541	d59ecd285e5a67f0	
 09-storage	decision	D3591	c6da4fd154372007	
-09-storage	decision	D3752		
+09-storage	decision	D3752	f51f8cfac6c40698	
 09-storage	decision	D38	2274628ff1bacfe1	
 09-storage	decision	D3840	71a27d455d5f85d4	
 09-storage	decision	D3842	d67f9308111e65e2	
@@ -799,7 +799,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	945204e2529a9c1b	
 11-server	tree	server/src/native	0a22c7b215cc4c4d	
-12-replication	chapter	-	48ded188686ef05f	
+12-replication	chapter	-	6181873c13e239d6	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
@@ -930,7 +930,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3670	ef0c86a734489694	The chapter states the member file as D3511 and D3670 to D3672 decide it
 12-replication	decision	D3671	b255955acafb91d2	The chapter states the member file as D3511 and D3670 to D3672 decide it
 12-replication	decision	D3672	6717eb8a2fca60f1	The chapter states the member file as D3511 and D3670 to D3672 decide it
-12-replication	decision	D3753		
+12-replication	decision	D3753	9422170344b4194d	
 12-replication	decision	D38	2274628ff1bacfe1	
 12-replication	decision	D3800	af676a448821897c	
 12-replication	decision	D3801	4192ad6bfab8a9f2	
@@ -953,7 +953,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	tree	replication/src	a3df365d013e8854	
 12-replication	tree	replication/src/driver	e1f2ad7acc6cd801	
 12-replication	tree	replication/src/vr	3fbde9c68d6b4e2f	
-12-replication	tree	src/db/standby	4a38c1ac2375172a	a database kept by no group is opened again in place by the replica code, and each service ends its own files as it ends, which the log chapter tells; a replica opens again as before
+12-replication	tree	src/db/standby	f640ed3f1785db83	
 12-replication	tree	src/parts	c941f5511cb2cc35	
 12-replication	tree	src/spread	18603e9d526c8590	
 13-plugins	chapter	-	b7e95556ba85654c	
@@ -1019,7 +1019,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-14-cluster	chapter	-	380f0bd8c9628d87	
+14-cluster	chapter	-	2d49dab95b195ed7	
 14-cluster	decision	D1621	6217a09a0a92a91a	
 14-cluster	decision	D25	fb05accf539590b7	
 14-cluster	decision	D3100	02fcb24980f0bc6d	
@@ -1077,13 +1077,13 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3743	f1b5d615c3a12d28	
 14-cluster	decision	D3744	444e59e5019859ae	
 14-cluster	decision	D3745	98476ad45368e99e	
-14-cluster	decision	D3750		
-14-cluster	decision	D3751		
-14-cluster	decision	D3752		
-14-cluster	decision	D3753		
-14-cluster	decision	D3754		
+14-cluster	decision	D3750	0d5e4010b1b8e125	
+14-cluster	decision	D3751	d03ccf4e3e5dcd13	
+14-cluster	decision	D3752	f51f8cfac6c40698	
+14-cluster	decision	D3753	9422170344b4194d	
+14-cluster	decision	D3754	c81b47af79cd9731	
 14-cluster	decision	D3760	3dea06a538756e7c	D3760 names the SQLCODE a refusal carries (D3720), which the chapter does not state
-14-cluster	decision	D3761	648156998a43e72f	
+14-cluster	decision	D3761	b91428544909cf53	
 14-cluster	decision	D3762	01f142136132867f	
 14-cluster	decision	D3763	279853089caed7b4	
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	

@@ -39,7 +39,7 @@ use std::time::Instant;
 use turborel::backup::seed::RecoveryTarget;
 use turborel::db::Database;
 use turborel::db::backup::CopyReport;
-use turborel::diagnostics::{Event, Restored};
+use turborel::diagnostics::Restored;
 use turborel::disk::io::FileSystem;
 use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel::log::record::marks::restored_mark;
