@@ -1,7 +1,8 @@
 //! \[EXTENSION\] The mark of a cluster's range restored in place (RULES.md
 //! D3751). The range's page node appends it to the range's log once the
-//! restore is decided, after a claim of its own that fences the writer,
-//! and the restored range's own records after it. What came before it is
+//! restore is decided, after a claim of its own by the order of the
+//! compute node, which fenced itself, and the restored range's own records
+//! after it. What came before it is
 //! the range as it was, and what follows is the restored range's, which
 //! begins from the page node's new checkpoint. So a database following the
 //! log stops before the mark and takes nothing at or past it, and its node,
