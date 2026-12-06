@@ -811,7 +811,12 @@ copies asked as one number make one range, the other refused.
 A copy is made whole or not at all. One the page node stops making, as
 it fails, is marked in the store as not yet whole, and no node opens it.
 Asked again, the page node undoes what was made of it, its group and its
-files, and makes it anew. A page node that finds such a copy named in
+files, and makes it anew. Page nodes sharing a store each own the copies
+they make, so another page node asked a copy as that range is refused,
+saying which node owns it, and never undoes the first's. A copy left by
+a page node that will not start again is cleared by dropping the range,
+naming it in CLUSTER.DROP_RANGES of any page node, after which any page
+node makes it. A page node that finds such a copy named in
 its CLUSTER.RANGES refuses to open it and says why, and the copy is
 asked for again from the range's compute node.
 

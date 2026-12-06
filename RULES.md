@@ -1558,6 +1558,7 @@ as the core of its verification approach (§8).
 | D3871 | A hint's repair by a read is made only if the index leaf is free, and is otherwise put off |
 | D3880 | STATUS is asked of any range, whatever ranges the asker's certificate binds, and by a log node too, so any node of a CLOSED cluster sends a client on to a range's writer |
 | D3881 | A page node's certificate is taken for CLAIM, APPEND and SYNC only as its seed's, a claim of a range no writer has claimed and appends under the claim it took |
+| D3913 | A database opening sizes its budget and its data file's pool of the limit its settings give, before the pool is reserved |
 | D3920 | A page node's ranges share its STORAGE.CACHE_BYTES for their store caches, and every cluster node's store cache is reserved of its memory budget |
 | D3921 | Each link holds REPLICATION.LINK_BYTES of frames waiting, by default what a gigabit link drains between two heartbeats, and the inbox and a part's link follow it |
 | D3922 | A node catching up on a range's log asks for CLUSTER.REQUEST_BYTES of records in one request, its default chosen by the catch-up benchmark |
@@ -1593,6 +1594,7 @@ as the core of its verification approach (§8).
 | D4061 | A link slow for the ticks is told as it turns slow, REPLICAS shows each member's round trip, and a primary's refusal names its slow links |
 | D4080 | CLOSED, a copy of a range is taken of a compute node's certificate binding the range copied, as the copy makes the new range and gives no right to it |
 | D4081 | A copy's group is made only if no log node holds it, its claim must be the group's first, and a copy that fails drops the group only if it took that claim |
+| D4082 | A copy of a range is made only while its page node owns it by an object the store never replaces, so a node undoes only its own copy cut short |
 | D4090 | A page node's drop of a range removes the directories a `dir:` store kept for its objects, the deepest first, each removal synced |
 | D4100 | A node serves a connection naming a range by whether it writes the range now, as its writer tells, not by the role it was started in |
 | D4101 | A page node shows a range restored in place RESTORING from the decision until the restored range is open again |
@@ -41933,7 +41935,8 @@ following a group is first opened alone and records itself so.
 
 A copy that fails is undone at once. One cut short by a crash leaves its
 space marked, which every opener refuses, the page node naming it among
-its ranges too. A copy asked again as that range finds the mark, drops
+its ranges too. A copy asked again as that range of the node that owns
+it (D4082) finds the mark, drops
 the range's group from every log node, and removes the space through the
 parent's file system when the page node keeps the parent open, so the
 parent's pin goes with it, and otherwise alone. It then makes the copy
@@ -46891,6 +46894,38 @@ built, as each stale entry is mended once and a repair never waits. A
 unit test shows a page owned by another not owned by the repair, and
 owned once let go (`disk/buffer/owned.rs`).
 
+#### D3913. A database opening sizes its budget and its data file's pool of the limit its settings give, before the pool is reserved
+
+A database opening sized its data file's pool of the built-in budget of
+1 GiB, as the limit was followed only once it was open, when its
+settings are applied. A limit and a pool of half the budget derived of
+it, both given before it opened and no budget, then refused to open
+(SQLCODE -918), though under a limit a pool set is held to half the
+budget (D2961) and that pool was within it.
+
+As a database opens, made or opened again from its files, the budget
+and the pool are now sized of the limit its settings and the source
+give, the defaults that follow the limit standing for what is not set,
+and each held to it, before the pool is reserved
+(`Database::opening_sizes`, `db/settings/memory.rs`). The settings
+applied once it is open size them the same, so the pool is not resized
+as it opens. The sizes are reckoned of a copy of the settings, and the
+limit is followed and told only as the settings are applied, as before.
+
+A server gave its databases the source of its limit only once the
+default one was open, so a pool given past the built-in budget by
+`--set STORAGE.POOL_BYTES` was refused the same way under a container's
+limit. The source is now given before the database opens
+(`Database::follow_memory_on_opening`), and `turboreld` gives its
+container's then, so the opening reads it too. Once the server serves,
+it gives each database its share of the limit as before (D2965).
+
+An integration test makes and then opens again a database given a pool
+of half the budget of a limit, and one given a pool past half, with no
+budget, the limit set and given as a source, and finds each open with
+its budget of the limit and its pool held to half, as told
+(`memory_limit.rs`).
+
 #### D3920. A page node's ranges share its STORAGE.CACHE_BYTES for their store caches, and every cluster node's store cache is reserved of its memory budget
 
 Each range a page node keeps reads its store through a cache of its
@@ -48274,6 +48309,7 @@ members whose links each take a round trip of 600 ms, past the lease,
 and checks each node tells a link slow and a refusal on a primary names
 the slow links and REPLICATION.TICK_MS (`server/test/slow_links.rs`).
 Mutations tell no slow link and name no cause.
+
 #### D4080. CLOSED, a copy of a range is taken of a compute node's certificate binding the range copied, as the copy makes the new range and gives no right to it
 
 A copy of a range makes a new range (D3730), and the hub took COPY only
@@ -48328,6 +48364,8 @@ holds the check's MC/DC pairs, and
 copy on a CLOSED cluster whose writer's certificate binds its own range
 alone, serves it by a compute node bound to the new range, and refuses
 each case above and two copies as one range asked at once.
+`page_nodes_sharing_a_store_undo_only_their_own_copies` refuses a copy
+as a range whose drop is recorded and not done.
 
 #### D4081. A copy's group is made only if no log node holds it, its claim must be the group's first, and a copy that fails drops the group only if it took that claim
 
@@ -48475,6 +48513,43 @@ is replayed from its first record, and take one to a member made new
 a member whose log was lost until it takes the state
 (`test/installing/lost.rs`).
 
+
+#### D4082. A copy of a range is made only while its page node owns it by an object the store never replaces, so a node undoes only its own copy cut short
+
+Page nodes may keep their ranges in one store, and a copy as a range is
+made in that range's space there, marked until whole (D3731). A copy
+asked as a range whose space is marked undid it as a copy cut short. The
+mark cannot tell a copy a crash cut short from one another node is
+making that moment, so a node could remove another's copy as it was
+made, and two copies of different ranges as one number met in the
+store before either reached the log nodes, where D4081 keeps them apart.
+
+A lock with a lease, as Chubby's are (Burrows, OSDI 2006), would let a
+node take over a copy whose maker stopped renewing it. A maker held past
+its lease, as by a pause, would go on writing the space the other took
+over. Kleppmann ("How to do distributed locking", 2016) shows such a
+lock is safe only where the resource checks a fencing token, a number
+that grows with each grant, as Chubby's sequencers are, and refuses a
+holder's whose grant is older. The store checks no token, and its
+objects are written by the range's database, not by the copy alone, so
+no token can be checked at each write. Ownership is therefore taken by
+the store's one atomic step and given no lease. Every target makes an
+object only if none of its name is there (D166), so the copy first puts
+an object naming its node at `pages::owning_path`, beside the range's
+space and kept in that range's store (`stores.rs`). Of two nodes, one
+finds the other's object and is refused, SQLCODE -910, naming the
+owner. A node finding its own is the copy it left, which it undoes and
+makes again. A copy made or given up removes the object, so what a
+copy given up left is any node's to undo. A crash leaves it, and the
+node, started again, knows its own by its name, kept in its records and
+made the first time (`owned.rs`), or, with no records, made once for its
+process. Without a lease, a copy left by a node gone for good stays
+until the range is dropped on any node, which removes the object with
+the space. That refuses and never removes another's copy. The test
+`page_nodes_sharing_a_store_undo_only_their_own_copies` cuts a copy
+short on one node, has the other node's copy as the same range refused
+and the first node's made again, and clears a copy left by a drop on
+the other node.
 
 ## 2. Project layout
 
@@ -48838,6 +48913,9 @@ The decisions draw on these papers, among others they name.
   IEEE 63(9), 1975; A. Birgisson, J. G. Politz, U. Erlingsson, A. Taly,
   M. Vrable and M. Lentczner, "Macaroons", NDSS 2014. These are for the
   authority a copy of a range is taken by (D4080).
+- M. Burrows, "The Chubby lock service for loosely-coupled distributed
+  systems", OSDI 2006; M. Kleppmann, "How to do distributed locking",
+  2016. These are for a copy's ownership and its lack of a lease (D4082).
 - B. Liskov and J. Cowling, "Viewstamped Replication Revisited",
   MIT-CSAIL-TR-2012-021, 2012 [VRR], for the consensus of replicas (D57).
 - R. N. Williams, *A Painless Guide to CRC Error Detection Algorithms*

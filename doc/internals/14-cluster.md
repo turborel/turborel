@@ -494,7 +494,15 @@ first step to the last, as a restore's is (D3591), so a copy cut short
 is opened by no node, and the next asking for it drops its group and
 removes its space, through the parent's file system so the pin goes
 with it, before making it anew. Last, the page node takes the copy on
-and names it in its own CLUSTER.RANGES.
+and names it in its own CLUSTER.RANGES. Page nodes may share a store,
+and a mark cannot tell a copy cut short from one another node is making,
+so a copy is made only while its node owns it, by an object naming the
+node that the store makes only where none of its name is (`owned.rs`,
+D4082). A node undoes only a copy it owns, knowing its own by a name kept
+in its records, and a copy made or given up lets its ownership go. No
+lease is taken, since the store checks no fencing token that would stop
+a node held past one, so a copy left by a node gone for good waits for a
+drop of the range, which removes its ownership with its space.
 
 A copy reads its parent's objects, as a store copy does, so the page
 node serves a range the objects of each space it descends from as well

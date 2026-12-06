@@ -56,7 +56,6 @@ use turborel::backup::{BackupTarget, DirectoryTarget};
 use turborel::db::{Database, OpenOptions, Standby};
 use turborel::diagnostics::Event;
 use turborel::disk::io::FileSystem;
-use turborel::disk::store::KeptCheckpoint;
 use turborel::error::{Code, Result, SqlError};
 use turborel::threads::JobPolicy;
 use turborel::value::{Decimal, Value};
@@ -74,6 +73,7 @@ mod copied;
 mod drops;
 mod emptied;
 mod live;
+mod owned;
 mod restored;
 mod seeded;
 mod serve;
@@ -84,11 +84,13 @@ pub(super) use cached::CACHE_BYTES;
 #[cfg(test)]
 pub(crate) use copied::cut as copy_cut;
 pub(crate) use copied::floor_of;
+use copied::kept;
 #[cfg(test)]
 pub(crate) use drops::cut as drop_cut;
 pub use drops::drops_before;
 pub use emptied::records;
 pub use live::{Clients, RangeState};
+pub use owned::owning_path;
 #[cfg(test)]
 pub(crate) use restored::cut as restore_cut;
 #[cfg(test)]
@@ -197,6 +199,8 @@ struct Ranges {
     copying: Mutex<()>,
     /// Held while the seed's or the drops' record is read and written.
     recording: Mutex<()>,
+    /// \[EXTENSION\] Its name owning copies (`owned.rs`, RULES.md D4082).
+    owner: OnceLock<String>,
     /// Itself, held weakly, so a copy takes on the range it made.
     me: Weak<Ranges>,
 }
@@ -436,6 +440,7 @@ impl Ranges {
             node,
             copying,
             recording,
+            owner: OnceLock::new(),
             me: me.clone(),
         })
     }
@@ -590,10 +595,4 @@ fn follow(range: &Range, open: &Open, keep: u64) -> Result<bool> {
         open.floor.store(floor, Ordering::Release);
     }
     Ok(any)
-}
-
-/// The checkpoints of range `range` its store keeps, as `open` holds it.
-fn kept(open: &Open, range: u64) -> Result<Vec<KeptCheckpoint>> {
-    let versions = open.fs.versions().ok_or_else(|| refused("the range's file system keeps no versions"))?;
-    versions.checkpoints(&range_path(range))
 }
