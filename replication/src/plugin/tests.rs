@@ -7,7 +7,9 @@ use std::sync::{Arc, Mutex};
 use turborel::bytes::Put;
 use turborel::error::{Code, Result};
 use turborel::plugin::errors::ended;
-use turborel::plugin::payload::replication::{Held, put_arrived, put_held, put_members, put_positions};
+use turborel::plugin::payload::replication::{
+    Held, JOURNAL_DELIVERED, JOURNAL_OPEN, JOURNAL_STATE, JOURNAL_SYNC, put_arrived, put_held, put_members, put_positions,
+};
 
 use super::*;
 use crate::{Consensus, Input, Journal, Lsn, Member, ReplicaId, Transport};
@@ -76,7 +78,7 @@ fn a_plugin_transport_fails_stop() {
 /// more is acknowledged. A death mid-persist acknowledges nothing.
 #[test]
 fn a_plugin_journal_acknowledges_only_what_it_was_given() {
-    let held = Held { durable: true, state: None, first: 0, records: Vec::new(), marks: Vec::new() };
+    let held = Held { durable: true, ..Held::default() };
     let (pipe, _) = scripted(vec![
         Some(written(|o| put_held(o, &held))),
         Some(Vec::new()),
@@ -98,6 +100,30 @@ fn a_plugin_journal_acknowledges_only_what_it_was_given() {
     let (mut killed, _) = PluginJournal::open(dying).unwrap();
     assert!(killed.persist(Lsn(1), b"a").is_err());
     assert!(killed.sync().is_err(), "nothing acknowledged after a death mid-append");
+}
+
+/// Verifies: [DESIGN] RULES.md D1413, D4140, D4146. A plug-in's journal
+/// recovers the delivered position OPEN answers, no further than the
+/// records it holds. One written by DELIVERED is told durable only once a
+/// SYNC or STATE after it has answered, so a database is never given
+/// records a crash could take its entry from.
+#[test]
+fn a_plugin_journal_tells_a_delivered_entry_durable_once_synced() {
+    let held = Held { durable: true, records: vec![vec![1], vec![2], vec![3]], delivered: 9, ..Held::default() };
+    let none = || Some(Vec::new());
+    let (pipe, asked) =
+        scripted(vec![Some(written(|o| put_held(o, &held))), none(), Some(written(|o| put_positions(o, &[]))), none(), none()]);
+    let (mut j, recovered) = PluginJournal::open(pipe).unwrap();
+    assert_eq!(recovered.delivered, Lsn(3), "no further than the records held");
+    assert_eq!(j.delivered_durable(), Some(Lsn(3)));
+    j.delivered(Lsn(4)).unwrap();
+    assert_eq!(j.delivered_durable(), Some(Lsn(3)), "written, not yet durable");
+    j.sync().unwrap();
+    assert_eq!(j.delivered_durable(), Some(Lsn(4)), "durable once a sync answered");
+    j.delivered(Lsn(5)).unwrap();
+    j.persist_state(b"s").unwrap();
+    assert_eq!(j.delivered_durable(), Some(Lsn(5)), "durable with the state written after it");
+    assert_eq!(*asked.lock().unwrap(), [JOURNAL_OPEN, JOURNAL_DELIVERED, JOURNAL_SYNC, JOURNAL_DELIVERED, JOURNAL_STATE]);
 }
 
 /// Verifies: [EXTENSION] RULES.md D273. A plug-in's consensus that fails

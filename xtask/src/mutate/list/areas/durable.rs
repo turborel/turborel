@@ -6,7 +6,9 @@
 //! (D3500). A backup's database is given records only through where its
 //! journal's delivered entries are durable, and a deposed primary's
 //! journal is made durable before its database is opened again (D4140 to
-//! D4143).
+//! D4143). A replica made again serves nothing until it rejoins its group
+//! and holds what the group committed, and a plug-in's journal keeps its
+//! delivered position as the file journal does (D4144 to D4146).
 
 use super::super::{Mutation, Package};
 
@@ -27,12 +29,16 @@ const TOLD: &str = "driver::lasting::a_delivered_entry_is_told_durable_once_its_
 const DEPOSED: &str = "driver::lasting::a_primary_deposed_opens_again_through_what_lasts";
 /// The test of a log service member opened again after a crash.
 const MEMBER: &str = "service::a_member_opened_again_after_a_crash_tells_no_less_committed";
+/// The test of a primary killed after serving, made again.
+const KILLED: &str = "driver::lasting::a_primary_killed_after_serving_serves_again_only_once_rejoined";
+/// The test of a backup made again rejoining once it hears its primary.
+const REJOINS: &str = "rejoin::a_backup_made_again_rejoins_once_it_hears_its_primary";
 
 /// The test of a whole group stopped at once after retention.
 const WHOLE: &str = "whole_group::a_whole_group_stopped_at_once_after_retention_serves_again";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const DURABLE: [Mutation; 16] = [
+pub const DURABLE: [Mutation; 20] = [
     Mutation {
         name: "journal-sync-under-the-lock",
         package: Package::Replication,
@@ -192,5 +198,45 @@ pub const DURABLE: [Mutation; 16] = [
         replacement: "{ self.relay.state().through }",
         integration: &[MEMBER],
         unit: &[],
+    },
+    Mutation {
+        name: "rejoined-before-holding",
+        package: Package::Replication,
+        breaks: "a replica made again serves as soon as it is told rejoined, its database holding less than its group committed",
+        file: "replication/src/driver/rejoin.rs",
+        original: "            && self.holds >= through",
+        replacement: "            && through >= Lsn(0)",
+        integration: &[KILLED],
+        unit: &[],
+    },
+    Mutation {
+        name: "login-taken-while-rejoining",
+        package: Package::Replication,
+        breaks: "a replica made again takes logins before it has rejoined its group, serving an older state than it served",
+        file: "replication/src/driver/log.rs",
+        original: "        if self.driver.rejoining() { Err(super::rejoin::not_rejoined()) } else { Ok(()) }",
+        replacement: "        Ok(())",
+        integration: &[KILLED],
+        unit: &[],
+    },
+    Mutation {
+        name: "rejoined-unheard",
+        package: Package::Replication,
+        breaks: "a backup made again tells itself rejoined in the view it held before it hears that view's primary",
+        file: "replication/src/vr/rejoin.rs",
+        original: "        if !normal || rejoin.told == Some(view) || !(entered || rejoin.heard) {",
+        replacement: "        if !normal || rejoin.told == Some(view) {",
+        integration: &[REJOINS],
+        unit: &[],
+    },
+    Mutation {
+        name: "plugin-delivered-told-as-written",
+        package: Package::Replication,
+        breaks: "a plug-in's journal tells a delivered position durable as it is written, before a sync makes it so",
+        file: "replication/src/plugin/journal.rs",
+        original: "        self.delivered.0 = self.delivered.0.max(through);\n",
+        replacement: "        self.delivered.0 = self.delivered.0.max(through);\n        self.delivered.1 = self.delivered.0;\n",
+        integration: &[],
+        unit: &["plugin::tests::a_plugin_journal_tells_a_delivered_entry_durable_once_synced"],
     },
 ];

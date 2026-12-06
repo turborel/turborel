@@ -300,6 +300,18 @@ pub trait Log: Send + Sync {
     fn confirm_reads(&self) -> Result<()> {
         Ok(())
     }
+    /// \[DESIGN\] Whether the database writing to it may take a login now.
+    /// A log a group of replicas keeps refuses one while its replica, made
+    /// again after a crash, has yet to rejoin its group, as its database
+    /// may hold less than it served (RULES.md D4144). It takes no lock. The
+    /// default takes every login.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -919 (SQLSTATE 08T02) while the replica rejoins.
+    fn refuse_logins(&self) -> Result<()> {
+        Ok(())
+    }
     /// \[DESIGN\] Whether it holds its records in memory, as a group's log
     /// does (RULES.md D3306). A checkpoint of a database writing to such a
     /// log then comes due once the records since the last take a share of

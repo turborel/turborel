@@ -1590,6 +1590,9 @@ as the core of its verification approach (§8).
 | D4141 | A delivery waits for the journal's next sync, a group commit's own under load, and the sync's job asks for it at once |
 | D4142 | A deposed primary's journal is made durable before its database is opened again in place |
 | D4143 | A log service member that is a backup tells as committed no less than its journal holds durably as given |
+| D4144 | A replica made again from its journal takes no login and serves no read until it has rejoined its group and holds what the group committed |
+| D4145 | VR tells a replica made again rejoined once it is normal in a view by its group's word, through that view's log as it entered |
+| D4146 | A host plug-in's journal keeps a delivered position, made durable with the next sync, flush or state |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -30635,15 +30638,19 @@ again serves nothing older than it served. Opened again, the journal
 holds it no further than the records it holds, cut back by a
 truncation. It is lowered to where retention begins the log again
 before it, since a state transfer's records after are not known given.
-A journal of a host plug-in keeps none, the trait's default, and its
-database recovers from its checkpoint alone. A primary's database holds
+A journal of a host plug-in keeps one too, which DELIVERED writes and
+the next SYNC, FLUSH or STATE makes durable (D4146). A primary's database holds
 the records it wrote, so its driver writes the same entry as each sync
 answered tells it the group committed more, through the last record it
 holds. A primary serves its commits before that entry is durable, and
 may count a commit before its own copy is [VRR §4.1]. So a primary that
 crashes opens again through the last entry its journal made durable,
 and its group gives it the rest, while one deposed has its journal made
-durable before it is opened again in place (D4142).
+durable before it is opened again in place (D4142). A replica made
+again after a crash, primary or backup, takes no login and serves no
+read until it has rejoined its group and its database holds what the
+group had committed, so the rest its group gives it is never missed by
+a client (D4144, D4145).
 
 The driver's log tells the database the position its journal holds
 durably (`Log::committed`, none for a log no group keeps). Opened to follow, in place or from its
@@ -48203,6 +48210,103 @@ and its driver's watermark (D4140). Its relay is given records only
 through the watermark, so it tells the watermark while it runs, and the
 watermark its journal kept after a crash. The records through it are in
 its journal, so a read through it finds them.
+
+#### D4144. A replica made again from its journal takes no login and serves no read until it has rejoined its group and holds what the group committed
+
+A primary serves its commits before the entry saying its database was
+given them is durable, and may count a commit before its own copy of
+the record is [VRR §4.1]. So a primary killed after serving opened
+again through the last entry its journal made durable (D1413), its
+database holding less than it had served, and served that older state
+until its group gave it the rest. A client reading it before and after
+the crash saw writes vanish [Terry et al. 1994]. A backup's entry is
+durable before its database is given the records (D4140), but a backup
+of a plug-in's journal, or one whose journal held records past its
+entry, had the same gap. VR has a replica that recovers take no part
+and answer no client until it has learned the group's state from a
+quorum [VRR §4.3]. Turborel's replica keeps its view and records
+through a crash, so it rejoins without VR's recovery (`Vr::restart`),
+but its database must not serve until then either.
+
+So a consensus made again tells its driver it rejoins as it first opens
+(`Output::Rejoining`) and that it rejoined, with the position its
+database must hold the log through (`Output::Rejoined`, D4145). Between
+the two, and until the database holds the log through that position,
+the driver holds the replica. Its log refuses a login
+(`Log::refuse_logins`, asked by `Database::login_service`) and a
+statement's reads (`Log::confirm_reads`) with SQLCODE -919, SQLSTATE
+08T02, the refusal of a database being opened again (D2918), so a
+client tries the next host or this one again within its connect
+timeout. The hold is an atomic its reads ask with no lock. Each later
+`Rejoined` replaces the position waited for. A consensus that tells
+neither is never held, as a scripted one in a test or a plug-in's that
+answers neither (D4145). A replica made new holds nothing, as it never
+served. The hold costs nothing on the commit path and lasts, after a
+restart, as long as the group takes to show the replica its view and
+give it what it lacks.
+
+The test kills a primary's driver on a disk that loses what was not
+synced, after its two rows were committed and the entry saying so
+written but not synced. Made again, its journal says less was given. It
+takes no login while it holds less, nor once told rejoined, until its
+database holds both rows, and then serves them. Mutations let it serve
+as soon as it is told rejoined, and take a login while it rejoins.
+
+#### D4145. VR tells a replica made again rejoined once it is normal in a view by its group's word, through that view's log as it entered
+
+A replica made again (`Vr::restart`) tells `Rejoining` as its database
+first opens (`vr/rejoin.rs`). It rejoins once it is normal in a view by
+its group's word. That is a view it entered by a view change, a
+recovery or a state transfer, which a quorum or the view's primary
+answers, or the view it held as it was made again once it hears that
+view's primary while normal in it. A primary made again always waits
+for the next view (D57), so it rejoins only once that view starts. It
+then tells `Rejoined` with its op-number. The log a view starts with
+holds every record committed in an earlier view [VRR §4.2], and within
+the view it held, its log is a prefix of its primary's, whose
+commit-number only grows. So whatever it served before the crash is
+within the position told, and every record through it commits while
+the view lasts. Should the view end first, its records past the
+commit-number may never commit, so each later view it enters tells
+again, once a view.
+
+On the plug-in protocol a consensus answers REJOINING as tag 19 and
+REJOINED as tag 20 with the position. One that answers neither has its
+replica serve at once, which may serve a state older than one it served
+before a crash, as the replication plug-in chapter says.
+
+The tests make again a primary of a group of three that committed two
+records. It tells `Rejoining`, tells nothing rejoined while it waits in
+a view change, and tells `Rejoined` through both records once it is
+normal in the view its group started. A backup made again tells nothing
+rejoined while cut off from its primary, and tells `Rejoined` through
+its primary's log once it hears it. A mutation tells it rejoined as it
+opens, normal in the view it held.
+
+#### D4146. A host plug-in's journal keeps a delivered position, made durable with the next sync, flush or state
+
+A host plug-in's journal kept no delivered position (D1413), so its
+database opened again recovered from its last checkpoint alone and
+served less than it had until its group told it the commit-number
+again. The journal protocol now has DELIVERED, operation 9, naming the
+position, and OPEN answers the last one made durable after the marks
+(`Held::delivered`). The program keeps the last told and makes it
+durable with the next SYNC, FLUSH or STATE, as the file journal does
+with its next sync. The host notes the position each DELIVERED names
+and tells it durable once a SYNC, FLUSH or STATE after it has answered
+(`Journal::delivered_durable`), so its database is given the records
+through it only then (D4140). A program's calls are synchronous, so no
+sync is in flight. The position OPEN answers is held no further than
+the records the journal holds. The SDK's `Journal` has `delivered`, and
+the example's journal keeps the position in a file of its own, written
+whole and renamed so a crash keeps the old or the new. The protocol,
+the format and every version stay 1.
+
+The tests read DELIVERED and the held position back as written, carry a
+recovered position across and back, and find the host journal tell a
+position durable only once a SYNC or STATE after it answered, and hold
+one past its records to them. A mutation tells a position durable as
+it is written.
 
 ## 2. Project layout
 

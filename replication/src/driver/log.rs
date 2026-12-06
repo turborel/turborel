@@ -264,9 +264,17 @@ impl Log for GroupLog {
 
     /// \[DESIGN\] As its driver confirms them, waiting a while for a
     /// confirmation running late (`driver/reads.rs`, RULES.md D1417,
-    /// D1623).
+    /// D1623). None is served while its replica, made again, rejoins its
+    /// group (`driver/rejoin.rs`, D4144).
     fn confirm_reads(&self) -> Result<()> {
+        self.refuse_logins()?;
         if self.driver.confirms_reads_within() { Ok(()) } else { Err(super::reads::unconfirmed(self.driver.slow_links())) }
+    }
+
+    /// \[DESIGN\] Refused while its replica, made again, rejoins its group
+    /// (`driver/rejoin.rs`, RULES.md D4144).
+    fn refuse_logins(&self) -> Result<()> {
+        if self.driver.rejoining() { Err(super::rejoin::not_rejoined()) } else { Ok(()) }
     }
 }
 

@@ -42,6 +42,7 @@ mod plugged;
 mod processes;
 mod reconfigure;
 mod recovery;
+mod rejoin;
 mod restart;
 mod retention;
 mod seeded;

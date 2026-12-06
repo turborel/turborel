@@ -311,7 +311,11 @@ leaves it the records it served (D4140, D4141). So a replica opened
 again holds what it held before, not an older state. A primary serves
 its commits before its entry is durable, so one that crashes is given
 the rest by its group, and one deposed makes its journal durable before
-it is opened again in place (D4142). A log service backup tells as
+it is opened again in place (D4142). A replica made again after a
+crash takes no login and serves no read until its consensus tells it
+rejoined its group and its database holds the log through the position
+told (D4144, D4145). A plug-in's journal keeps the same entry (D4146).
+A log service backup tells as
 committed no less than its journal holds durably (D4143). Its sessions of
 the earlier service are refused as connections lost, and so is a change
 a statement of that service makes outside a transaction once the
@@ -868,7 +872,7 @@ it replaces, so only it decides and shows the outcome (D3276).
   D926, D1146, D1225, D1413, D1417, D1421, D1423, D1425, D1429, D1431,
   D1490, D1491, D1492, D1493, D1500 to D1519, D1570, D1571, D1579,
   D1580, D1618, D1680 to D1683, D1880 to D1889, D2755, D2757, D2792, D3640
-  to D3642, D3660 to D3662, D4060, D4061 and D4140 to D4143 in
+  to D3642, D3660 to D3662, D4060, D4061 and D4140 to D4146 in
   RULES.md, and R-ERR-4.
 - The contracts `Consensus`, `Journal`, `Transport`, `StateTransfer`,
   `Standby` and `Log`.

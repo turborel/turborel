@@ -35,6 +35,7 @@ impl Core {
         }
         self.count_held();
         self.gate_reads();
+        self.check_rejoined();
         Ok(())
     }
 
@@ -88,6 +89,8 @@ impl Core {
             Output::Role(role) => self.role(role),
             Output::FetchState { from } => self.fetch_from(from)?,
             Output::HandOver(answer) => self.handed = Handed::Answered(answer),
+            Output::Rejoining => self.rejoining(),
+            Output::Rejoined { through } => self.rejoined(through),
             Output::Event(event) => self.tell(&event),
         }
         Ok(())

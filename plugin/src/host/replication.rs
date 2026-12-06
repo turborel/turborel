@@ -111,6 +111,16 @@ pub trait Journal: Send {
     ///
     /// The journal's, and the node stops.
     fn flush(&mut self) -> Answer<Vec<u64>>;
+    /// \[DESIGN\] Notes that the replica's database may be given the
+    /// records through `through`, durable once the next `sync`, `flush` or
+    /// `persist_state` answers. `open` answers the last made so as
+    /// `Held::delivered`, so the database, opened again after a crash,
+    /// serves no less than it served (RULES.md D4146).
+    ///
+    /// # Errors
+    ///
+    /// The journal's, and the node stops.
+    fn delivered(&mut self, through: u64) -> Answer<()>;
 }
 
 /// \[EXTENSION\] A consensus (kind 35, RULES.md D273), the replication
@@ -232,6 +242,7 @@ impl<J: Journal> HostObject for Journaling<J> {
             p::JOURNAL_STATE => j.persist_state(&read(r, |r| Ok(r.bytes()?.to_vec()))?)?,
             p::JOURNAL_SYNC => return Ok(positions(&j.sync()?)),
             p::JOURNAL_FLUSH => return Ok(positions(&j.flush()?)),
+            p::JOURNAL_DELIVERED => j.delivered(read(r, u64_of)?)?,
             _ => return Err(unknown("journal", op)),
         }
         Ok(Vec::new())

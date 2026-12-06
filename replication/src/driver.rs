@@ -50,6 +50,7 @@ mod lags;
 mod log;
 mod memory;
 mod reads;
+mod rejoin;
 mod restart;
 mod room;
 mod seams;
@@ -238,6 +239,8 @@ struct Core {
     removal_untold: bool,
     /// \[DESIGN\] What its reads are confirmed by (`driver/reads.rs`).
     gate: Gate,
+    /// \[DESIGN\] Its replica's rejoining (`driver/rejoin.rs`).
+    rejoin: rejoin::Rejoin,
     /// \[EXTENSION\] The members' lags measured (`driver/lags.rs`).
     lags: lags::Lags,
     /// \[DESIGN\] The room its members told (`driver/room.rs`).
@@ -516,6 +519,7 @@ impl Core {
             retired: false,
             removal_untold: false,
             gate: Gate::new(Arc::clone(reads)),
+            rejoin: rejoin::Rejoin::Free,
             lags: lags::Lags::default(),
             rooms: Rooms::new(crate::nonce()),
             handed: Handed::Idle,

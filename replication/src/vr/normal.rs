@@ -98,7 +98,9 @@ impl Vr {
         }
         // Heard from the primary, normal or fetching its state.
         self.timers.heard = 0;
-        self.status == Status::Normal
+        let normal = self.status == Status::Normal;
+        self.rejoin.heard(normal);
+        normal
     }
 
     /// ⟨PREPAREOK v, n, i⟩ for every record durable, which "indicate[s]
@@ -406,6 +408,7 @@ impl Vr {
     pub(super) fn opened(&mut self, at: u64, out: &mut Vec<Output>) {
         self.delivered = at;
         self.applied = at;
+        self.rejoining(out);
         let deposed = std::mem::take(&mut self.reopening);
         if self.status == Status::Recovering {
             return self.begin_recovery(out);
