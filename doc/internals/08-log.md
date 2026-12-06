@@ -322,7 +322,8 @@ A database a group keeps is opened again in place by its replica's
 driver (D1429). One kept by no group is opened again by the same code,
 with the options it first opened with, once its directory has room for what the
 log writes ahead, which a file written and synced there shows (D3820).
-A job of its own looks each second and backs off as the driver does, if
+A job of its own looks each second and backs off as the driver does,
+up to a minute, the pace its stop is told at (D3923), if
 the program asked for it, as the server does. The handles of its old
 service are fenced by kind as the service ends, so a segment of the old
 log written as it is dropped cannot write over the new log at the same
