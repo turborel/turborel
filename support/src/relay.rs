@@ -103,12 +103,20 @@ fn take_all(listener: &TcpListener, shared: &Arc<Shared>) {
             return;
         }
         let Ok(front) = taken else { continue };
+        // The members set TCP_NODELAY on their ends (RULES.md D1621), so the
+        // relay sets it on its own. Otherwise each piece it passes on waits
+        // under Nagle's algorithm for the acknowledgement of the one before,
+        // which a delayed acknowledgement holds up to 200 ms on Windows, and
+        // the round trips the members measure through it grow far past a
+        // real link's, lengthening the silence they keep (D4060).
+        drop(front.set_nodelay(true));
         let to = *shared.to.lock().unwrap();
         let generation = shared.silenced.load(Ordering::SeqCst);
         shared.held.lock().unwrap().push(front.try_clone().unwrap());
         // A member down drops the packets of a connection to it, so one
         // that cannot be forwarded is held open and silent.
         let Ok(back) = TcpStream::connect(to) else { continue };
+        drop(back.set_nodelay(true));
         shared.held.lock().unwrap().push(back.try_clone().unwrap());
         for (from, into) in [(front.try_clone().unwrap(), back.try_clone().unwrap()), (back, front)] {
             let (pumping, passing) = (Arc::clone(shared), Arc::clone(shared));

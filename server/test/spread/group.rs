@@ -59,6 +59,10 @@ impl Relay {
                     continue;
                 }
                 let Ok(far) = TcpStream::connect(("localhost", to)) else { continue };
+                // As the members' own ends do, so a piece passed on never
+                // waits for a delayed acknowledgement (`relay.rs` of the test
+                // support crate).
+                drop((near.set_nodelay(true), far.set_nodelay(true)));
                 relayed(&near, &far, (&open_for, &closed_for), &held_for);
             }
         });
