@@ -558,8 +558,8 @@ deciding range keeps no record of is told it rolled back.
 ## Sending clients to their range
 
 A client need not know which compute node writes which range. A
-connection that names its range, by the connection setting `range` or
-through the ranges client, may be made to any compute node. A compute
+connection that names its range, by the connection setting `range`,
+may be made to any compute node. A compute
 node that writes that range serves it, and so does a standby follower
 once it has taken the range. A node serves the range by what it does
 now, not by the role it was started in, so a compute node fenced by
@@ -583,26 +583,19 @@ served by any server as before.
 ## Splitting and merging ranges
 
 A range may be given bounds, the keys of the ranges client it holds,
-from its lowest key up to the key past its last. A client asks a range
-for a key, and a range that does not hold the key tells the client the
-range toward it and what it holds itself, so the client goes there and
-remembers. Bounds are given once, to one range that then holds every
-key, and later splits and merges divide them. A range that keeps no
-bounds holds the keys its client's own route sends it, as before.
+from its lowest key up to the key past its last. Bounds are given once,
+to one range that then holds every key, and later splits and merges
+divide them.
 
 A split moves the keys of one range from a key up to another range,
 which holds nothing and was made by its page node already. A merge
 moves every key and record of a range into the range next below it.
-Both run while transactions run. A key is held by one range at every
-moment, and a step on a key being moved waits until the move commits
-the batch that holds it. A transaction that read keys a move changed
-is refused with SQLSTATE 40001 and is run again. A split or a merge cut
-off by a failure is finished by running it again. A range merged away
-holds nothing from then on and sends every step to the range it was
-merged into, and its number is never given keys again, since a
-transaction's record may still name it. Its page node keeps it, and it
-is never named by CLUSTER.DROP_RANGES, as a transaction anchored there
-could no longer be decided.
+A key is held by one range at every moment. A step of a move that
+conflicts with a transaction that read the bounds it changes is run
+again by the move. A split or a merge cut off by a failure is finished
+by running it again. A range merged away holds nothing from then on,
+and its number is never given keys again. Its page node keeps it, and
+it is never named by CLUSTER.DROP_RANGES.
 
 A split takes an empty range made by its page node, as
 [Adding and dropping ranges](#adding-and-dropping-ranges) tells, so a
@@ -637,11 +630,9 @@ range 1 serving low "" high none below 0 above 0 peer 0
 range 2 forwarded low "m" high none below 1 above 0 peer 1
 ```
 
-Every client of ranges that keep bounds must be of a release that reads
-them. A compute node or a follower whose range keeps bounds refuses a
-client of an earlier release before sign-in with SQLSTATE 08T04, as it
-would write keys the range no longer holds. A range that keeps none
-serves it as before.
+A client of any release is served by a range that keeps bounds, as by
+any other, since the node a client reached writes each row on the range
+that holds its key.
 
 ## When a node fails
 
@@ -653,7 +644,7 @@ serves it as before.
 | A compute node | its range takes no writes until a compute node is started for it, anywhere, or a standby follower takes it within twice the log's view timeout; either claims the range, which fences the one before, and serves every commit that was answered |
 | The links of a compute node | as a compute node lost, for its range, while they stay cut; joined again, it serves on if no other claimed its range, and stops if one did |
 | A follower | its clients connect to another follower or to the compute node; nothing else changes |
-| A client during a transaction over ranges | its transaction holds its rows until another client meets them after the deadline and aborts it, unless it had committed |
+| A client during a transaction over ranges | the node running it rolls it back on every range, unless its commit was asked, which commits on every range or on none |
 
 A compute node whose commit could not be confirmed refuses changes for
 a moment, claims its range again and serves on. Its client is told the

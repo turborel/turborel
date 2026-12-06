@@ -376,9 +376,9 @@ refuses the connection before sign-in with SQLSTATE 08T03, the writer's
 address its detail (D3610, D3611). The attribute is read only when the
 capability is asked, so a client of an earlier release that sends one
 is served as before. A client of this release asks for `range` whether
-or not it names a range, since asking says it reads the bounds a range
-keeps, and a range that keeps them refuses a client that does not ask
-with SQLSTATE 08T04 (D3619).
+or not it names a range, and a client that does not ask is served by any
+node, whatever bounds its range keeps, since the node routes each row to
+the range that holds its key (D3619).
 
 The protocol separates two kinds of fault. A frame that is itself
 malformed loses the connection, because the stream cannot be

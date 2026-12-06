@@ -1307,8 +1307,8 @@ as the core of its verification approach (§8).
 | D3105 | A writer's log is the log service, through a client that follows its primary, and clients find a range's writer by its claim |
 | D3106 | A page node follows each range from the log service and keeps it in a store, checkpoints kept as long as CLUSTER.KEEP_SECONDS |
 | D3107 | A compute node claims its range, opens it from the page nodes and the logs, and serves, keeping nothing |
-| D3108 | A range is a database of its own, written by one compute node, and routing a key to its range is the client's |
-| D3109 | A transaction over ranges takes a timestamp, prepares at its anchor and every range written, and commits by its anchor's record |
+| D3108 | A range is a database of its own, written by one compute node, and a key is routed to its range by the server |
+| D3109 | A transaction over ranges is the server's, run by the node its session reached and committed on every range it reached or on none |
 | D3110 | A whole number the command line or the configuration file gives a text setting is its digits |
 | D3111 | A compute node listens for clients only once its range takes writes |
 | D3112 | A sync through a promoted database's log is answered by what its own service committed, never by a later service's start |
@@ -1362,7 +1362,7 @@ as the core of its verification approach (§8).
 | D3616 | A key being moved is held back by the target, never served twice |
 | D3617 | A range merged away is never given keys again |
 | D3618 | Splits and merges are calls of the ranges client, not SQL statements |
-| D3619 | A range that keeps bounds refuses a client that does not ask for `range` |
+| D3619 | A range serves a client that does not ask for `range`, whatever bounds it keeps |
 | D3720 | A range a certificate does not bind is refused with SQLCODE -104, so class 28 with SQLCODE -919 always ends the connection |
 | D3771 | A row's key in a spanning database is its table's span tag and its primary key's bytes, so a table without one lies in one range |
 | D3772 | A node's map of which range holds which keys is a hint learned from the ranges, each range checking its own bounds |
@@ -1373,6 +1373,7 @@ as the core of its verification approach (§8).
 | D3777 | A branch prepared commits at a timestamp taken as it commits, in the order of global timestamps among the branches beside it, and outlasts a crash |
 | D3779 | A range's writer keeps a hybrid clock whose readings name the range, past every reading it took or was told |
 | D3788 | The writers of a spanning database link to each other at the address their claims name, each serving the others' branches on its range as their sessions' users |
+| D3792 | The ranges client is SQL on one connection over the spanning table RANGES.KV, and coordinates nothing |
 | D3200 | While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it |
 | D3201 | Statistics whose pass found no row are not given of a table holding rows |
 | D3202 | While the maintenance runs on its own threads, the plan that finds a table's statistics outgrown gathers them on its own thread |
@@ -1571,7 +1572,7 @@ as the core of its verification approach (§8).
 | D3921 | Each link holds REPLICATION.LINK_BYTES of frames waiting, by default what a gigabit link drains between two heartbeats, and the inbox and a part's link follow it |
 | D3922 | A node catching up on a range's log asks for CLUSTER.REQUEST_BYTES of records in one request, its default chosen by the catch-up benchmark |
 | D3923 | A cluster's and a replica's waits are derived from their tick, their view timeout and CLUSTER.LOG_WAIT_MS |
-| D3924 | A client of ranges waits on another's work for a time limit, its record deadline by default, with waits doubling from a millisecond, in place of counts of tries and fixed sleeps |
+| D3924 | A step of the ranges client's moves waits on another's work for a time limit, with waits doubling from a millisecond, in place of counts of tries and fixed sleeps |
 | D3925 | A move copies rows in batches of a client's batch bytes, 256 KiB by default and at most a quarter of a message, each read sized by the mean width of the rows read |
 | D3928 | A link's small frames count what holding them costs, a copy's parents are followed to the first, and the replication's other bounds are derived or shown as bounds |
 | D3926 | A checkpoint comes due under STORAGE.MAX_BYTES once what it gives back is as much as the room the limit leaves free, and retention keeps no more of the log than that room |
@@ -41464,44 +41465,37 @@ of the pinned checkpoint for as long as CLUSTER.KEEP_SECONDS, so a
 compute node living longer than that without a checkpoint of its own
 must be started again.
 
-#### D3108. A range is a database of its own, written by one compute node, and routing a key to its range is the client's
+#### D3108. A range is a database of its own, written by one compute node, and a key is routed to its range by the server
 
 A range is a group of the log service and a database written by one
 compute node at a time. Nothing in a range's path differs from a
 database alone, so a single-range cluster is a database whose log and
-pages are on other nodes. The client of several ranges says which range
-holds a key (`turborel_client::ranges`, `Route`), and connects to that
-range's writer (`Connect`). The ranges' spaces are tables of a schema
-of each range, RANGES by default.
+pages are on other nodes. Ranges linked by bounds are one spanning
+database (D3771, D3772). Every range holds the whole catalog and the
+rows whose keys its bounds hold, and the node a session reached routes
+each row to the range that holds its key. A range that keeps no bounds
+is a database of its own. Routing a key on the client, by a function
+each client held, was ruled out, as every driver would need it and a
+key's range changes as ranges split and merge (D3792).
 
-#### D3109. A transaction over ranges takes a timestamp, prepares at its anchor and every range written, and commits by its anchor's record
+#### D3109. A transaction over ranges is the server's, run by the node its session reached and committed on every range it reached or on none
 
-A transaction over ranges is run by the client, by timestamps, intents
-and an anchor's record, as follows. It takes a timestamp from the client's hybrid
-clock, past every timestamp it has seen, its low bits naming the client.
-The clock counts microseconds from the start of 2026, so a timestamp
-with its ten client bits keeps within a BIGINT's eighteen digits for
-three decades.
-A key holds its value, the timestamps of its write and of its latest
-read, and at most one intent. A read at a timestamp below the key's
-write is refused, and raises the key's read timestamp. An intent of
-another transaction at or before the read is resolved first by its
-anchor's record. The commit records the transaction PENDING at its
-anchor, the first range written, then prepares each range written, its
-intents written only at a timestamp past the key's write and read. A
-range that read a key past the timestamp pushes the transaction, which
-reads every key again at a new timestamp and prepares again if each
-holds what it read, and else is refused (SQLSTATE 40001). The anchor
-then records it COMMITTED, and the client is answered. Intents are
-resolved after, and by any reader that meets one. A record PENDING past
-its deadline is aborted by the first reader that meets it, so a dead
-coordinator blocks no one for longer, and only the anchor decides. Each
-step on a range is one SERIALIZABLE transaction of its database, so the
-steps of two transactions on one key are ordered. A conflict on a key
-orders two transactions as their timestamps do, or one is refused, so
-the transactions committed are serializable in timestamp order. The
-history checker finds no anomaly in histories over ranges, also with
-nodes killed (`server/test/ranges.rs`, `turboreld/test/cluster.rs`).
+A transaction over ranges is a transaction of a session of any node of
+a spanning database. That node coordinates it (D3773). It keeps a branch
+of the transaction on each other range its statements reach, prepares
+every branch and then its own (D3776), and commits each at the greatest
+of their prepare times, so the transactions over ranges commit on every
+range in one global order (D3777, D3779). A transaction gets its
+isolation level on every range and is atomic over them, and at
+SERIALIZABLE the transactions over ranges are serializable. A client
+runs SQL on one connection and coordinates nothing (D3792). Coordinating
+on the client, by a hybrid clock of its own, intents and records kept in
+tables of each range, pushes, and a deadline past which a reader aborted
+a record, was removed, as it was a second commit protocol to keep
+correct beside the server's and every driver would need its own. The
+history checker finds no anomaly in histories over ranges run through
+the ranges client (`server/test/ranges.rs`), and none in a cluster of
+processes whose nodes are killed (`turboreld/test/cluster.rs`).
 
 #### D3110. A whole number the command line or the configuration file gives a text setting is its digits
 
@@ -42243,15 +42237,15 @@ capability `range` to say the attribute means a range. A server acts on
 the attribute only when the capability is asked, so a client of an
 earlier release that happened to send an attribute of that name is
 served as before. A client of this release asks for `range` by default,
-naming a range or not, as asking says too that it reads the bounds a
-range keeps (D3619). A server of an earlier release ignores the name it
-does not know. Protocol version 1 grows only so.
+naming a range or not, and a client that does not ask is served alike
+(D3619). A server of an earlier release ignores the name it does not
+know. Protocol version 1 grows only so.
 
 #### D3612. A range keeps its bounds in one row of BOUNDS, compared by bytes
 
-A key's range was the client's `Route`, a function each client held, so
-no range could give keys away while clients ran. Now a range may keep
-its bounds in the table BOUNDS of the client's schema, one row of its
+A key's range was the client's, a function each client held, so no
+range could give keys away while clients ran. A range may keep its
+bounds in the table BOUNDS of the client's schema, one row of its
 state, its lowest key, the key past its last or none, the ranges below
 and above it, and the peer of a move. The states are S serving, I
 incoming, M merging and F forwarded. The row is a range's own, in its
@@ -42259,26 +42253,17 @@ own database, so it changes with the range's own commits and the log
 nodes need know nothing of keys. Keys are compared as Rust compares
 strings, by their bytes, never by SQL's collation, which pads with
 spaces and may fold case, so a client, a move and a range agree on every
-key. A range that keeps no row holds what its client's `Route` sends it,
-as before bounds, and `bound` gives one range every key, from which
-splits divide them.
+key. `bound` gives one range every key, from which splits divide them.
 
 #### D3613. A step on a key a range does not hold is sent on toward it, and the client learns
 
-Each step of a transaction over ranges reads BOUNDS inside its own
-SERIALIZABLE transaction, so certification orders every step against
-every change of the bounds (D3109). A step on a key the range does not
-hold runs nothing and answers the range toward the key, BELOW or ABOVE,
-and the bounds the range holds. The client notes them and asks there. A
-client so learns each range's bounds, and sends a key to the range it
-learned takes it, else to its `Route`. A key's range is reached in as
-many hops as there are ranges between. A hop to a range the step met
-before waits, and past the client's wait limit the step fails with
-08T03 (D3924). A record of a transaction stays on its anchor, and a
-forwarded anchor sends its records on too. Every client of ranges that
-keep bounds must be of a release that reads them, since an earlier
-client would write a key where it no longer belongs, and a range of a
-cluster refuses one that does not (D3619).
+The ranges client's steps that read BOUNDS and were sent on toward a
+key are gone with its coordination (D3792). A transaction of the client
+is SQL on one node, which sends each row on toward the range that holds
+its key and learns that range's bounds (D3775). A move's own steps read
+BOUNDS inside their own SERIALIZABLE transactions, so certification
+orders each against every change of the bounds, and a step on a range
+the bounds no longer name is refused (D3614).
 
 #### D3614. A split narrows the source before it copies, and serves the target after
 
@@ -42304,36 +42289,31 @@ outlast that.
 #### D3615. A merge copies into the range below, widens it, and forwards the range merged away
 
 A merge of range B into range A, the range next below it, marks B
-merging, peer A. It copies B's rows and B's records of transactions to
-A, widens A over B's keys with B's neighbor above, marks B forwarded,
-removes B's rows and records, and tells the range above B that A is
-below it now. While B is merging it serves nothing, and A serves B's
-keys only once widened, after every row is copied. A record goes with
-the rows, so a transaction anchored on B is decided at A, and a step on
-B's records is sent to A. A merge cut off is finished by running it
-again, as a split is.
+merging, peer A. It copies B's rows to A, widens A over B's keys with
+B's neighbor above, marks B forwarded, removes B's rows, and tells the
+range above B that A is below it now. While B is merging it holds
+nothing, and A holds B's keys only once widened, after every row is
+copied. A merge cut off is finished by running it again, as a split is.
 
 #### D3616. A key being moved is held back by the target, never served twice
 
-A step on a key whose range is incoming or merging runs nothing and is
-asked again after waits that double, until the client's wait limit,
-after which it fails as a conflict to be run again (D3924). A move holds a key back for the
-copy of the batches before the move's next change of bounds, so a step
-waits briefly. Serving the key at both ranges while it moved, or at the
-source until the copy ended, would let two transactions each see a
-value the other overwrote.
+A move marks a range incoming or merging while its rows are copied, and
+the range holds no key in either state, so no key is held by two
+ranges. The client's steps that a move held back are gone with its
+coordination (D3792). A move's own steps that meet another's change of
+the bounds wait as D3924 says. Holding a key at both ranges while it
+moved, or at the source until the copy ended, would let two
+transactions each see a value the other overwrote.
 
 #### D3617. A range merged away is never given keys again
 
-An intent names its transaction's anchor by number, and a range that
-meets one asks the anchor's record. A range merged away forwards those
-asks to the range it merged into. If its number were given keys again,
-an intent naming it would be decided by a record that is not its own.
-So a range forwarded stays forwarded, refuses to be split into, and its
-page node keeps it. It is never named by CLUSTER.DROP_RANGES (D3603),
-as a dropped range answers no step and an intent anchored there could
-no longer be decided. It holds no row, so it costs its page node and
-the log nodes only an idle group.
+A range merged away keeps its number with the bounds that forward it to
+the range it merged into, and a move that read those bounds before the
+merge would find its range taking keys again if the number were given
+keys anew. So a range forwarded stays forwarded, refuses to be split
+into, and its page node keeps it. It is never named by
+CLUSTER.DROP_RANGES (D3603). It holds no row, so it costs its page node
+and the log nodes only an idle group.
 
 #### D3618. Splits and merges are calls of the ranges client, not SQL statements
 
@@ -42349,20 +42329,17 @@ verified for its own host, and the user proved by password or
 certificate, as the ranges client reaches each node as a `Reach` says. A range a split moves keys to is made first by
 its page node, as any range is.
 
-#### D3619. A range that keeps bounds refuses a client that does not ask for `range`
+#### D3619. A range serves a client that does not ask for `range`, whatever bounds it keeps
 
-A client of an earlier release reads no bounds. On a range that keeps
-them it would send a step on a key the range gave away to that range
-anyway, and write a key the range no longer holds. A client of this
-release asks for the capability `range` by default (D3611), so a
-compute node or a follower whose range keeps bounds refuses, before
-sign-in, a Hello that does not ask for it, with SQLSTATE 08T04, SQLCODE
--919, which a client does not retry. A range keeps bounds when a table
-BOUNDS of some schema holds a row, which the node reads from its
-catalog, so no format changes and the client's schema need not be known.
-A range that keeps none, and a server of no cluster, serve such a client
-as before. A client of this release that writes the ranges' tables by
-plain SQL is the user's own doing, as for any table.
+A range that kept bounds refused, before sign-in, a client that did not
+ask for the capability `range`, with SQLSTATE 08T04, since such a client
+read no bounds and would write a key on a range that had given it away.
+Keys are routed by the server now (D3108, D3792). The node a session
+reached writes each row on the range that holds its key, whatever client
+sent the statement, so every node serves a client that asks for no
+capability, as any other, and 08T04 is sent no more. The capability
+`range` and its attribute stay, for a connection that names the range it
+would be served by (D3610, D3611). `server/src/native/routed.rs`.
 
 #### D3720. A range a certificate does not bind is refused with SQLCODE -104, so class 28 with SQLCODE -919 always ends the connection
 
@@ -42870,6 +42847,36 @@ protocol of requests answered one at a time on the service link was
 ruled out, as a scan streams rows and a branch lives for a transaction.
 `src/span/wire.rs`, `src/db/rollback/branch/served.rs`,
 `src/db/rollback/branch/outcome.rs`, `server/src/replication/spans.rs`.
+
+#### D3792. The ranges client is SQL on one connection over the spanning table RANGES.KV, and coordinates nothing
+
+`turborel_client::ranges::Ranges` keeps its keys and values in the table
+KV of a schema it names, RANGES by default, of two columns, K
+VARCHAR(1000) PRIMARY KEY and V VARCHAR(32000). On a spanning database
+KV is one table over every range, its rows on the ranges their keys go
+to (D3771). A transaction of the client reads a key by a SELECT at
+SERIALIZABLE on one connection to any node, holds its writes, and at its
+commit writes each by an UPDATE, or an INSERT where the key has no row,
+and commits. The node coordinates it over every range it reached
+(D3773), so the client keeps no clock, no intent and no record, and a
+driver of any language gets the same transactions by sending the same
+SQL. Holding the writes to the commit keeps a transaction's row locks for
+the length of one request, so transactions interleaved on one thread, as
+the history checker drives them, never wait on each other. A
+serialization failure, a key's row made by two transactions at once
+(class 23) and a row changed unseen (SQLCODE -911) fail a transaction as
+a conflict, to be run again. A connection lost as COMMIT is asked leaves
+its outcome unknown, and any other failure is as told. An `Open` makes
+the connection to any node, and `at` makes one that reaches a range's
+writer through any node by `through` (D3610), for a client that would
+have its transactions coordinated where their keys lie. A connection is
+kept for the next transaction once one ends on it. Splits and merges
+stay calls of the client on connections to each range's writer (D3614
+to D3618) until the server moves keys itself. A test speaks the native
+protocol's frames with no client library and commits one transaction
+over three ranges on a node that writes none of them
+(`server/src/cluster/tests/spoken.rs`). `client/src/ranges.rs`,
+`client/src/ranges/sql.rs`, `support/src/ranges.rs`.
 
 #### D3880. STATUS is asked of any range, whatever ranges the asker's certificate binds, and by a log node too, so any node of a CLOSED cluster sends a client on to a range's writer
 
@@ -47381,34 +47388,17 @@ view timeout's ticks and see a group of one's wait to serve, the asks
 for a whole index's run and a replica job's longest wait follow them
 (`server/src/replication/tests.rs`, `replication/src/driver/job/tests.rs`).
 
-#### D3924. A client of ranges waits on another's work for a time limit, its record deadline by default, with waits doubling from a millisecond, in place of counts of tries and fixed sleeps
+#### D3924. A step of the ranges client's moves waits on another's work for a time limit, with waits doubling from a millisecond, in place of counts of tries and fixed sleeps
 
-The client of a cluster's ranges (D3108, D3109) bounded its waits by
-counts chosen by guess. A step that met an intent still pending resolved
-it up to 50 times with 2 ms between, an anchor whose answer was lost was
-asked up to 50 times 20 ms apart, a transaction was pushed 3 times and
-its writes sent on 16 times as keys moved, a step was sent on 64 hops,
-and a step held back by a move was asked every 5 ms for 10 seconds. None
-of these follows from what the client waits on. An intent of a
-transaction whose record stays PENDING for many seconds outlasts 100 ms
-of tries, and a cluster of more than 64 ranges in a line is past 64 hops.
-
-Each wait now ends at one time limit, the client's wait, set by
-`Ranges::waiting` and by default the deadline its records stay PENDING
-(`client/src/ranges/patience.rs`). The default is derived. An intent met
-is resolved within its record's deadline at most, since the first reader
-past it aborts the record (`steps::expire`), so a wait of the deadline
-ends every wait that can end when the clients of a cluster share one
-deadline, and a shorter one would refuse transactions that would go on.
-The last try is made as the limit ends, so no margin is added for a
-resolve round. That try aborts a record past its deadline and frees the
-key, and only a read after it finds the key free, so a step whose try
-resolved an intent reads once more even past the limit
-(`Patience::progressed`). Without it the derived default refused the
-very waits it is derived to end, which the server's test found. Clocks of the clients that differ add their difference,
-and a try that still finds the intent pending refuses the step as a
-conflict, SQLSTATE 40001, to be run again, as before. A limit of zero
-tries each once.
+The client of a cluster's ranges bounded its waits by counts chosen by
+guess, a step held back by a move asked every 5 ms for 10 seconds among
+them. None of these follows from what the client waits on. A step of a
+split or a merge (D3614, D3615) that conflicts with a transaction that
+read the bounds it changes is now run again until one time limit has
+passed, the wait given with the client's way to reach each range
+(`Ranges::reaching`, `client/src/ranges/patience.rs`). A limit of zero
+tries each once. Each step sets bounds only if they are still those it
+read, so the next try takes up where it stopped.
 
 Between tries the waits double from `LEAST_PAUSE`, 1 ms (D3530), by the
 helper a client's rounds of the hosts use, each cut to what the limit
@@ -47418,39 +47408,17 @@ CACM 19(7), 1976), which Jacobson carried to the retransmission timer
 of TCP ("Congestion Avoidance and Control", SIGCOMM 1988). A holder that
 ends soon is met within about the time it held, and one that holds long
 is asked a number of times that grows as the logarithm of the wait, so
-clients waiting on a hot key load its range little. A fixed pause either
-loads the range while the holder runs or adds its length to every wait.
-Linear backoff was weighed and lost, as its tries grow as the square
-root of the wait, many more than doubling's logarithm for a long hold.
-
-A push and a sending on of writes as keys move are tries made at once,
-as each follows another's progress, and go on while the limit leaves
-time (`PUSHES` and `SENT_ON` are gone). A step sent to a range it was
-not sent to before goes on at once, as it comes a range nearer its key
-and a cluster has finitely many ranges. A step sent back to a range it
-met waits as above, as the bounds changed under it, and fails with
-SQLSTATE 08T03 once the limit has passed (`HOPS` is gone). A step a
-move held back forgets the ranges it met once it is let through, as the
-move changed their bounds. A merge sends a step held at the range merged
-away to the range below, often the one the step came from, and that hop
-follows the move's progress, not bounds changing under the step, so it
-goes on at once even when the hold took the whole limit. Counting it as
-a hop back refused the step with 08T03, not to be run again, whenever a
-merge ended in the last wait of its hold, while a hold a moment longer
-gave a conflict to be run again. A forward learned is followed until a
-range forwarded nowhere or one met before.
-A move's steps that conflict are run again with the same waits.
+a move waiting on busy bounds loads its range little. A fixed pause
+either loads the range while the holder runs or adds its length to every
+wait. Linear backoff was weighed and lost, as its tries grow as the
+square root of the wait, many more than doubling's logarithm for a long
+hold.
 
 The sends of a connection to a range's writer are counted by D4050.
-`turborel range` begins no transaction over ranges, so its deadline
-only sets its wait, which is its connect timeout, or 30 seconds
+`turborel range` waits its connect timeout, or 30 seconds
 (`CONNECT_WITHIN`) with none, as long as a person waits for an answer,
-rather than a fixed 30 seconds or a flag of its own. The unit tests take the waits as 1, 2 and 4 ms, cut to
-what is left and none past it, and the hops back and held steps within
-the limit (`ranges/patience.rs`, `ranges/route.rs`). The server's test
-has a client of no wait refused at once by a pending intent and by a
-push, the same push commit under the default, and a reader wait out a
-record's deadline with no sleep of its own (`server/test/ranges.rs`).
+rather than a fixed 30 seconds or a flag of its own. The unit test takes
+the waits as 1, 2 and 4 ms, cut to what is left and none past it.
 
 #### D3925. A move copies rows in batches of a client's batch bytes, 256 KiB by default and at most a quarter of a message, each read sized by the mean width of the rows read
 
