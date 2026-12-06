@@ -242,8 +242,7 @@ impl State {
         let engine = RowStore::sharing(TableOptions::default(), Arc::clone(&st.pages));
         engine.use_work(Arc::clone(&st.work));
         engine.use_encodings(Arc::clone(&st.encodings));
-        let columns =
-            RowStore::columns_sharing(TableOptions::default(), Arc::clone(&st.pages)).with_conditions(Arc::clone(&st.ran.conditions));
+        let columns = RowStore::columns_sharing(TableOptions::default(), Arc::clone(&st.pages)).with_conditions(&st.ran.conditions);
         // The headers of its frozen groups held of the budget too (RULES.md D38).
         columns.use_budget(Arc::clone(memory));
         columns.use_work(Arc::clone(&st.work));

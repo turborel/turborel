@@ -133,11 +133,11 @@ impl RowStore {
 
     /// As it is, its tables' conditions' cache `conditions`, the
     /// database's, which outlives it (RULES.md D3859).
-    pub(crate) fn with_conditions(self, conditions: Arc<ConditionCache>) -> RowStore {
+    pub(crate) fn with_conditions(self, conditions: &Arc<ConditionCache>) -> RowStore {
         if let Some(files) = lock_builtin(&self.files).as_mut() {
-            files.conditions = Arc::clone(&conditions);
+            files.conditions = Arc::clone(conditions);
         }
-        RowStore { conditions, ..self }
+        RowStore { conditions: Arc::clone(conditions), ..self }
     }
 
     /// Makes `encodings` those its tables' option ENCODINGS names.
