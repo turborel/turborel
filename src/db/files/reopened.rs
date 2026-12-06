@@ -41,6 +41,11 @@ impl Database {
             st.ran.statement_log.install(&image.snapshot.statement_logs.1, image.through.0);
             // [EXTENSION] RULES.md D3777. Before the replay, whose commits and ends change them.
             st.tx.branches.restore(&image.decided);
+            // [EXTENSION] RULES.md D4190. Its range's bounds, before the
+            // replay, whose records of them come after.
+            if let Some(bounds) = &image.bounds {
+                st.jobs.ranging().set_bounds(bounds.clone());
+            }
             Ok(())
         })?;
         let snapshot = self.snapshot()?;

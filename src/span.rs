@@ -21,6 +21,7 @@
 pub mod bounds;
 pub mod branches;
 pub mod clock;
+pub mod gate;
 pub mod got;
 pub mod keys;
 pub mod link;

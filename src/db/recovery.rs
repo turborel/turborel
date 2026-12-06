@@ -308,6 +308,7 @@ impl Database {
             | Change::Reconfiguration { .. }
             | Change::Trained { .. }
             | Change::Linked { .. }
+            | Change::Ranged(_)
             | Change::Drop { .. }
             | Change::AlterTable { .. }
             | Change::Defined { .. }
@@ -351,7 +352,8 @@ impl Database {
             | Change::Sequence { .. }
             | Change::Reconfiguration { .. }
             | Change::Trained { .. }
-            | Change::Linked { .. }) => self.definition_at((lsn, tx), definition, replaying, report)?,
+            | Change::Linked { .. }
+            | Change::Ranged(_)) => self.definition_at((lsn, tx), definition, replaying, report)?,
             // [EXTENSION] RULES.md D2985. Taken in unless the image holds it.
             Change::StatementLogged(entry) => {
                 let st = self.snapshot()?;
@@ -469,6 +471,8 @@ impl Database {
                 Change::Drop { .. } | Change::AlterTable { .. } | Change::Defined { .. } | Change::Spatial(_) => {
                     st.apply_change(change, None)?.discard();
                 }
+                // [EXTENSION] RULES.md D4190, D3791.
+                Change::Ranged(ranged) => st.replay_ranged(ranged)?,
                 Change::Insert { .. }
                 | Change::InsertRows { .. }
                 | Change::GroupLoaded(_)

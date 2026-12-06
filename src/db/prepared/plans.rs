@@ -20,9 +20,10 @@
 //! keeps its parsed text alone.
 //!
 //! What is kept holds only while its `Key` holds. The key is the snapshot's
-//! generation, the catalog, the top cell of the authorization stack, the
-//! SQL-session user identifier, the default schema, the time zone
-//! displacement and the session's own settings. The catalog changes with
+//! generation with the times its range's bounds changed, the catalog, the
+//! top cell of the authorization stack, the SQL-session user identifier,
+//! the default schema, the time zone displacement and the session's own
+//! settings. The catalog changes with
 //! the transaction's own uncommitted changes and grants too, and with the
 //! session's declared local temporary tables (`db/declared.rs`). An
 //! execution that finds the key changed binds the statement again, so its
@@ -193,7 +194,7 @@ pub(in crate::db) enum KeptPlan {
 /// doc lists it.
 #[derive(Debug, Clone)]
 pub(in crate::db) struct Key {
-    generation: u64,
+    generation: (u64, u64),
     catalog: Weak<dyn Catalog>,
     auth: String,
     role: Option<String>,
@@ -218,7 +219,7 @@ impl Key {
     /// What holds now for `s` in `st`, for what is kept to be kept with.
     pub(in crate::db) fn now(st: &State, s: &Session) -> Key {
         Key {
-            generation: st.generation,
+            generation: (st.generation, st.jobs.ranging().epoch()),
             catalog: Arc::downgrade(&st.catalog),
             auth: s.auth().clone(),
             role: s.role.borrow().clone(),
@@ -231,7 +232,8 @@ impl Key {
 
     /// Whether it holds now for `s` in `st`.
     pub(in crate::db) fn holds(&self, st: &State, s: &Session) -> bool {
-        let definitions = self.generation == st.generation && std::ptr::addr_eq(Weak::as_ptr(&self.catalog), Arc::as_ptr(&st.catalog));
+        let generation = (st.generation, st.jobs.ranging().epoch());
+        let definitions = self.generation == generation && std::ptr::addr_eq(Weak::as_ptr(&self.catalog), Arc::as_ptr(&st.catalog));
         let cell = self.auth == *s.auth() && self.role == *s.role.borrow() && self.session_user == *s.user_identifier.borrow();
         let session = cell && self.schema == *s.schema.borrow() && self.zone == s.now.get().zone;
         definitions && session && self.own.same_as(&s.own.borrow())

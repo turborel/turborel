@@ -202,6 +202,8 @@ pub(crate) struct TxState {
     global: Timestamp,
     /// \[EXTENSION\] Its branches on other ranges, once a statement opens one (`txn/spanned.rs`).
     spanned: Option<crate::span::branches::Spanned>,
+    /// \[EXTENSION\] Its place in its range's bounds lock, held to its end (RULES.md D3789).
+    bounded: Option<crate::span::gate::Entered>,
     /// The state of the first unrecoverable error a statement of it failed
     /// with, such as a refused conflict (RULES.md D1415). Its session's end
     /// then rolls it back.
@@ -588,12 +590,3 @@ struct UndoFailure {
 
 #[cfg(test)]
 mod tests;
-
-/// \[DESIGN\] A page written back takes the latest commit timestamp as its
-/// version, so it is no older than any commit whose change it may hold
-/// (`disk/pager/version.rs`, RULES.md D1642).
-impl crate::disk::pager::PageClock for Transactions {
-    fn page_version(&self) -> u64 {
-        self.clock.latest_commit()
-    }
-}

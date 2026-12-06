@@ -5,6 +5,7 @@
 
 mod coordinated;
 mod outcome;
+mod ranged;
 mod served;
 
 use std::sync::Arc;

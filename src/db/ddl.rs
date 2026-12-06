@@ -194,7 +194,8 @@ impl State {
             | Change::Sequence { .. }
             | Change::Reconfiguration { .. }
             | Change::Trained { .. }
-            | Change::Linked { .. } => Err(api(format!("[DESIGN] {change:?} is not a change a transaction makes"))),
+            | Change::Linked { .. }
+            | Change::Ranged(_) => Err(api(format!("[DESIGN] {change:?} is not a change a transaction makes"))),
         }
     }
 
@@ -275,6 +276,7 @@ fn renewed_by(change: &Change) -> Vec<QualifiedName> {
         | Change::Spatial(_)
         | Change::Trained { .. }
         | Change::Linked { .. }
+        | Change::Ranged(_)
         | Change::Reconfiguration { .. } => Vec::new(),
     }
 }

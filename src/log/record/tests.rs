@@ -64,6 +64,14 @@ fn every_kind() -> Vec<Record> {
         Change::Prepared { name: vec![0, 0xFF, 7], time: u64::MAX, joined: vec![table(), table()], ranges: vec![2, u64::MAX] },
         Change::Prepared { name: vec![], time: 0, joined: vec![], ranges: vec![] },
         Change::Forgotten { name: vec![0, 0xFF, 7] },
+        Change::Ranged(Ranged::Bounds(crate::span::Bounds::serving(u64::MAX, crate::span::Interval::every(), (0, u64::MAX)))),
+        Change::Ranged(Ranged::Bounds(crate::span::Bounds {
+            state: crate::span::bounds::State::Merging,
+            peer: 7,
+            handing: Some(crate::span::Interval { low: vec![0, 0xFF], high: Some(vec![1]) }),
+            ..crate::span::Bounds::serving(2, crate::span::Interval { low: vec![], high: Some(vec![0xFF]) }, (1, 3))
+        })),
+        Change::Ranged(Ranged::Adopted(vec![0, 0xFF, 7])),
         Change::RestorePoint { name: "BEFORE".into(), wall: -3 },
         Change::RangeRestored { branch: u64::MAX, wall: -4 },
         Change::Abort { at: u64::MAX },

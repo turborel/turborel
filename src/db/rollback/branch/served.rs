@@ -23,6 +23,7 @@ use std::time::Duration;
 
 use crate::db::{Database, Session};
 use crate::error::{Code, Result, SqlError};
+use crate::span::gate::{self, Bounded};
 use crate::span::wire::{Message, Open};
 use crate::span::{BranchLink, Ranger};
 use crate::value::types::TypeRegistry;
@@ -147,12 +148,22 @@ fn served(session: &Session, (open, ranger): (&Open, &dyn Ranger), link: &dyn Br
 
 /// The session the branch `open` runs in, as its authorization identifier
 /// and role, its next transaction at its isolation level.
+/// Its place in the range's bounds lock is taken first, and the branch is
+/// refused while a hand-off holds the lock closed (RULES.md D3789).
 fn begun(db: &Database, open: &Open) -> Result<Session> {
+    let st = db.snapshot()?;
+    let ranging = st.jobs.ranging();
+    let bounded = if ranging.spans() {
+        let entered = ranging.gate().try_enter().ok_or_else(|| gate::refused("the range's keys are being handed off"))?;
+        Bounded::Given(entered)
+    } else {
+        Bounded::Enter
+    };
     let session = db.session(&open.auth);
     if let Some(role) = &open.role {
         session.set_role_named(role)?;
     }
-    session.branch_level(open.level)?;
+    session.branch_level(open.level, bounded)?;
     Ok(session)
 }
 

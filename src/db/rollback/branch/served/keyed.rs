@@ -40,12 +40,14 @@ fn not_allowed(what: &str, table: &QualifiedName) -> SqlError {
 
 impl Session {
     /// Makes its next transaction's isolation level `level`, as SET
-    /// TRANSACTION does.
-    pub(super) fn branch_level(&self, level: crate::ast::IsolationLevel) -> Result<()> {
+    /// TRANSACTION does, and begins it, its place in its range's bounds
+    /// lock taken as `bounded` says (RULES.md D3789).
+    pub(super) fn branch_level(&self, level: crate::ast::IsolationLevel, bounded: crate::span::gate::Bounded) -> Result<()> {
         if self.transaction().is_some() {
             return Err(refused("a branch begins with no transaction"));
         }
         self.next.set(Some(TransactionMode::of(level)));
+        self.inner.borrow_mut().origin.bounded = bounded;
         // A branch writes the rows it is sent here, never on to another
         // range, so its transaction keeps no branches of its own.
         let call = self.enter()?;

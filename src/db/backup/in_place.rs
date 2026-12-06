@@ -426,7 +426,8 @@ fn rows_of(change: Change, table: &str) -> Vec<(RowKey, Option<Row>, Option<Row>
         | Change::Reconfiguration { .. }
         | Change::Spatial(_)
         | Change::Trained { .. }
-        | Change::Linked { .. } => Vec::new(),
+        | Change::Linked { .. }
+        | Change::Ranged(_) => Vec::new(),
     }
 }
 

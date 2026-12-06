@@ -112,7 +112,8 @@ impl Analysis {
             | Change::Stale { .. }
             | Change::LobStale { .. }
             | Change::Trained { .. }
-            | Change::Linked { .. } => {}
+            | Change::Linked { .. }
+            | Change::Ranged(_) => {}
         }
     }
 

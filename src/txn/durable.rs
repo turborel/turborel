@@ -142,3 +142,12 @@ impl Txn {
         durable.and(result)
     }
 }
+
+/// \[DESIGN\] A page written back takes the latest commit timestamp as its
+/// version, so it is no older than any commit whose change it may hold
+/// (`disk/pager/version.rs`, RULES.md D1642).
+impl crate::disk::pager::PageClock for Transactions {
+    fn page_version(&self) -> u64 {
+        self.clock.latest_commit()
+    }
+}

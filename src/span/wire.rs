@@ -61,6 +61,7 @@
 #[cfg(test)]
 mod tests;
 
+use super::bounds::{keys, put_keys};
 use super::keys::Interval;
 use crate::ast::IsolationLevel;
 use crate::bytes::{Put, Reader, count_of};
@@ -375,29 +376,6 @@ pub fn write_encoded(table: &QualifiedName, count: usize, changes: &[u8]) -> Vec
     out.put_u32(count_of(count));
     out.extend_from_slice(changes);
     out
-}
-
-/// Writes the interval `keys`.
-fn put_keys(out: &mut Vec<u8>, keys: &Interval) {
-    out.put_bytes(&keys.low);
-    match &keys.high {
-        Some(high) => {
-            out.put_u8(1);
-            out.put_bytes(high);
-        }
-        None => out.put_u8(0),
-    }
-}
-
-/// The interval `put_keys` wrote.
-fn keys(r: &mut Reader<'_>) -> Result<Interval> {
-    let low = r.bytes()?.to_vec();
-    let high = match r.u8()? {
-        0 => None,
-        1 => Some(r.bytes()?.to_vec()),
-        other => return Err(r.corrupt(&format!("a key past the last is marked {other}"))),
-    };
-    Ok(Interval { low, high })
 }
 
 /// Writes an open message.
