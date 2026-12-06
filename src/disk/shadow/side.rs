@@ -2,7 +2,7 @@
 //! blocks they hold, and how a file is recovered from them as it is opened
 //! (see `disk/shadow.rs`).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -13,6 +13,7 @@ use crate::disk::encoding::Pipeline;
 use crate::disk::io::{Durability, FileSystem, OpenMode};
 use crate::error::{Code, Result, SqlError};
 use crate::hash::HashFunction;
+use crate::hash::xxhash::Xxh3Map;
 
 /// The bits of a byte's position within its granule.
 pub(super) const GRANULE_BITS: u32 = 12;
@@ -136,6 +137,24 @@ fn short(number: u64) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[DESIGN] granule {number} of a shadow file is held short"))
 }
 
+/// Where a granule's newest content is in the side file that holds it
+/// (`Side::found`).
+#[derive(Clone, Copy)]
+pub(super) enum Held<'a> {
+    /// In memory, written while held.
+    Memory(&'a [u8]),
+    /// In this block of the side file.
+    Block(BlockId),
+}
+
+/// Fills `out` from granule `number`'s `content`, held in memory, from
+/// byte `within` of it.
+pub(super) fn copy_content(number: u64, content: &[u8], within: usize, out: &mut [u8]) -> Result<()> {
+    let to = within.saturating_add(out.len());
+    out.copy_from_slice(content.get(within..to).ok_or_else(|| short(number))?);
+    Ok(())
+}
+
 /// The granule `number`'s offset in the file.
 pub(super) fn offset(number: u64) -> u64 {
     number.saturating_mul(GRANULE_BYTES)
@@ -175,13 +194,13 @@ pub(super) struct Side {
     pub(super) blocks: Option<Arc<BlockFile>>,
     /// The block of each granule it holds in the file. Each block holds one
     /// granule, and each granule has one block (RULES.md D3490).
-    pub(super) granules: HashMap<u64, BlockId>,
+    pub(super) granules: Xxh3Map<u64, BlockId>,
     /// Granules written while held, newer than those of `granules`.
-    pub(super) held: HashMap<u64, Vec<u8>>,
+    pub(super) held: Xxh3Map<u64, Vec<u8>>,
     /// Granules with a block in the file that a cut left no longer the
     /// file's, so copying the side file after a crash skips them. Each
     /// keeps its block, which a write of it after the cut takes again.
-    pub(super) stale: HashMap<u64, BlockId>,
+    pub(super) stale: Xxh3Map<u64, BlockId>,
     /// Which of the two side files it is.
     pub(super) which: usize,
     /// The least size the file had while this side file was written to.
@@ -191,7 +210,7 @@ pub(super) struct Side {
 impl Side {
     /// Side file `which`, not yet made, of a file of size `limit`.
     pub(super) fn new(which: usize, limit: u64) -> Side {
-        Side { blocks: None, granules: HashMap::new(), held: HashMap::new(), stale: HashMap::new(), which, limit }
+        Side { blocks: None, granules: Xxh3Map::default(), held: Xxh3Map::default(), stale: Xxh3Map::default(), which, limit }
     }
 
     /// Whether it holds no granule.
@@ -261,24 +280,35 @@ impl Side {
         (first..first.saturating_add(count)).map(|number| self.granules.get(&number).copied()).collect()
     }
 
+    /// Where granule `number`'s newest content is, if it holds it. A read
+    /// looks a granule up once, not once to find the side file that holds
+    /// it and again to copy it (RULES.md D3842).
+    pub(super) fn found(&self, number: u64) -> Option<Held<'_>> {
+        if let Some(content) = self.held.get(&number) {
+            return Some(Held::Memory(content));
+        }
+        self.blocks.as_ref().and(self.granules.get(&number)).map(|&block| Held::Block(block))
+    }
+
     /// Fills `out` from granule `number`'s content as it holds it, from
     /// byte `within` of it, and says whether it holds it. The content comes
     /// from memory, or from one read of its block, unchecked, as the file's
     /// own bytes are read (RULES.md D471).
     pub(super) fn copy_held(&self, number: u64, within: usize, out: &mut [u8]) -> Result<bool> {
-        if let Some(content) = self.held.get(&number) {
-            let to = within.saturating_add(out.len());
-            out.copy_from_slice(content.get(within..to).ok_or_else(|| short(number))?);
-            return Ok(true);
+        match self.found(number) {
+            Some(Held::Memory(content)) => copy_content(number, content, within, out).map(|()| true),
+            Some(Held::Block(block)) => self.read_blocks(&[block], within, out).map(|()| true),
+            None => Ok(false),
         }
-        let (Some(&block), Some(blocks)) = (self.granules.get(&number), self.blocks.as_ref()) else { return Ok(false) };
-        blocks.read_payload_at(block, GRANULE_HEAD.saturating_add(within), out)?;
-        Ok(true)
     }
 
-    /// Whether it holds granule `number`'s content.
-    pub(super) fn holds(&self, number: u64) -> bool {
-        self.held.contains_key(&number) || self.granules.contains_key(&number)
+    /// Fills `out` from the content of the granules in `blocks`, in order,
+    /// from byte `within` of the first, unchecked as `copy_held` reads one.
+    /// Blocks that lie end to end, as those of a page's granules written
+    /// together do, are read with one read (RULES.md D3842).
+    pub(super) fn read_blocks(&self, blocks: &[BlockId], within: usize, out: &mut [u8]) -> Result<()> {
+        let file = self.blocks.as_ref().ok_or_else(|| SqlError::new(Code::Api, "[DESIGN] a side file not yet made holds no block"))?;
+        file.read_payloads_at(blocks, GRANULE_PAYLOAD, (GRANULE_HEAD, within), out)
     }
 
     /// Forgets the granules after granule `kept` and those wholly past

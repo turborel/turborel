@@ -7,8 +7,8 @@ use std::sync::{Arc, RwLock, RwLockWriteGuard};
 
 use super::GRANULE;
 use super::flight::Flight;
-use super::side::{At, GRANULE_PAYLOAD, Op, Side, encode, granule_of, granule_payloads, offset, recover, side_path};
-use crate::disk::block::BlockFile;
+use super::side::{At, GRANULE_PAYLOAD, Held, Op, Side, copy_content, encode, granule_of, granule_payloads, offset, recover, side_path};
+use crate::disk::block::{BlockFile, BlockId};
 use crate::disk::io::{DiskFile, Durability, OpenMode};
 use crate::error::{Code, Result, SqlError};
 use crate::sync::{read, write};
@@ -23,8 +23,9 @@ pub(super) struct Sealed {
 
 /// Where a granule's content is (`Shadow::source`).
 enum Source<'a> {
-    /// Written since the last commit, in this side file.
-    Written(&'a Side),
+    /// Written since the last commit, in this side file, there as `Held`
+    /// says.
+    Written(&'a Side, Held<'a>),
     /// The file's, to read.
     Base(Arc<dyn DiskFile>),
     /// Zeros.
@@ -34,6 +35,24 @@ enum Source<'a> {
 /// A run of a read's buffer that is the file's. It names the file, where
 /// in it the run starts, and the run.
 type BaseRun = (Arc<dyn DiskFile>, u64, std::ops::Range<usize>);
+
+/// Granules of a read in blocks of one side file, each after the last in
+/// the read, read together once all are found (RULES.md D3842). It names
+/// the side file, the blocks, the byte of the first granule the read
+/// starts at, and the bytes of the read's buffer they fill.
+struct InBlocks<'a> {
+    side: &'a Side,
+    blocks: Vec<BlockId>,
+    within: usize,
+    fills: std::ops::Range<usize>,
+}
+
+impl InBlocks<'_> {
+    /// Reads them into `buf`.
+    fn read(&self, buf: &mut [u8]) -> Result<()> {
+        self.side.read_blocks(&self.blocks, self.within, buf.get_mut(self.fills.clone()).unwrap_or_default())
+    }
+}
 
 /// What a shadowed file has written since its last commit.
 pub(super) struct Pending {
@@ -216,9 +235,12 @@ impl Shadow {
     fn granule(&self, pending: &Pending, number: u64) -> Result<Vec<u8>> {
         let mut content = vec![0; GRANULE];
         match self.source(pending, number)? {
-            Source::Written(side) => {
+            Source::Written(side, held) => {
                 self.flight.wait_for(number);
-                side.copy_held(number, 0, &mut content)?;
+                match held {
+                    Held::Memory(held) => copy_content(number, held, 0, &mut content)?,
+                    Held::Block(block) => side.read_blocks(&[block], 0, &mut content)?,
+                }
             }
             Source::Base(base) => {
                 let _ = base.read_at(&mut content, offset(number))?;
@@ -234,13 +256,13 @@ impl Shadow {
     /// as zeros.
     fn source<'a>(&self, pending: &'a Pending, number: u64) -> Result<Source<'a>> {
         let start = offset(number);
-        if pending.active.holds(number) {
-            return Ok(Source::Written(&pending.active));
+        if let Some(held) = pending.active.found(number) {
+            return Ok(Source::Written(&pending.active, held));
         }
         let mut limit = pending.active.limit;
         if let Some(sealed) = pending.sealed.as_ref().filter(|_| start < limit) {
-            if sealed.side.holds(number) {
-                return Ok(Source::Written(&sealed.side));
+            if let Some(held) = sealed.side.found(number) {
+                return Ok(Source::Written(&sealed.side, held));
             }
             limit = limit.min(sealed.side.limit);
         }
@@ -254,11 +276,13 @@ impl Shadow {
     }
 
     /// Fills `buf`'s first `available` bytes, read from `at`, with what was
-    /// written since the last commit and zeros, under the lock. It returns
-    /// the runs of `buf` that are the file's, left to read, each with where
-    /// in the file it starts.
+    /// written since the last commit and zeros, under the lock. Granules
+    /// next to each other in the read and in blocks of one side file are
+    /// read together (RULES.md D3842). It returns the runs of `buf` that
+    /// are the file's, left to read, each with where in the file it starts.
     fn placed(&self, pending: &Pending, buf: &mut [u8], (at, available): (u64, usize)) -> Result<Vec<BaseRun>> {
         let mut runs: Vec<BaseRun> = Vec::new();
+        let mut in_blocks: Option<InBlocks<'_>> = None;
         let mut done = 0_usize;
         while done < available {
             let position = at.saturating_add(u64::try_from(done).unwrap_or(u64::MAX));
@@ -266,9 +290,18 @@ impl Shadow {
             let n = (GRANULE.saturating_sub(within)).min(available.saturating_sub(done));
             let to = done..done.saturating_add(n);
             match self.source(pending, number)? {
-                Source::Written(side) => {
+                Source::Written(side, Held::Block(block)) => {
                     self.flight.wait_for(number);
-                    side.copy_held(number, within, buf.get_mut(to).unwrap_or_default())?;
+                    if let Some(run) = in_blocks.as_mut().filter(|run| std::ptr::eq(run.side, side) && run.fills.end == done) {
+                        run.blocks.push(block);
+                        run.fills.end = to.end;
+                    } else if let Some(run) = in_blocks.replace(InBlocks { side, blocks: vec![block], within, fills: to }) {
+                        run.read(buf)?;
+                    }
+                }
+                Source::Written(_, Held::Memory(held)) => {
+                    self.flight.wait_for(number);
+                    copy_content(number, held, within, buf.get_mut(to).unwrap_or_default())?;
                 }
                 Source::Zeros => buf.get_mut(to).unwrap_or_default().fill(0),
                 Source::Base(base) => {
@@ -280,6 +313,9 @@ impl Shadow {
                 }
             }
             done = done.saturating_add(n);
+        }
+        if let Some(run) = in_blocks {
+            run.read(buf)?;
         }
         Ok(runs)
     }
