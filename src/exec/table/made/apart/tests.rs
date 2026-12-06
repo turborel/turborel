@@ -108,6 +108,9 @@ fn written_by(held: &[(Batch, Option<Sel>)], (parts, lanes, fine): (usize, &[usi
 fn told(made: &Made, parts: usize, seed: &Seed) -> Vec<String> {
     let mut all = vec![format!("{:?} {:?} {:?} {:?} {}", made.hashes, made.firsts, made.places, made.starts, made.repeats())];
     all.extend((0..made.hashes.len()).map(|g| format!("{:?}", made.keys.values(g))));
+    // How many groups each lane holds not null, as a count of distinct
+    // values reads it (RULES.md D1391).
+    all.push(format!("{:?}", (0..AT.len()).map(|lane| made.keys.not_null_in(lane)).collect::<Vec<_>>()));
     for p in 0..parts {
         let mut table = GroupTable::new(AT.len(), &calls(), seed, usize::MAX);
         table.reserve(made, made.groups_of(p));
@@ -120,8 +123,9 @@ fn told(made: &Made, parts: usize, seed: &Seed) -> Vec<String> {
 /// Verifies: [DESIGN] (RULES.md D1313, D1260) A morsel's rows written once by
 /// partition hand over what the rows appended in the order they come and then
 /// gathered by partition hand over: the same hashes, first rows' numbers,
-/// places, starts and keys, a partition's rows in the order they came, and each
-/// partition's table merges them into the same groups of the same states. Of
+/// places, starts and keys, each lane's groups not null counted alike, a
+/// partition's rows in the order they came, and each partition's table
+/// merges them into the same groups of the same states. Of
 /// integer keys with nulls and of text keys, of a batch a filter kept some rows
 /// of, of keys all null, by whole keys and by the hash of one lane or the other,
 /// a text's compared unpadded too (RULES.md D1113, D1183). So do they of rows

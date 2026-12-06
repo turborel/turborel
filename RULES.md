@@ -851,7 +851,7 @@ as the core of its verification approach (§8).
 | D1267 | A column read only for its octet length is given by its scan with its lengths and never decoded |
 | D1270 | A page of a B-link tree is read by its number only by code that holds proof of being in the tree's epoch |
 | D1271 | A split that is refused a page gives back those it took |
-| D1274 | A table of groups compares integer keys by their words, and a lane that holds no null reads none |
+| D1274 | A table of groups compares integer keys by their words, and a lane notes whether it holds a null |
 | D1275 | A partition merges a morsel's groups in one pass, a new group given its slot as it is met |
 | D1276 | A grouping whose statement thread's table went to the spill reads the spill at its end |
 | D1278 | Sorting a grouping's input first is weighed with each form priced as it would run, by the groups of the rows built, and by least regret |
@@ -24575,7 +24575,7 @@ out as follows.
   parallel. The grouping's seed says which key columns are unpadded
   (`Seed::unpadded`). A table made by it hashes those strings whole
   (`Kernels::hash_texts_unpadded`) and compares their octets
-  (`Lane::equal`).
+  (`Keys::equal`, `keys/equal.rs`).
 - MAX and MIN compare the strings' octets (`CollatedAcc`), of a vector
   of them where it lies (D1290).
 - ORDER BY, a join's keys and COUNT(DISTINCT) take a key, made of a
@@ -27459,7 +27459,7 @@ number a leaf had before the page was freed and taken again. Such a
 read could then answer from the page left behind, with the row as it
 was when the split failed.
 
-#### D1274. A table of groups compares integer keys by their words, and a lane that holds no null reads none
+#### D1274. A table of groups compares integer keys by their words, and a lane notes whether it holds a null
 
 A table of groups finds a key by its hash and then compares it with the
 group whose slot matched (D356). Compared lane by lane through cells,
@@ -27470,11 +27470,13 @@ columns would pay for each of its lanes, in the morsels' tables and
 again in the partitions'.
 
 So a lane of integers is compared by its words where the key gives
-words (`exec/table/keys/words.rs`, `keys/equal.rs`). A key comes as a row of a batch or
-as a group of another table. Where its value of the lane is read from a
-vector of integers of the lane's scale, the two are equal as their units
-are, and nulls are equal to each other alone. No cell is made and no
-bytes are written. Any other pair is compared by cells, so the keys that
+words (`exec/table/keys/words.rs`, `keys/equal.rs`). A key comes as a
+row of a batch or as a group of another table. A batch's value read
+from a vector of integers of the lane's scale is equal to the group's
+as its units are to the group's word (`row_equal`). A group of another
+table is compared by its row's words (D3900). Nulls are equal to each
+other alone, each a bit at the head of the group's row. No cell is made
+and no bytes are written. Any other pair is compared by cells, so the keys that
 are equal are the same keys (D356). Such a pair is an integer of another
 scale, a value, or a lane of another type.
 
@@ -29249,7 +29251,7 @@ DISTINCT set function.
   groups, no estimate and no constant chooses between the two.
 - The hash a pair's groups are split among the partitions by
   (`Keys::hash_of`, D1113) reads an integer of no fraction as its word
-  from the lane's vector. It is the hash the value's cell has, so the
+  from the group's row of keys (D3900). It is the hash the value's cell has, so the
   partitions are those of the cells, and no number is normalized a
   group.
 
