@@ -24,6 +24,7 @@ pub mod clock;
 pub mod keys;
 pub mod link;
 pub mod map;
+pub mod pieces;
 pub mod queued;
 pub mod remote;
 pub mod wire;

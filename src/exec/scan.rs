@@ -120,7 +120,9 @@ fn scanned((table, columns, located, watch): ReadOf<'_>, condition: Option<&Conj
 /// conditions, if it has simple ones (`logical::pushed_conjuncts`).
 pub(super) fn filtered_input(input: Plan, cond: &Cond, db: &Db, tx: TxId) -> RowIter {
     match (input, pushed_conjuncts(cond)) {
-        (Plan::SeqScan { table, columns, order, backward, located, watch, .. }, Some(condition)) => {
+        // [EXTENSION] A database spanning ranges scans through the executor,
+        // which reaches the other ranges (RULES.md D3774).
+        (Plan::SeqScan { table, columns, order, backward, located, watch, .. }, Some(condition)) if !db.jobs.ranging().spans() => {
             if order.is_empty() {
                 return scanned((&table, &columns, located, &watch), Some(&condition), db, tx);
             }

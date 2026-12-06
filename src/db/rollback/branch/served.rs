@@ -157,7 +157,7 @@ fn answered(
     link: &dyn BranchLink,
 ) -> Result<Next> {
     match message {
-        Message::Scan(fragment) => session.branch_scan(open, &fragment, link).map(|()| Next::On),
+        Message::Scan(scan) => session.branch_scan(open, &scan, link).map(|()| Next::On),
         Message::Get(table, keys) => session.branch_get(open, &table, &keys, link).map(|()| Next::On),
         Message::Fetch(table, names) => session.branch_fetch(open, (&table, &names), named, link).map(|()| Next::On),
         Message::Write(table, changes) => {

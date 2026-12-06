@@ -276,6 +276,12 @@ impl PhysicalPlanner<'_> {
             None => keys.to_vec(),
         };
         let desc = self.db.catalog.table(table)?;
+        // [EXTENSION] A table spanning ranges is probed by no join, as its
+        // rows may lie on other ranges, which its scans reach (RULES.md
+        // D3774).
+        if desc.span != 0 && self.db.jobs.ranging().spans() {
+            return None;
+        }
         // [EXTENSION] a partitioned table's are its partitions' and its
         // global ones (`indexed/routed.rs`, RULES.md D156).
         let (storage, candidates) = self.candidates(table, located)?;

@@ -10,7 +10,7 @@
 //!   open (1):     name bytes | authorization identifier | role u8, 1 then
 //!                 its name | level u8 (1 READ UNCOMMITTED, 2 READ
 //!                 COMMITTED, 3 REPEATABLE READ, 4 SERIALIZABLE) | seen u64
-//!   scan (2):     fragment bytes
+//!   scan (2):     span tag u64 | keys | fragment bytes
 //!   get (3):      table (schema, name) | keys (count u32, each a row)
 //!   write (4):    table | changes (count u32, each: 1 then a row
 //!                 inserted, 2 then a key and its row's new values, 3 then
@@ -29,9 +29,9 @@
 //!   done (22):    count u64
 //!   prepared (23): time u64
 //!   failed (24):  the error
-//!   away (25):    below u64 | above u64 | the least key it holds, bytes
-//!                 | the key past its last, u8 1 then its bytes, or 0 for
-//!                 none
+//!   away (25):    below u64 | above u64 | the keys it holds
+//! keys:           the least, bytes | the one past the last, u8 1 then its
+//!                 bytes, or 0 for none
 //! ```
 //!
 //! A branch answers each message to it, but mark, with one message, and a
@@ -131,13 +131,27 @@ pub enum Change {
     InsertId(u64, Row),
 }
 
+/// \[EXTENSION\] A piece of a read of a table spanning ranges (RULES.md
+/// D3774): the part of the read's plan over that table, which reads the
+/// keys of an interval. A range holding no part of them, or not all, runs
+/// nothing and answers away.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Scan {
+    /// The table's span tag, the same on every range.
+    pub tag: u64,
+    /// The keys the piece reads.
+    pub keys: Interval,
+    /// The part's bytes.
+    pub fragment: Vec<u8>,
+}
+
 /// \[EXTENSION\] A message of a branch.
 #[derive(Debug, Clone)]
 pub enum Message {
     /// Begins the branch.
     Open(Open),
     /// Runs a fragment of a plan (`spread/fragment.rs`) in the branch.
-    Scan(Vec<u8>),
+    Scan(Scan),
     /// The rows of a table of these primary keys, each found once.
     Get(QualifiedName, Vec<Row>),
     /// Changes rows of a table.
@@ -192,9 +206,10 @@ impl Message {
                 out.put_u8(level_byte(open.level));
                 out.put_u64(open.seen);
             }
-            Message::Scan(fragment) => {
-                out.put_u8(SCAN);
-                out.put_bytes(fragment);
+            Message::Scan(scan) => {
+                put_number(&mut out, SCAN, scan.tag);
+                put_keys(&mut out, &scan.keys);
+                out.put_bytes(&scan.fragment);
             }
             Message::Get(table, keys) => {
                 out.put_u8(GET);
@@ -227,14 +242,7 @@ impl Message {
             Message::Away(below, above, keys) => {
                 put_number(&mut out, AWAY, *below);
                 out.put_u64(*above);
-                out.put_bytes(&keys.low);
-                match &keys.high {
-                    Some(high) => {
-                        out.put_u8(1);
-                        out.put_bytes(high);
-                    }
-                    None => out.put_u8(0),
-                }
+                put_keys(&mut out, keys);
             }
         }
         out
@@ -250,7 +258,10 @@ impl Message {
         let mut r = Reader::received(bytes, WHAT).with_types(types);
         let message = match r.u8()? {
             OPEN => Message::Open(open(&mut r)?),
-            SCAN => Message::Scan(r.bytes()?.to_vec()),
+            SCAN => {
+                let (tag, keys) = (r.u64()?, keys(&mut r)?);
+                Message::Scan(Scan { tag, keys, fragment: r.bytes()?.to_vec() })
+            }
             GET => Message::Get(table(&mut r)?, rows(&mut r)?),
             WRITE => {
                 let table = table(&mut r)?;
@@ -273,13 +284,8 @@ impl Message {
             PREPARED => Message::Prepared(r.u64()?),
             FAILED => Message::Failed(failure(&mut r)?.ok_or_else(|| r.corrupt("a failure with no error"))?),
             AWAY => {
-                let (below, above, low) = (r.u64()?, r.u64()?, r.bytes()?.to_vec());
-                let high = match r.u8()? {
-                    0 => None,
-                    1 => Some(r.bytes()?.to_vec()),
-                    other => return Err(r.corrupt(&format!("a key past the last is marked {other}"))),
-                };
-                Message::Away(below, above, Interval { low, high })
+                let (below, above) = (r.u64()?, r.u64()?);
+                Message::Away(below, above, keys(&mut r)?)
             }
             other => return Err(r.corrupt(&format!("no message is of kind {other}"))),
         };
@@ -298,6 +304,29 @@ pub fn write_bytes<'c>(table: &QualifiedName, changes: impl ExactSizeIterator<It
         put_change(&mut out, change);
     }
     out
+}
+
+/// Writes the interval `keys`.
+fn put_keys(out: &mut Vec<u8>, keys: &Interval) {
+    out.put_bytes(&keys.low);
+    match &keys.high {
+        Some(high) => {
+            out.put_u8(1);
+            out.put_bytes(high);
+        }
+        None => out.put_u8(0),
+    }
+}
+
+/// The interval `put_keys` wrote.
+fn keys(r: &mut Reader<'_>) -> Result<Interval> {
+    let low = r.bytes()?.to_vec();
+    let high = match r.u8()? {
+        0 => None,
+        1 => Some(r.bytes()?.to_vec()),
+        other => return Err(r.corrupt(&format!("a key past the last is marked {other}"))),
+    };
+    Ok(Interval { low, high })
 }
 
 /// Writes `kind`, then `n`.

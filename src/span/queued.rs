@@ -53,7 +53,7 @@ pub enum Route {
 }
 
 /// The error of a key no range holds.
-fn nowhere() -> SqlError {
+pub(crate) fn nowhere() -> SqlError {
     SqlError::new(Code::Connection, "[EXTENSION] RULES.md D3772: no range holds the key, and none is known toward it")
         .with_state(crate::error::SqlState::new("08T03"))
 }
@@ -65,7 +65,7 @@ fn nowhere() -> SqlError {
 /// # Errors
 ///
 /// SQLSTATE 08T03 if no range is known toward it.
-pub fn route(ranging: &Ranging, key: &[u8]) -> Result<Route> {
+pub(crate) fn route(ranging: &Ranging, key: &[u8]) -> Result<Route> {
     let Some(own) = ranging.bounds() else { return Ok(Route::Here) };
     if own.holds(key) {
         return Ok(Route::Here);
@@ -186,6 +186,7 @@ impl Spanned {
                     Message::Done(_) => from = end,
                     Message::Away(below, above, keys) => {
                         ranging.learn(range, keys.clone());
+                        ranging.learn_next(range, (below, above));
                         let rest = queued.into_iter().skip(from).collect();
                         self.sent_on(ranging, range, (below, above, &keys), rest)?;
                         break;

@@ -18,10 +18,10 @@ use crate::exec::RowIter;
 use crate::index::Probe;
 use crate::physical::{Plan, Watch};
 use crate::span::BranchLink;
-use crate::span::bounds::State as RangeState;
+use crate::span::bounds::{Bounds, State as RangeState};
 use crate::span::keys::{Interval, Keyed};
 use crate::span::remote::INSERTED;
-use crate::span::wire::{Change, Message, Open};
+use crate::span::wire::{Change, Message, Open, Scan};
 use crate::storage::{Row, RowId, row_id_of};
 use crate::txn::Txn;
 use crate::value::Value;
@@ -70,13 +70,19 @@ impl Session {
         call.state().fail_statement(&tx, &failure)
     }
 
-    /// Runs the fragment `bytes` in the branch, sending its rows over
-    /// `link`, then its count.
-    pub(super) fn branch_scan(&self, open: &Open, bytes: &[u8], link: &dyn BranchLink) -> Result<()> {
+    /// Runs the piece `scan` in the branch, sending its rows over `link`,
+    /// then its count, or away if its range does not hold every key it
+    /// reads (RULES.md D3774).
+    pub(super) fn branch_scan(&self, open: &Open, scan: &Scan, link: &dyn BranchLink) -> Result<()> {
         let call = self.enter()?;
         let st = call.state();
+        if let Some(bounds) = st.jobs.ranging().bounds()
+            && (bounds.state != RangeState::Serving || bounds.keys.meet(&scan.keys) != scan.keys)
+        {
+            return link.send(away_of(&bounds).encode());
+        }
         let tx = self.ensure_transaction(st);
-        let part = crate::spread::fragment::decode(bytes, st)?;
+        let part = crate::spread::fragment::decode_spanned(&scan.fragment, st, scan.tag)?;
         for read in &part.tables {
             if !privileges(st, open, &read.name).0.select {
                 return Err(not_allowed("SELECT", &read.name));
@@ -239,6 +245,18 @@ impl Named {
     }
 }
 
+/// The away a range of `bounds` answers: the ranges toward lower and
+/// higher keys and the keys it holds, or its peer both ways and no keys
+/// while keys move to or from it.
+fn away_of(bounds: &Bounds) -> Message {
+    match bounds.state {
+        RangeState::Serving => Message::Away(bounds.below, bounds.above, bounds.keys.clone()),
+        RangeState::Incoming | RangeState::Merging | RangeState::Forwarded => {
+            Message::Away(bounds.peer, bounds.peer, Interval { low: bounds.keys.low.clone(), high: Some(bounds.keys.low.clone()) })
+        }
+    }
+}
+
 /// Away, if a row `changes` leave in `table` has a key the range does not
 /// hold: the ranges toward lower and higher keys, or its peer both ways
 /// while keys move to or from it, and the keys it holds (RULES.md D3772).
@@ -250,12 +268,7 @@ fn away(st: &State, table: &QualifiedName, changes: &[Change]) -> Result<Option<
         if bounds.holds(&keyed.key(row)?) {
             continue;
         }
-        return Ok(Some(match bounds.state {
-            RangeState::Serving => Message::Away(bounds.below, bounds.above, bounds.keys.clone()),
-            RangeState::Incoming | RangeState::Merging | RangeState::Forwarded => {
-                Message::Away(bounds.peer, bounds.peer, Interval { low: bounds.keys.low.clone(), high: Some(bounds.keys.low.clone()) })
-            }
-        }));
+        return Ok(Some(away_of(&bounds)));
     }
     Ok(None)
 }

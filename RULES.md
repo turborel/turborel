@@ -1346,6 +1346,8 @@ as the core of its verification approach (§8).
 | D3771 | A row's key in a spanning database is its table's span tag and its primary key's bytes, so a table without one lies in one range |
 | D3772 | A node's map of which range holds which keys is a hint learned from the ranges, each range checking its own bounds |
 | D3773 | A transaction of a spanning database is coordinated by the node of its session, which keeps a branch on each other range it reaches and ends every branch with it |
+| D3774 | A scan of a table spanning ranges reads its own range's rows and sends the same scan to each other range its keys reach, the rows given in the order of the ranges' keys |
+| D3775 | A row whose key another range holds is written there through the transaction's branch, in batches, under an id naming the branch, and a failed statement is undone on every range |
 | D3776 | A branch over ranges prepares by validating as if it commits after every other, and stays ordered against every commit until it ends |
 | D3777 | A branch prepared commits at a timestamp taken as it commits, in the order of global timestamps among the branches beside it, and outlasts a crash |
 | D3779 | A range's writer keeps a hybrid clock whose readings name the range, past every reading it took or was told |
@@ -42019,8 +42021,12 @@ A node running a statement over a spanning database sends each step to
 the range it has learned holds the step's keys, as the ranges client did
 (D3613). What it learned may be out of date while keys move, so each
 range checks a step against its own bounds and answers one on keys it
-does not hold with the range toward them and the bounds it holds, which
-the node learns. A stale map costs a hop and never a wrong row. A read is
+does not hold with away, naming the bounds it holds and the ranges next
+to it below and above, or its peer both ways while keys move to or from
+it, which the node learns. The node keeps its own range's bounds, which
+it is told (`Database::set_span_bounds`), and the map, in the core
+beside its ranger. A key it knows no range of goes to the range next to
+its own toward the key. A stale map costs a hop and never a wrong row. A read is
 cut into pieces, each the part of its keys one range is known to hold,
 and a part no range is known to hold is asked of a range first. A range
 merged away is forwarded to the range that took its keys (D3617), and a
@@ -42047,6 +42053,90 @@ transaction with no branch ends as any transaction does. Coordinating on
 the client, as the ranges client did (D3109), was ruled out, as every
 driver would need its own coordinator. `src/span/branches.rs`,
 `src/txn/spanned.rs`, `src/db/rollback/branch/coordinated.rs`.
+
+#### D3774. A scan of a table spanning ranges reads its own range's rows and sends the same scan to each other range its keys reach, the rows given in the order of the ranges' keys
+
+A statement is planned on the node its session reached, against the
+whole catalog its own range holds, as any statement. A scan of a
+spanning table, by its rows or by an index, reads the keys of an
+interval: those of a probe of a prefix of the primary key, or else the
+table's (D3771). The node's own range reads the part it holds as any
+scan does. If the scan's keys reach past that range's, the same scan is
+encoded as a fragment, as a part of a parallel query is (D1507), and
+sent to the branch of each other range holding part of them, cut into
+pieces by the map (D3772). A part no range is known to hold is sent to
+the range next to a known one toward it. A range runs a piece only if
+it holds all of its keys, at its branch's snapshot, and else answers
+away, which the node learns, so a read walks the chain of ranges as far
+as its keys reach. A fragment names its table by span tag and degree,
+as generations differ between ranges. A piece's rows are read whole
+before the next message goes to its branch, as a link carries one
+answer at a time, and every change queued for a branch is sent before
+it is read, so a statement reads its own writes. A row read with its
+id is given an id naming its branch and the row there (D3775).
+
+The rows of the ranges are given in the order of the ranges' keys, so a
+scan in the order of the primary key, which leads each row's key, keeps
+that order, read backward in reverse. The planner takes no other order
+from a scan of a spanning table, and sorts. A database told its bounds
+plans no index join into a spanning table, no part run in parallel, no
+predicate transfer, no read by batches and no direct point read, since
+each reads storage past the executor's scans, and those scans alone
+reach the other ranges. A point read of a key the node's own range
+holds sends nothing. This is the scatter and gather of a parallel
+database over partitioned data [DeWitt and Gray, "Parallel Database
+Systems: The Future of High Performance Database Systems", CACM 35(6),
+1992], each partition read by the transaction's branch on it.
+`src/exec/spanned.rs`, `src/span/pieces.rs`.
+
+#### D3775. A row whose key another range holds is written there through the transaction's branch, in batches, under an id naming the branch, and a failed statement is undone on every range
+
+A statement writes the rows of a spanning table as any statement does,
+and the coordinator's row writes route each by its key (D3771). A row
+whose key the node's own range holds is written here. Any other is
+queued for the branch of the range the node knows holds it (D3772) and
+sent in a write of up to 1024 changes, when that many wait, before
+anything reads the branch, and as the statement ends, so a statement
+inserting many rows on a range sends a few messages, as group commit
+writes many commits to a log at once [Gawlick and Kinkade, "Varieties
+of Concurrency Control in IMS/VS Fast Path", IEEE Data Engineering
+Bulletin 8(2), 1985]. A bulk insert splits each batch so, its own
+range's rows staying on the bulk path. A row of a large object is sent
+with the object read whole.
+
+A row of another range is named to the statement by an id of its own:
+the top bit set, then the branch in the order the transaction opened
+them, then the row on the branch, either the branch's own row id or,
+for a row the coordinator sent to insert, bit 54 and the count of rows
+it sent there before. The coordinator names an inserted row as it
+queues it, so no statement waits for a branch to learn an id, and the
+branch keeps which of its rows each name is. A change of a row so named
+goes to its branch by the name. A row whose new key another range holds
+is deleted where it is and inserted there, as a row of a partition
+moves (D155), its id then naming it there. A statement keeps the rows
+it sent, up to 32768, so its checks read them with no message, and
+reads any other by its id from its branch. A key of a unique index is
+checked by the range holding the row, against that range's rows, and
+the primary key holds the row's key, so it is unique over every range.
+
+A range sent a row whose key it does not hold changes nothing of that
+write and answers away (D3772). The coordinator learns its bounds and
+sends each change of that write and those after it where its key now
+goes, at most 64 times, a row inserted keeping the id it was given, so
+a stale map costs a hop. A range's bounds change only as its keys are
+handed to another range, which waits for every branch open on it to
+end, so what it answers stays true for the transaction.
+
+A statement's first message to a branch marks the statement there. If
+the statement fails, what it queued is dropped and each branch it
+marked undoes what the statement did there, as its own range undoes its
+changes [X3.135-1986 §7.3 GR3b i], and the transaction goes on. A
+branch that cannot undo it, its link lost, leaves the transaction able
+only to roll back. A transaction keeps its branches only if it is a
+session's, whose user they open as, so a branch's own transaction
+writes the rows it is sent where it is. `src/span/queued.rs`,
+`src/span/remote.rs`, `src/txn/write/routed.rs`,
+`src/db/write/bulk/spanning.rs`.
 
 #### D3776. A branch over ranges prepares by validating as if it commits after every other, and stays ordered against every commit until it ends
 

@@ -404,8 +404,8 @@ alone.
 
 A link carries one branch. The node running the transaction is the
 database's `Ranger` (`span/link.rs`), which keeps the node's hybrid clock
-and its map of bounds and opens a link by asking the range's log nodes
-where its writer listens. The link's frames are a part's link's, kept
+and opens a link by asking the range's log nodes where its writer
+listens. The link's frames are a part's link's, kept
 alive by heartbeats and given up after a view timeout, long messages in
 pieces, and the messages are the core's (`span/wire.rs`), carried
 undecoded. The writer serves the branch on a blocking thread
@@ -426,10 +426,36 @@ branch and then the transaction itself as a branch of its anchor range,
 and commits each at the greatest prepare time. A refusal or a lost link
 before every branch prepared rolls them all back.
 
+A row whose key another range holds is written there (D3775). The
+database is told its own range's bounds (`Database::set_span_bounds`,
+`span/bounds.rs`) and keeps them beside its ranger with the map of the
+other ranges' bounds it learns (D3772). The coordinator's row writes
+(`txn/write/routed.rs`) route each row of a spanning table by its key
+(`span/keys.rs`). A row of another range is queued for its branch and
+sent in writes of up to 1024 changes, before anything reads the branch
+and as the statement ends (`span/queued.rs`), and a bulk insert splits
+each batch so (`db/write/bulk/spanning.rs`). The statement is given an
+id for the row that names its branch and the row there
+(`span/remote.rs`), the coordinator naming a row it inserts as it sends
+it, so a later change and a check's read go to that branch. A range
+sent a key it does not hold refuses the write with away, and the
+coordinator learns its bounds and sends each change on. A statement
+marks each branch it reaches, and one that fails is undone on each.
+
+A scan of a spanning table reads the rows of every range its keys reach
+(D3774). The executor's scan (`exec/spanned.rs`) reads its own range's
+rows, and sends the same scan as a fragment to each other range holding
+part of its keys (`span/pieces.rs`), which runs it if it holds all of
+the piece's keys and answers away otherwise. The rows come in the order
+of the ranges' keys, so a scan in primary key order keeps it, and the
+planner sorts any other order asked of such a scan. A database told its
+bounds plans no index join into a spanning table, no parallel part, no
+predicate transfer, no batch read and no direct point read.
+
 ## See also
 
 - Decisions D25, D1621, D3100 to D3116, D3590, D3600 to D3609, D3642,
-  D3670, D3740 to D3745, D3773 and D3788 in RULES.md.
+  D3670, D3740 to D3745, D3772 to D3775 and D3788 in RULES.md.
 - The contracts `Standby` and `Log`.
 - The modules `replication/src/service` for the member, its relay and
   its wire, `server/src/cluster` for the nodes, `src/db/backup/restore.rs`

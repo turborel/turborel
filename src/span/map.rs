@@ -93,6 +93,12 @@ impl RangeMap {
         Interval { low: low.clone(), high: high.clone() }.holds(key).then_some(*range)
     }
 
+    /// \[EXTENSION\] Each range known, and the keys it is known to hold,
+    /// in the order of their keys.
+    pub fn ranges(&self) -> impl Iterator<Item = (u64, Interval)> + '_ {
+        self.by_low.iter().map(|(low, (range, high))| (*range, Interval { low: low.clone(), high: high.clone() }))
+    }
+
     /// \[EXTENSION\] The keys `range` is known to hold, if any.
     pub fn bounds_of(&self, range: u64) -> Option<Interval> {
         self.by_low.iter().find(|(_, (r, _))| *r == range).map(|(low, (_, high))| Interval { low: low.clone(), high: high.clone() })

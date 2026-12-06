@@ -25,8 +25,13 @@ use crate::txn::{TxId, counted};
 use crate::value::Value;
 
 /// Whether `st` runs a kept point plan as a point operation
-/// (EXECUTOR.POINT_OPERATIONS, RULES.md D752).
+/// (EXECUTOR.POINT_OPERATIONS, RULES.md D752). \[EXTENSION\] A database
+/// spanning ranges runs none, as its rows may lie on other ranges, which
+/// the executor's scans reach (RULES.md D3774).
 pub(crate) fn point_operations(st: &State) -> bool {
+    if st.jobs.ranging().spans() {
+        return false;
+    }
     if let Value::Char(s) = st.settings.get(crate::settings::EXECUTOR_POINT_OPERATIONS) { s != crate::settings::OFF } else { true }
 }
 

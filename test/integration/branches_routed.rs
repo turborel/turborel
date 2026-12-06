@@ -64,9 +64,11 @@ fn three() -> ([Database; 3], Arc<LocalRanges>) {
     (dbs, ranges)
 }
 
-/// Every range's rows of T.
+/// Every range's rows of T. Range 1 reads every range's, so its own are
+/// those of its keys.
 fn tables(dbs: &[Database; 3]) -> [Vec<String>; 3] {
-    [table(&dbs[0]), table(&dbs[1]), table(&dbs[2])]
+    let own = rows(&dbs[0].session("APP"), "SELECT K, V FROM T WHERE K < 1000 ORDER BY K").unwrap();
+    [own, table(&dbs[1]), table(&dbs[2])]
 }
 
 fn strings(rows: &[&str]) -> Vec<String> {
@@ -113,6 +115,7 @@ fn a_statement_failing_on_a_range_is_undone_on_every_range() {
     let down = exec(&s, &format!("INSERT INTO T VALUES {}", values.join(", "))).err().map(|e| e.code);
     assert_eq!(down, Some(Code::Connection));
     s.commit().unwrap();
+    ranges.hold(3, &dbs[2]);
     assert_eq!(tables(&dbs), [strings(&[]), strings(&["1500,2"]), strings(&[])]);
 }
 
@@ -153,4 +156,27 @@ fn a_branch_names_the_rows_it_is_sent_by_the_ids_given() {
     assert!(matches!(write(vec![Change::DeleteId(first)]), Message::Done(1)));
     s.commit().unwrap();
     assert_eq!(table(&dbs[1]), Vec::<String>::new());
+}
+
+/// Verifies: [EXTENSION] RULES.md D3774, D3775. Range 1 reads the rows
+/// of every range: a whole scan in the order of the key, a count, a point
+/// read of a key of range 3, its own rows written in the transaction among
+/// them. An update and a delete of rows read on other ranges change them
+/// there, through the ids their scans gave them, and a point read of a key
+/// of its own range sends nothing.
+#[test]
+fn a_statement_reads_and_changes_the_rows_of_every_range() {
+    let (dbs, _ranges) = three();
+    let s = dbs[0].session("APP");
+    exec(&s, "INSERT INTO T VALUES (50, 1), (1500, 2), (7000, 3), (1600, 4)").unwrap();
+    assert_eq!(rows(&s, "SELECT K, V FROM T ORDER BY K").unwrap(), strings(&["50,1", "1500,2", "1600,4", "7000,3"]));
+    assert_eq!(rows(&s, "SELECT COUNT(*) FROM T").unwrap(), strings(&["4"]));
+    assert_eq!(rows(&s, "SELECT V FROM T WHERE K = 7000").unwrap(), strings(&["3"]));
+    assert_eq!(rows(&s, "SELECT V FROM T WHERE K = 50").unwrap(), strings(&["1"]));
+    exec(&s, "UPDATE T SET V = V + 10 WHERE K > 1000").unwrap();
+    exec(&s, "DELETE FROM T WHERE K = 1600").unwrap();
+    s.commit().unwrap();
+    assert_eq!(tables(&dbs), [strings(&["50,1"]), strings(&["1500,12"]), strings(&["7000,13"])]);
+    assert_eq!(rows(&s, "SELECT K, V FROM T ORDER BY K DESC").unwrap(), strings(&["7000,13", "1500,12", "50,1"]));
+    s.commit().unwrap();
 }

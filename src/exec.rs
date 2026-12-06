@@ -49,6 +49,7 @@ mod scan;
 mod set;
 mod shared;
 mod sort;
+mod spanned;
 mod subquery;
 mod table;
 pub(crate) use table::Seed;
@@ -136,6 +137,9 @@ fn opened(plan: Plan, db: &Db, tx: TxId) -> RowIter {
     // one for its call, to the frame every level of a plan adds to the
     // stack (RULES.md R-CF-6).
     let run: Opened = match &plan {
+        // [EXTENSION] and on the other ranges its keys reach (RULES.md D3774).
+        Plan::SeqScan { .. } if db.jobs.ranging().spans() => return spanned::spanned(plan, db, tx, scan::scanned_plan),
+        Plan::IndexScan { .. } if db.jobs.ranging().spans() => return spanned::spanned(plan, db, tx, scan::indexed),
         Plan::SeqScan { .. } => scan::scanned_plan,
         Plan::IndexScan { .. } => scan::indexed,
         Plan::Nearest(_) => nearest::nearest,
@@ -374,6 +378,11 @@ fn projected(plan: Plan, db: &Db, tx: TxId) -> RowIter {
 /// Whether a query reads its tables a batch at a time where it can, as the
 /// setting EXECUTOR.BATCHES says.
 pub(crate) fn batched(db: &State) -> bool {
+    // [EXTENSION] A database spanning ranges reads by rows, its scans
+    // reaching the other ranges (RULES.md D3774).
+    if db.jobs.ranging().spans() {
+        return false;
+    }
     if let Value::Char(s) = db.settings.get(crate::settings::EXECUTOR_BATCHES) { s != "OFF" } else { true }
 }
 

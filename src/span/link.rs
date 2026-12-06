@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, PoisonError, RwLock, Weak};
 use std::time::Duration;
 
 use super::RangeMap;
@@ -78,6 +78,11 @@ pub(crate) struct Ranging {
     /// Whether it was told bounds, read with no lock on every row read by
     /// its id, so a database that spans no ranges pays a load alone.
     spans: AtomicBool,
+    /// The ranges next to each range, below and above, as it said.
+    next: Mutex<HashMap<u64, (u64, u64)>>,
+    /// The transactions keeping branches, by id, so a scan run by a
+    /// transaction's id reaches its branches.
+    keeping: Mutex<HashMap<crate::txn::TxId, Weak<crate::txn::Txn>>>,
 }
 
 /// \[EXTENSION\] The bits of a span tag below its anchor range (RULES.md
@@ -145,6 +150,51 @@ impl Ranging {
     pub(crate) fn learn(&self, range: u64, keys: Interval) {
         let mut map = self.map.write().unwrap_or_else(PoisonError::into_inner);
         Arc::make_mut(&mut map).hold(range, keys);
+    }
+
+    /// \[EXTENSION\] Notes that `range` said it lies between `below` and
+    /// `above`.
+    pub(crate) fn learn_next(&self, range: u64, (below, above): (u64, u64)) {
+        self.next.lock().unwrap_or_else(PoisonError::into_inner).insert(range, (below, above));
+    }
+
+    /// \[EXTENSION\] The range to ask about the keys from `low` up to
+    /// `high`, which no range is known to hold: the one above the range
+    /// known to end at `low`, else the one below the range known to begin
+    /// at `high`, else the one next to the node's own toward them. 0 if none
+    /// is known.
+    pub(crate) fn toward(&self, keys: &Interval) -> u64 {
+        let map = self.map();
+        let next = self.next.lock().unwrap_or_else(PoisonError::into_inner);
+        let own = self.bounds();
+        let side = |range: u64| {
+            let of = own.as_ref().filter(|b| b.range == range).map(|b| (b.below, b.above));
+            of.or_else(|| next.get(&range).copied())
+        };
+        let ending = map.ranges().find(|(_, k)| k.high.as_ref() == Some(&keys.low)).and_then(|(r, _)| side(r)).map(|(_, above)| above);
+        let beginning = || {
+            let high = keys.high.as_ref()?;
+            map.ranges().find(|(_, k)| &k.low == high).and_then(|(r, _)| side(r)).map(|(below, _)| below)
+        };
+        ending.filter(|r| *r != 0).or_else(beginning).filter(|r| *r != 0).unwrap_or_else(|| own.map_or(0, |b| b.toward(&keys.low)))
+    }
+
+    /// \[EXTENSION\] Notes that `tx` keeps branches, and forgets every
+    /// transaction gone.
+    pub(crate) fn keeps(&self, tx: &Arc<crate::txn::Txn>) {
+        let mut keeping = self.keeping.lock().unwrap_or_else(PoisonError::into_inner);
+        keeping.retain(|_, t| t.strong_count() > 0);
+        keeping.insert(tx.id, Arc::downgrade(tx));
+    }
+
+    /// \[EXTENSION\] Forgets transaction `id`, ended.
+    pub(crate) fn ended(&self, id: crate::txn::TxId) {
+        self.keeping.lock().unwrap_or_else(PoisonError::into_inner).remove(&id);
+    }
+
+    /// \[EXTENSION\] The transaction `id`, if it keeps branches.
+    pub(crate) fn keeper(&self, id: crate::txn::TxId) -> Option<Arc<crate::txn::Txn>> {
+        self.keeping.lock().unwrap_or_else(PoisonError::into_inner).get(&id).and_then(Weak::upgrade)
     }
 
     /// \[EXTENSION\] Gives the tables `tags` names the tags their

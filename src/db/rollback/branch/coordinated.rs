@@ -67,6 +67,7 @@ impl Session {
             // A transaction whose bookkeeping a panic poisoned fails at
             // its next use of it.
             drop(tx.spanned(|spanned| *spanned = Some(Spanned::new(ranger, open, st.types.clone()))));
+            st.jobs.ranging().keeps(&tx);
         }
         tx
     }

@@ -16,7 +16,7 @@ fn again(message: &Message) -> (Vec<u8>, Message) {
 
 /// Verifies: [EXTENSION] RULES.md D3788. Every message of a branch reads
 /// back as it was written: an open at each isolation level with and
-/// without a role, a scan, a get of keys, a write of each change by key
+/// without a role, a scan of an interval, a get of keys, a write of each change by key
 /// and by row id, the marks and ends, a fetch of row ids, rows, counts, a
 /// prepare time, a failure whose code, SQLSTATE and message survive, and
 /// an away with and without an end to the keys it names. A kind no
@@ -45,7 +45,7 @@ fn every_message_of_a_branch_reads_back_as_written() {
     ];
     let refused = SqlError::new(Code::Constraint, "a second key").with_state(SqlState::INTEGRITY_CONSTRAINT_VIOLATION);
     let all = [
-        Message::Scan(vec![1, 2, 3]),
+        Message::Scan(Scan { tag: 1 << 40 | 3, keys: Interval { low: vec![1], high: None }, fragment: vec![1, 2, 3] }),
         Message::Get(table.clone(), vec![key.clone(), vec![int(8)]]),
         Message::Write(table.clone(), changes),
         Message::Mark,

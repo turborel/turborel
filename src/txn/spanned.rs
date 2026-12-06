@@ -35,6 +35,7 @@ impl State {
     /// rolled back. SQLCODE -919 if a branch's link was lost before the
     /// transaction was decided, every branch and `tx` then rolled back.
     pub(crate) fn commit_spanning(&self, tx: &Arc<Txn>) -> Result<()> {
+        self.jobs.ranging().ended(tx.id);
         match tx.spanned(Option::take)? {
             None => self.commit(tx),
             Some(mut spanned) => commit::committed(self, tx, &mut spanned),
@@ -48,6 +49,7 @@ impl State {
     ///
     /// As `rollback`'s.
     pub(crate) fn rollback_spanning(&self, tx: &Arc<Txn>) -> Result<()> {
+        self.jobs.ranging().ended(tx.id);
         if let Some(spanned) = tx.spanned(Option::take)? {
             commit::aborted(&spanned);
         }
