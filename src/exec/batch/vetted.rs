@@ -189,8 +189,7 @@ mod tests {
     #[test]
     fn a_reader_with_no_filter_gets_the_rows_the_scan_kept() {
         let each = vec![Some(Vetted { rows: Some(vec![0, 2]), exact: 0, partly: None }), None, Some(Vetted::default())];
-        let kept: Vec<Option<Vec<u32>>> =
-            kept_only(read(each, 4)).map(|b| b.unwrap().1.map(|r| r.as_slice().to_vec())).collect();
+        let kept: Vec<Option<Vec<u32>>> = kept_only(read(each, 4)).map(|b| b.unwrap().1.map(|r| r.as_slice().to_vec())).collect();
         assert_eq!(kept, vec![Some(vec![0, 2]), None, None]);
     }
 
