@@ -65,6 +65,9 @@ pub(in crate::db) struct Drawing {
     /// Whether the statement inserts rows into the table, which is then
     /// insertable-into [§14.11 SR5].
     inserting: bool,
+    /// \[EXTENSION\] Whether a row inserted into a node or edge table keeps
+    /// the identity OVERRIDING SYSTEM VALUE gives it (RULES.md D4179).
+    identified: bool,
 }
 
 impl From<bool> for Drawing {
@@ -72,7 +75,7 @@ impl From<bool> for Drawing {
     /// self-referencing column's value, which no update changes [§14.15
     /// SR3].
     fn from(identity: bool) -> Drawing {
-        Drawing { identity, reference: false, inserting: false }
+        Drawing { identity, reference: false, inserting: false, identified: false }
     }
 }
 
@@ -99,7 +102,7 @@ impl Generating {
         let identity =
             desc.columns.iter().enumerate().find_map(|(at, c)| Some((at, c.data_type.clone(), Arc::new(c.identity()?.sequence.clone()))));
         let reference = if draw.reference { referencing(desc)? } else { None };
-        let native = crate::db::graphs::native::Native::of(desc, draw.inserting);
+        let native = crate::db::graphs::native::Native::of(desc, (draw.inserting, draw.identified));
         Ok(Generating { draw: identity.filter(|_| draw.identity), reference, exprs, native })
     }
 
@@ -345,6 +348,7 @@ pub(in crate::db) fn check_override(
     let mut identity = None;
     let mut referenced = None;
     let mut system = false;
+    let mut identified = false;
     for (k, column) in object.iter().filter_map(|&c| desc.columns.get(c)).enumerate() {
         let given = given_at(source, k);
         if column.generation().is_some() && given != Given::Defaulted {
@@ -355,10 +359,18 @@ pub(in crate::db) fn check_override(
             );
             return Err(placed(rule(msg), given.at()));
         }
-        // [EXTENSION] (§4.2) A node's or edge's identity is the table's.
+        // [EXTENSION] (§4.2) A node's or edge's identity is the table's, and
+        // one is given it only as OVERRIDING SYSTEM VALUE gives a
+        // system-generated self-referencing column one (RULES.md D4179).
         if column.graph_column().is_some_and(|g| g.sequence().is_some()) && given != Given::Defaulted {
-            let msg = format!("[EXTENSION] column {} is the identity of a node or edge (§4.2), so it is given only DEFAULT", column.name);
-            return Err(placed(rule(msg), given.at()));
+            if overriding != Some(Overriding::System) {
+                let msg = format!(
+                    "[EXTENSION] column {} is the identity of a node or edge (§4.2), so a value is given it only with OVERRIDING SYSTEM VALUE",
+                    column.name
+                );
+                return Err(placed(rule(msg), given.at()));
+            }
+            identified = true;
         }
         if let Some(id) = column.identity() {
             identity = Some((column.name.as_str(), id.always, given));
@@ -378,13 +390,17 @@ pub(in crate::db) fn check_override(
     }
     // [SR13d ii] OVERRIDING USER VALUE of a system-time period column
     // given a value is written whatever the other columns.
-    let refused = if system { None } else { override_refused(identity, (overriding, referenced), source.override_rules()) };
+    // [EXTENSION] An identity of a node or edge given is what the override
+    // clause is written for, where the table has no identity column.
+    let written_for = system || (identified && identity.is_none());
+    let refused = if written_for { None } else { override_refused(identity, (overriding, referenced), source.override_rules()) };
     if let Some((msg, at)) = refused {
         return Err(placed(rule(msg), at));
     }
     let drawn =
         identity.is_none() || overriding == Some(Overriding::User) || matches!(source, Inserted::Source(InsertSource::DefaultValues));
-    Ok(Drawing { identity: drawn, reference: referenced.is_none() || overriding != Some(Overriding::System), inserting: true })
+    let reference = referenced.is_none() || overriding != Some(Overriding::System);
+    Ok(Drawing { identity: drawn, reference, inserting: true, identified })
 }
 
 /// The identity column an INSERT inserts into, its name, whether its
