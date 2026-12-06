@@ -235,6 +235,7 @@ fn more_clients_than_the_memory_holds_are_refused_not_killed() {
     assert_eq!(child.try_wait().unwrap(), None, "the server runs; it said {:?}", std::fs::read_to_string(&said));
     assert_eq!(killed(&unit), 0, "no kill for memory");
     assert!(current(&unit) < 512 * MIB, "the scope holds {} bytes", current(&unit));
+    eprintln!("contained: {CLIENTS} clients and {} more admitted, the scope holding {} bytes", more.len(), current(&unit));
     drop((more, working, c));
     systemctl(&["stop", &format!("{unit}.scope")]);
     drop(child.wait());
