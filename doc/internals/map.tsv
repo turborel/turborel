@@ -464,7 +464,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	item	src/txn/capabilities.rs#Undo	f7ea969ccc0a99d8	
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
-07-transactions	tree	src/txn	7d9f383d16e9dcbf	src/txn gains a commit wait that gives its worker up, the hints its index entries carry, and a service end kept with its transactions that its files watch; the log, storage and index chapters tell each, and the transaction rules this chapter tells are unchanged
+07-transactions	tree	src/txn	057d70e9b0612890	src/txn gains a commit wait that gives its worker up, the hints its index entries carry, a service end kept with its transactions that its files watch, and a session that makes each transaction in the object of its last; the log, storage, index and session texts tell each, and the transaction rules this chapter tells are unchanged
 08-log	chapter	-	c219c0291bf6201a	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
