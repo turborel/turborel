@@ -48086,9 +48086,20 @@ sixty-fourth of the budget comes back each second, so the most yielded
 comes back within a minute. Between the two it holds. These are
 additive growth and a geometric approach to the bound, the shape of the
 controller of the TMO paper, its target the one the paper's Senpai holds
-a group's stall under. What is yielded is a standing reservation of the
-budget, `the system's cache` (`memory/limit/pressure.rs`), so the work
-grants and the copies see the budget less it, as well as the pool.
+a group's stall under. What is yielded is noted on the budget
+(`memory/limit/pressure.rs`), and the pool is held beside it as it is
+beside the sessions, whether resized each second or attached as a
+database makes its data file.
+
+It was first a standing reservation of the budget, so the work grants
+and the copies would see the budget less it too. A server's tests on a
+hosted runner, whose group stalls of every test beside it, then refused
+a data file's pool of its full size beside a yield of a third of the
+budget. A reservation refuses others, and the yield must never be why
+a statement fails. So it reserves nothing. The work grants are given
+back as each statement ends, and the copies are sized again of what the
+smaller pool leaves free, so what the pool yields stays the system's
+but for a statement's while.
 
 The group's count of reclaims at its limit, `max` in `memory.events`,
 was considered as the signal and lost. A group whose cache fills to its
@@ -48104,8 +48115,8 @@ yielded, and the pool yields to the sessions alone.
 
 The unit tests size the pool beside the sessions and a yield, read the
 stall of the group or the system, step the yield past the target,
-between and under it, and hold it as a standing reservation of the
-budget (`memory/limit/tests.rs`, `memory/limit/pressure.rs`). The server
+between and under it, and note it on the budget, reserving nothing
+(`memory/limit/tests.rs`, `memory/limit/pressure.rs`). The server
 tests find the pool yield to 256 connections under 512 MiB and grow back
 as they end under 128 MiB (`server/test/memory_limit.rs`).
 

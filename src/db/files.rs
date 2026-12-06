@@ -530,7 +530,9 @@ impl Database {
         // [DESIGN] RULES.md D1642. Its pages take their versions from the clock.
         let clock: Arc<crate::txn::Transactions> = Arc::clone(&st.tx);
         pager.set_clock(clock);
-        let sizes = (place.layout.pool_bytes, pager.page_size());
+        // Held to the limit, the connections and the yield as a pool
+        // resized is (RULES.md D3912).
+        let sizes = (st.held_sizes(place.layout.pool_bytes, 0).0, pager.page_size());
         let made =
             BufferPool::in_budget_evicting(&st.memory, sizes, "the buffer pool of the data file", &|n| st.extension_host.eviction.make(n));
         let pool = Arc::new(made?.standing());

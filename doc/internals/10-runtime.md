@@ -193,10 +193,10 @@ Only a floor that fits after both is refused.
 
 The pool yields to the system's cache too (D3912). Under a limit read of
 the control group or the machine, the job that follows the limit reads
-the group's pressure stall each second and steps a standing reservation
-of the budget against a target, as a feedback controller sizes a
-group's memory by its stall. The pool, the work grants and the copies
-then see the budget less it.
+the group's pressure stall each second and steps what the pool yields
+against a target, as a feedback controller sizes a group's memory by
+its stall. The yield is no reservation, so nothing is refused for it,
+and a pool attached or resized is held beside it.
 
 ## 10.4 The program's allocator
 

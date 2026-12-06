@@ -13,21 +13,20 @@
 //! the group stalled more than `STALL_TARGET` of the second, the pool
 //! yields an eighth of what it may still yield. Where it stalled less than
 //! half of that, it takes back a sixty-fourth of the budget, so a yield
-//! made under a burst is taken back within a minute of quiet. What is
-//! yielded is held as a standing reservation of the budget,
-//! `YIELD_CHARGE`, so the pool, the work grants and the connections'
-//! copies all see the budget less it, and the memory is the system's.
-//! This is the controller of Weiner et al., "TMO: Transparent Memory
-//! Offloading in Datacenters", ASPLOS 2022, whose Senpai sizes a group's
-//! memory by its pressure stall against a target, applied to the pool
-//! within the budget in place of the group's limit.
+//! made under a burst is taken back within a minute of quiet. The pool is
+//! held beside what is yielded (`MemoryBudget::yielded`). It is no
+//! reservation, so nothing is ever refused for it. This is the controller
+//! of Weiner et al., "TMO: Transparent Memory Offloading in Datacenters",
+//! ASPLOS 2022, whose Senpai sizes a group's memory by its pressure stall
+//! against a target, applied to the pool within the budget in place of
+//! the group's limit.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
+use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 use super::{CGROUP_ROOT, CGROUPS, V2_LINE};
-use crate::memory::{MemoryBudget, Reservation};
+use crate::memory::MemoryBudget;
 use crate::sync::lock_builtin;
 
 /// Version 2's pressure stall information of a group's memory.
@@ -38,9 +37,6 @@ const SYSTEM_PRESSURE: &str = "/proc/pressure/memory";
 const SOME: &str = "some ";
 /// The field of that line that gives the total, in microseconds.
 const TOTAL: &str = "total=";
-/// What the bytes the pool yields are listed as in the budget's
-/// reservations.
-pub const YIELD_CHARGE: &str = "the system's cache";
 /// \[DESIGN\] The share of a second, in thousandths, past which the
 /// group's stall on memory has the pool yield. A thousandth is a
 /// millisecond in a second, the stall of a few reads again from a disk
@@ -108,29 +104,20 @@ pub(crate) fn stepped(yielded: usize, (stalled, elapsed): (u64, u64), budget: us
 /// The stall last read, and when.
 type Read = Option<(u64, Instant)>;
 
-/// \[DESIGN\] What a database's pool yields to the system's cache now, as
-/// the module says.
+/// \[DESIGN\] Steps what a database's pool yields to the system's cache,
+/// as the module says, of the stall last read.
 #[derive(Default)]
 pub(crate) struct Yielding {
     /// The stall last read and when.
     last: Mutex<Read>,
-    /// The reservation of what is yielded, once made.
-    held: Mutex<Option<Reservation>>,
-    /// The bytes yielded.
-    bytes: AtomicUsize,
 }
 
 impl Yielding {
-    /// The bytes yielded now.
-    pub(crate) fn bytes(&self) -> usize {
-        self.bytes.load(Ordering::Acquire)
-    }
-
-    /// \[DESIGN\] Steps on `stalled`, the total read at `now`, of
-    /// `budget`, and holds what is yielded as a standing reservation of
-    /// it. A read of none yields nothing. Gives whether the yield moved.
-    pub(crate) fn step(&self, budget: &Arc<MemoryBudget>, stalled: Option<u64>, now: Instant) -> bool {
-        let before = self.bytes();
+    /// \[DESIGN\] Steps the bytes `budget` yields on `stalled`, the total
+    /// read at `now`. A read of none yields nothing. Gives whether the
+    /// yield moved.
+    pub(crate) fn step(&self, budget: &MemoryBudget, stalled: Option<u64>, now: Instant) -> bool {
+        let before = budget.yielded();
         let after = match stalled {
             None => 0,
             Some(total) => {
@@ -142,22 +129,8 @@ impl Yielding {
                 })
             }
         };
-        if after == before {
-            return false;
-        }
-        let mut held = lock_builtin(&self.held);
-        if held.is_none() {
-            let Ok(mut made) = budget.reserve(0, YIELD_CHARGE) else { return false };
-            made.stand();
-            *held = Some(made);
-        }
-        if let Some(reservation) = held.as_mut() {
-            // Taken whatever the budget holds now, as the pool lets its
-            // frames past its new bound go after.
-            reservation.resize_anyway(after);
-        }
-        self.bytes.store(after, Ordering::Release);
-        true
+        budget.yielded.store(after, Ordering::Release);
+        after != before
     }
 }
 
@@ -200,21 +173,20 @@ mod tests {
         assert_eq!(stepped(yielded, (5_000, 0), budget), yielded, "no time elapsed");
     }
 
-    /// Verifies: [DESIGN] RULES.md D3912. What is yielded is a standing
-    /// reservation of the budget, made at the first stall, grown with it,
-    /// and none where no stall can be read.
+    /// Verifies: [DESIGN] RULES.md D3912. What is yielded is noted on the
+    /// budget at the second read, grown with the stall, and none where no
+    /// stall can be read. It reserves nothing.
     #[test]
-    fn the_yield_is_reserved_of_the_budget() {
+    fn the_yield_is_noted_on_the_budget() {
         let budget = MemoryBudget::new(64 << 20_u32);
         let yielding = Yielding::default();
         let start = Instant::now();
         assert!(!yielding.step(&budget, Some(0), start), "the first read only notes the total");
         let later = start.checked_add(std::time::Duration::from_secs(1)).unwrap();
         assert!(yielding.step(&budget, Some(10_000), later));
-        assert_eq!(yielding.bytes(), 4 << 20_u32);
-        assert_eq!(budget.reserved_for(YIELD_CHARGE), 4 << 20_u32);
-        assert_eq!(budget.standing(), 4 << 20_u32);
+        assert_eq!(budget.yielded(), 4 << 20_u32);
+        assert_eq!((budget.reserved(), budget.standing()), (0, 0), "nothing reserved");
         assert!(yielding.step(&budget, None, later));
-        assert_eq!(budget.reserved_for(YIELD_CHARGE), 0, "none read, none yielded");
+        assert_eq!(budget.yielded(), 0, "none read, none yielded");
     }
 }

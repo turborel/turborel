@@ -462,7 +462,6 @@ mod pressure;
 pub(crate) use connections::{Admission, pool_beside};
 pub use connections::{CONNECTION_CHARGE, COPIES_CHARGE, COPY_BYTES, FLOOR_BYTES, SESSION_BYTES};
 pub use machine::Machine;
-pub use pressure::YIELD_CHARGE;
 pub(crate) use pressure::Yielding;
 
 #[cfg(test)]

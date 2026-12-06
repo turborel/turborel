@@ -616,7 +616,8 @@ OK
 INFORMATION_SCHEMA.SERVER shows the limit followed, null for none, where
 it is read from, SETTING, CONTAINER, MEMORY for the machine's physical
 memory, PROGRAM or NONE, the budget and the buffer pool held to it, and MEMORY_RESERVED, the bytes reserved of the
-budget. The pool shown is held to the connection logged in here too ([Connections and memory](#connections-and-memory)). A pool set past
+budget. The pool shown is held to the connection logged in here too
+([Connections and memory](#connections-and-memory)). A pool set past
 half the budget is held to half, then to it.
 
 ```sql
@@ -715,18 +716,17 @@ second how long the group's tasks stalled on memory, the total of
 `/proc/pressure/memory` where the group's cannot be read. A stall past
 a thousandth of the second yields an eighth of what may still be
 yielded, up to half the budget. Under half that, a sixty-fourth of the
-budget comes back each second. What is yielded is reserved of the
-budget as `the system's cache`, so the pool, the work areas and the
-copies all see the budget less it. Where no pressure can be read, as
-off Linux or under a limit set, nothing is yielded.
+budget comes back each second. The pool is held beside what is
+yielded, and reserves no more. Nothing else is refused for it. Where
+no pressure can be read, as off Linux or under a limit set, nothing is
+yielded.
 
 SERVER.MAX_CONNECTIONS keeps its default of 100 under any limit.
 
 The floors show in INFORMATION_SCHEMA.MEMORY_RESERVATIONS as
-`connection`, the copies as `connections' copies` and the yield as
-`the system's cache`. SERVER's POOL_BYTES is the pool held to them all.
-SERVER shows
-MAX_CONNECTIONS, CONNECTIONS_CHARGED, COPIES_PER_THREAD and
+`connection` and the copies as `connections' copies`. SERVER's
+POOL_BYTES is the pool held to the connections and the yield. SERVER
+shows MAX_CONNECTIONS, CONNECTIONS_CHARGED, COPIES_PER_THREAD and
 REFUSED_OVER_MEMORY ([Monitoring](11-monitoring.md#the-servers-counts)).
 
 Logins refused for memory are told in the event log at most once a

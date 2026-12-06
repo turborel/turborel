@@ -6,7 +6,7 @@
 //! give way or to grow back, and a thread keeping copies past what it may
 //! now, of inner nodes and of leaves. Of the pool's yield (D3912), the
 //! pool held as if no session were in, a stall that yields nothing, a
-//! quiet that takes nothing back, a yield never reserved, and the group's
+//! quiet that takes nothing back, a yield never noted, and the group's
 //! stall never read. Of the commit, each run written as it is read.
 
 use super::super::super::{Mutation, Package};
@@ -23,8 +23,8 @@ const MANY: &str = "memory_limit::many_connections_shrink_the_copies_and_are_adm
 const PRESSURE: &str = "src/memory/limit/pressure.rs";
 /// The unit test of the steps of the yield.
 const STEPS: &str = "memory::limit::pressure::tests::a_stall_yields_and_quiet_takes_back";
-/// The unit test of the yield's reservation.
-const YIELD_HELD: &str = "memory::limit::pressure::tests::the_yield_is_reserved_of_the_budget";
+/// The unit test of the yield noted on the budget.
+const YIELD_HELD: &str = "memory::limit::pressure::tests::the_yield_is_noted_on_the_budget";
 
 /// Each mechanism of the connections' memory and the commit's gathering
 /// broken alone, and the tests that fail.
@@ -130,11 +130,11 @@ pub const CONNECTIONS_MEMORY: [Mutation; 13] = [
         unit: &[STEPS],
     },
     Mutation {
-        name: "pool-yield-unreserved",
+        name: "pool-yield-unnoted",
         package: Package::Core,
-        breaks: "what the pool yields is a standing reservation of the budget (RULES.md D3912)",
+        breaks: "what the pool yields is noted on the budget the pool is held beside (RULES.md D3912)",
         file: PRESSURE,
-        original: "            reservation.resize_anyway(after);\n",
+        original: "        budget.yielded.store(after, Ordering::Release);\n",
         replacement: "",
         integration: &[],
         unit: &[YIELD_HELD],

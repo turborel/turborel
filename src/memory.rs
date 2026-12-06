@@ -38,7 +38,7 @@ mod limit;
 
 pub use limit::{
     CONNECTION_CHARGE, COPIES_CHARGE, COPY_BYTES, Contained, FLOOR_BYTES, Followed, GivenLimit, LimitSource, Machine, MemoryShown,
-    SESSION_BYTES, SOURCE_CONTAINER, SOURCE_MEMORY, SOURCE_NONE, SOURCE_PROGRAM, SOURCE_SETTING, YIELD_CHARGE, contained,
+    SESSION_BYTES, SOURCE_CONTAINER, SOURCE_MEMORY, SOURCE_NONE, SOURCE_PROGRAM, SOURCE_SETTING, contained,
 };
 pub(crate) use limit::{Claim, Follow, Sizes, applied, defaults_of, pool_beside};
 
@@ -97,6 +97,8 @@ pub struct MemoryBudget {
     pub(crate) connections: AtomicUsize,
     /// The copies of pages each of those connections' threads may keep.
     pub(crate) copies: AtomicUsize,
+    /// The bytes the pool yields to the system's cache (RULES.md D3912).
+    pub(crate) yielded: AtomicUsize,
 }
 
 impl MemoryBudget {
@@ -113,6 +115,7 @@ impl MemoryBudget {
             next: AtomicU64::new(0),
             connections: AtomicUsize::new(0),
             copies: AtomicUsize::new(crate::engine::tree::leaves::MOST_COPIES),
+            yielded: AtomicUsize::new(0),
         })
     }
 
@@ -149,6 +152,12 @@ impl MemoryBudget {
     /// (RULES.md D3910).
     pub fn copies(&self) -> usize {
         self.copies.load(Ordering::Acquire)
+    }
+
+    /// The bytes the pool yields to the system's cache now (RULES.md
+    /// D3912).
+    pub fn yielded(&self) -> usize {
+        self.yielded.load(Ordering::Acquire)
     }
 
     /// The shard reservation `id`'s entry is kept in.

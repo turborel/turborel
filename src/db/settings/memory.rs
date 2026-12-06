@@ -31,8 +31,8 @@ use super::super::{Database, State};
 use crate::diagnostics::Event;
 use crate::error::Result;
 use crate::memory::{
-    CONNECTION_CHARGE, COPIES_CHARGE, Claim, Followed, LimitSource, MemoryShown, Reservation, SOURCE_NONE, SOURCE_SETTING, Sizes,
-    YIELD_CHARGE, applied, defaults_of, pool_beside,
+    CONNECTION_CHARGE, COPIES_CHARGE, Claim, Followed, LimitSource, MemoryShown, Reservation, SOURCE_NONE, SOURCE_SETTING, Sizes, applied,
+    defaults_of, pool_beside,
 };
 use crate::settings::{
     self, MEMORY_BUDGET_BYTES, MEMORY_LIMIT_BYTES, MEMORY_WORK_BYTES, POOL_BYTES, STORAGE_CACHE_BYTES, SYSTEM_CACHE_BYTES,
@@ -56,7 +56,7 @@ impl State {
     /// The pool's or cache's bytes, `before` and `after`, as held to the
     /// limit followed under the budget's limit now, the pool held to the
     /// connections and the yield.
-    pub(super) fn held_sizes(&self, before: usize, after: usize) -> (usize, usize) {
+    pub(in crate::db) fn held_sizes(&self, before: usize, after: usize) -> (usize, usize) {
         let limit = self.memory.followed().limit;
         let held = applied(limit, Sizes { budget: self.memory.limit(), pool: before, cache: after });
         (pool_beside(limit, held.budget, held.pool, self.sessions()), held.cache)
@@ -66,7 +66,7 @@ impl State {
     /// pool is held beside, and the bytes it yields to the system's cache
     /// (RULES.md D3910, D3912).
     fn sessions(&self) -> (usize, usize) {
-        (self.memory.connections(), self.memory.reserved_for(YIELD_CHARGE))
+        (self.memory.connections(), self.memory.yielded())
     }
 
     /// The limit followed and what is sized of it now (RULES.md D2963).
@@ -366,8 +366,8 @@ impl Database {
     /// bound moves (RULES.md D3912). Only a limit read of the source
     /// yields, as the stall is of the group whose limit that is. A limit
     /// set is the operator's word on what the process holds, and the
-    /// group's stall may be of others. The yield's reservation is taken
-    /// before the pool lets its frames go, and given back before it grows.
+    /// group's stall may be of others. The copies are sized again of what
+    /// the pool's new size leaves free.
     fn yield_to_pressure(&self, st: &State) {
         let follow = &self.background().follow;
         let followed = st.memory.followed();
