@@ -23,6 +23,9 @@ use crate::value::{DataType, Value};
 const WIDTH: usize = 24;
 /// Rows of a group.
 const GROUP: usize = 2048;
+/// The high bit of a word, of a root's count followed by stamps and of
+/// an open group's stamp.
+const HIGH: u64 = 1_u64 << 63_u32;
 
 fn types() -> Vec<DataType> {
     vec![DataType::varying(40); WIDTH]
@@ -64,7 +67,7 @@ fn table() -> (Arc<RowTable>, TableFiles) {
 
 /// Inserts the rows of `groups` more groups past `from`, and freezes them.
 fn grown(table: &RowTable, from: usize, groups: usize) {
-    for n in from..from + groups * GROUP {
+    for n in from..groups.checked_mul(GROUP).and_then(|g| g.checked_add(from)).unwrap() {
         table.insert(NO_TRANSACTION, row(n)).unwrap();
     }
     table.gc(1, &mut |_, _, _| true).unwrap();
@@ -101,12 +104,12 @@ fn a_leaf_holds_the_groups_that_least_a_publish_writes() {
 #[test]
 fn a_root_reads_back_its_count_stamps_and_leaves() {
     let words = |w: &[u64]| w.iter().flat_map(|w| w.to_le_bytes()).collect::<Vec<u8>>();
-    let read = root(&words(&[3 | 1 << 63, 1, 1, 1 << 63 | 7, 2, 40, 2, 41, 1])).unwrap();
-    assert_eq!((read.count, read.stamps, read.leaves), (3, vec![0, 1 << 63 | 7, 0], vec![(40, 2), (41, 1)]));
+    let read = root(&words(&[3 | HIGH, 1, 1, HIGH | 7, 2, 40, 2, 41, 1])).unwrap();
+    assert_eq!((read.count, read.stamps, read.leaves), (3, vec![0, HIGH | 7, 0], vec![(40, 2), (41, 1)]));
     let plain = root(&words(&[2, 1, 40, 2])).unwrap();
-    assert!(plain.stamps.is_empty());
+    assert_eq!(plain.stamps, Vec::<u64>::new());
     let corrupt = |bytes: Vec<u8>| root(&bytes).err().map(|e: SqlError| e.code);
-    assert_eq!(corrupt(words(&[2 | 1 << 63, 1, 2, 9, 1, 40, 2])), Some(Code::Corrupt), "a stamp past the groups");
+    assert_eq!(corrupt(words(&[2 | HIGH, 1, 2, 9, 1, 40, 2])), Some(Code::Corrupt), "a stamp past the groups");
     assert_eq!(corrupt(words(&[3, 1, 40, 2])), Some(Code::Corrupt), "leaves short of the count");
     assert_eq!(corrupt(words(&[2, 1, 40, 2, 0])), Some(Code::Corrupt), "bytes past its end");
     assert_eq!(corrupt(words(&[2, 1, 40])), Some(Code::Corrupt), "a leaf cut short");
@@ -122,14 +125,14 @@ fn a_publish_writes_its_last_leaves_and_root_alone() {
     let mut written = Vec::new();
     for n in 0..48 {
         let before: Vec<u64> = lock_builtin(&table.frozen.paged).pages().iter().map(|p| p.0).collect();
-        grown(&table, n * GROUP, 1);
+        grown(&table, n.checked_mul(GROUP).unwrap(), 1);
         let after = lock_builtin(&table.frozen.paged).pages();
         written.push(after.iter().filter(|p| !before.contains(&p.0)).count());
     }
     let leaves = lock_builtin(&table.frozen.paged).leaves.len();
     assert!(leaves >= 8, "{leaves} leaves");
     let most = written.iter().skip(8).max().copied().unwrap();
-    assert!(most <= written[..8].iter().max().copied().unwrap() + 2, "{written:?}");
+    assert!(most <= written[..8].iter().max().copied().unwrap().saturating_add(2), "{written:?}");
     assert_eq!(ranges(&table).len(), 48);
     assert_eq!(ranges(&reopened(&table, &files)), ranges(&table));
 }

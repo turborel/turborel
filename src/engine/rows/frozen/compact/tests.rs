@@ -63,12 +63,13 @@ fn loaded(table: &RowTable, tx: TxId, at: u64, (from, batches): (usize, usize)) 
     assert_eq!(table.begin_load(tx, true).unwrap(), Some(GROUP));
     let mut ids = Vec::new();
     for b in 0..batches {
-        let first = from + b * BATCH;
-        let rows: Vec<Row> = (first..first + BATCH).map(|n| row(i128::try_from(n).unwrap())).collect();
+        let first = b.checked_mul(BATCH).and_then(|o| o.checked_add(from)).unwrap();
+        let rows: Vec<Row> = (first..first.checked_add(BATCH).unwrap()).map(|n| row(i128::try_from(n).unwrap())).collect();
         ids.extend(table.insert_group(tx, &rows, false).unwrap().unwrap().ids);
     }
-    table.validate(tx, at + 1).unwrap();
-    table.commit(tx, at + 1);
+    let end = at.checked_add(1).unwrap();
+    table.validate(tx, end).unwrap();
+    table.commit(tx, end);
     table.end_load(tx);
     ids
 }
@@ -149,7 +150,7 @@ fn a_merge_keeps_what_each_snapshot_sees() {
     assert_ne!(committed, original);
     std::thread::scope(|s| {
         let reader = s.spawn(|| {
-            for _ in 0..8 {
+            for _ in 0_u32..8 {
                 assert_eq!(seen(&table, 20), original, "a reader from before the changes");
             }
         });
