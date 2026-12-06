@@ -300,7 +300,9 @@ The copy's log is a group of its own, as a seed's is. The page node
 settles the copy, recovering it through the parent's records kept
 in its branch-log object, beginning its timeline and taking its first
 checkpoint, while it keeps the records the opening wrote in memory
-(`Database::settle_copy_kept`, D3731). The group is made just before
+(`Database::settle_copy_kept`, D3731). The copy's first manifest names
+none of the parent's member file, which is the node's own, so the copy
+is opened alone though its parent follows a group. The group is made just before
 them, and the page node claims it and appends them at their own
 positions, as for a seed (D3601). The copy's space is marked from the
 first step to the last, as a restore's is (D3591), so a copy cut short
