@@ -45,14 +45,13 @@ pub(crate) fn line(scratch: &Scratch, (me, ports): (usize, &[u16]), pki: &turbor
 
 /// The command line of member `me` of the group of `members`, each its
 /// number and port, its database under `scratch`, secured by `pki`, its
-/// diagnostics in its own log.
+/// diagnostics in its own log. Its port stays held until its node is
+/// about to start (`release_own`).
 pub(crate) fn member_line(
     scratch: &Scratch,
     (me, members): (usize, &[(usize, u16)]),
     pki: &turborel_test_support::tls::Pki,
 ) -> Vec<String> {
-    // Its port is let go as its node is about to listen there (RULES.md D3230).
-    members.iter().filter(|(n, _)| *n == me).for_each(|(_, p)| turborel_test_support::ports::release(*p));
     let members: Vec<String> = members.iter().map(|(n, p)| format!("{n}=localhost:{p}")).collect();
     let set = |name: &str, value: String| vec!["--set".to_owned(), format!("{name}={value}")];
     let mut line = vec!["--dir".to_owned(), scratch.path(&format!("node{me}")).display().to_string()];
@@ -71,6 +70,21 @@ pub(crate) fn member_line(
     line.extend(set("REPLICATION.TICK_MS", "50".into()));
     line.extend(["--log".to_owned(), scratch.path(&format!("node{me}.log")).display().to_string()]);
     line
+}
+
+/// Lets go of the port of the member the command line `line` names, if it
+/// names one, as its node is about to start and listen there (RULES.md
+/// D3230). Let go as the line was made, the port was free for as long as
+/// the test took to start the node, and under load a port another test
+/// process held next took it, so the node failed with "Address already in
+/// use". A line naming no member lets go of nothing, and a node made a
+/// member in place lets go of its port before the change that makes it
+/// listen there.
+pub(crate) fn release_own(line: &[String]) {
+    let setting = |name: &str| line.iter().find_map(|word| word.strip_prefix(name)).map(str::to_owned);
+    let (Some(me), Some(members)) = (setting("REPLICATION.REPLICA="), setting("REPLICATION.MEMBERS=")) else { return };
+    let own = members.split(',').find_map(|member| member.strip_prefix(&format!("{me}="))?.rsplit_once(':')?.1.parse().ok());
+    own.into_iter().for_each(turborel_test_support::ports::release);
 }
 
 /// The SQLCODE of a node's refusal of a login while its database is
