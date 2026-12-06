@@ -141,6 +141,31 @@ COMMIT;
 SCRIPT DATABASE SCHEMA SHOP WITH DATA;
 ```
 
+```
+OK
+OK
+OK
+OK
+OK
+OK
+OK
+OK
+        PHASE | OBJECT_KIND                                                  | OBJECT_SCHEMA                                                | OBJECT_NAME                                                  | STATEMENT
+--------------+--------------------------------------------------------------+--------------------------------------------------------------+--------------------------------------------------------------+--------------------------------------------------------------
+            1 | SCHEMA                                                       | SHOP                                                         | NULL                                                         | CREATE SCHEMA SHOP
+            1 | TABLE                                                        | SHOP                                                         | ITEMS                                                        | CREATE TABLE SHOP.ITEMS (ID INTEGER, NAME CHARACTER VARYING(20) CONSTRAINT SHOP.ITEMS_NOTNULL1 NOT NULL, CONSTRAINT SHOP.ITEMS_PRIMARY1 PRIMARY KEY (ID)) USING "rowstore"
+            1 | TABLE                                                        | SHOP                                                         | ORDERS                                                       | CREATE TABLE SHOP.ORDERS (N INTEGER, ITEM INTEGER, CONSTRAINT SHOP.ORDERS_PRIMARY1 PRIMARY KEY (N)) USING "rowstore"
+            1 | SCHEMA                                                       | NULL                                                         | NULL                                                         | SET SCHEMA 'ANN'
+            1 | VIEW                                                         | SHOP                                                         | ORDERED                                                      | CREATE VIEW SHOP.ORDERED (NAME, TIMES) AS SELECT NAME, COUNT(*) AS TIMES FROM SHOP.ORDERS JOIN SHOP.ITEMS ON ITEM = ID GROUP BY NAME
+            1 | GRANT                                                        | SHOP                                                         | ORDERED                                                      | GRANT SELECT ON TABLE SHOP.ORDERED TO BOB
+            2 | ROW                                                          | SHOP                                                         | ITEMS                                                        | INSERT INTO SHOP.ITEMS (ID, NAME) VALUES (1, 'pen')
+            2 | ROW                                                          | SHOP                                                         | ITEMS                                                        | INSERT INTO SHOP.ITEMS (ID, NAME) VALUES (2, 'ink')
+            2 | ROW                                                          | SHOP                                                         | ORDERS                                                       | INSERT INTO SHOP.ORDERS (N, ITEM) VALUES (10, 1)
+            3 | CONSTRAINT                                                   | SHOP                                                         | ORDERS_FOREIGN1                                              | ALTER TABLE SHOP.ORDERS ADD CONSTRAINT SHOP.ORDERS_FOREIGN1 FOREIGN KEY (ITEM) REFERENCES SHOP.ITEMS (ID) ON UPDATE NO ACTION ON DELETE NO ACTION
+            3 | COMMIT                                                       | NULL                                                         | NULL                                                         | COMMIT
+(11 rows)
+```
+
 ## STANDARD
 
 An extension. No part of ISO/IEC 9075 has a statement that writes a

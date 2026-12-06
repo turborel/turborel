@@ -47,6 +47,18 @@ SCRIPT DATABASE SCHEMA SHOP;
 COMMIT;
 ```
 
+```
+        PHASE | OBJECT_KIND                                                  | OBJECT_SCHEMA                                                | OBJECT_NAME                                                  | STATEMENT
+--------------+--------------------------------------------------------------+--------------------------------------------------------------+--------------------------------------------------------------+--------------------------------------------------------------
+            1 | SCHEMA                                                       | SHOP                                                         | NULL                                                         | CREATE SCHEMA SHOP
+            1 | TABLE                                                        | SHOP                                                         | ITEMS                                                        | CREATE TABLE SHOP.ITEMS (ID INTEGER, NAME CHARACTER VARYING(20) CONSTRAINT SHOP.ITEMS_NOTNULL1 NOT NULL, CONSTRAINT SHOP.ITEMS_PRIMARY1 PRIMARY KEY (ID)) USING "rowstore"
+            1 | TABLE                                                        | SHOP                                                         | ORDERS                                                       | CREATE TABLE SHOP.ORDERS (N INTEGER, ITEM INTEGER, CONSTRAINT SHOP.ORDERS_PRIMARY1 PRIMARY KEY (N)) USING "rowstore"
+            3 | CONSTRAINT                                                   | SHOP                                                         | ORDERS_FOREIGN1                                              | ALTER TABLE SHOP.ORDERS ADD CONSTRAINT SHOP.ORDERS_FOREIGN1 FOREIGN KEY (ITEM) REFERENCES SHOP.ITEMS (ID) ON UPDATE NO ACTION ON DELETE NO ACTION
+            3 | COMMIT                                                       | NULL                                                         | NULL                                                         | COMMIT
+(5 rows)
+OK
+```
+
 A statement the database kept as written, as a view's query or a
 routine's body, is written as it was, after a SET SCHEMA of the schema
 its unqualified names were resolved in. Each other is written as a
@@ -103,6 +115,20 @@ database was.
 
 ```sql
 SCRIPT DATABASE SCHEMA SHOP WITH DATA;
+```
+
+```
+        PHASE | OBJECT_KIND                                                  | OBJECT_SCHEMA                                                | OBJECT_NAME                                                  | STATEMENT
+--------------+--------------------------------------------------------------+--------------------------------------------------------------+--------------------------------------------------------------+--------------------------------------------------------------
+            1 | SCHEMA                                                       | SHOP                                                         | NULL                                                         | CREATE SCHEMA SHOP
+            1 | TABLE                                                        | SHOP                                                         | ITEMS                                                        | CREATE TABLE SHOP.ITEMS (ID INTEGER, NAME CHARACTER VARYING(20) CONSTRAINT SHOP.ITEMS_NOTNULL1 NOT NULL, CONSTRAINT SHOP.ITEMS_PRIMARY1 PRIMARY KEY (ID)) USING "rowstore"
+            1 | TABLE                                                        | SHOP                                                         | ORDERS                                                       | CREATE TABLE SHOP.ORDERS (N INTEGER, ITEM INTEGER, CONSTRAINT SHOP.ORDERS_PRIMARY1 PRIMARY KEY (N)) USING "rowstore"
+            2 | ROW                                                          | SHOP                                                         | ITEMS                                                        | INSERT INTO SHOP.ITEMS (ID, NAME) VALUES (1, 'pen')
+            2 | ROW                                                          | SHOP                                                         | ITEMS                                                        | INSERT INTO SHOP.ITEMS (ID, NAME) VALUES (2, 'ink')
+            2 | ROW                                                          | SHOP                                                         | ORDERS                                                       | INSERT INTO SHOP.ORDERS (N, ITEM) VALUES (10, 1)
+            3 | CONSTRAINT                                                   | SHOP                                                         | ORDERS_FOREIGN1                                              | ALTER TABLE SHOP.ORDERS ADD CONSTRAINT SHOP.ORDERS_FOREIGN1 FOREIGN KEY (ITEM) REFERENCES SHOP.ITEMS (ID) ON UPDATE NO ACTION ON DELETE NO ACTION
+            3 | COMMIT                                                       | NULL                                                         | NULL                                                         | COMMIT
+(8 rows)
 ```
 
 WITH DATA FILES writes, in place of each table's INSERTs, the query of
