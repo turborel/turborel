@@ -497,13 +497,7 @@ impl Event {
             Event::AcceptFailed { .. } => Level::Error,
             Event::Database { change, .. } => change.level(),
             Event::Replica { change } => change.level(),
-            Event::MemoryLimit { refused, .. } => {
-                if refused.is_some() {
-                    Level::Warning
-                } else {
-                    Level::Info
-                }
-            }
+            Event::MemoryLimit { refused, .. } => refused.as_ref().map_or(Level::Info, |_| Level::Warning),
             Event::Failed(e) => worth(e.code).unwrap_or(Level::Warning),
             Event::Thread { change, .. } => match change {
                 ThreadChange::Started | ThreadChange::Stopped => Level::Info,
