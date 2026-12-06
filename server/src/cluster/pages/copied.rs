@@ -327,6 +327,12 @@ pub(crate) fn floor_of(held: &[KeptCheckpoint], keep: u64) -> u64 {
     held.iter().filter(|k| k.taken >= since).map(|k| k.start).min().unwrap_or(0)
 }
 
+/// The checkpoints of range `range` its store keeps, as `open` holds it.
+pub(super) fn kept(open: &Open, range: u64) -> Result<Vec<KeptCheckpoint>> {
+    let versions = open.fs.versions().ok_or_else(|| super::refused("the range's file system keeps no versions"))?;
+    versions.checkpoints(&range_path(range))
+}
+
 #[cfg(test)]
 pub(crate) mod cut {
     use std::collections::BTreeMap;

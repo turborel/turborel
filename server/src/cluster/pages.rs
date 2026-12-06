@@ -56,7 +56,6 @@ use turborel::backup::{BackupTarget, DirectoryTarget};
 use turborel::db::{Database, OpenOptions, Standby};
 use turborel::diagnostics::Event;
 use turborel::disk::io::FileSystem;
-use turborel::disk::store::KeptCheckpoint;
 use turborel::error::{Code, Result, SqlError};
 use turborel::threads::JobPolicy;
 use turborel::value::{Decimal, Value};
@@ -85,6 +84,7 @@ pub(super) use cached::CACHE_BYTES;
 #[cfg(test)]
 pub(crate) use copied::cut as copy_cut;
 pub(crate) use copied::floor_of;
+use copied::kept;
 #[cfg(test)]
 pub(crate) use drops::cut as drop_cut;
 pub use drops::drops_before;
@@ -595,10 +595,4 @@ fn follow(range: &Range, open: &Open, keep: u64) -> Result<bool> {
         open.floor.store(floor, Ordering::Release);
     }
     Ok(any)
-}
-
-/// The checkpoints of range `range` its store keeps, as `open` holds it.
-fn kept(open: &Open, range: u64) -> Result<Vec<KeptCheckpoint>> {
-    let versions = open.fs.versions().ok_or_else(|| refused("the range's file system keeps no versions"))?;
-    versions.checkpoints(&range_path(range))
 }
