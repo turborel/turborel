@@ -2,8 +2,9 @@
 //! character strings: each group's best string so far, all of them in one
 //! text, with where each group's lies. A string of a batch is compared
 //! with its group's best where both lie, by the order the function's
-//! accumulator tells (`Accumulator::text_order`), and copied to the end
-//! of the text only when it wins. The string it takes the place of stays
+//! accumulator tells (`Accumulator::text_order`), and a group's best of
+//! the batch is copied to the end of the text once the batch is fed, only
+//! if it wins (RULES.md D3903). The string it takes the place of stays
 //! in the text, dead, until the dead octets pass what the column holds
 //! beside them, the live octets and the places. The live strings are then
 //! copied to a text of their own. So the column holds at most twice what
@@ -40,7 +41,21 @@ pub(in crate::exec) struct Best {
     dead: usize,
     func: AggregateRef,
     result: DataType,
+    /// The best string of each group of the batch being fed.
+    picks: Picks,
 }
+
+/// \[DESIGN\] (RULES.md D3903) Of the batch being fed, the place of each
+/// group's best string so far, `NONE` of a group given none yet, and the
+/// groups given one, in the order they were first.
+#[derive(Default)]
+struct Picks {
+    at: Vec<u32>,
+    touched: Vec<u32>,
+}
+
+/// A group given no string of the batch.
+const NONE: u32 = u32::MAX;
 
 /// The character strings of `column`, if it is a vector of them.
 fn texts_of(column: &Column) -> Option<&Texts> {
@@ -66,13 +81,14 @@ impl Best {
     /// and result of `agg`.
     fn new(order: TextOrder, agg: &AggCall) -> Best {
         let (text, spans, held) = (String::new(), Vec::new(), Vec::new());
-        Best { order, text, spans, held, dead: 0, func: agg.func.clone(), result: agg.result.clone() }
+        Best { order, text, spans, held, dead: 0, func: agg.func.clone(), result: agg.result.clone(), picks: Picks::default() }
     }
 
     /// A column of no group, of its order and set function.
     fn emptied(&self) -> Best {
         let (text, spans, held) = (String::new(), Vec::new(), Vec::new());
-        Best { order: self.order, text, spans, held, dead: 0, func: self.func.clone(), result: self.result.clone() }
+        let picks = Picks::default();
+        Best { order: self.order, text, spans, held, dead: 0, func: self.func.clone(), result: self.result.clone(), picks }
     }
 
     /// How many groups.
@@ -106,6 +122,12 @@ impl Best {
         if self.get(g).is_some_and(|best| !self.order.better(candidate, best)) {
             return;
         }
+        self.put(g, candidate);
+    }
+
+    /// Gives group `g` the string `candidate`, copied to the text's end,
+    /// the string it takes the place of left dead.
+    fn put(&mut self, g: usize, candidate: &str) {
         let (Some(span), Some(held)) = (self.spans.get_mut(g), self.held.get_mut(g)) else { return };
         self.dead = self.dead.saturating_add(span.1.saturating_sub(span.0));
         let from = self.text.len();
@@ -155,13 +177,15 @@ impl Best {
                 self.feed_coded((texts, coded), (places, &pending.groups), runner);
                 return true;
             }
+            let get = |at: u32| texts.get(index(at));
             let mut any = false;
             for (&at, &g) in places.iter().zip(&pending.groups) {
-                match texts.get(index(at)) {
-                    Some(candidate) => self.take(index(g), candidate),
+                match get(at) {
+                    Some(candidate) => self.offer((g, at), candidate, get),
                     None => any = true,
                 }
             }
+            self.settle(get);
             eliminated(any, runner);
             return true;
         }
@@ -186,6 +210,7 @@ impl Best {
     /// string read or compared. Most rows of a run of shared entries
     /// read an entry an earlier row of their group read.
     fn feed_coded(&mut self, (texts, coded): (&Texts, &Coded), (places, groups): (&[u32], &[u32]), runner: &Runner) {
+        let get = |code: u32| coded.entries.get(index(code));
         let mut last = vec![u32::MAX; coded.entries.len()];
         let mut any = false;
         for (&at, &g) in places.iter().zip(groups) {
@@ -200,11 +225,12 @@ impl Best {
                 }
                 *seen = g;
             }
-            match coded.entries.get(index(code)) {
-                Some(candidate) => self.take(index(g), candidate),
+            match get(code) {
+                Some(candidate) => self.offer((g, code), candidate, get),
                 None => any = true,
             }
         }
+        self.settle(get);
         eliminated(any, runner);
     }
 
@@ -217,16 +243,54 @@ impl Best {
         if !places.iter().all(|&at| fits(value(index(at)))) {
             return false;
         }
+        let get = |at: u32| if let Value::Char(candidate) = value(index(at)) { Some(&**candidate) } else { None };
         let mut any = false;
         for (&at, &g) in places.iter().zip(groups) {
-            if let Value::Char(candidate) = value(index(at)) {
-                self.take(index(g), candidate);
-            } else {
-                any = true;
+            match get(at) {
+                Some(candidate) => self.offer((g, at), candidate, get),
+                None => any = true,
             }
         }
+        self.settle(get);
         eliminated(any, runner);
         true
+    }
+
+    /// \[DESIGN\] (RULES.md D3903) Offers group `g` the string
+    /// `candidate` at `at` of the batch being fed, where `get` finds the
+    /// batch's strings. It is the group's pick of the batch if it betters
+    /// the group's pick so far, or of none, its best before the batch.
+    /// Nothing is copied till the batch is fed (`settle`).
+    fn offer<'b>(&mut self, (g, at): (u32, u32), candidate: &str, get: impl Fn(u32) -> Option<&'b str>) {
+        let n = index(g);
+        if self.picks.at.len() <= n {
+            self.picks.at.resize(self.spans.len().max(n.saturating_add(1)), NONE);
+        }
+        let Some(&picked) = self.picks.at.get(n) else { return };
+        let best = if picked == NONE { self.get(n) } else { get(picked) };
+        if best.is_some_and(|best| !self.order.better(candidate, best)) {
+            return;
+        }
+        if picked == NONE {
+            self.picks.touched.push(g);
+        }
+        if let Some(slot) = self.picks.at.get_mut(n) {
+            *slot = at;
+        }
+    }
+
+    /// \[DESIGN\] (RULES.md D3903) Gives each group picked a string of
+    /// the batch fed, where `get` finds it, copied once a group a batch.
+    fn settle<'b>(&mut self, get: impl Fn(u32) -> Option<&'b str>) {
+        let mut touched = std::mem::take(&mut self.picks.touched);
+        for &g in &touched {
+            let at = self.picks.at.get_mut(index(g)).map_or(NONE, |slot| std::mem::replace(slot, NONE));
+            if let Some(candidate) = get(at) {
+                self.put(index(g), candidate);
+            }
+        }
+        touched.clear();
+        self.picks.touched = touched;
     }
 
     /// Merges group `i`'s of `other` into group `g`'s, if both are of one
@@ -308,7 +372,8 @@ impl Best {
     /// The bytes it holds.
     pub(super) fn bytes(&self) -> usize {
         let places = self.spans.capacity().saturating_mul(size_of::<(usize, usize)>());
-        self.text.capacity().saturating_add(places).saturating_add(self.held.capacity())
+        let picks = self.picks.at.capacity().saturating_add(self.picks.touched.capacity()).saturating_mul(size_of::<u32>());
+        self.text.capacity().saturating_add(places).saturating_add(self.held.capacity()).saturating_add(picks)
     }
 
     /// \[DESIGN\] (RULES.md D1110) The states of the groups at `order`, in

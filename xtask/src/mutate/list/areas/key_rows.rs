@@ -1,11 +1,11 @@
 //! The mutations of a table's keys as rows of words and of texts coded by
-//! symbols decoded once a run (RULES.md R-TEST-9, D3900, D3902) cover a
+//! symbols decoded once a run (RULES.md R-TEST-9, D3900 to D3903) cover a
 //! text's octets past the twelve its words hold, compared a row at once and
 //! a lane at a time and against a batch's text, a lane's words kept as the
 //! rows are laid out again, and a run's codes met before found, kept only of
-//! one table, and found again once their slots grow. Turning a run's lookups
-//! off when few rows repeat changes no result, so no mutation of it fails a
-//! test.
+//! one table, and found again once their slots grow, and a batch's best
+//! string of a group copied once (D3903). Turning a run's lookups off when
+//! few rows repeat changes no result, so no mutation of it fails a test.
 
 use super::super::{Mutation, Package};
 
@@ -25,7 +25,7 @@ const LAID: &str = "exec::table::keys::tests::rows_are_laid_out_again_as_lanes_t
 const ONCE: &str = "engine::columns::texts::tests::texts_coded_by_symbols_are_decoded_once_a_run";
 
 /// Mechanisms whose removal must fail the key rows' requirements.
-pub const KEY_ROWS: [Mutation; 7] = [
+pub const KEY_ROWS: [Mutation; 9] = [
     Mutation {
         name: "key-rows-long-text-by-words",
         package: Package::Core,
@@ -95,5 +95,25 @@ pub const KEY_ROWS: [Mutation; 7] = [
         replacement: "",
         integration: &[],
         unit: &[ONCE],
+    },
+    Mutation {
+        name: "best-pick-not-compared",
+        package: Package::Core,
+        breaks: "a group's pick of a batch is the last string it was offered, not the best (RULES.md D3903)",
+        file: "src/exec/table/states/typed/best.rs",
+        original: "if best.is_some_and(|best| !self.order.better(candidate, best)) {",
+        replacement: "if best.is_some_and(|_| false) {",
+        integration: &[],
+        unit: &["exec::table::states::typed::best::tests::a_batch_gives_a_group_its_best_string_copied_once"],
+    },
+    Mutation {
+        name: "best-pick-copied-each-time",
+        package: Package::Core,
+        breaks: "a group's string is copied each time a row of the batch betters it, not once a batch (RULES.md D3903)",
+        file: "src/exec/table/states/typed/best.rs",
+        original: "        if let Some(slot) = self.picks.at.get_mut(n) {\n            *slot = at;\n        }",
+        replacement: "        if let Some(slot) = self.picks.at.get_mut(n) {\n            *slot = at;\n        }\n        self.put(n, candidate);",
+        integration: &[],
+        unit: &["exec::table::states::typed::best::tests::a_batch_gives_a_group_its_best_string_copied_once"],
     },
 ];

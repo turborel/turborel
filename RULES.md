@@ -1554,7 +1554,9 @@ as the core of its verification approach (§8).
 | D3880 | STATUS is asked of any range, whatever ranges the asker's certificate binds, and by a log node too, so any node of a CLOSED cluster sends a client on to a range's writer |
 | D3881 | A page node's certificate is taken for CLAIM, APPEND and SYNC only as its seed's, a claim of a range no writer has claimed and appends under the claim it took |
 | D3900 | A table's grouping keys are rows of words, a text's length and first twelve octets among them, compared and moved a row at once |
+| D3901 | A merge asks for no lines ahead of its probes, as group prefetching was tried and cost more than it saved |
 | D3902 | A run's texts coded by one table of symbols are decoded once for each distinct code string |
+| D3903 | A column of best strings copies a group's best of a batch once, after the batch is fed |
 | D3920 | A page node's ranges share its STORAGE.CACHE_BYTES for their store caches, and every cluster node's store cache is reserved of its memory budget |
 | D3921 | Each link holds REPLICATION.LINK_BYTES of frames waiting, by default what a gigabit link drains between two heartbeats, and the inbox and a part's link follow it |
 | D3922 | A node catching up on a range's log asks for CLUSTER.REQUEST_BYTES of records in one request, its default chosen by the catch-up benchmark |
@@ -28067,7 +28069,8 @@ character strings keep a column too (`Typed::Best`,
 `exec/table/states/typed/best.rs`). It holds every group's best string
 in one text, and where each group's lies in it. A row's string is
 compared with its group's best where both lie, by the order of
-`TextOrder`, and copied to the end of the text only when it wins. An
+`TextOrder`, and the best of a batch is copied to the end of the text
+only when it wins, once a batch (D3903). An
 accumulator a group on the heap would hold a value of the group's best
 string. Every batch's rows would be sorted by group to hand each
 accumulator its rows, and run in parallel every group of every morsel
@@ -30670,6 +30673,33 @@ from the lane, were measured first. A grouping by a long text, as by a
 URL, then read the row, the span and the text, a line more than the
 lanes read, and ran a quarter slower than they did.
 
+#### D3901. A merge asks for no lines ahead of its probes, as group prefetching was tried and cost more than it saved
+
+A merge probes each key's slots (D1275) and compares the key of the
+group a slot names, and of a table past the caches both may miss. Group
+prefetching (Chen, Ailamaki, Gibbons and Mowry, "Improving Hash Join
+Performance through Prefetching", ICDE 2004) asks for the lines of a
+stage of the probes of a group of keys at once, so their misses overlap.
+It was built twice and measured on the analytic benchmark's groupings,
+and neither form is kept.
+
+The first read the slot and the first word of the row sixteen keys
+ahead with loads kept by `black_box`, as the core has no `unsafe` for a
+prefetch instruction. A load must complete before it retires, so a load
+of a cold slot that far ahead filled the core's window and stalled the
+probes it was to serve. The merge of a grouping by two integer columns
+that are nearly all distinct took twice its cycles.
+
+The second asked with the processor's prefetch instruction, a kernel of
+the vector crate (D354), in stages pipelined over groups of sixteen
+keys, the slots of the group two on and the rows named by the slots of
+the next. Each stage was one call of the kernels. Every grouping query
+measured ran slower, by 2 to 14 percent, and the grouping of most
+groups by 10, the cycles of its merge up by about a third and no other
+work's saved. The core's own prefetchers and the probes' independent loads
+already overlap the misses a group of keys would, so the asks were work
+on top of them.
+
 #### D3902. A run's texts coded by one table of symbols are decoded once for each distinct code string
 
 A scan that gives a column of texts coded by symbols (D31, D1342) to a
@@ -30709,6 +30739,25 @@ what decoding the same rows cost, so below about one row found in two
 the lookups cost more than they save. Judged once, at the first rows of
 a table, the share of rows that repeat there decided for the rest,
 whose share was lower.
+
+#### D3903. A column of best strings copies a group's best of a batch once, after the batch is fed
+
+A column of MAX or MIN of character strings (D1290) copied a string to
+the end of its text each time a row bettered its group's best. Of a
+batch whose rows better a group's string one after another, as rows in
+no order of the key do about the logarithm of their count times, each
+was copied, the text grew and was moved on growth, and the copies died
+at once. So of a batch the column keeps each group's pick, the place of
+its best string of the batch so far (`Best::offer`), compared with the
+pick or, of a group not yet picked, with the group's best before the
+batch. The batch's strings stay where the batch holds them. Once the
+batch is fed the pick of each group picked is copied, once
+(`Best::settle`). Its places are one word a group, kept from batch to
+batch, and the groups picked are listed so only theirs are cleared. The
+rows are offered in the batch's order, so of two strings that compare
+equal the one met first is kept, as before. A state is so written once
+a vector, as vectorized execution writes its aggregates' states (Boncz,
+Zukowski and Nes, CIDR 2005).
 
 #### D1413. A following database opens through the records its group knows committed, and a session of a service ended is a connection lost
 
