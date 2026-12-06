@@ -42,7 +42,7 @@ fn objects(db: &Database) {
             "CREATE DOMAIN S.D AS INTEGER",
             "CREATE SEQUENCE S.Q",
             "CREATE TYPE S.MONEY AS DECIMAL(9, 2) FINAL",
-            "CREATE FUNCTION S.F (X INTEGER) RETURNS INTEGER RETURN X + 1",
+            "CREATE FUNCTION S.F (X INTEGER) RETURNS INTEGER CONTAINS SQL RETURN X + 1",
         ],
     );
 }
