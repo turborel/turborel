@@ -1482,6 +1482,7 @@ as the core of its verification approach (§8).
 | D3823 | A database whose log failed closes with no checkpoint, as a crash leaves it, and gives its directory's lock up; the server closes so any database it cannot close cleanly |
 | D3824 | Each service of a database opens its files through a view of its own, which makes none of the database's own files once the service has ended or its changes stopped |
 | D3860 | A transaction's stop and its end for row waiters are held in one registry, and its stop is let go as it ends |
+| D3861 | A statement's time zone displacement is parsed once as SESSION.TIME_ZONE is set, and a session keeps the database's with the snapshot it read it of |
 
 ### The project
 
@@ -44925,6 +44926,19 @@ stop (`txn/service/tests.rs`).
 
 #### D3860. A transaction's stop and its end for row waiters are held in one registry, and its stop is let go as it ends
 
+Harizopoulos, Abadi, Madden and Stonebraker measured where an OLTP
+engine's instructions go once its data fits in memory (*OLTP Through the
+Looking Glass, and What We Found There*, SIGMOD 2008). Useful work was a
+small part. Most went to the bookkeeping each transaction does, its
+latches, its locks, its log and its transaction manager, each a share of
+its own, and only cutting them one by one moved the whole. Johnson,
+Pandis, Hardavellas, Ailamaki and Falsafi found the structures every
+transaction enters as it begins and ends among those that limit a
+storage manager on many cores, and cut each to as few critical sections
+as it needs (EDBT 2009, on a storage manager scaled to many cores).
+This decision applies both to the transaction
+manager's registries.
+
 Each transaction entered two registries of the database as it began,
 each a map in shards by its id under a lock of its own. One held what
 cancels its statements (`Stops`), for a plan's scans, a memory limit's
@@ -44946,6 +44960,45 @@ alone on its cache lines (D782). A unit test ends a transaction still
 held and sees its stop no longer found and its session's activity name
 no transaction, while another still open is found
 (`txn/stop.rs`).
+
+#### D3861. A statement's time zone displacement is parsed once as SESSION.TIME_ZONE is set, and a session keeps the database's with the snapshot it read it of
+
+Each statement is bound with an instant and a time zone displacement
+as it begins [ISO/IEC 9075:1992 §6.8 GR3, §4.5.1]. The displacement is
+SESSION.TIME_ZONE's, the session's own if it set one, else the
+database's. Each statement found the setting, the session's own values
+looked through and then the database's, and parsed the value's text,
+showing it UTF-8 first. That repeated, for each statement, work whose
+answer changes only when the setting does. Harizopoulos et al. found
+such per-transaction overhead, spread thin over many places, to be most
+of an OLTP engine's instructions (D3860). Diaconu et al. took what each
+execution decided again out of it and did it once, as a procedure was
+compiled, so only the work that changes is left to each run (SIGMOD
+2013, on a memory-optimized OLTP engine).
+
+Now the displacement is parsed where its value is set. A session's own
+values hold its displacement, parsed as SET SESSION.TIME_ZONE or SET TIME
+ZONE sets it, and taken away with it (`Own::zone`, `settings/zone.rs`).
+The database's is parsed by a session the first time it reads it of a
+snapshot of the definitions, and the session keeps it with that
+snapshot (`Moment`, `db/clock.rs`). A snapshot never changes once
+published, and a change of the setting publishes a new one, so the
+displacement kept holds for as long as the snapshot is the one a
+statement runs on. The snapshot is held weakly. So it is let go as ever,
+and no other takes its place in memory while it is held, so the
+comparison by its place cannot mistake another for it. A value accepted
+is always one displacement written in ASCII, and it is read as octets,
+not shown to be UTF-8 again. A statement of no session reads the
+database's as before.
+
+A SET of a session's own setting that is refused now leaves the value
+set before. It took that value away and then failed, though a statement
+that fails has no effect [ISO/IEC 9075-2:2023 §4.41.5], and the
+displacement parsed with it would have gone stale. An integration test
+binds statements to the database's displacement, read and kept, to a new
+one once the database's changed, to the session's own, to that one still
+after a value refused, and to the database's again after SET TIME ZONE
+LOCAL (`test/integration/statement_path.rs`).
 
 ## 2. Project layout
 

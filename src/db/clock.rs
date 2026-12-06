@@ -3,14 +3,14 @@
 //! (`clock.rs`), and the instant and displacement a statement is bound
 //! with.
 
-use std::sync::Arc;
+use std::cell::{Cell, RefCell};
+use std::sync::{Arc, Weak};
 
 use super::{Database, State};
 use crate::clock::Clock;
 use crate::error::Result;
-use crate::settings::{Own, SESSION_TIME_ZONE};
-use crate::value::Value;
-use crate::value::datetime::{Now, displacement_of, utc_of_unix};
+use crate::settings::Own;
+use crate::value::datetime::{Now, utc_of_unix};
 
 impl Database {
     /// \[DESIGN\] Sets the clock CURRENT_DATE, CURRENT_TIME and
@@ -42,15 +42,51 @@ impl Database {
 impl State {
     /// [ISO/IEC 9075:1992 §6.8 GR3, §4.5.1] What a statement begun now,
     /// under the settings `own` sets, is bound with. That is the clock's
-    /// instant, and the time zone displacement SESSION.TIME_ZONE gives.
-    /// Every statement asks, so its octets are read as they are, a
-    /// displacement being ASCII, not shown to be UTF-8 first.
+    /// instant, and the time zone displacement SESSION.TIME_ZONE gives, as
+    /// it was parsed when set (`settings/zone.rs`, RULES.md D3861).
     pub(crate) fn now(&self, own: &Own) -> Now {
-        let zone = if let Value::Char(s) = self.settings.effective(SESSION_TIME_ZONE, own).0 {
-            displacement_of(s.as_bytes()).unwrap_or(0)
-        } else {
-            0
-        };
-        Now { utc: utc_of_unix(self.clock.now()), zone }
+        Now { utc: utc_of_unix(self.clock.now()), zone: own.zone().unwrap_or_else(|| self.settings.zone()) }
+    }
+}
+
+/// \[DESIGN\] [ISO/IEC 9075:1992 §6.8 GR3, §4.5.1] What a session's
+/// statement is bound with, and the database's time zone displacement as
+/// the session last read it, with the snapshot it read it of (RULES.md
+/// D3861). A snapshot's definitions never change once published, so the
+/// displacement holds while the snapshot is the one a statement runs on.
+/// The snapshot is held weakly, so it is let go as ever, and its place is
+/// not taken by another while it is held.
+#[derive(Default)]
+pub(super) struct Moment {
+    /// The instant of the statement running and its displacement.
+    now: Cell<Now>,
+    /// The database's displacement, and the snapshot it was read of.
+    kept: RefCell<Option<(Weak<State>, i16)>>,
+}
+
+impl Moment {
+    /// What the statement running is bound with.
+    pub(super) fn get(&self) -> Now {
+        self.now.get()
+    }
+
+    /// A statement begins on `st`, under the settings `own` sets.
+    pub(super) fn begin(&self, st: &Arc<State>, own: &Own) {
+        let zone = own.zone().unwrap_or_else(|| self.database_zone(st));
+        self.now.set(Now { utc: utc_of_unix(st.clock.now()), zone });
+    }
+
+    /// The database's displacement in `st`, read again only of a snapshot
+    /// other than the one it was last read of.
+    fn database_zone(&self, st: &Arc<State>) -> i16 {
+        let mut kept = self.kept.borrow_mut();
+        if let Some((of, zone)) = kept.as_ref()
+            && std::ptr::eq(of.as_ptr(), Arc::as_ptr(st))
+        {
+            return *zone;
+        }
+        let zone = st.settings.zone();
+        *kept = Some((Arc::downgrade(st), zone));
+        zone
     }
 }

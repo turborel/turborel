@@ -1,5 +1,5 @@
 //! What each statement does about its transaction, made lighter (RULES.md
-//! D3710 to D3714). A prepared query run in a transaction of its own,
+//! D3710 to D3714, D3860, D3861). A prepared query run in a transaction of its own,
 //! as a server runs a statement that ends its transaction, still keeps
 //! what each isolation level promises [ISO/IEC 9075:1992 §4.28, §14.1
 //! GR5]. Each such statement reads every commit before it and no change
@@ -8,7 +8,8 @@
 //! still refuses a writer whose reads a commit changed, with read-only
 //! statements between, so the read-only anomaly cannot be seen. Each
 //! transaction is new, though a session makes it in the object of its
-//! last, and ends whole, its constraint modes with it.
+//! last, and ends whole, its constraint modes with it. Each statement is
+//! bound with the time zone set as it begins, parsed once as it was set.
 
 use turborel::db::{Database, Prepared, Session};
 use turborel::error::Code;
@@ -219,4 +220,31 @@ fn constraint_modes_end_with_the_commit_of_their_transaction_14_2() {
     assert_eq!(s.run("INSERT INTO P VALUES (3, -3)").map(drop).map_err(|e| e.code), Err(Code::Constraint), "checked at once again");
     s.rollback().unwrap();
     assert_eq!(rows(&s, "SELECT K FROM P ORDER BY K"), Ok(vec!["1".to_owned(), "2".to_owned()]));
+}
+
+/// Verifies: [DESIGN] RULES.md D3861 [ISO/IEC 9075:1992 §6.8 GR3,
+/// §4.5.1]. Each statement is bound with the displacement SESSION.TIME_ZONE
+/// gives as it begins, the session's own while it sets one and the
+/// database's otherwise, though the session keeps the database's it read
+/// while its snapshot is the same. A value refused leaves the one set
+/// before [ISO/IEC 9075-2:2023 §4.41.5].
+#[test]
+fn each_statement_is_bound_with_the_time_zone_set_as_it_begins_6_8() {
+    let db = database();
+    let s = db.session("A");
+    let hour = |s: &Session| {
+        let read = rows(s, "SELECT EXTRACT(TIMEZONE_HOUR FROM CURRENT_TIMESTAMP) FROM T WHERE K = 1").unwrap();
+        s.commit().unwrap();
+        read
+    };
+    db.set_setting("SESSION.TIME_ZONE", &Value::Char("+02:00".into())).unwrap();
+    assert_eq!((hour(&s), hour(&s)), (vec!["2".to_owned()], vec!["2".to_owned()]), "the database's, read and kept");
+    db.set_setting("SESSION.TIME_ZONE", &Value::Char("-03:00".into())).unwrap();
+    assert_eq!(hour(&s), ["-3"], "the database's changed in a new snapshot");
+    s.run("SET SESSION.TIME_ZONE = '+05:00'").unwrap();
+    assert_eq!(hour(&s), ["5"], "its own");
+    assert!(s.run("SET SESSION.TIME_ZONE = '+25:00'").is_err());
+    assert_eq!(hour(&s), ["5"], "a value refused leaves the one set before");
+    s.run("SET TIME ZONE LOCAL").unwrap();
+    assert_eq!(hour(&s), ["-3"], "the database's again");
 }

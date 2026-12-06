@@ -6,7 +6,10 @@
 //! unindexed, the coordinator's hold not seen by a call, commits counted
 //! as rollbacks, a transaction made in a retired one left retired or with
 //! its last one's undo, a transaction's end never made for its waiters,
-//! and constraint modes kept past their transaction.
+//! constraint modes kept past their transaction, a transaction's session
+//! told it open past its end (D3860), and a time zone kept past a new
+//! snapshot, a session's own never parsed, or a refused value taking the
+//! one before away (D3861).
 
 use super::super::{Mutation, Package};
 
@@ -22,8 +25,11 @@ const NEW_EACH: &str = "statement_path::each_statement_alone_is_a_new_transactio
 /// The test of a transaction's rollback after one that ended.
 const OWN_UNDO: &str = "statement_path::a_transaction_after_one_ended_undoes_only_its_own_changes_8_9";
 
+/// The test of each statement's time zone.
+const ZONE: &str = "statement_path::each_statement_is_bound_with_the_time_zone_set_as_it_begins_6_8";
+
 /// The mutations of the statement's lifecycle, in the order they run.
-pub const STATEMENT_PATH: [Mutation; 10] = [
+pub const STATEMENT_PATH: [Mutation; 14] = [
     Mutation {
         name: "temporaries-kept-stale",
         package: Package::Core,
@@ -109,8 +115,8 @@ pub const STATEMENT_PATH: [Mutation; 10] = [
         package: Package::Core,
         breaks: "a waiter finds no end of an open writer it waits for, as though the writer had ended",
         file: "src/txn/row_waits.rs",
-        original: "ends.get_mut(&tx).map(|end| Arc::clone(end.get_or_insert_with(Arc::default)))",
-        replacement: "ends.get_mut(&tx).and_then(|end| end.clone())",
+        original: "ends.get_mut(&tx).map(|open| Arc::clone(open.end.get_or_insert_with(Arc::default)))",
+        replacement: "ends.get_mut(&tx).and_then(|open| open.end.clone())",
         integration: &[],
         unit: &["txn::row_waits::tests::a_rows_waiters_are_handed_to_its_next_writer"],
     },
@@ -122,6 +128,46 @@ pub const STATEMENT_PATH: [Mutation; 10] = [
         original: "        self.all.is_none() && self.named.is_empty() && self.nothing_waits()",
         replacement: "        true",
         integration: &["statement_path::constraint_modes_end_with_the_commit_of_their_transaction_14_2"],
+        unit: &[],
+    },
+    Mutation {
+        name: "ended-transaction-still-told",
+        package: Package::Core,
+        breaks: "a transaction's session goes on naming it open after it ended, as its stop leaves the registry and its activity is never told",
+        file: "src/txn/row_waits.rs",
+        original: "            stop.activity().ended_transaction(tx);",
+        replacement: "            drop(stop);",
+        integration: &[],
+        unit: &["txn::stop::tests::a_transactions_stop_is_let_go_as_it_ends"],
+    },
+    Mutation {
+        name: "zone-kept-past-snapshot",
+        package: Package::Core,
+        breaks: "a statement is bound with the database's time zone of a snapshot before, after SESSION.TIME_ZONE changed [ISO/IEC 9075:1992 §6.8 GR3]",
+        file: "src/db/clock.rs",
+        original: "            && std::ptr::eq(of.as_ptr(), Arc::as_ptr(st))",
+        replacement: "            && !of.as_ptr().is_null()",
+        integration: &[ZONE],
+        unit: &[],
+    },
+    Mutation {
+        name: "own-zone-unparsed",
+        package: Package::Core,
+        breaks: "a session's own SESSION.TIME_ZONE is never parsed, so its statements are bound with the database's displacement [ISO/IEC 9075:1992 §4.5.1]",
+        file: "src/settings/zone.rs",
+        original: "        if key == SESSION_TIME_ZONE {",
+        replacement: "        if key != SESSION_TIME_ZONE {",
+        integration: &[ZONE],
+        unit: &[],
+    },
+    Mutation {
+        name: "refused-setting-drops-own",
+        package: Package::Core,
+        breaks: "a SET of a session's own setting that is refused takes the value set before away [ISO/IEC 9075-2:2023 §4.41.5]",
+        file: "src/settings.rs",
+        original: "        let set = value.map(|v| accepted(&definition.name, &definition.kind, v)).transpose()?;\n        self.0.retain(|(k, _)| *k != key);\n",
+        replacement: "        self.0.retain(|(k, _)| *k != key);\n        self.zone_set(key);\n        let set = value.map(|v| accepted(&definition.name, &definition.kind, v)).transpose()?;\n",
+        integration: &[ZONE],
         unit: &[],
     },
 ];
