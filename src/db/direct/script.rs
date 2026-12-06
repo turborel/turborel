@@ -443,7 +443,9 @@ fn emitted(cx: &Cx<'_>, items: Vec<Item>, loads: Vec<Load>, tx: &Txn) -> Result<
 fn sequenced(cx: &Cx<'_>, items: Vec<Item>, acting: &mut Acting) -> Vec<Row> {
     let mut rows = Vec::with_capacity(items.len());
     let mut names: Option<String> = None;
+    let mut phase = Phase::Before;
     for item in items {
+        phase = item.phase;
         rows.extend(switched(cx, item.phase, acting, &item.acting));
         if let Some(wanted) = item.names.as_ref().filter(|n| names.as_ref() != Some(*n)) {
             rows.push(row_of(item.phase, DEFAULT_SCHEMA, None, format!("SET SCHEMA {}", literal(&ident(wanted)))));
@@ -451,6 +453,10 @@ fn sequenced(cx: &Cx<'_>, items: Vec<Item>, acting: &mut Acting) -> Vec<Row> {
         }
         rows.push(row_of(item.phase, item.kind, item.object.as_ref(), item.sql));
         *acting = item.acting;
+    }
+    // The default schema the script began with, its owner's, again.
+    if names.is_some() {
+        rows.push(row_of(phase, DEFAULT_SCHEMA, None, format!("SET SCHEMA {}", literal(&ident(cx.owner)))));
     }
     rows
 }
