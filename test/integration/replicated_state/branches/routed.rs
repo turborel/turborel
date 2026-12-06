@@ -192,8 +192,10 @@ fn a_statement_reads_and_changes_the_rows_of_every_range() {
 
 /// Verifies: [EXTENSION] RULES.md D3773. A transaction of a spanning
 /// database that opened no branch commits as any transaction does. It
-/// sends nothing, its row is committed on its own range, and its log
-/// holds no prepare record, as it has no branch to agree with.
+/// sends nothing, its log holds no prepare record, as it has no branch
+/// to agree with, and its row is committed on its own range. The read of
+/// the whole table after reaches every range, and its session's commit as
+/// it ends prepares, so the log is read before it.
 #[test]
 fn a_transaction_of_its_own_range_alone_commits_with_no_prepare() {
     let log = Arc::new(MemoryLog::new());
@@ -204,7 +206,6 @@ fn a_transaction_of_its_own_range_alone_commits_with_no_prepare() {
     assert_eq!(rows(&s, "SELECT V FROM T WHERE K = 50").unwrap(), strings(&["1"]));
     s.commit().unwrap();
     assert_eq!(ranges.messages(), before);
-    assert_eq!(rows(&dbs[0].session("APP"), "SELECT K, V FROM T").unwrap(), strings(&["50,1"]));
     let types = TypeRegistry::default();
     let prepared = log
         .read_from(Lsn(0))
@@ -212,4 +213,5 @@ fn a_transaction_of_its_own_range_alone_commits_with_no_prepare() {
         .filter(|record| matches!(record.change, Logged::Prepared { .. }))
         .count();
     assert_eq!(prepared, 0);
+    assert_eq!(rows(&dbs[0].session("APP"), "SELECT K, V FROM T").unwrap(), strings(&["50,1"]));
 }
