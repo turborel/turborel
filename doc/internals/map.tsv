@@ -526,7 +526,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D30	e85a3ab45c33729a	D30 and D590 now say each granule is held once in a block of its own, which a capture goes over; the chapter tells only that writes go to a side file and pages are captured copy on write, so it stays true
 08-log	decision	D3022	eafd229beca5b2ec	
 08-log	decision	D31	fa52b9a1fb8dadfe	
-08-log	decision	D3306	e58ae88c61937256	
+08-log	decision	D3306	3409164651fcc26c	
 08-log	decision	D3401	41cfcfad777a8ab1	
 08-log	decision	D3410	7909964b1ddb7894	
 08-log	decision	D3412	6d27eed18c939e18	
@@ -916,7 +916,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3303	6ba84c356e3da1ae	
 12-replication	decision	D3304	9480215bfdde8802	
 12-replication	decision	D3305	55b42a67dd141560	
-12-replication	decision	D3306	e58ae88c61937256	
+12-replication	decision	D3306	3409164651fcc26c	
 12-replication	decision	D3307	6c3502fc01ddb159	
 12-replication	decision	D3308	1d8a70f4aef071d2	
 12-replication	decision	D3330	56c57461f31f5b36	
