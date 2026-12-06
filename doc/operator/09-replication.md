@@ -345,6 +345,14 @@ its true lag, and of one that falls behind it grows. Both are 0 of a
 member that lacks nothing and of the primary itself. On any other node,
 and of a consensus plug-in that does not tell them, they are null.
 
+Every node shows on its own row where it stands. APPLIED_LSN is the
+position of the group's log its database applied, the end of the log on
+the primary, and COMMITTED_LSN the position it knows the log committed
+through. Read
+on each node, they tell how far each has come, a backup as the primary.
+The rows of the other members show them null, as a node knows another's
+position only as the lag the primary measures.
+
 It is the owner's to read, and a holder's of REPLICATION_ADMIN. A commit
 on the primary returns once a majority holds the change, so while fewer
 nodes are up, commits wait.
@@ -954,6 +962,32 @@ node catch up. A transfer of a plug-in is counted and waits the same
 way.
 Whatever a killed node left in
 `transfer/` is removed as it starts.
+
+A node installs a transfer only once every file it fetched holds its
+whole length, and only then replaces its own files. A transfer that is
+not whole is let go and fetched again after forty ticks. A view change
+during an install begins no other fetch until the install ends. A node
+stopped part way through an install, by a crash or a failure, keeps a
+file named `remade` in its directory. As it starts again, or as its
+replica starts again in place, it makes its database anew there,
+holding nothing, and fetches the state again.
+
+A node never makes its database anew over its log otherwise. A
+directory that holds the log in `log/` but no `catalog.0` or
+`catalog.1`, as when they were removed by hand, is refused with SQLCODE
+-910, as the node starts and as its database is opened again in place,
+so the node stops rather than serve or hand out an empty database. Its
+files are then restored from a backup, or its directory removed so it
+joins again as a new member does. A node also never serves the state of
+a database that holds less than its log let go, as a node installing it
+could take nothing after it.
+
+Each refusal is told as a `state_refused` event, a warning, with the
+member asked or asking and why. The reason begins `behind` on the node
+asked, which tells where its state's records end and where its log
+begins, once until they change. It begins `not whole` on the node
+fetching, which tells what it found and fetches again after forty
+ticks.
 
 ## Seeding a new member
 

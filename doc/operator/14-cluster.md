@@ -77,8 +77,10 @@ A log or page node takes a request of a range only if the certificate
 of the node asking and its own both bind it. So a compute node issued
 for range 1 cannot claim, write or read range 2, and a page node issued
 for ranges 1 and 2 keeps no other. A request refused so fails with
-SQLSTATE 28T02, saying whether the asker's certificate or the node's
-own does not bind the range. A page or compute node whose own
+SQLSTATE 28T02 and SQLCODE -104, saying whether the asker's certificate
+or the node's own does not bind the range. A statement of a compute
+node's client refused so fails alone, and its session and connection go
+on. A page or compute node whose own
 certificate does not bind each range of its CLUSTER.RANGES refuses to
 start with the same SQLSTATE, naming the range. A name of the scheme
 that is no range number binds to nothing, so a mistake in a

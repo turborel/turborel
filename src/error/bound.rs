@@ -10,6 +10,6 @@ use super::SqlState;
 impl SqlState {
     /// \[EXTENSION\] A node of a cluster asked of a range its certificate,
     /// or the certificate of the node it asked, does not bind (SQLCODE
-    /// -919, RULES.md D3590).
+    /// -104, RULES.md D3590, D3720).
     pub const RANGE_NOT_BOUND: SqlState = SqlState::of_bytes(*b"28T02");
 }
