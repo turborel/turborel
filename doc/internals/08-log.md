@@ -537,8 +537,8 @@ an end record lets it go, and is not synced, since one lost leaves the
 decision kept and a branch asking again is answered as before. An
 anchor's branch the log leaves prepared and undecided is not kept
 again, as its coordinator is gone, and a branch asking of it is told it
-rolled back: the anchor commits nothing it keeps no record of, the
-presumed abort of two-phase commit (D3777).
+rolled back. The anchor commits nothing it keeps no record of, which is
+the presumed abort of two-phase commit (D3777).
 
 ## 8.10 Torn tails and damage
 

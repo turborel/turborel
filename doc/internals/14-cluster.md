@@ -502,8 +502,8 @@ branch and then the transaction itself as a branch of its anchor range,
 and commits each at the greatest prepare time, the anchor's first
 (`txn/spanned/commit.rs`). The anchor's commit record is the decision,
 which it keeps for the branches not yet known to have learned it, and an
-end record lets it go once all have (`txn/branches/decided.rs`): the
-presumed abort of two-phase commit (D3777). A refusal or a lost link
+end record lets it go once all have (`txn/branches/decided.rs`). This
+is the presumed abort of two-phase commit (D3777). A refusal or a lost link
 before every branch prepared rolls them all back.
 
 A row whose key another range holds is written there (D3775). The
