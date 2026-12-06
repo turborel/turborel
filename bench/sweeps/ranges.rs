@@ -25,13 +25,14 @@ use turborel::value::{Decimal, Value};
 use turborel_test_support::spans::LocalRanges;
 
 /// The first key past range 1's.
-const SPLIT: i64 = 1_000_000;
+const SPLIT: i64 = 10_000_000;
 /// Rows of T on range 1.
 const ROWS: i64 = 100_000;
 /// Rows of L joined.
 const JOINED: i64 = 10_000;
-/// Rows inserted on range 2 by one statement.
-const WRITTEN: i64 = 4_096;
+/// Rows inserted on range 2 by one statement, as many as the largest
+/// batch swept, so each batch size sends a count of its own.
+const WRITTEN: i64 = 16_384;
 /// Reads in one measured run.
 const READS: i64 = 10_000;
 /// The batches of changes swept.
@@ -72,11 +73,12 @@ pub fn sweep(bench: &Bench) {
         });
     }
     joined(bench, &dbs[0], &ranges);
+    // Past the keys of T the join put on range 2, each insert past the
+    // last, every run of every case well within the range's keys.
+    let mut next = SPLIT + JOINED;
     for delay in DELAYS {
         ranges.delay(Duration::from_micros(delay));
         let s = dbs[0].session("R");
-        // Past the keys of T the join put on range 2.
-        let mut next = SPLIT + JOINED;
         for batch in BATCHES {
             s.run(&format!("SET CLUSTER.BATCH_CHANGES = {batch}")).unwrap();
             let case = Case::new(format!("insert on range 2, {delay} us, batch {batch}"), "rows");
