@@ -30697,16 +30697,18 @@ decode to one text, and those are two entries of one text, as rows of
 two chunks are.
 
 A run of texts that seldom repeat would pay the hash and probe of every
-row and the keeping of its codes for little saved. So the first
-`JUDGED` rows of a table are counted, and if fewer than one in
-`REPEATS` met codes met before, the codes are let go and the rest of
-the table's rows are decoded each, as they were before. Of a share
-near one in eight, 1024 rows tell it within about a hundredth. A found
-row saves the decoding of its text, and FSST decodes a few octets a
-nanosecond (Boncz, Neumann and Leis), about an eighth as fast as XXH3
-hashes them. A row not found pays the hash, the probe and the copy of
-its codes beside its decoding, so below one row found in eight the
-lookups cost more than they save.
+row and the keeping of its codes for little saved. So the rows of a
+table are counted `JUDGED` at a time, and once fewer than one in
+`REPEATS` of them met codes met before, the codes are let go and the
+rest of the table's rows are decoded each, as they were before. Of a
+share near one in two, 1024 rows tell it within about a sixtieth. A
+found row saves the decoding of its text. A row looked up pays the XXH3
+hash of its codes and a probe, and one not found the keeping of its
+codes too. A profile of a grouping by URL measured those at 0.44 of
+what decoding the same rows cost, so below about one row found in two
+the lookups cost more than they save. Judged once, at the first rows of
+a table, the share of rows that repeat there decided for the rest,
+whose share was lower.
 
 #### D1413. A following database opens through the records its group knows committed, and a session of a service ended is a connection lost
 

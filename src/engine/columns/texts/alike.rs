@@ -38,17 +38,18 @@ const LEAST_SLOTS: usize = LINE.div_euclid(size_of::<u32>());
 const LINE: usize = 64;
 
 /// \[DESIGN\] (RULES.md D3902) The rows of a table's run whose codes are
-/// looked up before it is judged whether enough repeat. Of a share near
-/// one in `REPEATS`, 1024 rows tell it within about a hundredth.
+/// looked up before it is judged again whether enough repeat. Of a share
+/// near one in `REPEATS`, 1024 rows tell it within about a sixtieth.
 const JUDGED: usize = 1024;
 
 /// \[DESIGN\] (RULES.md D3902) One row in this many must meet codes met
 /// before for the run to go on looking them up. A row found saves the
 /// decoding of its text, and each row looked up costs the XXH3 hash of its
-/// codes and a probe. Decoding runs about an eighth as fast as XXH3 hashes
-/// the same octets, so below one in eight the lookups cost more than the
-/// decodings they save.
-const REPEATS: usize = 8;
+/// codes, a probe and, of one not found, the keeping of its codes. A
+/// profile of a grouping by URL measured those at 0.44 of what decoding
+/// the rows cost, so below about one row found in two the lookups cost
+/// more than the decodings they save.
+const REPEATS: usize = 2;
 
 /// \[DESIGN\] (RULES.md D3902) The codes a run met of one table of
 /// symbols, and the entry each was given. A slot holds one more than the
@@ -120,16 +121,21 @@ impl Seen {
         at
     }
 
-    /// Counts a row looked up, `found` if its codes were met, and once
-    /// `JUDGED` rows are, turns the lookups off if fewer than one in
-    /// `REPEATS` found theirs, the codes met let go.
+    /// Counts a row looked up, `found` if its codes were met, and each
+    /// time `JUDGED` rows are, turns the lookups off if fewer than one in
+    /// `REPEATS` of them found theirs, the codes met let go, or else
+    /// counts the next `JUDGED` anew.
     fn counted(&mut self, found: bool) {
         self.looked = self.looked.saturating_add(1);
         self.found = self.found.saturating_add(usize::from(found));
-        if self.looked == JUDGED && self.found.saturating_mul(REPEATS) < self.looked {
+        if self.looked < JUDGED {
+            return;
+        }
+        if self.found.saturating_mul(REPEATS) < self.looked {
             self.off = true;
             (self.codes, self.ends, self.entries, self.slots) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         }
+        (self.looked, self.found) = (0, 0);
     }
 
     /// The entry of the text `codes` give, if they were met, else the
