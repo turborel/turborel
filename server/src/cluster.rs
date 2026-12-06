@@ -24,7 +24,8 @@
 //!
 //! A page node's ranges are taken on, let go and dropped while it runs
 //! (`cluster/pages/live.rs`), and a range made new may be seeded from a
-//! backup and the archive (`cluster/pages/seeded.rs`).
+//! backup and the archive (`cluster/pages/seeded.rs`), the seed settings
+//! emptied once the seed is done (`cluster/pages/emptied.rs`).
 //!
 //! Each range has its own writer, so writes to different ranges commit on
 //! different compute nodes. A transaction over ranges is coordinated by its

@@ -282,9 +282,10 @@ It takes BACKUP.TARGETS again the same way, the targets backups may name
 ([Where backups may go](10-backups.md#where-backups-may-go)), and
 USERS.PINNED, the users no statement changes the sign-in of
 ([Pinned users](05-users.md#pinned-users)), a line taken out pinning no
-one, a page node's CLUSTER.RANGES, CLUSTER.DROP_RANGES,
-CLUSTER.SEED_BACKUP and CLUSTER.SEED_ARCHIVE, which it acts on within a
-tick ([Adding and dropping ranges](14-cluster.md#adding-and-dropping-ranges)),
+one, a page node's CLUSTER.RANGES, CLUSTER.DROP_RANGES and seed
+settings, which it acts on within a tick, a seed setting taken only as
+its line changes
+([Adding and dropping ranges](14-cluster.md#adding-and-dropping-ranges)),
 and its CLUSTER.RANGE_STORES, for the ranges it has not placed yet
 ([Ranges of different owners](14-cluster.md#ranges-of-different-owners)).
 A file that cannot be read, or a value refused, leaves the hold as it

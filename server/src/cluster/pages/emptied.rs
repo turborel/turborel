@@ -36,12 +36,12 @@
 //! empties them once its ranges are open, none seeded twice.
 //!
 //! The seed settings set again while the node runs are a new seed. The
-//! ranges kept under the seed emptied are spent, so only a range made new
-//! after counts, and its seed records SEEDING afresh.
+//! record says SEEDED of it until a range made new under it begins its
+//! seed and records SEEDING afresh, so the ranges seeded before do not
+//! empty it again.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
 use std::sync::{Arc, PoisonError};
 
 use turborel::backup::seed::RecoveryTarget;
@@ -184,8 +184,8 @@ fn write(path: &Path, recorded: &Recorded) -> Result<()> {
 /// DATABASE ... = DEFAULT` does.
 fn emptied(db: &Database) -> Result<()> {
     let listed = db.settings()?;
-    let set = |name: &&str| listed.iter().any(|l| l.definition.name.eq_ignore_ascii_case(name) && l.source != Source::Default);
-    SETTINGS.iter().filter(set).try_for_each(|name| db.reset_setting(name))
+    let set = |name: &str| listed.iter().any(|l| l.definition.name.eq_ignore_ascii_case(name) && l.source != Source::Default);
+    SETTINGS.into_iter().filter(|name| set(name)).try_for_each(|name| db.reset_setting(name))
 }
 
 /// \[EXTENSION\] Empties the seed settings of the node's `db` as it starts
@@ -237,8 +237,7 @@ impl Ranges {
     pub(super) fn settle_seed(&self, db: &Database) -> Result<()> {
         let Some(path) = &self.config.seed_record else { return Ok(()) };
         let Some(seed) = super::super::seed_of(db)? else { return Ok(()) };
-        let under = |r: &Arc<Range>| r.seed.as_ref() == Some(&seed) && !r.spent.load(Ordering::Acquire);
-        let carrying: Vec<Arc<Range>> = self.all().into_iter().filter(under).collect();
+        let carrying: Vec<Arc<Range>> = self.all().into_iter().filter(|r| r.seed.as_ref() == Some(&seed)).collect();
         if carrying.is_empty() || carrying.iter().any(|r| r.open.get().is_none()) {
             return Ok(());
         }
@@ -250,9 +249,6 @@ impl Ranges {
         };
         let Some(recorded) = recorded else { return Ok(()) };
         emptied(db)?;
-        for range in &carrying {
-            range.spent.store(true, Ordering::Release);
-        }
         db.tell(&Event::SeedSettingsEmptied(recorded.ranges.iter().copied().collect()));
         let _alone = self.recording.lock().unwrap_or_else(PoisonError::into_inner);
         // A seed of other settings begun meanwhile keeps its own record.

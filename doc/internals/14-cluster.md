@@ -354,6 +354,18 @@ its own (`cluster/seeding.rs`, D3608), and settings that break its rules
 are refused before the node changes anything. Once the range
 is in place the page node tells what the restore did through its sink,
 as a restore by the server program reports it (D3609).
+The seed settings apply to every range made new while they are set, so
+the page node empties them once every range it took on under them is
+open, through the path a statement giving each its default takes, and
+tells it (`cluster/pages/emptied.rs`, D3980). They are the node's and
+kept nowhere, so a record in the node's directory says whether a seed
+of them began or is done. It is written before each seed begins and
+after the emptying, staged and renamed so a crash leaves one whole. A
+start under the settings of a seed done empties them before it takes
+on any range, and a crash during a seed leaves the record saying the
+seed began, so the next start seeds the range anew and empties the
+settings only after. The configuration file sets a seed setting again
+only as its line changes, so a seed done is not set again by a reload.
 
 A follower opens its range as a compute node does, from a pinned
 checkpoint over the page nodes, its log the service's, and never claims

@@ -1539,6 +1539,7 @@ as the core of its verification approach (§8).
 | D3861 | A session's time zone displacement is parsed once as it is set, and its original one is the database's as its first statement begins |
 | D3880 | STATUS is asked of any range, whatever ranges the asker's certificate binds, and by a log node too, so any node of a CLOSED cluster sends a client on to a range's writer |
 | D3881 | A page node's certificate is taken for CLAIM, APPEND and SYNC only as its seed's, a claim of a range no writer has claimed and appends under the claim it took |
+| D3980 | A page node empties its seed settings once every range taken on under them is seeded and open, and records the seed done in its directory so no start or SIGHUP gives them again |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -41599,7 +41600,8 @@ database refuses such a directory, so a restore whose records are kept
 for the range's log records the seeding path a member's once its own
 recovery is done. Pages in the store with no group are never seeded
 over. The seed settings are node settings taken at once, and apply to every range made
-new while they are set.
+new while they are set, until the page node empties them once their
+seed is done (D3980).
 
 #### D3601. A group may be made with its log beginning at a base, as though every record through it were delivered and let go
 
@@ -42266,6 +42268,77 @@ the same certificate that may already make, drop and let go below a
 checkpoint that range's group, so it reaches no range the page node
 was not given. Because what the hub keeps of a seed is lost rather than
 guessed after a restart or a primary's move, a loss can only refuse.
+
+#### D3980. A page node empties its seed settings once every range taken on under them is seeded and open, and records the seed done in its directory so no start or SIGHUP gives them again
+
+The seed settings apply to every range made new while they are set
+(D3600). Left set after a seed, they restore a range made new later, to
+split into or to hold a new database, from the same backup, and nothing
+tells the operator. So the page node empties them itself once its seed
+is done. Each tick, once the ranges it keeps are what CLUSTER.RANGES
+says, its watch looks at the ranges it took on under the seed the
+settings now name. Once every one is open, and its record says a seed of
+them began, it gives each seed setting set its default by
+`Database::reset_setting`, the path `SET DATABASE ... = DEFAULT` takes,
+and tells the event `seed_settings_emptied` naming the ranges seeded.
+Ranges named in one change are all taken on before the watch looks, so
+all are seeded before the settings are emptied.
+
+The seed settings are the node's, kept nowhere (D57), and `--set` or the
+configuration file gives them again at each start, so emptying them in
+memory alone would leave the next start armed again. The node therefore
+keeps a record of its seed in its directory, `cluster/seed`, one line of
+text giving SEEDING or SEEDED, the seed's fingerprint and the ranges
+seeded under it. Before a range's seed begins the record says SEEDING of
+that seed and names the range, and no seed runs without it. The emptying
+records SEEDED once the settings are emptied. A start whose seed
+settings name the seed the record says SEEDED empties them before any
+range is taken on, tells the same event and seeds nothing. The record is
+written to a staged file, synced, renamed over the record, and its
+directory synced, the order a crash-consistent replacement of a file
+needs on the common file systems (Pillai et al., "All File Systems Are
+Not Created Equal", OSDI 2014), so a crash leaves the record before or
+the record after. The fingerprint is XXH3-64 (D460) of the seed's
+backup, archive and target, each field marked and its length given, so
+no location is written beside the node's settings, and two different
+seeds share one with odds of one in two to the 64th.
+
+A crash while a range is seeded leaves its group and its seeding path,
+which the next start undoes and seeds anew (D3600), and the record
+SEEDING, so the settings are emptied only once the range is open. A
+crash after a range is renamed into place, or after the emptying and
+before SEEDED is written, leaves SEEDING too, and the next start empties
+the settings once its ranges are open, those in place not seeded again.
+A record that is no record refuses the node's start, SQLCODE -916, and
+says that, removed, the seed settings are taken as new.
+
+SIGHUP sets a seed setting from the configuration file only as its line
+changes from the file as read before, at the start or the last SIGHUP,
+and puts one back to its default only as its line is taken out.
+Otherwise a file still naming the seed done would set it again at the
+next SIGHUP, as one sent to change CLUSTER.RANGES. SIGHUP takes
+CLUSTER.SEED_UNTIL_TIME, SEED_UNTIL_LSN and SEED_UNTIL_POINT as it takes
+the other seed settings, which it did not before. The seed settings set
+again while the node runs, by SQL or by a line changed, are a new seed.
+The record says SEEDED of it until a range made new under it begins its
+seed and records SEEDING afresh, so the ranges seeded before do not
+empty it again.
+
+Other ways were weighed. The manual telling the operator to empty the
+settings keeps the trap of a later range seeded from the same backup.
+Logging the seed settings, so an emptying lasts, would change what a
+node's settings are for every role and still lose to `--set` at the
+next start. A record
+in the store has no node to be named by, as page nodes may share a
+store, and a store's objects are not replaced in place. Rewriting the
+operator's configuration file is not the node's to do. A page node
+started in a new directory has no record, so the manual says to take
+the seed settings out of its command line and file once its ranges are
+seeded. The tests `a_range_made_new_after_a_seed_is_empty`,
+`a_page_node_started_again_after_a_seed_seeds_nothing` and
+`a_seed_cut_short_by_a_crash_is_done_before_the_settings_are_emptied`,
+each also in a cluster CLOSED, `a_seeds_record_reads_back_as_written`
+and `a_reload_takes_a_seed_only_as_its_line_changes` hold it.
 
 #### D3200. While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it
 

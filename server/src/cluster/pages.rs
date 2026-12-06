@@ -28,7 +28,9 @@
 //! one named at the start is, one let go has its thread ended and its
 //! database closed, and one dropped is let go, its pages removed from the
 //! store and its group from every log node. A range made new may be seeded
-//! from a backup and the archive (`pages/seeded.rs`, RULES.md D3600).
+//! from a backup and the archive (`pages/seeded.rs`, RULES.md D3600), and
+//! the seed settings are emptied once the seed is done (`pages/emptied.rs`,
+//! RULES.md D3980).
 //!
 //! A range is copied as of a point at its compute node's asking, the copy
 //! a range of its own that shares the parent's checkpoint in the store
@@ -141,8 +143,6 @@ struct Range {
     seed: Option<RangeSeed>,
     /// Whether it is being seeded now.
     seeding: AtomicBool,
-    /// Whether the seed settings it was kept under were emptied since.
-    spent: AtomicBool,
     /// Whether it was let go, so its thread ends.
     gone: AtomicBool,
 }
@@ -371,7 +371,6 @@ impl Range {
             failed: Mutex::default(),
             seed,
             seeding: AtomicBool::new(false),
-            spent: AtomicBool::new(false),
             gone: AtomicBool::new(false),
         }
     }

@@ -153,8 +153,9 @@ fn keys(pages: &PageNode, range: u64) -> Option<Vec<String>> {
 const ALL: [&str; 6] = ["1", "2", "3", "4", "5", "6"];
 
 /// Ranges `first` and `first + 1` made new in one change under the seed,
-/// the seed of the second held, then range `first + 2` added, as the
-/// tests below say, OPEN or CLOSED.
+/// the seed of the second held, then range `first + 2` added, and range
+/// `first + 3` under the seed set again, as the tests below say, OPEN or
+/// CLOSED.
 fn added_after_a_seed(name: &str, closed: bool, first: u64) {
     let (one, two, three) = (first, first.saturating_add(1), first.saturating_add(2));
     let c = Cluster::new(name, closed);
@@ -178,6 +179,15 @@ fn added_after_a_seed(name: &str, closed: bool, first: u64) {
     assert!(eventually(|| pages.replayed(three).is_some()), "range {three} is made: {:?}", pages.failure(three));
     assert_eq!(keys(&pages, three), None, "range {three} is made empty");
     assert_eq!(told.now().len(), 3, "nothing more told: {:?}", told.now());
+
+    let four = first.saturating_add(3);
+    for (name, value) in &c.seed {
+        db.set_setting(name, &Value::Char(value.as_str().into())).unwrap();
+    }
+    db.set_setting(RANGES, &Value::Char(format!("{one},{two},{three},{four}").into())).unwrap();
+    assert!(eventually(|| seed_settings_shown(&db).is_empty()), "emptied again: {:?}", told.now());
+    assert_eq!(keys(&pages, four).unwrap(), ALL, "set again, the seed seeds range {four}");
+    assert_eq!(told.now()[3..], [format!("restored {four}"), format!("emptied [{four}]")]);
     pages.stop();
     c.stop();
 }
@@ -188,7 +198,10 @@ fn added_after_a_seed(name: &str, closed: bool, first: u64) {
 /// settings stay as set. Let go, both ranges hold every row, and the node
 /// empties the settings, which INFORMATION_SCHEMA.SETTINGS shows empty,
 /// telling `seed_settings_emptied` naming both after both restores. A
-/// range named after is made empty, and nothing more is told.
+/// range named after is made empty, and nothing more is told. The seed
+/// settings set again are a new seed. The ranges seeded before do not
+/// empty them, the range named next is seeded, and they are emptied
+/// again, naming it alone.
 ///
 /// Regression test (R-TEST-7). The settings kept their values after the
 /// seed, so a range made new later was restored from the same backup.
