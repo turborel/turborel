@@ -13,6 +13,7 @@ pub mod complete;
 mod conditional;
 pub mod describe;
 mod dial;
+mod dump;
 mod export;
 pub mod extension;
 pub mod format;
