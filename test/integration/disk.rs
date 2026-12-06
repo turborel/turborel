@@ -219,9 +219,10 @@ fn threads_write_disjoint_ranges_at_once() {
 }
 
 /// Verifies: [DESIGN] RULES.md D30. A measured file system counts, for the
-/// heuristics above it, the reads and writes of its files and their bytes,
-/// the syncs that reach the device (not `Durability::None`), and the
-/// operations that failed; `since` gives the activity between two snapshots.
+/// heuristics above it, the files opened, the reads and writes of its
+/// files and their bytes, the syncs that reach the device (not
+/// `Durability::None`), and the operations that failed; `since` gives the
+/// activity between two snapshots.
 #[test]
 fn a_measured_file_system_counts_its_io() {
     let scratch = Scratch::new("measured");
@@ -241,11 +242,11 @@ fn a_measured_file_system_counts_its_io() {
     assert!(fs.open(&scratch.path("missing"), OpenMode::ReadOnly).is_err());
     assert!(file.read_exact_at(&mut back, 0).is_err(), "the file is shorter than 20 bytes");
     let now = stats.snapshot();
-    assert_eq!((before.writes, before.bytes_written, before.reads), (2, 10, 0));
+    assert_eq!((before.opens, before.writes, before.bytes_written, before.reads), (1, 2, 10, 0));
     let since = now.since(&before);
     assert_eq!(
         IoCounts { sync_time: since.sync_time, ..since },
-        IoCounts { reads: 3, bytes_read: 22, writes: 0, bytes_written: 0, syncs: 3, sync_time: since.sync_time, failures: 1 }
+        IoCounts { opens: 0, reads: 3, bytes_read: 22, writes: 0, bytes_written: 0, syncs: 3, sync_time: since.sync_time, failures: 1 }
     );
     assert_eq!(before.since(&now), IoCounts::default(), "an earlier snapshot never goes negative");
     file.set_size(0).unwrap();

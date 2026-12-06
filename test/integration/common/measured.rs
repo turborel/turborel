@@ -16,6 +16,7 @@ use turborel::error::Result;
 /// The counters of a measured file system, shared by every file it opened.
 #[derive(Debug, Default)]
 pub struct IoStats {
+    opens: AtomicU64,
     reads: AtomicU64,
     bytes_read: AtomicU64,
     writes: AtomicU64,
@@ -29,6 +30,8 @@ pub struct IoStats {
 /// activity between two moments.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct IoCounts {
+    /// Files opened, a file opened again counted again.
+    pub opens: u64,
     /// Calls to `DiskFile::read_at` and `read_exact_at`.
     pub reads: u64,
     /// Bytes those calls returned.
@@ -51,6 +54,7 @@ impl IoStats {
     pub fn snapshot(&self) -> IoCounts {
         let get = |c: &AtomicU64| c.load(Ordering::Relaxed);
         IoCounts {
+            opens: get(&self.opens),
             reads: get(&self.reads),
             bytes_read: get(&self.bytes_read),
             writes: get(&self.writes),
@@ -77,6 +81,7 @@ impl IoCounts {
     #[must_use]
     pub fn since(&self, earlier: &IoCounts) -> IoCounts {
         IoCounts {
+            opens: self.opens.saturating_sub(earlier.opens),
             reads: self.reads.saturating_sub(earlier.reads),
             bytes_read: self.bytes_read.saturating_sub(earlier.bytes_read),
             writes: self.writes.saturating_sub(earlier.writes),
@@ -122,7 +127,7 @@ impl FileSystem for MeasuredFileSystem {
         self.inner.lock(path)
     }
     fn open(&self, path: &Path, mode: OpenMode) -> Result<Box<dyn DiskFile>> {
-        let file = self.stats.record(self.inner.open(path, mode), |_, _| ())?;
+        let file = self.stats.record(self.inner.open(path, mode), |s, _| add(&s.opens, 1))?;
         Ok(Box::new(MeasuredFile { inner: file, stats: Arc::clone(&self.stats) }))
     }
     fn remove(&self, path: &Path) -> Result<()> {

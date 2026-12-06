@@ -224,3 +224,62 @@ fn a_failed_sync_before_closing_fails_the_files_next_sync() {
     assert_eq!(&back, b"data");
     drop((written, other));
 }
+
+/// The tables `closing_past_the_limit_opens_each_file_a_few_times` writes,
+/// each keyed and indexed, so a commit makes pages of each table, each
+/// index, the catalog, the undo and the log dirty.
+const CLOSED_TABLES: u32 = 4;
+/// The rows written to each, enough for hundreds of pages in all.
+const CLOSED_ROWS: u32 = 3000;
+
+/// The opens of the files of a database at `dir` as it closes, after
+/// writes to `CLOSED_TABLES` tables of `CLOSED_ROWS` rows each, at
+/// FILES.MAX_OPEN `limit`, and how many files it holds.
+fn opens_closing(dir: &std::path::Path, limit: i128) -> (u64, usize) {
+    let measured = crate::common::measured::MeasuredFileSystem::new(os());
+    let stats = measured.stats();
+    let fs: Arc<dyn FileSystem> = Arc::new(measured);
+    let db = Database::new();
+    db.set_job_policy(turborel::threads::JobPolicy::Manual).unwrap();
+    db.set_setting("FILES.MAX_OPEN", &Value::Exact(Decimal::new(limit, 0))).unwrap();
+    db.open_files(&fs, dir, &OpenOptions::default()).unwrap();
+    db.create_user("OWNER", b"x").unwrap();
+    db.set_owner("OWNER").unwrap();
+    db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
+    let a = db.session("A");
+    for t in 0..CLOSED_TABLES {
+        a.run(&format!("CREATE TABLE T{t} (K INTEGER PRIMARY KEY, N INTEGER, S CHARACTER(200))")).unwrap();
+        a.run(&format!("CREATE INDEX T{t}_N ON T{t} (N)")).unwrap();
+        a.commit().unwrap();
+    }
+    for start in (0..CLOSED_ROWS).step_by(500) {
+        for t in 0..CLOSED_TABLES {
+            let values: Vec<String> = (start..start + 500).map(|k| format!("({k}, {}, 'row {k}')", k * 7 % CLOSED_ROWS)).collect();
+            a.run(&format!("INSERT INTO T{t} VALUES {}", values.join(","))).unwrap();
+        }
+        a.commit().unwrap();
+    }
+    let owner = db.session("OWNER");
+    let files: usize = rows(&owner, "SELECT COUNT(*) FROM INFORMATION_SCHEMA.FILES").unwrap()[0].parse().unwrap();
+    owner.commit().unwrap();
+    drop((a, owner));
+    let before = stats.snapshot();
+    db.close().unwrap();
+    (stats.snapshot().since(&before).opens, files)
+}
+
+/// Verifies: [DESIGN] RULES.md D56, D3703. A database past FILES.MAX_OPEN
+/// closes, its final flush and checkpoint written, opening each of its
+/// files a few times at most, as many with a limit of one as with none
+/// but for each file's one reopen. Regression test (R-TEST-7). A close
+/// reopened a file for each page or batch it wrote, so a server's stop
+/// with FILES.MAX_OPEN of 1 took minutes.
+#[test]
+fn closing_past_the_limit_opens_each_file_a_few_times() {
+    let scratch = Scratch::new("file-closing");
+    let (bounded, files) = opens_closing(&scratch.path("bounded"), 1);
+    let (unbounded, _) = opens_closing(&scratch.path("unbounded"), 0);
+    eprintln!("close opened {bounded} files of {files} at a limit of one, {unbounded} with none");
+    let files = u64::try_from(files).unwrap();
+    assert!(bounded <= unbounded + 2 * files, "{bounded} opens of {files} files, {unbounded} unbounded");
+}
