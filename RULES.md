@@ -1449,6 +1449,7 @@ as the core of its verification approach (§8).
 | D3690 | The file manager reads each file's last use and unsynced writes once before it sorts the files to close one, so the sort sees a total order while other threads use them |
 | D3830 | A commit waiting for the log's sync gives its worker's permit up and takes it again after, so the commits one sync makes durable are not bounded by SERVER.WORKERS |
 | D3831 | A group's leader wakes the next group's leader before the commits its sync covered, so the next sync never waits for a group's wake-ups |
+| D3832 | A statement waiting for a lock gives its worker's permit up and takes it again after, so waiters as many as the workers never leave the holder without one to end its transaction |
 
 ### The project
 
@@ -43942,17 +43943,17 @@ Logging" (VLDB 2010), where a thread waiting for its commit's flush
 leaves its processor to other work. The group then grows with the
 clients that commit, not with the workers.
 
-The engine tells the thread (`threads/syncing.rs`). A host sets a
-`SyncWait` on a thread of its own, two functions called on that thread
-as a commit's wait for the sync begins and ends (`threads::set_sync_wait`).
-The wait is the group's sync and the wait for the durable timestamp
+The engine tells the thread (`threads/waits.rs`). A host sets a
+`LongWait` on a thread of its own, two functions called on that thread
+with the wait's kind as a long wait begins and ends
+(`threads::set_long_wait`). A commit's wait is of the kind `Sync`, the group's sync and the wait for the durable timestamp
 after it (`txn/end.rs`). A thread no host set tells nobody, so an
 embedded program's threads pay one read of a thread-local for it. The
 engine reaches no permit, so the server keeps, while a worker runs a
 connection's requests (`Loan::run`), a permit of the thread's own in a
 thread-local, made once for the loan as the loan's own permit is. Each
 request's hold moves into it as the request runs and back as it ends
-(`server/src/limit/syncs.rs`). The wait's begin gives the hold up if it
+(`server/src/limit/waits.rs`). The wait's begin gives the hold up if it
 can take it again through the runtime, and its end takes it again, once
 fewer statements run than SERVER.WORKERS says, before the request goes
 on. Its wait for a permit then is the request's wait for a worker
@@ -43973,7 +43974,7 @@ lock of the session's then, so a commit waiting for a permit holds back
 no statement that runs.
 
 A unit test shows a thread tells its host around the wait and another
-thread tells nobody (`threads/syncing.rs`). A server test, with one
+thread tells nobody (`threads/waits.rs`). A server test, with one
 worker and a database whose disk holds its syncs (D1635's seam), has
 eight connections commit while the first commit's sync is held. All eight wait on the log's sync
 at once, shown waiting on IO in CONNECTIONS, then all commit
@@ -44005,6 +44006,61 @@ before it is marked. A failed sync stops the database's changes before
 the next leader is woken, so its group fails as before. The group
 tests show sixty-four commits queued behind a sync held all end on the
 next single sync, and three as before (`txn/group.rs`).
+
+#### D3832. A statement waiting for a lock gives its worker's permit up and takes it again after, so waiters as many as the workers never leave the holder without one to end its transaction
+
+A statement that would change a row another open transaction changed
+waits for that transaction to end (D28, D442), and one that wants a
+table's lock in a mode another holds waits for its release. Through a
+server the waiter kept its worker's permit (D42) for the whole wait. A
+transaction ends only by a request of its own client, a COMMIT or a
+ROLLBACK, which needs a permit too. So with as many waiters as
+SERVER.WORKERS, all for rows the one transaction holds, every permit was
+held by a thread that waited on it, its COMMIT waited for a permit, and
+nothing moved until the waits timed out by LOCKS.TIMEOUT_MS, or never
+with no limit set. Below that, a hot row's waiters still took the
+workers from statements that could run, which caps a contended
+workload's throughput by the workers rather than by the processors.
+
+The wait is told to the thread's host as D3830's wait for a sync is,
+with the kind `Lock` (`threads::WaitKind`), and the server gives the
+permit up for it and takes it again after (`server/src/limit/waits.rs`).
+No thread then holds a permit while it waits on another transaction, so
+a holder's request always gets one in turn, and the workers bound the
+statements that run, as they are meant to. A row's wait is told around
+the wait in its line (`txn/row_waits.rs`), which holds no latch. A
+table lock's wait sleeps on the latch of the lock's holders, so its
+begin is told as it first sleeps, giving the permit up without blocking
+(`LongWait::begins` must not block), and its end once the holders'
+latch is let go (`txn/locks.rs`). A lock taken in a stripe never waits,
+and tells nothing.
+
+WAITING_ON stays right. The engine shows the session waiting on LOCK
+for the wait, as it did (D520), and shows it awake before it tells the
+wait's end. While the end takes a permit again, the server shows the
+connection waiting for a WORKER, as a request that came and waits for
+one is shown. The time waited for the lock is told to the client as
+before (D240), and the wait for the permit after it is the request's
+wait for a worker (D2543).
+
+The waiter holds its own transaction's locks while it waits, and may
+then wait for a permit after its wait with those locks still held. That
+holds no one back for long. Another statement waiting for those locks
+holds no permit either, and a statement that runs ends or comes to wait,
+so a permit is given back in turn. A cycle of transactions is found by
+the waits-for graph as before (D442). No setting chooses this, as a
+wait on another transaction never needs a processor, whatever the
+workload.
+
+A server test, with two workers, has a connection change a row and four
+others change the same row, then commit. All four wait on the row's lock
+at once, and the holder's COMMIT ends at once, then each waiter's change
+and commit in turn (`server/test/locked_waits.rs`). Before, two showed
+waiting on LOCK and two waiting for a WORKER, and the holder's COMMIT
+waited for the waits to time out. A mutation that keeps the permit
+through a row's wait fails it. The unit test of the thread's telling
+shows a wait told in two parts tells as one told around it does
+(`threads/waits.rs`).
 
 ## 2. Project layout
 

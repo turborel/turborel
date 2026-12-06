@@ -1,0 +1,71 @@
+//! Statements through the server that wait for a lock another transaction
+//! holds (RULES.md D3832). A statement waiting for a lock gives its worker
+//! up meanwhile, so more connections than SERVER.WORKERS allows can wait
+//! for one transaction, and that transaction still gets a worker to end.
+
+use std::net::TcpStream;
+use std::thread;
+
+use turborel::db::Database;
+use turborel_client::connection::Connection;
+use turborel_server::settings::WORKERS;
+
+use crate::common::{done, rows, start, until, waiting_on};
+
+/// The workers the server runs statements on.
+const WORKERS_ALLOWED: i128 = 2;
+/// The connections that wait for the row, twice the workers.
+const WAITERS: usize = 4;
+/// How long a waiter waits for the row before it is refused. A server
+/// whose waiters kept the workers would stand until then, and the test
+/// then fails rather than hangs. The bound only turns a hang into a
+/// failure.
+const LOCK_WAIT_MS: u32 = 30_000;
+
+/// The update each connection makes of the one row.
+const BUMP: &str = "UPDATE T SET V = V + 1 WHERE K = 1";
+
+/// Verifies: [EXTENSION] RULES.md D3832, D42, D28. A server of two
+/// workers, a connection holding a row it changed, and four connections
+/// that each change the same row, so that waiters outnumber the workers.
+/// All four wait on the row's lock at once, each having given its worker
+/// up, and the holder's COMMIT gets a worker and ends. Each waiter then
+/// changes the row in turn and commits, and the row holds every change.
+/// Regression test (R-TEST-7). A waiter kept its worker through its wait,
+/// so two waiters held both workers, the other two waited for one, and
+/// the holder's COMMIT waited for a worker the waiters would give back
+/// only as their waits timed out. This test then saw two connections
+/// waiting on LOCK, never four, and two waiters refused.
+#[test]
+fn waiters_past_the_workers_leave_the_holder_a_worker_to_commit() {
+    let db = Database::new();
+    db.create_user("OWNER", b"x").unwrap();
+    db.set_owner("OWNER").unwrap();
+    db.schema("CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V INTEGER)").unwrap();
+    let x = db.session("X");
+    x.run("INSERT INTO T VALUES (1, 0)").unwrap();
+    x.commit().unwrap();
+    let server = start(&db, &[(WORKERS, WORKERS_ALLOWED)]);
+    let mut holder = server.connect("X");
+    assert_eq!(done(&holder.query(BUMP).unwrap()), 0);
+    let waiters: Vec<Connection<TcpStream>> = (0..WAITERS)
+        .map(|_| {
+            let mut c = server.connect("X");
+            assert_eq!(done(&c.query(&format!("SET LOCKS.TIMEOUT_MS = {LOCK_WAIT_MS}")).unwrap()), 0);
+            c
+        })
+        .collect();
+    let waiting: Vec<_> = waiters
+        .into_iter()
+        .map(|mut c| thread::spawn(move || c.query(BUMP).and_then(|_| c.query("COMMIT")).map(|o| done(&o)).map_err(|e| e.sqlcode)))
+        .collect();
+    let all = WAITERS.to_string();
+    let together = until(|| waiting_on(&db, "OWNER", "LOCK") == all);
+    let seen = waiting_on(&db, "OWNER", "LOCK");
+    let committed = holder.query("COMMIT").map(|o| done(&o)).map_err(|e| e.sqlcode);
+    let told: Vec<_> = waiting.into_iter().map(|t| t.join().unwrap()).collect();
+    assert!(together, "all {WAITERS} waiters waited on the row's lock at once, not {seen}");
+    assert_eq!(committed, Ok(0), "the holder commits");
+    assert!(told.iter().all(|t| *t == Ok(0)), "{told:?}");
+    assert_eq!(rows(&holder.query("SELECT V FROM T").unwrap()), [(WAITERS + 1).to_string()]);
+}

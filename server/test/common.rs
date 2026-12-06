@@ -33,6 +33,37 @@ pub fn busy(db: &turborel::db::Database, owner: &str) -> String {
     row[0].to_string()
 }
 
+/// How many times `until` looks, a few milliseconds apart. The bound
+/// only turns a hang into a failure (RULES.md R-TEST-5).
+const LOOKS: usize = 2_000;
+/// The pause between two looks of `until`.
+const PAUSE: std::time::Duration = std::time::Duration::from_millis(5);
+
+/// Waits until `seen` is true, looking `LOOKS` times, and tells whether
+/// it was.
+pub fn until(mut seen: impl FnMut() -> bool) -> bool {
+    (0..LOOKS).any(|_| {
+        let now = seen();
+        if !now {
+            std::thread::sleep(PAUSE);
+        }
+        now
+    })
+}
+
+/// How many connections of a server of `db` show WAITING_ON `kind`, as its
+/// owner `owner` reads CONNECTIONS through a session of its own, embedded,
+/// which takes no worker of the server's.
+pub fn waiting_on(db: &turborel::db::Database, owner: &str, kind: &str) -> String {
+    let session = db.session(owner);
+    let sql = format!("SELECT COUNT(*) FROM INFORMATION_SCHEMA.CONNECTIONS WHERE WAITING_ON = '{kind}'");
+    let mut cursor = session.open_cursor(&sql).unwrap();
+    let row = cursor.fetch().unwrap().unwrap();
+    drop(cursor);
+    session.rollback().unwrap();
+    row[0].to_string()
+}
+
 /// A sink that keeps every event, as `Debug` shows it.
 #[derive(Clone, Default)]
 pub struct Kept(std::sync::Arc<std::sync::Mutex<Vec<String>>>);
