@@ -67,7 +67,10 @@ pub(in crate::exec::parallel::grouped) const PARTS: usize = 128;
 /// thread, at least, for the statement's thread to merge the morsel's
 /// table itself. Merging a group costs about what grouping a row or two
 /// does, so the statement's thread merges a morsel's groups in the time the
-/// threads group the rows of the next morsel each.
+/// threads group the rows of the next morsel each. Swept from one to eight
+/// on groupings of 64 to 16,384 groups of two million rows on four
+/// threads, no value ran apart from the others beyond the runs' own spread
+/// (RULES.md D3942), so the estimate stands.
 pub(super) const DIRECT_ROWS: usize = 2;
 
 /// Whether a morsel of `groups` groups made of `taken` rows on one of

@@ -1545,6 +1545,7 @@ as the core of its verification approach (§8).
 | D3939 | A geometry constructor reads a large object as long as its parameter's type, and a table function returns as many rows as the default work area holds |
 | D3940 | The watching jobs look once a second, and the statement log's and plan text's bounds stay |
 | D3941 | REPLICATION.TICK_MS runs from 10 ms to a minute, and SERVER.DATABASES holds up to 64 KiB |
+| D3942 | A grouping's statement thread merges a morsel itself while its groups are a half of its rows over the threads, as swept |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -46249,6 +46250,22 @@ every setting's does. 64 KiB hold 56 databases of the longest name and
 directory the DATABASES table shows, 128 and 1024 characters, and some
 thousand of names and paths a few tens of characters long. It is a
 bound and no tuning value.
+
+#### D3942. A grouping's statement thread merges a morsel itself while its groups are a half of its rows over the threads, as swept
+
+A grouping run in parallel hands a morsel whole to the statement's
+thread while its groups times `DIRECT_ROWS` times the threads are no
+more than its rows (`exec/parallel/grouped/waves.rs`, D1247), merging a
+group costing about what grouping two rows does. That was an estimate.
+It was swept on the in-repo bench at one, two, four and eight, in runs
+ordered A B B A, over groupings of a table of two million rows by 64 to
+16,384 groups on four threads, around the counts where each value stops
+handing morsels whole. Normalized by the grouping of 16,384 groups,
+which no value hands whole, no value ran apart from the others beyond
+the spread of runs of the same value, about a seventh. So the merge's
+cost against a row's is not told apart by this workload, and two, the
+estimate between the values swept, stays. The constant shapes no result
+(D1407), so no test fails with another.
 
 ## 2. Project layout
 
