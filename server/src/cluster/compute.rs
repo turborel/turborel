@@ -376,10 +376,10 @@ impl Writer {
         let writer = Arc::new(Writer::made(db, config, log, clock));
         *writer.pages.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(target);
         writer.pages.1.store(through, Ordering::Release);
-        restorer_of(db, &writer)?;
-        // Its claim tells where it takes range links, if it does (RULES.md
-        // D3788).
+        // Its claim tells where it takes range links (RULES.md D3788), and
+        // the restorer is set once the claim stands (RULES.md D4100).
         patiently(&**clock, (config.patience, config.tick), || writer.log.claim(writer.nonce, (&writer.address, link)))?;
+        restorer_of(db, &writer)?;
         show_cluster(db, &writer)?;
         if let Err(e) = writer.serve_from(replayed) {
             writer.entered(Phase::Waiting);
@@ -574,6 +574,19 @@ impl Writer {
     /// Where it stands.
     fn phase(&self) -> Phase {
         self.phase.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// \[EXTENSION\] Whether it writes its range now, as a connection
+    /// naming the range is served by the node that does (RULES.md D3610,
+    /// D4100). It does from its claim on, while it claims again or waits to,
+    /// as its claim is the one in force. It does not while its range is
+    /// restored, as its claim then names no address, nor once another
+    /// writer fenced it.
+    pub(super) fn writes(&self) -> bool {
+        match self.phase() {
+            Phase::Claiming | Phase::Serving | Phase::Waiting => true,
+            Phase::Fenced(..) | Phase::Restoring => false,
+        }
     }
 }
 

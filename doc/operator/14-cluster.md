@@ -560,11 +560,16 @@ deciding range keeps no record of is told it rolled back.
 A client need not know which compute node writes which range. A
 connection that names its range, by the connection setting `range` or
 through the ranges client, may be made to any compute node. A compute
-node that writes that range serves it. Any other, or a follower, asks
-the log nodes
+node that writes that range serves it, and so does a standby follower
+once it has taken the range. A node serves the range by what it does
+now, not by the role it was started in, so a compute node fenced by
+another or restoring its range sends the client on as any other node
+does. Any other, or a follower, asks the log nodes
 which node writes the range now and refuses the connection with
 SQLSTATE 08T03, the writer's CLUSTER.ADDRESS its detail, and the client
-connects there. So a client is told one compute node, or a few, and
+connects there. While the range is restored in place no node writes it,
+and a connection naming it is refused with SQLSTATE 08004, which the
+client tries again a moment later. So a client is told one compute node, or a few, and
 finds every writer, wherever a writer is started or moved. The node
 never carries the connection on itself, since each range keeps its own
 users and the client signs in to the writer as to any database. A
@@ -731,9 +736,12 @@ and follows the log to its claim, before it writes. It is WAITING while
 a compute node waits to try again after its log failed, while a page
 node has not yet opened the range, and while a log node knows no claim
 of it. It is SEEDING while a page node seeds the range from a backup
-([A range seeded from a backup](#a-range-seeded-from-a-backup)), and
-RESTORING while it restores the range in place
-([Restoring a range in place](#restoring-a-range-in-place)). It is FENCED when a compute node finds another
+([A range seeded from a backup](#a-range-seeded-from-a-backup)). It is
+RESTORING while the range is restored in place
+([Restoring a range in place](#restoring-a-range-in-place)), on the
+compute node from ALTER RANGE until it writes the restored range, and
+on the page node from the restore's decision until the restored range
+is open again. It is FENCED when a compute node finds another
 writer's later claim, and then CLAIM_EPOCH and WRITER_ADDRESS are that
 writer's. A compute node so fenced stops.
 
@@ -778,7 +786,7 @@ SELECT RANGE_ID, WRITER_ADDRESS, STATE FROM INFORMATION_SCHEMA.CLUSTER_RANGES;
 
 ```
              RANGE_ID | WRITER_ADDRESS                                               | STATE
-----------------------+--------------------------------------------------------------+----------
+----------------------+--------------------------------------------------------------+-----------
                     1 | compute1:7422                                                | SERVING
 (1 row)
 ```
@@ -793,7 +801,7 @@ SELECT RANGE_ID, MEMBER, EPOCH FROM INFORMATION_SCHEMA.CLUSTER_LOG_GROUPS ORDER 
 
 ```
              RANGE_ID | WRITER_ADDRESS                                               | STATE
-----------------------+--------------------------------------------------------------+----------
+----------------------+--------------------------------------------------------------+-----------
                     1 | compute1:7422                                                | SERVING
 (1 row)
              RANGE_ID |               MEMBER |                EPOCH
@@ -887,10 +895,12 @@ records to the point and checkpoints the range on a new timeline. The
 range opens from that checkpoint, and the log goes on after the mark.
 A page node that fails part way finishes the restore as it starts again
 and before it opens the range, so a range is whole as it was or whole as
-restored, never a mix. CLUSTER_RANGES on the page node and on the
-compute node shows the range RESTORING meanwhile, and the event log
-tells `restored` with the `branch`, the position the range was restored
-to ([Diagnostics](08-diagnostics.md)).
+restored, never a mix. CLUSTER_RANGES on the page node shows the range
+RESTORING from the decision until the restored range is open again,
+SERVING before and after with no other state between, and on the
+compute node RESTORING from ALTER RANGE until it writes the restored
+range. The event log tells `restored` with the `branch`, the position
+the range was restored to ([Diagnostics](08-diagnostics.md)).
 
 Every session of the compute node and of the range's followers is ended
 by the restore, the one that ran ALTER RANGE among them once it has its
@@ -902,6 +912,18 @@ place, with no restart. A transaction over ranges is undone only in the
 range restored, so one that also wrote other ranges keeps its changes
 there. An answer lost on the way back is SQLSTATE 40003, and whether the
 range was restored is then seen once the compute node writes it again.
+
+A statement on the compute node while the range is restored is not
+held until the restore ends. A read is answered from what the node
+holds, the range as it was, and a change is not committed, as the node
+has fenced itself. As the node opens the restored range, a statement is
+refused with SQLSTATE 08T02, as by a database being opened again, and
+then its session ends with SQLSTATE 08006. Holding the statement would
+gain nothing, since what it reads belongs to the history the restore
+undoes and its session ends with the restore. The client connects again
+and runs it once the compute node shows the range SERVING. A
+connection naming the range meanwhile is refused with SQLSTATE 08004
+and tried again ([Sending clients to their range](#sending-clients-to-their-range)).
 
 A split or a merge changes a range's bounds, and a restore across it
 would leave the range holding keys another range holds now, or lacking
