@@ -47019,8 +47019,10 @@ follower read them as they read any.
 
 A batch prepared and not decided, as an image that failed to be recorded
 leaves it, is neither committed nor sealed over (SQLCODE -915,
-`refuse_undecided`), so checkpoints fail until the database opens again,
-as they do once a capture is spoiled (D590). The tables' durable
+`refuse_undecided`). The image is kept, and the next checkpoint records
+it and commits its capture before it captures again
+(`record_unrecorded`), so a failed write of the catalog costs one
+checkpoint and loses nothing, as before. The tables' durable
 positions move at the prepare, as the image recorded names them. An
 engine keeping state outside the shadowed files commits it in its own
 `checkpoint_finish`, as before, and a replicated database takes no table
@@ -47049,12 +47051,15 @@ each built-in method built between the two
 (`ahead/defined.rs`, `ahead/methods.rs`). Unit tests check a prepared
 batch is the file's after a crash only once its image or a later one is
 decided, removals too, and that one undecided is neither committed nor
-sealed over (`disk/shadow/tests/prepared.rs`). A test of three processes
+sealed over (`disk/shadow/tests/prepared.rs`). Tests of checkpoints
+whose image cannot be recorded check the next is taken and the rows all
+recovered (`test/integration/checkpoints.rs`). A test of three processes
 kills its group whole under load, starts it twice, and checks every
 member runs again, rejoins and holds every transaction told committed
 (`turboreld/test/whole_kill.rs`). Mutations that take the decision
-away, commit the capture before the image, commit an undecided batch or
-open the files told no image are each caught.
+away, commit the capture before the image, commit an undecided batch,
+open the files told no image or forget an image not recorded are each
+caught.
 
 ## 2. Project layout
 

@@ -8,7 +8,7 @@ use std::sync::{Arc, RwLock, RwLockWriteGuard};
 use super::GRANULE;
 use super::flight::Flight;
 use super::runs::write_runs;
-pub(super) use super::runs::{RUN_BYTES, closing_ops};
+pub(super) use super::runs::closing_ops;
 use super::side::{At, GRANULE_PAYLOAD, Held, Op, Side, copy_content, encode, granule_of, granule_payloads, offset, recover, side_path};
 use crate::disk::block::BlockFile;
 use crate::disk::io::{DiskFile, Durability, OpenMode};

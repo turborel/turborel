@@ -3,7 +3,7 @@
 //! side file damaged at its end is cut, and files are made and removed at
 //! commits (RULES.md R-TEST-1, R-TEST-2, R-TEST-7).
 
-use super::file::RUN_BYTES;
+use super::runs::RUN_BYTES;
 use super::side::{KIND_SIZE, Op, decode, encode};
 use super::*;
 use crate::disk::memory::MemoryFileSystem;
