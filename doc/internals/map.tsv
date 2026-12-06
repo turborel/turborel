@@ -300,7 +300,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
 05-catalog	tree	src/settings	42c300f60cf56035	settings/checkpoint.rs added for CHECKPOINT.AFTER_MS, a setting like the others; nothing this chapter says changes
 05-catalog	tree	src/system	5b04d1877af7d990	the tree gained INFORMATION_SCHEMA.STATEMENT_LOG and a USERS column, system tables made from state as the chapter describes
-06-tables	chapter	-	20c65c870d5d7407	
+06-tables	chapter	-	fbd5ce1c5fea81b8	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	578b3b62b53f7fca	D106 now says the XML stored form grows only compatibly at version 1, which the chapter does not describe
 06-tables	decision	D1092	d857f726d54ec0b0	
@@ -377,7 +377,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D3852	3eeb1576fdf5d20b	the chapter tells the paged directory, its lock-free write and the merge of small groups (D3852 to D3854) as they were built
 06-tables	decision	D3853	9bcfdea5d5f8540b	the chapter tells the paged directory, its lock-free write and the merge of small groups (D3852 to D3854) as they were built
 06-tables	decision	D3854	45443dda4c280d51	the chapter tells the paged directory, its lock-free write and the merge of small groups (D3852 to D3854) as they were built
-06-tables	decision	D3857	32fba03ec13b08a2	the chapter tells the table of symbols of each block of a column's texts as it was built
+06-tables	decision	D3857	ce18139d65614b81	the chapter tells the table of symbols of each block of a column's texts as it was built
 06-tables	decision	D3870	acc571a2deea9e5e	D500, D3718 and D3870 now name the repair by reads of D3870 and D3871 and the paper behind it in words, which the chapter states already
 06-tables	decision	D3871	b5adf8c8674bc0be	
 06-tables	decision	D39	3f7a3ce993de1b04	
