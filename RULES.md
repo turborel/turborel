@@ -1548,7 +1548,6 @@ as the core of its verification approach (§8).
 | D3880 | STATUS is asked of any range, whatever ranges the asker's certificate binds, and by a log node too, so any node of a CLOSED cluster sends a client on to a range's writer |
 | D3881 | A page node's certificate is taken for CLAIM, APPEND and SYNC only as its seed's, a claim of a range no writer has claimed and appends under the claim it took |
 | D3900 | A table's grouping keys are rows of words, a text's length and first twelve octets among them, compared and moved a row at once |
-| D3901 | A merge asks for the slot and the key row a probe reads first some keys ahead of it |
 | D3902 | A run's texts coded by one table of symbols are decoded once for each distinct code string |
 | D3920 | A page node's ranges share its STORAGE.CACHE_BYTES for their store caches, and every cluster node's store cache is reserved of its memory budget |
 | D3921 | Each link holds REPLICATION.LINK_BYTES of frames waiting, by default what a gigabit link drains between two heartbeats, and the inbox and a part's link follow it |
@@ -30653,38 +30652,6 @@ hashes' high halves match (D1275), so the compares left are those of
 equal keys, which must be read. A pointer to a text in its chunk in the
 row, beside its length, would save no read of the texts long enough to
 pass the prefix and would make each key a word longer.
-
-#### D3901. A merge asks for the slot and the key row a probe reads first some keys ahead of it
-
-A merge probes each key's slots (D1275) and compares the key of the
-group a slot names. Of a table past the caches both are misses, one
-after the other, and a probe waits on each in turn. Software pipelined
-prefetching (Chen, Ailamaki, Gibbons and Mowry, "Improving Hash Join
-Performance through Prefetching", ICDE 2004) splits the probe into
-stages and asks for the line each stage reads one stage before it runs,
-so the misses of keys to come overlap the work of the probes between
-(`table/ahead.rs`). A merge asks for the slot the probe of the key
-`2 * AHEAD` on reads first (`Slots::first_slot`), and reads the first
-slot of the key `AHEAD` on, asked for a stage before, to ask for the row
-of the group it names (`Slots::first_of`, `Keys::row_at`). The
-partition of a wide merge (D1301) has a stage more, as where a group
-lies is a line of its own. A key whose first slot is empty, or names a
-group appended by the merge itself, asks for no row. A table placed by
-keyed hashes (D357) asks for nothing ahead, as its slots are found by
-hashes made in the probe.
-
-The ask is the processor's prefetch instruction, which the standard
-library gives as a safe function, so the core needs no `unsafe`
-(R-SAFE-1). An earlier form read the lines with loads kept by
-`black_box`, as the effect of a prefetch, but a load must complete
-before it retires, and a load of a cold slot sixteen keys ahead filled
-the core's window and stalled the probes it was meant to serve. A
-processor with no such instruction in the library asks for nothing.
-
-`AHEAD` is derived from the stage's length. A stage must last a miss to
-memory, about 80 ns, and a probe of a group whose lines are cached runs
-about 10 ns, so eight probes cover it. Two stages of eight keep at most
-sixteen lines in flight, as many as a core's line fill buffers hold.
 
 #### D3902. A run's texts coded by one table of symbols are decoded once for each distinct code string
 

@@ -8,7 +8,6 @@
 //! it came with, no key hashed again, and its states merged slot by slot where
 //! both are columns of one kind (`states.rs`).
 
-use super::ahead::{AHEAD, fetch};
 use crate::error::Result;
 use crate::logical::AggCall;
 
@@ -400,7 +399,6 @@ impl GroupTable {
         }
         let base = self.hashes.len();
         for (n, &i) in places.iter().enumerate() {
-            self.ahead(made, places.get(n.saturating_add(AHEAD.saturating_mul(2))), places.get(n.saturating_add(AHEAD)), base);
             let at = crate::storage::mask::index(i);
             let (hash, key) = (made.hashes.get(at).copied().unwrap_or(0), Key::Group(&made.keys, at));
             let Self { slots, keys, scratch, .. } = self;
@@ -424,17 +422,6 @@ impl GroupTable {
             }
         }
         (places.len(), false)
-    }
-
-    /// \[DESIGN\] (RULES.md D3901) Asks for the slot the key at `far` of
-    /// `made` probes first, and for the row of the group the first slot of
-    /// the key at `near` names if that group was here before the merge,
-    /// `base` of them.
-    fn ahead(&self, made: &Made, far: Option<&u32>, near: Option<&u32>, base: usize) {
-        let hash_of = |place: &u32| made.hashes.get(crate::storage::mask::index(*place)).copied().unwrap_or(0);
-        fetch(far.and_then(|place| self.slots.first_slot(hash_of(place))));
-        let g = near.and_then(|place| self.slots.first_of(hash_of(place))).filter(|&g| g < base);
-        fetch(g.and_then(|g| self.keys.row_at(g)));
     }
 }
 

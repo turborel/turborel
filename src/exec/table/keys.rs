@@ -114,12 +114,6 @@ impl Keys {
         self
     }
 
-    /// \[DESIGN\] (RULES.md D3901) The first word of group `g`'s row, to
-    /// ask for its line ahead of a probe that compares it.
-    pub(in crate::exec::table) fn row_at(&self, g: usize) -> Option<&u64> {
-        self.rows.row(g).first()
-    }
-
     /// Group `g`'s value of the `lane`th column, as a cell.
     fn cell(&self, lane: usize, g: usize) -> Cell<'_> {
         if self.rows.is_null(g, lane) {
