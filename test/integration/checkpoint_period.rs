@@ -29,8 +29,7 @@ fn by_time(dir: &std::path::Path, policy: JobPolicy, period: i64) -> (Database, 
     s.run("SET DATABASE CHECKPOINT.AFTER_CHANGES = 9223372036854775807").unwrap();
     s.run("SET DATABASE CHECKPOINT.AFTER_BYTES = 9223372036854775807").unwrap();
     s.run(&format!("SET DATABASE CHECKPOINT.AFTER_MS = {period}")).unwrap();
-    s.run("CREATE SCHEMA AUTHORIZATION ANN CREATE TABLE T (K INTEGER)").unwrap();
-    s.commit().unwrap();
+    db.schema("CREATE SCHEMA AUTHORIZATION ANN CREATE TABLE T (K INTEGER)").unwrap();
     (db, s)
 }
 
