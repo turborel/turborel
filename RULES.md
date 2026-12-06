@@ -45873,8 +45873,8 @@ SipHash, though R-SAFE-6 keeps it for keys an attacker may choose and a
 granule's number is none. Each
 granule was then read on its own, so an 8 KiB page of two 4 KiB granules
 cost two reads of the side file though D3490 lays their blocks end to
-end. In a small pool's profile of point reads the lookups were 3% of the
-time and the reads of the side file a third.
+end. In a small pool's profile of point reads both the lookups and the
+reads of the side file stood out.
 
 Now a granule is looked up once (`Side::found`, `disk/shadow/side.rs`),
 which says whether its newest content is in memory or in a block, and
