@@ -46,19 +46,28 @@ fn a_range_query_probes_at_least_the_share() {
     let measured = engine.ivf.probes_for(ACCURACY).unwrap();
     assert!(measured < share, "{measured} measured, {share} the share");
     assert_eq!(engine.probed(&asked(None, None)).unwrap(), measured);
-    assert_eq!(engine.probed(&asked(Some(0.3), None)).unwrap(), share);
+    assert_eq!(engine.probed(&asked(Some(0.3_f64), None)).unwrap(), share);
     let all = engine.ivf.probes_for(100).unwrap();
-    assert_eq!(engine.probed(&asked(Some(0.3), Some(100))).unwrap(), all.max(share), "the measured count where it is more");
+    assert_eq!(engine.probed(&asked(Some(0.3_f64), Some(100))).unwrap(), all.max(share), "the measured count where it is more");
     engine.probes.store(5, Ordering::Relaxed);
     // An NPROBE set leaves the index no accuracy to aim at (`options.rs`).
     let set = |radius| Ask::of(&approximation_of(radius)).of_index(None);
     assert_eq!(engine.probed(&set(None)).unwrap(), 5);
-    assert_eq!(engine.probed(&set(Some(0.3))).unwrap(), 5);
+    assert_eq!(engine.probed(&set(Some(0.3_f64))).unwrap(), 5);
 }
 
 /// The approximation of a query of the ten nearest or of `radius`.
 fn approximation_of(radius: Option<f64>) -> Approximation {
-    Approximation { first: 10, search_list: None, beam_width: None, probes: None, accuracy: None, widen: 1, radius, filter: FilterHint::None }
+    Approximation {
+        first: 10,
+        search_list: None,
+        beam_width: None,
+        probes: None,
+        accuracy: None,
+        widen: 1,
+        radius,
+        filter: FilterHint::None,
+    }
 }
 
 /// Verifies: [EXTENSION] (R9.1, R9.4) Through the index's engine, a query
