@@ -78,9 +78,9 @@ pub use self::reads::CONFIRM_TICKS;
 use self::reads::{Gate, Reads};
 pub use self::restart::Remake;
 use self::room::{ROOM, Rooms};
-pub use self::seams::{Arrived, Blocking, Inbox, Ticker, Ticks, Unwatched, Wait, Watch};
+pub use self::seams::{Arrived, Blocking, Inbox, StateRefusal, Ticker, Ticks, Unwatched, Wait, Watch};
 pub(crate) use self::transfer::SOURCE_IDLE_TICKS;
-use self::transfer::Served;
+use self::transfer::{Installs, Served};
 use crate::transfer::{ANSWER, Fetching, REQUEST, StateTransfer};
 use crate::{Consensus, Input, Journal, Lsn, Record, ReplicaId, Transport, misuse};
 
@@ -194,6 +194,13 @@ struct Core {
     transfer: Arc<dyn StateTransfer>,
     /// The state transfer being fetched, from which replica.
     fetching: Option<(ReplicaId, Box<dyn Fetching>)>,
+    /// \[EXTENSION\] What it keeps of a state transfer's install
+    /// (`driver/transfer.rs`, RULES.md D3621, D3622).
+    installs: Installs,
+    /// \[EXTENSION\] Where the last export refused as behind its journal
+    /// ended, and where the journal began, told once until they change
+    /// (RULES.md D3624).
+    behind: Option<(Lsn, Lsn)>,
     /// \[DESIGN\] When a refusal of its room was last told, of the fetch
     /// under way (RULES.md D3661).
     refusal_told: Option<std::time::Instant>,
@@ -474,6 +481,8 @@ impl Core {
             assigned: None,
             transfer: parts.transfer,
             fetching: None,
+            installs: Installs::default(),
+            behind: None,
             refusal_told: None,
             source: None,
             exports: 0,

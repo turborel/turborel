@@ -573,7 +573,7 @@ mod room;
 mod spent;
 mod told;
 
-pub use classes::{FileClass, FileKind, FileOwner, OPENED, TRANSFER};
+pub use classes::{FileClass, FileKind, FileOwner, OPENED, REMADE, TRANSFER};
 pub use noted::Noted;
 pub use room::{CHECKPOINT_SHARE, RETAINED_SHARE, Space, Staging, UNBOUNDED};
 
