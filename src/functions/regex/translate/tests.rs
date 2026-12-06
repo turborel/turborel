@@ -276,8 +276,8 @@ fn no_match_is_searched_for_at_the_end_of_a_subject_replaced() {
     assert_eq!(made.text, "a.test".repeat(64));
     assert!(given.iter().all(|held| *held), "each was given a string");
     assert!(!state.0.asks_first(), "every search found a match");
-    let (_, given) = asked.of_each((&rows("ftp://a.test/b", 64), 64), |_| true, &mut state).unwrap();
-    assert!(given.iter().all(|held| *held), "each was given a string");
+    let (_, unmatched) = asked.of_each((&rows("ftp://a.test/b", 64), 64), |_| true, &mut state).unwrap();
+    assert!(unmatched.iter().all(|held| *held), "each was given a string");
     assert!(state.0.asks_first(), "none found one");
     let empty = Regex::new("b*", "").unwrap();
     let failed = asked.of_each((&rows("a", 1), 1), |_| true, &mut (empty.searcher(), None, Captures::default())).unwrap_err();
