@@ -25,8 +25,8 @@ use crate::disk::memory::MemoryFileSystem;
 use crate::disk::shadow::ShadowFileSystem;
 use crate::error::{Code, Result, SqlError};
 use crate::hash::HashFunction;
-use crate::memory::MemoryBudget;
 use crate::log::Lsn;
+use crate::memory::MemoryBudget;
 
 /// \[DESIGN\] The directory the plug-ins' directories are in.
 pub const PLUGINS: &str = "plugins";
