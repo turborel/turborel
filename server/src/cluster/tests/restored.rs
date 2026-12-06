@@ -305,6 +305,9 @@ fn a_restore_cut_short_is_finished_whole() {
         expected.push(n);
         one.1.create_restore_point(&format!("P{n}")).unwrap();
         committed(&one.1, false, &[100 + n]);
+        let before = as_held(&[expected.as_slice(), &[100 + n]].concat());
+        let page_has = || c.pages.database(33).is_some_and(|p| held(&p) == Some(before.clone()));
+        assert!(within(JOINING, page_has), "{step:?}: the page node follows the writer: {:?}", c.pages.database(33).map(|p| held(&p)));
         restore_cut::at(33, step);
         let began = std::time::Instant::now();
         let done = restore(&one.1, 33, &format!("RESTORE POINT P{n}"));

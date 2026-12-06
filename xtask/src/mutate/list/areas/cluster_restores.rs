@@ -2,8 +2,9 @@
 //! D3754). A time to come taken, a replay that runs past a mark, a point
 //! an earlier restore undid taken, an intent passed over by the opening, a
 //! compute node that never joins the restored range, sessions kept over
-//! it, a change of bounds unseen, changed back or undone, and a page
-//! node's claim taken without its order, each broken.
+//! it, a change of bounds unseen, changed back or undone, a page node's
+//! claim taken without its order, and a journal kept over the decision or
+//! named by the space put back, each broken.
 
 use super::super::{Mutation, Package};
 
@@ -20,7 +21,7 @@ const CHANGES: &str = "db::backup::in_place::tests::only_a_committed_difference_
 
 /// Each mechanism of a restore in place taken away, which its tests must
 /// then fail.
-pub const CLUSTER_RESTORES: [Mutation; 10] = [
+pub const CLUSTER_RESTORES: [Mutation; 12] = [
     Mutation {
         name: "restore-time-to-come",
         package: Package::Server,
@@ -120,5 +121,25 @@ pub const CLUSTER_RESTORES: [Mutation; 10] = [
         replacement: "if status.epoch > 0 {",
         integration: &[],
         unit: &[ORDERED],
+    },
+    Mutation {
+        name: "restore-journal-kept",
+        package: Package::Core,
+        breaks: "a journal outlives the restore's decision, so a crash leaves a space only its journal opens",
+        file: "src/disk/store/in_place.rs",
+        original: "        space.end_journal(&self.shared)?;\n",
+        replacement: "        let _ = &space;\n",
+        integration: &["store::journals::a_restore_in_place_ends_the_journal_as_it_is_decided"],
+        unit: &[],
+    },
+    Mutation {
+        name: "restore-journal-named",
+        package: Package::Core,
+        breaks: "the space put back names the journal of the history undone, whose records a claim then replays",
+        file: "src/disk/store/in_place.rs",
+        original: "        kept,\n        journal: None,\n",
+        replacement: "        kept,\n        journal: last.journal.clone(),\n",
+        integration: &[],
+        unit: &["disk::store::in_place::tests::a_space_is_put_back_to_its_checkpoint"],
     },
 ];

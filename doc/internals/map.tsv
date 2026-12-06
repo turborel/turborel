@@ -626,6 +626,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D3595	608ceb9f4be688f6	
 09-storage	decision	D3596	47880a2116708e9b	
 09-storage	decision	D3752		
+09-storage	decision	D3755		
 09-storage	decision	D38	2274628ff1bacfe1	
 09-storage	decision	D3840	71a27d455d5f85d4	
 09-storage	decision	D3842	ba1af140f1f72394	
@@ -1092,6 +1093,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3752	b7a81d9f6c79f0e4	
 14-cluster	decision	D3753	9422170344b4194d	
 14-cluster	decision	D3754	c81b47af79cd9731	
+14-cluster	decision	D3755		
 14-cluster	decision	D3760	3dea06a538756e7c	D3760 names the SQLCODE a refusal carries (D3720), which the chapter does not state
 14-cluster	decision	D3761	ad179c9d6ae762ea	
 14-cluster	decision	D3762	01f142136132867f	

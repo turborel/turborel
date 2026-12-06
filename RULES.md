@@ -1346,6 +1346,7 @@ as the core of its verification approach (§8).
 | D3752 | A restore is decided by an intent in the store, and once decided it is finished whole by the range's next opening |
 | D3753 | A restore ends every session of the range's compute node and followers, which open the restored range in place |
 | D3754 | A restore across a change of the range's bounds is refused, naming the change |
+| D3755 | A restore in place ends the space's journal before its intent is put, and the space put back names none |
 | D3608 | A seed stops where CLUSTER.SEED_UNTIL_TIME, SEED_UNTIL_LSN or SEED_UNTIL_POINT says, as a restore stops at its --until options, and at the archive's end with none set |
 | D3609 | A page node tells a range it seeded as the event `restored`, with what the restore did, as a restore by turboreld is reported |
 | D3760 | A cluster's nodes take only certificates naming their role, and a compute node's or follower's ranges, over TLS, unless CLUSTER.CERTIFICATES is OPEN |
@@ -42077,6 +42078,28 @@ refused with SQLSTATE TBB02, the message naming the table and the
 position of the last change, the newest point that can be restored. The
 test `a_restore_across_a_change_of_bounds_is_refused` refuses a restore
 to before a split and restores one to after it.
+
+#### D3755. A restore in place ends the space's journal before its intent is put, and the space put back names none
+
+A space on a store may have its commits acknowledged by a local journal
+(D3592), and the claim of a space replays the journal its newest
+manifest names from the point that manifest covers. A restore in place
+puts the space back to a kept checkpoint by one more manifest (D3752).
+Were that manifest to name the journal, a claim would replay over the
+checkpoint records of the history undone, past the restore's point.
+Were the journal left running past the decision, a crash would leave a
+newest manifest naming it, and an opener without it would be refused
+(D3593) though the restore undoes all it holds. So the decision ends the
+journal, as a close does (D3595), before it pins the checkpoint and puts
+the intent. What the journal acknowledged is put first and is undone
+with the rest. The manifest that puts the space back names no journal,
+so the claim of the restoring opening replays none, and a journal left
+in the directory, whose id no newest manifest names, is cleared as the
+claim takes the space (D3593). Nothing is given up by name (D3594), as
+every commit the journal held lies past the point. The test
+`a_restore_in_place_ends_the_journal_as_it_is_decided` decides a
+restore of a journaled space, crashes, and finishes it without the
+journal.
 
 #### D3608. A seed stops where CLUSTER.SEED_UNTIL_TIME, SEED_UNTIL_LSN or SEED_UNTIL_POINT says, as a restore stops at its --until options, and at the archive's end with none set
 

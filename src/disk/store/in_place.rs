@@ -1,10 +1,11 @@
 //! \[EXTENSION\] A space restored in place, as a cluster's range is
 //! (RULES.md D3752). The intent, object `-i` of the space, decides the
 //! restore and names the kept checkpoint, pinned at the directory's `-i`,
-//! the branch and the timeline. The space is put back by one more
-//! manifest naming the checkpoint's files, and the intent goes once the
-//! restored database is checkpointed, the pin and the records' object `-j`
-//! after it.
+//! the branch and the timeline. The space's journal, if one acknowledges
+//! its commits, is ended before the intent is put, and the space is put
+//! back by one more manifest naming the checkpoint's files and no journal
+//! (RULES.md D3755). The intent goes once the restored database is
+//! checkpointed, the pin and the records' object `-j` after it.
 
 use std::path::{Path, PathBuf};
 
@@ -27,14 +28,17 @@ fn refused(why: &str) -> crate::error::SqlError {
 }
 
 impl StoreFileSystem {
-    /// `Versions::intend_restore`: the checkpoint pinned, then the intent
-    /// put.
+    /// `Versions::intend_restore`: the space's journal ended, the
+    /// checkpoint pinned, then the intent put.
     pub(super) fn intend_in_place(&self, dir: &Path, intent: &Descriptor) -> Result<()> {
         let space = self.locked_space(dir)?;
         let name = keys::marked(&space.name, keys::INTENT);
         if get_if(&self.shared, &name)?.is_some() {
             return Err(refused(&format!("a restore in place of {} is decided already", dir.display())));
         }
+        // [EXTENSION] RULES.md D3755. No journal outlives the decision, so
+        // none is replayed over the space put back.
+        space.end_journal(&self.shared)?;
         self.kept_manifest(&space, intent.checkpoint)?;
         space.pin(&self.shared, Pin { copy: restore_pin(dir), through: intent.checkpoint })?;
         if put_new(&self.shared, &name, &intent.encode())? { Ok(()) } else { Err(crate::disk::io::locked(dir)) }
@@ -95,7 +99,8 @@ impl StoreFileSystem {
 /// whose manifest is `at`, as `Versions::rewind` says: `at`'s files and
 /// directories but its log and member file, which the opening makes anew
 /// as a copy's does, numbered and claimed after `last`, its pins, and its
-/// checkpoints through `branch` or pinned.
+/// checkpoints through `branch` or pinned. It names no journal, so the
+/// claim that follows replays none and clears any left (RULES.md D3755).
 fn rewound(last: &Manifest, at: Manifest, branch: u64) -> Manifest {
     let next_file = last.next_file.max(at.next_file);
     let first = first_manifest(at);
@@ -109,6 +114,7 @@ fn rewound(last: &Manifest, at: Manifest, branch: u64) -> Manifest {
         files: first.files,
         pins: last.pins.clone(),
         kept,
+        journal: None,
     }
 }
 
@@ -130,6 +136,7 @@ mod tests {
         at.files.insert(PathBuf::from("data"), entry(1));
         at.files.insert(Path::new(crate::db::LOG_DIR).join("seg"), entry(2));
         let mut last = Manifest { seq: 9, epoch: 5, next_file: 8, ..Manifest::default() };
+        last.journal = Some(super::super::manifest::Mark { id: "j".into(), covered: 4 });
         last.files.insert(PathBuf::from("data"), entry(6));
         last.pins = vec![Pin { copy: PathBuf::from("/c"), through: 30 }];
         last.kept = vec![kept(10, 3), kept(20, 6), kept(30, 7), kept(40, 8)];
@@ -138,6 +145,7 @@ mod tests {
         assert_eq!(rewound.files.keys().collect::<Vec<_>>(), [Path::new("data")]);
         assert_eq!(rewound.files[Path::new("data")].id, 1, "the checkpoint's file");
         assert_eq!(rewound.pins.len(), 1);
+        assert_eq!(rewound.journal, None, "no journal is replayed over it");
         assert_eq!(rewound.kept.iter().map(|k| k.through).collect::<Vec<_>>(), [10, 30], "through the branch, and pinned");
     }
 }

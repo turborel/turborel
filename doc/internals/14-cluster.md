@@ -524,7 +524,7 @@ no address.
 ## See also
 
 - Decisions D25, D1621, D3100 to D3116, D3590, D3600 to D3609, D3642,
-  D3670, D3730 to D3739, D3740 to D3745, D3750 to D3754, D3760 to D3763,
+  D3670, D3730 to D3739, D3740 to D3745, D3750 to D3755, D3760 to D3763,
   D3880 and D3881 in RULES.md.
 - The contracts `Standby` and `Log`.
 - The modules `replication/src/service` for the member, its relay and
