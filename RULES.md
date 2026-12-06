@@ -44645,8 +44645,11 @@ program on a hosted Linux runner, each logged in, then each running a
 few keyed reads. Logged in and idle, each took 231 KiB of the process's
 resident memory with the system's allocator and 237 KiB with jemalloc,
 its session, its buffers and its task. Once its thread ran, each took
-200 to 320 KiB more, the thread's stack and allocator cache and the few
-copies of pages such reads keep. The rest of what a busy connection
+200 to 323 KiB more, the thread's stack and allocator cache and the few
+copies of pages such reads keep, some six inner nodes of the two trees
+read, 48 KiB. The floor, `FLOOR_BYTES`, is the idle 237 KiB and the 275
+KiB the running thread adds beside its copies, 512 KiB, with jemalloc,
+the larger of the two allocators. The rest of what a busy connection
 takes is its thread's copies of the pages it reads, of 256 inner nodes
 (D502) and 128 leaves (D858), up to 3 MiB of pages of 8 KiB, which
 longer runs of 256 clients filled. So a connection's fixed part is
@@ -44667,24 +44670,29 @@ Turborel's budget is that broker for its pools and work areas (D38,
 D3701). The connections are now a class of their own in it, with a
 least and an elastic share (`memory/limit/connections.rs`).
 
-A connection's floor, `FLOOR_BYTES`, 512 KiB, the measured fixed part
-rounded up, is reserved of the budget of the database it logs in to as
+A connection's floor is reserved of the budget of the database it logs in to as
 `connection`, once its user is authenticated and before Ready, and held
 while it lasts (`Database::admit_connection`, `native.rs`). The copies are the
 elastic share. Every thread may keep the same number of copies, a third
 of them leaves, set process-wide, and a thread keeping more drops the
 rest at its next read (`engine/tree/leaves.rs`, `inner.rs`). The copies
 of a database's connections are one reservation, `connections' copies`,
-of that number of 8 KiB pages for each connection. As each connection
-logs in or ends, the number is sized again to what the budget leaves
-beside its other reservations and a sixth of it kept for work areas, at
-most 384. A thread serves any database, so every thread keeps the least
-number any database's connections may.
+of that number of 8 KiB pages for each connection. The floors stand, as
+a pool does (D683), so the work grants share half of what the pools and
+the floors leave of the budget (D298). The copies take what is free of
+the other half, at most 384 for each connection, and the number is sized
+again as each connection logs in or ends. So the copies never take the
+grants' share, and the room beside them is D683's half, not a new pick.
+A thread serves any database, so every thread keeps the least number
+any database's connections may.
 
 A login whose floor does not fit takes the copies' room first. If it
 still does not fit, the buffer pool gives way. The pool is held beside
-the floors and 32 copies of each connection counted in and a sixth of
-the budget, down to a sixteenth of the budget, and it is resized then.
+the floors of the connections counted in and a work area's share of the
+budget, a sixteenth (D3701), down to that share, and it is resized
+then. So a statement keeps at least as much of the pool as one operator
+holds to sort, and the pool's least is the work area's derivation, not a
+new number.
 It grows back as the connections leave, before their copies are sized
 again. Only a floor that does not fit after both is refused (SQLSTATE
 08004), as a login past SERVER.MAX_CONNECTIONS is, its message naming
@@ -44700,8 +44708,8 @@ SERVER.MAX_CONNECTIONS keeps its default of 100 under every limit. A
 default derived of the memory was considered, and lost, since the
 benches and the suite run 256 clients near the defaults and a lower
 default would refuse them where memory alone now holds them. Under 512
-MiB, 256 connections log in with the pool at its 128 MiB and some 8 to
-32 copies a thread. SERVER shows MAX_CONNECTIONS, CONNECTIONS_CHARGED,
+MiB, 256 connections log in with the pool at its 128 MiB and 32 copies
+a thread. SERVER shows MAX_CONNECTIONS, CONNECTIONS_CHARGED,
 the bytes of the floors and copies, and COPIES_PER_THREAD.
 
 A thread idle since the copies fell keeps its copies until its next

@@ -181,13 +181,14 @@ among the databases it serves, each with a budget of its own (D2965).
 
 A server's connections are a class of their own in the budget (D3910).
 Each is charged a floor, what it holds however little it does, as it
-logs in. The copies of pages its thread keeps are elastic. Every thread
-may keep as many as the budget leaves beside its other reservations and
-a sixth for work areas, and the copies of a database's connections are
-one reservation, sized again as each comes and goes. A login whose floor
+logs in, and stands as a pool does. The copies of pages its thread
+keeps are elastic. The work grants share half of what the standing
+reservations leave, and every thread may keep as many copies as are free
+of the other half. The copies of a database's connections are one
+reservation, sized again as each comes and goes. A login whose floor
 does not fit takes the copies' room first, then the pool's, which is
-held beside the floors down to a sixteenth of the budget. Only a floor
-that fits after both is refused.
+held beside the floors down to a work area's sixteenth of the budget.
+Only a floor that fits after both is refused.
 
 ## 10.4 The program's allocator
 

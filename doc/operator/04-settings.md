@@ -672,29 +672,30 @@ in to, in two parts.
   its session, its buffers and its thread's stack. The floor is reserved
   as it logs in and given back as it ends.
 - The copies of pages its thread keeps for its reads are elastic, up to
-  384 pages, 3 MiB of 8 KiB pages. Every connection's thread may keep
-  the same number, as many as the budget leaves beside its other
-  reservations and a sixth kept for work areas. The copies of all the
-  connections are one reservation, sized again as each connection comes
-  and goes. A thread that keeps more than it may now drops the rest at
-  its next read.
+  384 pages, 3 MiB of 8 KiB pages. The floors stand while their
+  connections last, as the pool does while the database is open, and
+  the work areas of statements share half of what those leave. Every
+  connection's thread may keep the same number of copies, as many as
+  are free of the other half. The copies of all the connections are one
+  reservation, sized again as each connection comes and goes. A thread
+  that keeps more than it may now drops the rest at its next read.
 
 As connections log in, the copies shrink first. Once they are gone, the
-buffer pool gives way to the connections' floors, down to a sixteenth
-of the budget, and grows back as they leave. Only a login whose floor
-does not fit even then is refused (SQLSTATE 08004), as one past
-SERVER.MAX_CONNECTIONS is, with a message that names the memory. So a
-server is never killed by its container for the connections it took.
-Under a limit of 512 MiB, 256 connections are all admitted, the pool
-keeping its 128 MiB, each thread keeping 8 copies beside the store's
-cache of 48 MiB. The table counts a database kept on disk with nothing
-else reserved.
+buffer pool gives way to the connections' floors, down to a work area's
+sixteenth of the budget, and grows back as they leave. Only a login
+whose floor does not fit even then is refused (SQLSTATE 08004), as one
+past SERVER.MAX_CONNECTIONS is, with a message that names the memory.
+So a server is never killed by its container for the connections it
+took. Under a limit of 512 MiB, 256 connections are all admitted, the
+pool keeping its 128 MiB and each thread 32 copies. The table counts a
+database kept on disk with nothing else reserved. A database kept on a
+store reserves its cache of a sixth of the budget beside them.
 
-| Machine | Budget | Pool | Store's cache | Connections before the pool gives way | Most connections |
-|---|---|---|---|---|---|
-| 128 MiB | 96 MiB | 32 MiB | 12 MiB | 104 | 156 |
-| 512 MiB | 384 MiB | 128 MiB | 48 MiB | 416 | 624 |
-| 1 GiB | 768 MiB | 256 MiB | 96 MiB | 832 | 1248 |
+| Machine | Budget | Pool | Connections before the pool gives way | Most connections |
+|---|---|---|---|---|
+| 128 MiB | 96 MiB | 32 MiB | 128 | 168 |
+| 512 MiB | 384 MiB | 128 MiB | 512 | 672 |
+| 1 GiB | 768 MiB | 256 MiB | 1024 | 1344 |
 
 SERVER.MAX_CONNECTIONS keeps its default of 100 under any limit.
 
