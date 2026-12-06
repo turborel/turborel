@@ -59,13 +59,15 @@ impl Core {
     /// given, so it never serves through a position a crash could take
     /// from it. The entry rides the sync that follows, a group commit's
     /// own under load, so no sync is added for it. A journal that keeps no
-    /// entry gives no bound, and its records are given at once.
+    /// entry gives no bound, and its records are given at once. A database
+    /// retired, or asked to be, takes nothing more (RULES.md D3330).
     pub(super) fn owe_delivery(&mut self) {
         let lasting = self.journal.delivered_durable().unwrap_or(self.delivered);
         self.lasting = self.lasting.max(lasting.min(self.delivered));
         let through = self.asked.min(self.lasting);
         let owed = self.pending.iter().any(|e| matches!(e, Effect::Deliver(at) if *at >= through));
-        if through > self.holds && !owed {
+        let retiring = self.retired || self.pending.contains(&Effect::Retire);
+        if through > self.holds && !owed && !retiring {
             self.pending.push_back(Effect::Deliver(through));
         }
     }
