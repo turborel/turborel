@@ -69,6 +69,23 @@ impl BufferPool {
         Ok(Owned { frame, _pin: pin, id, file, waited })
     }
 
+    /// \[DESIGN\] (RULES.md D3871) As `own`, if no other writer owns the
+    /// page now, and none otherwise, with no wait. For a change that may
+    /// be put off, as a hint's repair may.
+    ///
+    /// # Errors
+    ///
+    /// As `write`.
+    pub fn own_if_free(&self, file: FileId, id: PageId) -> Result<Option<Owned<'_>>> {
+        self.pager(file)?;
+        let (frame, _) = self.hold(Key { file, id: id.0 }, super::pool::Fill::Read)?;
+        let pin = Pin(frame);
+        if frame.owned.compare_exchange(false, true, Ordering::SeqCst, Ordering::Relaxed).is_err() {
+            return Ok(None);
+        }
+        Ok(Some(Owned { frame, _pin: pin, id, file, waited: false }))
+    }
+
     /// The page `owned` owns, held for writing as `write` holds it, through
     /// the frame it owns. The page table is used only if `owned` is of
     /// another pool.
@@ -179,5 +196,24 @@ mod tests {
         assert_eq!(u64::from(owned.contended()), waits.load(Ordering::Relaxed));
         owned.settle();
         assert_eq!(owned.contended(), 0);
+    }
+
+    /// Verifies: [DESIGN] RULES.md D3871. A page another writer owns is not
+    /// owned by `own_if_free`, which waits for nothing. Once it is let go
+    /// it is.
+    #[test]
+    fn a_page_owned_is_not_owned_if_free_until_let_go() {
+        let hash: Arc<dyn HashFunction> = Arc::new(Crc::new(CRC32_ISCSI).unwrap());
+        let pager = Pager::create(&MemoryFileSystem::new(), Path::new("/f"), hash, Pipeline::none(), 4096).unwrap();
+        let pool = BufferPool::new(8, Box::new(Clock::new(8))).unwrap();
+        let file = pool.add_pager(Arc::new(pager));
+        let id = pool.new_page(file).unwrap().0;
+        let owned = pool.own(file, id).unwrap();
+        assert!(pool.own_if_free(file, id).unwrap().is_none(), "owned by another");
+        drop(owned);
+        let free = pool.own_if_free(file, id).unwrap();
+        assert!(free.as_ref().is_some_and(|o| !o.waited()), "free, and no wait");
+        drop(free);
+        assert!(!pool.own(file, id).unwrap().waited(), "let go");
     }
 }

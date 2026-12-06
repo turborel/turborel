@@ -38,6 +38,9 @@
 //! * `counts` counts the store's calls and the cache's hits and misses.
 //! * `moved` moves or removes a whole space.
 //! * `restoring` marks a space a restore makes until it is whole.
+//! * `journal` is a space's local journal, which acknowledges its commits
+//!   while STORAGE.JOURNAL names one, and `space/journaled.rs` how a
+//!   space syncs, flushes and replays through it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -53,6 +56,7 @@ mod history;
 #[cfg(feature = "test-hooks")]
 mod hooks;
 mod in_place;
+mod journal;
 pub(crate) mod keys;
 mod manifest;
 mod moved;
@@ -70,6 +74,7 @@ pub use history::hold_walk;
 pub use history::{HistoryCount, StoreHistory};
 #[cfg(feature = "test-hooks")]
 pub use hooks::{Pause, pause_next_write};
+pub use journal::JournalOptions;
 pub use keys::space_name;
 pub use manifest::Descriptor;
 pub use nodes::NODE_REFS;
@@ -116,9 +121,23 @@ pub(crate) struct Shared {
     /// The directories a restore makes through this file system, whose
     /// spaces it claims though they are marked (RULES.md D3591).
     pub(crate) restoring: Mutex<BTreeSet<PathBuf>>,
+    /// How its spaces' journals are kept, if STORAGE.JOURNAL names a
+    /// directory for them (RULES.md D3592).
+    pub(crate) journal: Option<JournalOptions>,
+    /// What asks for a flush once a journal holds STORAGE.JOURNAL_BYTES.
+    pub(crate) wake: Mutex<Option<Wake>>,
+    /// STORAGE.JOURNAL_BYTES, as it is now.
+    pub(crate) journal_bound: std::sync::atomic::AtomicU64,
+    /// The journals a claim gave up, by the directory of their space, told
+    /// once (RULES.md D3594).
+    pub(crate) discarded: Mutex<BTreeMap<PathBuf, String>>,
     /// The cache's bytes, held of the budget while it lives.
     held: Mutex<Option<Reservation>>,
 }
+
+/// \[EXTENSION\] What asks for a flush of a store's journals, the job
+/// `turborel-journal` of the database on it (RULES.md D3592).
+pub type Wake = Arc<dyn Fn() + Send + Sync>;
 
 /// \[DESIGN\] A file system over an object store, as the module says.
 #[derive(Clone)]
@@ -133,6 +152,17 @@ impl StoreFileSystem {
     ///
     /// SQLCODE -918 if the budget has no room for its cache.
     pub fn new(store: Arc<dyn BackupTarget>, options: StoreOptions) -> Result<StoreFileSystem> {
+        StoreFileSystem::journaled(store, options, None)
+    }
+
+    /// \[EXTENSION\] The file system over `store`, made as `options` say,
+    /// whose spaces' commits a local journal acknowledges if `journal` says
+    /// where (RULES.md D3592).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -918 if the budget has no room for its cache.
+    pub fn journaled(store: Arc<dyn BackupTarget>, options: StoreOptions, journal: Option<JournalOptions>) -> Result<StoreFileSystem> {
         let held = options.budget.as_ref().map(|b| b.reserve(options.cache_bytes, "the store's cache")).transpose()?;
         let held = held.map(|mut r| {
             r.stand();
@@ -148,6 +178,10 @@ impl StoreFileSystem {
             spaces: Mutex::new(BTreeMap::new()),
             outside: Mutex::new(BTreeSet::new()),
             restoring: Mutex::new(BTreeSet::new()),
+            journal_bound: std::sync::atomic::AtomicU64::new(journal.as_ref().map_or(u64::MAX, |j| j.bytes)),
+            journal,
+            wake: Mutex::new(None),
+            discarded: Mutex::new(BTreeMap::new()),
             held: Mutex::new(held),
         };
         Ok(StoreFileSystem { shared: Arc::new(shared) })

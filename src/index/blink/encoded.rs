@@ -53,7 +53,11 @@ impl KeyProbe for BLinkIndex {
         for &(row, hint) in taken.iter().take(count) {
             // Noted for the table's read of the row that follows (D500).
             hints::note(row, hint);
-            if !each(EncodedEntry { key, row, types: &self.types })? {
+            let more = each(EncodedEntry { key, row, types: &self.types })?;
+            // The leaf is let go, so a hint the read found stale is mended
+            // now, if no writer owns the leaf (RULES.md D3870, D3871).
+            self.refreshed(key, row);
+            if !more {
                 return Ok(());
             }
         }

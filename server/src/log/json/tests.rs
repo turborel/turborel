@@ -81,6 +81,7 @@ fn events_are_lines_of_json() {
         ),
         (Event::Closed, r#""level":"info","event":"closed"}"#.to_owned()),
         (Event::Fenced, r#""level":"warning","event":"fenced"}"#.to_owned()),
+        (Event::JournalDiscarded("0a1b".into()), r#""level":"warning","event":"journal_discarded","journal":"0a1b"}"#.to_owned()),
         (
             Event::CheckpointTaken {
                 taken: 7,

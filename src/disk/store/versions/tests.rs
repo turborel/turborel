@@ -1,4 +1,5 @@
-//! Unit tests of the versions a store keeps (RULES.md R-TEST-1).
+//! Unit tests of what a store keeps of its checkpoints, by retention and
+//! by the copies pinned to them.
 
 use super::*;
 

@@ -26,7 +26,8 @@ fn config(line: &str) -> Config {
         | Command::Rekey(config)
         | Command::Alone(config)
         | Command::Backup(config, _)
-        | Command::Tls(config, _) => config,
+        | Command::Tls(config, _)
+        | Command::DiscardJournal(config, _) => config,
         Command::Help | Command::Version => panic!("help"),
     }
 }

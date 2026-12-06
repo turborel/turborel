@@ -23,6 +23,7 @@ mod choose;
 mod copies;
 mod history;
 mod in_place;
+mod journaled;
 mod kept;
 mod points;
 mod restore;
@@ -42,6 +43,7 @@ pub use self::copies::{CopyEntry, CopyOptions, CopyReport};
 pub use self::history::HeldBytes;
 pub(crate) use self::history::{held_bytes, history_entries};
 pub use self::in_place::RangeRestorer;
+pub(in crate::db) use self::journaled::end_journal;
 pub use self::points::Rescanned;
 pub use self::restore::{KeptRecords, RestoreOptions, RestoreReport, STAGING};
 pub use self::seed::{SeedJournal, SeedOptions, SeedReport};
@@ -91,6 +93,9 @@ pub(crate) struct Backups {
     /// The files the database was opened from, while it is open, whose
     /// copies INFORMATION_SCHEMA.DATABASE_COPIES shows (RULES.md D1543).
     files: Mutex<std::sync::Weak<super::files::DatabaseFiles>>,
+    /// The id of the store journal the next open gives up, if one was named
+    /// (RULES.md D3594).
+    discard: Mutex<Option<String>>,
 }
 
 impl Backups {

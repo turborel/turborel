@@ -15,21 +15,26 @@
 //!               origin u32 and version u64,
 //!             pins u32, each copy's directory (str), checkpoint u64,
 //!             kept u32, each checkpoint through u64, start u64, its
-//!               manifest u64, wall i64, taken i64
+//!               manifest u64, wall i64, taken i64,
+//!             if it requires STORE_JOURNALED: journal id (str), covered u64
 //! checkpoint: manifest u64, start u64, wall i64, highest u64, image (bytes)
 //! descriptor: parent's directory (str), checkpoint u64, branch u64,
 //!             timeline u32, wall i64, log object (str)
 //! ```
 //!
 //! Each is framed (`frame.rs`). Paths are relative to the space's
-//! directory.
+//! directory. A manifest put while a local journal acknowledges the
+//! space's commits requires the feature `STORE_JOURNALED` and names the
+//! journal and the position of it the manifest covers, every record
+//! before it (RULES.md D3592).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use super::frame::{Framed, frame, unframe};
+use super::frame::{Framed, frame, frame_declaring, unframe, unframe_declared};
 use super::tree::{Ref, Refs, Table, get_refs, get_table};
 use crate::bytes::{Put, Reader, count_of};
+use crate::disk::features::{Features, STORE_JOURNALED};
 use crate::error::Result;
 use crate::log::{Lsn, StreamPositions, get_streams, put_streams};
 
@@ -100,6 +105,19 @@ pub(crate) struct Manifest {
     pub(crate) pins: Vec<Pin>,
     /// The checkpoints it keeps, oldest first.
     pub(crate) kept: Vec<Kept>,
+    /// The journal acknowledging the space's commits, if one does.
+    pub(crate) journal: Option<Mark>,
+}
+
+/// \[DESIGN\] The journal a manifest names, and how much of it the
+/// manifest holds (RULES.md D3592).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Mark {
+    /// The journal's id, given as it was made.
+    pub(crate) id: String,
+    /// The position of the journal before which the manifest holds every
+    /// record.
+    pub(crate) covered: u64,
 }
 
 /// A path as a manifest writes it.
@@ -146,7 +164,10 @@ impl Manifest {
             out.put_u64(kept.wall.cast_unsigned());
             out.put_u64(kept.taken.cast_unsigned());
         }
-        frame(Framed::Manifest, &out)
+        let Some(mark) = &self.journal else { return frame(Framed::Manifest, &out) };
+        out.put_str(&mark.id);
+        out.put_u64(mark.covered);
+        frame_declaring(Framed::Manifest, Features { requires: STORE_JOURNALED, optional: 0 }, &out)
     }
 
     /// The manifest object `name` holds, `bytes`.
@@ -155,7 +176,8 @@ impl Manifest {
     ///
     /// SQLCODE -916 if it is damaged or malformed.
     pub(crate) fn decode(name: &str, bytes: &[u8]) -> Result<Manifest> {
-        let mut r = Reader::new(unframe(Framed::Manifest, name, bytes)?, "store manifest");
+        let (declared, body) = unframe_declared(Framed::Manifest, name, bytes)?;
+        let mut r = Reader::new(body, "store manifest");
         let (seq, epoch, next_file) = (r.u64()?, r.u32()?, r.u64()?);
         let dirs = (0..r.u32()?).map(|_| r.str().map(PathBuf::from)).collect::<Result<_>>()?;
         let origins = get_table(&mut r)?;
@@ -173,8 +195,9 @@ impl Manifest {
                 Ok(Kept { through, start, seq: manifest, wall: r.u64()?.cast_signed(), taken: r.u64()?.cast_signed() })
             })
             .collect::<Result<_>>()?;
+        let journal = if declared.requires & STORE_JOURNALED == 0 { None } else { Some(Mark { id: r.str()?, covered: r.u64()? }) };
         r.finish()?;
-        Ok(Manifest { seq, epoch, next_file, dirs, files, pins, kept })
+        Ok(Manifest { seq, epoch, next_file, dirs, files, pins, kept, journal })
     }
 }
 
@@ -329,16 +352,19 @@ mod tests {
             files,
             pins: vec![Pin { copy: PathBuf::from("/c"), through: 9 }],
             kept: vec![Kept { through: 9, start: 8, seq: 2, wall: -1, taken: 7 }],
+            journal: None,
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D1532, D1537, D1539, D3752. A manifest,
-    /// a checkpoint and a descriptor read back as written, a descriptor
-    /// with no order as one of none, and a manifest
-    /// whose leaves are of no known form is refused with -916.
+    /// Verifies: [DESIGN] RULES.md D1532, D1537, D1539, D3592, D3752. A
+    /// manifest, one naming a journal, a checkpoint and a descriptor read
+    /// back as written, a descriptor with no order as one of none, and a
+    /// manifest whose leaves are of no known form is refused with -916.
     #[test]
     fn manifests_checkpoints_and_descriptors_read_back() {
         assert_eq!(Manifest::decode("m", &manifest().encode()).unwrap(), manifest());
+        let journaled = Manifest { journal: Some(Mark { id: "j1".into(), covered: 77 }), ..manifest() };
+        assert_eq!(Manifest::decode("m", &journaled.encode()).unwrap(), journaled);
         let streams = vec![StreamPositions { stream: 2, through: Lsn(9), start: Lsn(8) }];
         let checkpoint = CheckpointObject { seq: 1, own: (Lsn(3), Lsn(2)), streams, wall: -3, highest: (4, 6), image: vec![5] };
         assert_eq!(CheckpointObject::decode("k", &checkpoint.encode()).unwrap(), checkpoint);
