@@ -219,7 +219,7 @@ fn a_null_bound_finds_no_null_key() {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION ORDER_ENTRY").unwrap();
     let s = db.session("ORDER_ENTRY");
-    s.run("CREATE TABLE NEXT_KEY (ID INTEGER NOT NULL PRIMARY KEY, NEXT INTEGER)").unwrap();
+    s.run("CREATE TABLE NEXT_KEY (ID INTEGER NOT NULL PRIMARY KEY, NEXT_K INTEGER)").unwrap();
     s.run("INSERT INTO NEXT_KEY VALUES (1, NULL), (2, 7)").unwrap();
     s.run("CREATE TABLE HELD (K INTEGER, V INTEGER)").unwrap();
     s.run("CREATE INDEX HELD_K ON HELD (K)").unwrap();
@@ -229,12 +229,12 @@ fn a_null_bound_finds_no_null_key() {
     )
     .unwrap();
     s.commit().unwrap();
-    let equal = "SELECT COUNT(*) FROM HELD WHERE K = (SELECT NEXT FROM NEXT_KEY WHERE ID = 1)";
+    let equal = "SELECT COUNT(*) FROM HELD WHERE K = (SELECT NEXT_K FROM NEXT_KEY WHERE ID = 1)";
     assert!(physical(&s, equal).contains("ORDER_ENTRY.HELD using ORDER_ENTRY.HELD_K"), "{}", physical(&s, equal));
     for op in ["<", "<=", "=", ">=", ">"] {
-        let sql = format!("SELECT COUNT(*) FROM HELD WHERE K {op} (SELECT NEXT FROM NEXT_KEY WHERE ID = 1)");
+        let sql = format!("SELECT COUNT(*) FROM HELD WHERE K {op} (SELECT NEXT_K FROM NEXT_KEY WHERE ID = 1)");
         assert_eq!(rows(&s, &sql).unwrap(), vec!["0"], "{op}");
     }
-    let seven = "SELECT COUNT(*) FROM HELD WHERE K = (SELECT NEXT FROM NEXT_KEY WHERE ID = 2)";
+    let seven = "SELECT COUNT(*) FROM HELD WHERE K = (SELECT NEXT_K FROM NEXT_KEY WHERE ID = 2)";
     assert_eq!(rows(&s, seven).unwrap(), vec!["1"]);
 }
