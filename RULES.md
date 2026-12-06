@@ -1537,6 +1537,8 @@ as the core of its verification approach (§8).
 | D3921 | Each link holds REPLICATION.LINK_BYTES of frames waiting, by default what a gigabit link drains between two heartbeats, and the inbox and a part's link follow it |
 | D3922 | A node catching up on a range's log asks for CLUSTER.REQUEST_BYTES of records in one request, its default chosen by the catch-up benchmark |
 | D3923 | A cluster's and a replica's waits are derived from their tick, their view timeout and CLUSTER.LOG_WAIT_MS |
+| D3924 | A client of ranges waits on another's work for a time limit, its record deadline by default, with waits doubling from a millisecond, in place of counts of tries and fixed sleeps |
+| D3925 | A move copies rows in batches of a client's batch bytes, 256 KiB by default and at most a quarter of a message, each read sized by the mean width of the rows read |
 | D3928 | A link's small frames count what holding them costs, a copy's parents are followed to the first, and the replication's other bounds are derived or shown as bounds |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
@@ -41890,7 +41892,7 @@ cluster refuses a connection naming a range with 08004, as one naming a
 database it does not serve. A follower of the range (D3606) sends the
 connection on too, since a client naming its range asks for the range's
 writer. The client library follows 08T03 by the
-connection setting `range`, at most three sends in a row, and by
+connection setting `range`, at most two sends in a row (D3924), and by
 `ranges::through`, which keeps the writer it found for each range.
 
 #### D3611. The range a connection names travels as a Hello attribute under the capability `range`
@@ -41931,8 +41933,9 @@ hold runs nothing and answers the range toward the key, BELOW or ABOVE,
 and the bounds the range holds. The client notes them and asks there. A
 client so learns each range's bounds, and sends a key to the range it
 learned takes it, else to its `Route`. A key's range is reached in as
-many hops as there are ranges between, at most 64, past which the step
-fails with 08T03. A record of a transaction stays on its anchor, and a
+many hops as there are ranges between. A hop to a range the step met
+before waits, and past the client's wait limit the step fails with
+08T03 (D3924). A record of a transaction stays on its anchor, and a
 forwarded anchor sends its records on too. Every client of ranges that
 keep bounds must be of a release that reads them, since an earlier
 client would write a key where it no longer belongs, and a range of a
@@ -41954,9 +41957,9 @@ change of bounds is made only if they are still those read. So a split
 cut off anywhere is finished by running it again, which finds where it
 stopped by the two ranges' bounds.
 A step of a move that conflicts with a transaction that read the
-bounds it changes is run again, for as long as a step held back by a
-move is asked again, ten seconds, as the bounds it set are the next
-run's start. So a move under concurrent writes fails only if conflicts
+bounds it changes is run again, after waits that double, until the
+client's wait limit (D3924), as the bounds it set are the next run's
+start. So a move under concurrent writes fails only if conflicts
 outlast that.
 
 #### D3615. A merge copies into the range below, widens it, and forwards the range merged away
@@ -41974,8 +41977,8 @@ again, as a split is.
 #### D3616. A key being moved is held back by the target, never served twice
 
 A step on a key whose range is incoming or merging runs nothing and is
-asked again a moment later, for ten seconds at most, after which it
-fails as a conflict to be run again. A move holds a key back for the
+asked again after waits that double, until the client's wait limit,
+after which it fails as a conflict to be run again (D3924). A move holds a key back for the
 copy of the batches before the move's next change of bounds, so a step
 waits briefly. Serving the key at both ranges while it moved, or at the
 source until the copy ended, would let two transactions each see a
@@ -46130,6 +46133,112 @@ once its disk has room again. A replica's is a view timeout, what its
 group already waits on a silent member (D1429). A database alone's is a
 minute, the pace its stop is told at, so an operator who frees room
 sees it tried by the next telling (D3820).
+
+#### D3924. A client of ranges waits on another's work for a time limit, its record deadline by default, with waits doubling from a millisecond, in place of counts of tries and fixed sleeps
+
+The client of a cluster's ranges (D3108, D3109) bounded its waits by
+counts chosen by guess. A step that met an intent still pending resolved
+it up to 50 times with 2 ms between, an anchor whose answer was lost was
+asked up to 50 times 20 ms apart, a transaction was pushed 3 times and
+its writes sent on 16 times as keys moved, a step was sent on 64 hops,
+and a step held back by a move was asked every 5 ms for 10 seconds. None
+of these follows from what the client waits on. An intent of a
+transaction whose record stays PENDING for many seconds outlasts 100 ms
+of tries, and a cluster of more than 64 ranges in a line is past 64 hops.
+
+Each wait now ends at one time limit, the client's wait, set by
+`Ranges::waiting` and by default the deadline its records stay PENDING
+(`client/src/ranges/patience.rs`). The default is derived. An intent met
+is resolved within its record's deadline at most, since the first reader
+past it aborts the record (`steps::expire`), so a wait of the deadline
+ends every wait that can end when the clients of a cluster share one
+deadline, and a shorter one would refuse transactions that would go on.
+The last try is made as the limit ends, so no margin is added for a
+resolve round. That try aborts a record past its deadline and frees the
+key, and only a read after it finds the key free, so a step whose try
+resolved an intent reads once more even past the limit
+(`Patience::progressed`). Without it the derived default refused the
+very waits it is derived to end, which the server's test found. Clocks of the clients that differ add their difference,
+and a try that still finds the intent pending refuses the step as a
+conflict, SQLSTATE 40001, to be run again, as before. A limit of zero
+tries each once.
+
+Between tries the waits double from `LEAST_PAUSE`, 1 ms (D3530), by the
+helper a client's rounds of the hosts use, each cut to what the limit
+leaves. This is the binary exponential backoff of Metcalfe and Boggs
+("Ethernet: Distributed Packet Switching for Local Computer Networks",
+CACM 19(7), 1976), which Jacobson carried to the retransmission timer
+of TCP ("Congestion Avoidance and Control", SIGCOMM 1988). A holder that
+ends soon is met within about the time it held, and one that holds long
+is asked a number of times that grows as the logarithm of the wait, so
+clients waiting on a hot key load its range little. A fixed pause either
+loads the range while the holder runs or adds its length to every wait.
+Linear backoff was weighed and lost, as its tries grow as the square
+root of the wait, many more than doubling's logarithm for a long hold.
+
+A push and a sending on of writes as keys move are tries made at once,
+as each follows another's progress, and go on while the limit leaves
+time (`PUSHES` and `SENT_ON` are gone). A step sent to a range it was
+not sent to before goes on at once, as it comes a range nearer its key
+and a cluster has finitely many ranges. A step sent back to a range it
+met waits as above, as the bounds changed under it, and fails with
+SQLSTATE 08T03 once the limit has passed (`HOPS` is gone). A forward
+learned is followed until a range forwarded nowhere or one met before.
+A move's steps that conflict are run again with the same waits.
+
+A connection sent on to a range's writer, SQLSTATE 08T03, is sent on at
+most twice (`SENDS` in `client/src/failover.rs`, shared by
+`ranges/through.rs`). The first send reaches the writer the claim named
+as the node answered. A second is needed only if a new writer claimed
+the range while the client connected, and no node claims twice within
+one connect, as a claim follows the opening of the range from a page
+node's checkpoint, many round trips long. A third would only chase a
+writer that does not stay for one connect. `turborel range` begins no
+transaction over ranges, so its deadline only sets its wait, which is
+its connect timeout, or 30 seconds (`CONNECT_WITHIN`) with none, as long
+as a person waits for an answer, rather than a fixed 30 seconds or a
+flag of its own. The unit tests take the waits as 1, 2 and 4 ms, cut to
+what is left and none past it, and the hops back and held steps within
+the limit (`ranges/patience.rs`, `ranges/route.rs`). The server's test
+has a client of no wait refused at once by a pending intent and by a
+push, the same push commit under the default, and a reader wait out a
+record's deadline with no sleep of its own (`server/test/ranges.rs`).
+
+#### D3925. A move copies rows in batches of a client's batch bytes, 256 KiB by default and at most a quarter of a message, each read sized by the mean width of the rows read
+
+A split or merge (D3614, D3615) read 500 rows at a time and wrote them in
+statements of at most 256 KiB, both numbers chosen by guess, and the row
+count ignored how wide the rows were. The batch is now one quantity,
+the client's batch bytes, set by `Ranges::batched` and by `turborel
+range --batch-bytes N` (`client/src/ranges/moves.rs`). A read takes as
+many rows as the batch bytes over the mean width of the rows read so far
+in the copy, the first read one row, at least one, so a batch holds
+about its bytes whatever the rows' width, and the statements that write
+the rows hold at most the batch bytes each.
+
+A batch trades the move's speed against how long it holds back a step
+on the keys moved, which waits for one batch's copy and commit. A batch
+costs a statement's fixed time, a round trip and the commit's sync,
+about 2 ms on a drive without power loss protection, beside the time its
+bytes take to cross. Taking a batch whose bytes cross in the fixed time
+spends half the move's time on its bytes and holds a step back at most
+twice the fixed time, the knee of the cost b over b plus rate times
+fixed time. At a gigabit link's 125 MB a second that is 250 KB, so the
+default stays 256 KiB, now derived. Operators of faster links or slower
+syncs move it, which is why it is an option and a flag.
+
+The most is a quarter of the longest message a server takes by default
+(`MAX_BODY`, `MOST_BATCH_BYTES`, 4 MiB). A row is written as SQL in at
+most twice its bytes, each quote doubled, and the quotes, commas and
+parentheses of its eight values add at most as much again as its least
+text, so the INSERT of a batch stays within four times its bytes. A
+batch of 0 bytes, or past the most, is refused, by the library with
+SQLCODE -910 and by the command as it reads its line. The unit test
+sizes reads by the mean width and splits rows into more statements under
+a smaller batch (`ranges/moves.rs`). The command's test refuses 0, one
+past the most and no number, and its moves run in batches of one byte,
+each row its own statement, and move the same keys
+(`cli/test/subcommands.rs`).
 
 #### D3928. A link's small frames count what holding them costs, a copy's parents are followed to the first, and the replication's other bounds are derived or shown as bounds
 

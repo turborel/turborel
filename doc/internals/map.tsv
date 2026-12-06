@@ -771,7 +771,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D335	f4b4ae963a31380d	
 11-server	decision	D3450	ed4bca9fd771d944	
 11-server	decision	D36	78f4edb9a89e19f3	
-11-server	decision	D3610	dece7d068135ee39	
+11-server	decision	D3610	cd444e9b9e7bbc5f	a connection sent on to a range writer is sent on twice at most, a count this chapter does not state, so it stays true
 11-server	decision	D3611	fe5bce247b69f6a6	
 11-server	decision	D3619	be2c301259a71853	
 11-server	decision	D3830	42fbf692f43fba08	
@@ -1047,13 +1047,13 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3607	41a501279b2730d3	
 14-cluster	decision	D3608	bfd8ba768a7658aa	D3608 adds who sees a seed's time and point, which the chapter does not state
 14-cluster	decision	D3609	ff3d9ff2cf06e874	
-14-cluster	decision	D3610	dece7d068135ee39	
+14-cluster	decision	D3610	cd444e9b9e7bbc5f	the client waits on held steps and hops back until its wait limit, which this chapter states only as asking again, so it stays true
 14-cluster	decision	D3611	fe5bce247b69f6a6	
 14-cluster	decision	D3612	5a4e58c9f279f94b	
-14-cluster	decision	D3613	50811d3574746e61	
-14-cluster	decision	D3614	82a2e184e7156b86	
+14-cluster	decision	D3613	b512dee96f69fe03	the client waits on held steps and hops back until its wait limit, which this chapter states only as asking again, so it stays true
+14-cluster	decision	D3614	3bd785f59b70ab63	the client waits on held steps and hops back until its wait limit, which this chapter states only as asking again, so it stays true
 14-cluster	decision	D3615	f8010bc9bbc959b6	
-14-cluster	decision	D3616	bfa76dfdc56bba4e	
+14-cluster	decision	D3616	0a6c6cedcb056e75	the client waits on held steps and hops back until its wait limit, which this chapter states only as asking again, so it stays true
 14-cluster	decision	D3617	205a5c654c6bb6a7	
 14-cluster	decision	D3619	be2c301259a71853	
 14-cluster	decision	D3642	8fbd30b3310e8821	
@@ -1080,6 +1080,6 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3763	279853089caed7b4	
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	
-14-cluster	tree	client/src/ranges	c0d57b30ba0e6e32	
+14-cluster	tree	client/src/ranges	d64f285c47d3aa9e	the client waits on held steps and hops back until its wait limit, which this chapter states only as asking again, so it stays true
 14-cluster	tree	replication/src/service	7a132df295a6e95c	
 14-cluster	tree	server/src/cluster	602de1264bd2d46e	
