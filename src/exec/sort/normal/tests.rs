@@ -312,8 +312,7 @@ fn long_keys_sort_by_their_first_bytes_then_the_rest() {
     // The bytes of a key that vary, each below 3, the rest an `A`: the
     // first alone and the last three, so most runs of equal first 16
     // bytes are told apart only past them, or none, or every one.
-    let shapes: [Shaped; 4] =
-        [(33, |at| at == 0 || at >= 30), (33, |_| true), (40, |at| at == 39), (24, |at| at == 2 || at == 23)];
+    let shapes: [Shaped; 4] = [(33, |at| at == 0 || at >= 30), (33, |_| true), (40, |at| at == 39), (24, |at| at == 2 || at == 23)];
     for rows in [100_usize, 3000] {
         for (width, varies) in shapes {
             let byte = |at: usize, seeded: &mut Seeded| {
