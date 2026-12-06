@@ -185,7 +185,7 @@ mod per_process {
     /// The bound, an `int`, if the system tells it and it is positive.
     pub(super) fn max_files() -> Option<u64> {
         let mut value: c_int = 0;
-        let mut len = std::mem::size_of::<c_int>();
+        let mut len = size_of::<c_int>();
         // SAFETY: the name is NUL-terminated and lives as long as the
         // program. `value` and `len` live across the call, `len` holds the
         // bytes of `value`, which `sysctlbyname` writes no more than of,
