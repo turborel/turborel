@@ -372,7 +372,7 @@ pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
 
 /// The newer areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 46] {
+fn grouping() -> [&'static [Mutation]; 47] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
