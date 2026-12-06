@@ -24,8 +24,8 @@
 
 use std::sync::atomic::Ordering;
 
-use super::{Clock, ID_STRIDE, ID_STRIPES, NONE, Timestamp, TxId};
-use crate::sync::{lock_builtin, thread_stripe};
+use super::{Clock, NONE, Timestamp, TxId};
+use crate::sync::lock_builtin;
 
 impl Clock {
     /// It follows a log from now, its stable and durable timestamps the
@@ -98,10 +98,7 @@ impl Clock {
     /// and nothing is counted, if a horizon given was past `snapshot`, as
     /// what it would read there may be collected or frozen.
     pub(in crate::txn) fn begin_at(&self, snapshot: Timestamp) -> Option<TxId> {
-        let id = self
-            .next_id
-            .fetch_add(ID_STRIDE, Ordering::SeqCst)
-            .saturating_add(u64::try_from(thread_stripe(ID_STRIPES)).unwrap_or_default());
+        let id = self.next_id.fetch_add(self.stride, Ordering::SeqCst).saturating_add(self.thread_stripe());
         let stripe = self.stripe(id)?;
         stripe.active.fetch_add(1, Ordering::SeqCst);
         {

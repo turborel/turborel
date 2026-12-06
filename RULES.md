@@ -1533,6 +1533,7 @@ as the core of its verification approach (§8).
 | D3842 | A read of a shadow file looks each granule up once, and reads the blocks of a page's granules lying end to end in a side file with one read |
 | D3832 | A statement waiting for a lock gives its worker's permit up and takes it again after, so waiters as many as the workers never leave the holder without one to end its transaction |
 | D3851 | Each morsel finds the groups of frozen rows it reads by binary search of the directory, not by a filter of every group |
+| D3893 | The stripes every running thread takes are sixteen a processor online, a power of two within each structure's least and most |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -46003,6 +46004,44 @@ of several widths and gaps cut at several steps, both ways
 spans grow from a few hundred to sixteen thousand and checks that the
 reads stay within four binary searches, so a search made a scan of the
 groups again fails it.
+
+#### D3893. The stripes every running thread takes are sixteen a processor online, a power of two within each structure's least and most
+
+Five structures that threads take at once were split in stripes of a
+fixed count. They were the checkpoint gate every commit enters (D795, 64
+stripes), the stripes of transaction ids (D844, 64), the shared holds of
+a table's lock (D442, 16), the writers' locks of a rectangle index (D460,
+64) and the leaves a delete notes (16). Past as many threads as stripes,
+threads met on stripes whatever the machine.
+
+Each is now sized as it is made by `sync::stripes_between`, sixteen
+stripes for each processor online, rounded up to a power of two, within
+the least and most the structure gives. Threads given stripes in turn,
+or keys that fall on them alike, meet a running thread on their stripe
+with the odds of the other running threads over the stripes, under one
+in sixteen. That is the per-lock contention argument of Johnson, Pandis,
+Hardavellas, Ailamaki and Falsafi ("Shore-MT, a Scalable Storage
+Manager for the Multicore Era", EDBT 2009) and of Johnson, Pandis and
+Ailamaki ("Improving OLTP Scalability using Speculative Lock
+Inheritance", VLDB 2009). A latch or a lock's queue taken by every thread
+serializes them, and the cure is to spread its takers so few meet, by
+the bound the node locks of a graph index are sized by (D1567).
+
+The processors online are those the process could ever be given
+(D2520), counted once, as a structure is not made again when they
+change. SERVER.WORKERS does not enter it. Workers past the processors
+wait for one and take no stripe meanwhile, and fewer workers only make
+meetings rarer, so the processors bound the threads that meet.
+
+Each least is the count it had, so no machine has fewer stripes than
+before. Each most bounds memory. The gate's 4,096 stripes are 512 KiB
+for the database and a checkpoint takes them all in well under a
+millisecond. A table's lock holds at most 256 stripes, a rectangle index
+1,024 and a tree's noted leaves 256, each 8 KiB at most, as many such
+structures may be open. The stride of ids is the count of id stripes,
+and the registries by id keep counts dividing the least (D844). No id is
+read for its stride, so a database opened on another machine goes on
+past its ids with its own.
 
 ## 2. Project layout
 

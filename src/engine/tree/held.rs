@@ -34,9 +34,13 @@ use crate::disk::pager::PageId;
 use crate::error::Result;
 use crate::sync::lock_builtin;
 
-/// \[DESIGN\] Stripes of the leaves noted, by page, so deletes on many
-/// threads seldom wait for each other to note one.
-const STRIPES: usize = 16;
+/// \[DESIGN\] (RULES.md D3893) The fewest and most stripes of the leaves
+/// noted, by page, so deletes on many threads seldom wait for each other
+/// to note one. Deletes running at once meet with the odds
+/// `sync::stripes_between` bounds, pages falling on stripes alike. The
+/// sixteen it had are the least, and the most keeps a tree's stripes
+/// within 8 KiB.
+const STRIPES: (usize, usize) = (16, 256);
 
 /// \[DESIGN\] The passes that free the pages taken out once no operation is
 /// under way. A page taken out in epoch e is freed once the epoch is
@@ -61,7 +65,10 @@ pub(super) struct Held {
 
 impl Default for Held {
     fn default() -> Held {
-        Held { on: AtomicBool::new(false), noted: (0..STRIPES).map(|_| Mutex::default()).collect() }
+        Held {
+            on: AtomicBool::new(false),
+            noted: (0..crate::sync::stripes_between(STRIPES.0, STRIPES.1)).map(|_| Mutex::default()).collect(),
+        }
     }
 }
 
@@ -73,7 +80,7 @@ impl Held {
         if !self.on.load(Ordering::Acquire) {
             return false;
         }
-        let at = usize::try_from(leaf.0).unwrap_or(0).checked_rem(STRIPES).unwrap_or(0);
+        let at = usize::try_from(leaf.0).unwrap_or(0).checked_rem(self.noted.len()).unwrap_or(0);
         if let (Some(stripe), Some(parent)) = (self.noted.get(at), parent) {
             match lock_builtin(stripe).entry(leaf) {
                 Entry::Occupied(mut least) => {

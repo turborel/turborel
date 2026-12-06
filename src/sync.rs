@@ -113,16 +113,56 @@ mod tests {
     fn panic_now() {
         panic!("a plug-in panicked");
     }
+    /// Verifies: [DESIGN] RULES.md D3893. A structure every running thread
+    /// takes has sixteen stripes for each processor online, a power of two
+    /// within its least and most. The gate has as many, and each thread
+    /// takes one of them.
+    #[test]
+    fn stripes_follow_the_processors_within_their_bounds() {
+        let online = crate::threads::online();
+        let wanted = online.saturating_mul(STRIPES_A_THREAD).next_power_of_two();
+        for (least, most) in [(16, 256), (64, 4096), (1, 1), (1 << 20, 1 << 21)] {
+            let stripes = stripes_between(least, most);
+            assert_eq!(stripes, wanted.clamp(least, most), "{least} to {most} on {online}");
+            assert!(stripes.is_power_of_two());
+        }
+        let (least, most) = GATE_STRIPES;
+        let gate = Gate::default();
+        assert_eq!(gate.stripes.len(), stripes_between(least, most));
+        assert!(stripe_of(gate.stripes.len()) < gate.stripes.len());
+        drop(gate.enter());
+        drop(gate.shut());
+    }
 }
 
-/// \[DESIGN\] Stripes of a `Gate` (RULES.md D795). Stripes are given to
-/// threads in turn, so any run of this many threads made one after another
-/// shares none. Each session's thread is made as it connects, so this many
-/// sessions commit without meeting on a stripe. The price is paid by the
-/// exclusive holder alone. A checkpoint or an index build takes one lock
-/// for each stripe as it publishes, and that is rare next to the commits
+/// \[DESIGN\] (RULES.md D3893) The share of its stripes a structure
+/// every running thread takes gives each thread, so a thread meets another
+/// on its stripe with the odds of the other running threads over the
+/// stripes, under one in sixteen. That is the bound the node locks of a
+/// graph index are sized by (`engine/hnsw/stripe.rs`).
+const STRIPES_A_THREAD: usize = 16;
+
+/// \[DESIGN\] (RULES.md D3893) The stripes of a structure every running
+/// thread takes, `STRIPES_A_THREAD` for each processor online, the most
+/// the process may run on at once (RULES.md D2520), as a power of two from
+/// `least` to `most`. The processors are counted once, as the first
+/// structure is made, since a structure is not made again as they change.
+/// SERVER.WORKERS does not enter it. Workers past the processors wait for
+/// one and take no stripe meanwhile, and fewer only make meetings rarer.
+pub(crate) fn stripes_between(least: usize, most: usize) -> usize {
+    static ONLINE: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    let online = *ONLINE.get_or_init(crate::threads::online);
+    online.saturating_mul(STRIPES_A_THREAD).checked_next_power_of_two().unwrap_or(most).max(least).min(most)
+}
+
+/// \[DESIGN\] (RULES.md D795, D3893) The fewest and most stripes of a
+/// `Gate`. Stripes are given to threads in turn, so any run of as many
+/// threads made one after another shares none, and the sixty-four it had
+/// are kept as the least. The price is paid by the exclusive holder alone.
+/// A checkpoint or an index build takes one lock for each stripe as it
+/// publishes, under a millisecond for the most, rare next to the commits
 /// that take one each.
-const GATE_STRIPES: usize = 64;
+const GATE_STRIPES: (usize, usize) = (64, 4096);
 
 /// The number the next thread to take a stripe of anything is given.
 static NEXT_THREAD: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -162,7 +202,8 @@ pub(crate) struct Gate {
 
 impl Default for Gate {
     fn default() -> Self {
-        Gate { stripes: (0..GATE_STRIPES).map(|_| Stripe::default()).collect() }
+        let (least, most) = GATE_STRIPES;
+        Gate { stripes: (0..stripes_between(least, most)).map(|_| Stripe::default()).collect() }
     }
 }
 
@@ -213,7 +254,7 @@ impl Gate {
         if HELD.with(|held| held.borrow().contains(&me)) {
             return Entered { held: None };
         }
-        let Some(stripe) = self.stripes.get(stripe_of(GATE_STRIPES)) else { return Entered { held: None } };
+        let Some(stripe) = self.stripes.get(stripe_of(self.stripes.len())) else { return Entered { held: None } };
         let guard = stripe.0.read().unwrap_or_else(PoisonError::into_inner);
         HELD.with(|held| held.borrow_mut().push(me));
         Entered { held: Some((me, guard)) }

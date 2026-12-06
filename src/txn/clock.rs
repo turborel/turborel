@@ -44,18 +44,14 @@ mod follow;
 const RING: u64 = 4096;
 /// Stripes of the open snapshots.
 const STRIPES: u64 = 32;
-/// \[DESIGN\] The gap between the ids of transactions begun one after
-/// another (RULES.md D844). The last bits of each id are its thread's
-/// stripe. The other registries by id (`row_waits.rs`, `stop.rs`) have
-/// counts that divide this. So a transaction's stripe here and its shard of
-/// those are its thread's, and ids still keep the order transactions begin
-/// in. The 2^58 ids left cannot run out in practice.
-const ID_STRIDE: u64 = 1_u64 << ID_STRIPE_BITS;
-/// `ID_STRIDE`, as a count of stripes. Both are made from one count of
-/// bits, so they cannot differ.
-const ID_STRIPES: usize = 1_usize << ID_STRIPE_BITS;
-/// The last bits of an id, which give its thread's stripe.
-const ID_STRIPE_BITS: u32 = 6;
+/// \[DESIGN\] (RULES.md D844, D3893) The least and most gap between the
+/// ids of transactions begun one after another, sized as a clock is made
+/// (`sync::stripes_between`). An id's last bits are its thread's stripe,
+/// and the registries by id (`row_waits.rs`, `stop.rs`, `locks/fast.rs`)
+/// have counts dividing the least, so its shard of those is its thread's.
+/// No id is read for its stride, so a database opened elsewhere goes on
+/// past its ids with its own. The 2^52 ids left by the most cannot run out.
+const ID_STRIDES: (usize, usize) = (64, 4096);
 /// A stripe with no snapshot.
 const NONE: u64 = u64::MAX;
 /// How long a wait for the durable timestamp sleeps before it looks again,
@@ -84,6 +80,8 @@ struct Stripe {
 pub(super) struct Clock {
     /// The next transaction id, before its thread's stripe is added.
     next_id: Alone<AtomicU64>,
+    /// The gap between ids begun one after another (`ID_STRIDES`).
+    stride: u64,
     /// The next commit timestamp.
     next_commit: Alone<AtomicU64>,
     /// The timestamp below which every commit has ended.
@@ -124,8 +122,11 @@ pub(super) struct Clock {
 impl Clock {
     /// A clock whose first transaction id is `first`.
     pub(super) fn new(first: TxId) -> Clock {
+        let (least, most) = ID_STRIDES;
+        let stride = u64::try_from(crate::sync::stripes_between(least, most)).unwrap_or(1 << 6);
         Clock {
-            next_id: Alone(AtomicU64::new(stride_after(first))),
+            next_id: Alone(AtomicU64::new(stride_after(first, stride))),
+            stride,
             next_commit: Alone(AtomicU64::new(1)),
             stable: Alone(AtomicU64::new(0)),
             ended: (0..RING).map(|_| AtomicU64::new(0)).collect(),
@@ -190,10 +191,7 @@ impl Clock {
     /// is later than every one given before, on this thread's stripe
     /// (RULES.md D844).
     pub(super) fn begin(&self) -> (TxId, Timestamp) {
-        let id = self
-            .next_id
-            .fetch_add(ID_STRIDE, Ordering::SeqCst)
-            .saturating_add(u64::try_from(thread_stripe(ID_STRIPES)).unwrap_or_default());
+        let id = self.next_id.fetch_add(self.stride, Ordering::SeqCst).saturating_add(self.thread_stripe());
         let Some(stripe) = self.stripe(id) else { return (id, self.durable.load(Ordering::SeqCst)) };
         stripe.active.fetch_add(1, Ordering::SeqCst);
         let mut snapshots = lock_builtin(&stripe.snapshots);
@@ -415,7 +413,7 @@ impl Clock {
     /// every commit up to `at` counts as ended. While it follows, only its
     /// ids move, as its timestamps are the followed log's (RULES.md D1503).
     pub(super) fn advance_past(&self, (id, at): (TxId, Timestamp)) {
-        self.next_id.fetch_max(stride_after(id.saturating_add(1)), Ordering::SeqCst);
+        self.next_id.fetch_max(stride_after(id.saturating_add(1), self.stride), Ordering::SeqCst);
         if self.following.load(Ordering::SeqCst) {
             return;
         }
@@ -439,6 +437,11 @@ impl Clock {
         self.next_commit.load(Ordering::SeqCst).saturating_sub(1).max(self.seen.load(Ordering::SeqCst))
     }
 
+    /// This thread's stripe of the ids, its id's last bits.
+    fn thread_stripe(&self) -> u64 {
+        u64::try_from(thread_stripe(usize::try_from(self.stride).unwrap_or(usize::MAX))).unwrap_or_default()
+    }
+
     /// The next transaction id, for tests.
     #[cfg(test)]
     pub(super) fn next_id(&self) -> TxId {
@@ -446,11 +449,11 @@ impl Clock {
     }
 }
 
-/// The first multiple of `ID_STRIDE` at or after `at`. The ids of a clock
+/// The first multiple of `stride` at or after `at`. The ids of a clock
 /// whose ids begin at `at` begin there, each id its thread's stripe past a
 /// multiple.
-fn stride_after(at: u64) -> u64 {
-    at.div_ceil(ID_STRIDE).saturating_mul(ID_STRIDE)
+fn stride_after(at: u64, stride: u64) -> u64 {
+    at.div_ceil(stride.max(1)).saturating_mul(stride.max(1))
 }
 
 // Unit tests of the stable and durable timestamps and the horizon (RULES.md
@@ -521,13 +524,13 @@ mod tests {
         let mut ids = Vec::new();
         for _ in 0_u8..3 {
             let on = std::sync::Arc::clone(&clock);
-            let (pair, stripe) = thread::spawn(move || ([on.begin().0, on.begin().0], thread_stripe(ID_STRIPES))).join().unwrap();
-            assert_eq!(pair[0] % ID_STRIDE, u64::try_from(stripe).unwrap(), "on its thread's stripe");
+            let (pair, stripe) = thread::spawn(move || ([on.begin().0, on.begin().0], on.thread_stripe())).join().unwrap();
+            assert_eq!(pair[0] % clock.stride, stripe, "on its thread's stripe");
             ids.push(pair);
         }
         let flat: Vec<TxId> = ids.iter().flatten().copied().collect();
         assert!(flat.windows(2).all(|w| w[0] < w[1]) && flat[0] > 0, "in the order begun: {flat:?}");
-        assert!(ids.iter().all(|[a, b]| a % ID_STRIDE == b % ID_STRIDE), "one stripe per thread: {ids:?}");
+        assert!(ids.iter().all(|[a, b]| a % clock.stride == b % clock.stride), "one stripe per thread: {ids:?}");
         assert_eq!(clock.active(), 6, "every thread's counted");
         for &id in &flat {
             clock.dropped(id);
@@ -536,7 +539,7 @@ mod tests {
         let highest = clock.highest_id();
         clock.advance_past((highest.saturating_add(100), 0));
         let (next, _) = clock.begin();
-        assert!(next > highest.saturating_add(100) && next % ID_STRIDE == clock.begin().0 % ID_STRIDE, "{next}");
+        assert!(next > highest.saturating_add(100) && next % clock.stride == clock.begin().0 % clock.stride, "{next}");
     }
 
     /// Verifies: [DESIGN] RULES.md D441. A commit ended but not yet synced
