@@ -213,8 +213,11 @@ one table at once each write their own groups, each taking a run of row
 ids no other shares (D1142). A load sent in batches smaller than a group
 leaves groups that small, and maintenance merges each run of them into
 groups of the full size once they are committed before every snapshot,
-each run encoded on a thread of its own, every row kept with its id and
-seen by each snapshot as before (D3854).
+every row kept with its id and seen by each snapshot as before. A run is
+written column by column, so a merge holds about its stored size. While
+a load is under way the merges follow it one run at a time on the
+maintenance thread, leaving the processors to the load, and once it ends
+the runs left are each encoded on a thread of their own (D3854).
 
 Such a group is stamped with who made it. While its transaction is
 open only that transaction sees it, once committed each later snapshot

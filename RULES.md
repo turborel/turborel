@@ -1533,7 +1533,7 @@ as the core of its verification approach (§8).
 | D3842 | A read of a shadow file looks each granule up once, and reads the blocks of a page's granules lying end to end in a side file with one read |
 | D3852 | A table's directory of groups is stored as a root over leaves of summaries, and a publish writes only the leaves whose groups changed and the root |
 | D3853 | One publish at a time stores the next directory under a lock of its own, and the directory's lock is taken only to swap it in |
-| D3854 | Maintenance merges runs of small neighbouring groups committed before every snapshot into groups of the full size, each run encoded on a thread of its own |
+| D3854 | Maintenance merges runs of small neighbouring groups committed before every snapshot into groups of the full size, column by column and behind a load at its pace |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -45961,7 +45961,7 @@ directory it settles under the same lock. A unit test checks that each
 write of a publish is made with the directory's lock free
 (`frozen/paged/tests.rs`).
 
-#### D3854. Maintenance merges runs of small neighbouring groups committed before every snapshot into groups of the full size, each run encoded on a thread of its own
+#### D3854. Maintenance merges runs of small neighbouring groups committed before every snapshot into groups of the full size, column by column and behind a load at its pace
 
 A load writes a group of each batch it is sent (D533), so a client that
 sends batches smaller than COLUMNSTORE.GROUP_ROWS leaves a table in groups
@@ -45988,10 +45988,11 @@ entry of the tree over the run's range committed at or before the cutoff
 is folded in as its row's newest state, and every snapshot sees those
 commits, so each sees every row as before. Entries committed later stay
 in the tree and mark the new group's shadow bits. The groups of a run are
-independent, so the runs of one call are each encoded on a thread of
-their own, half the processors online at most, leaving the rest to the
-statements beside them, and then published one after another in row id
-order, each in the place of its run, under one publish each (D3853).
+independent, so once no load is under way the runs of one call are each
+encoded on a thread of their own, half the processors online at most,
+leaving the rest to the statements beside them, and then published one
+after another in row id order, each in the place of its run, under one
+publish each (D3853).
 
 A run is written column by column, each column's values read from the
 run's groups, put as records and dropped before the next column is read,
@@ -46001,13 +46002,13 @@ stored size, not every row of it as values. While a load is under way a
 call merges one run, on the maintenance thread alone, so the merges
 follow the load at its pace, as the rolling merge of a log-structured
 merge tree keeps pace with its inserts (O'Neil et al. 1996), and take no
-processor the load's statements encode on. The runs it leaves are merged
-on half the processors once it ends.
+processor the load's statements encode on.
 
 Unit tests (`frozen/compact/tests.rs`) load eight batches of a quarter
 group and find them merged into two full groups that read back with
 their ids, keep the last run apart while a load is under way and merge it
-once none is, and check that a reader from before a deletion and an
+once none is, merge one run a call while a load is under way, merge a
+run a full group ends while one is, and check that a reader from before a deletion and an
 update committed after the horizon, and a writer with an update not
 committed, each read what they read before, while scans run beside the
 merge and after it, and that every row is read in its newest state once
