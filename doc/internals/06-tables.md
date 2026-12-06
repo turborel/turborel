@@ -117,8 +117,8 @@ global index's entry carries its row's leaf in its partition, and an
 entry an undo puts back takes its row's leaf once the row is back
 (D3719). A split moves rows and leaves their hints stale, and it does
 not mend them, as that would cost every write that splits. A read through
-an index that finds its row past a stale or missing hint writes the leaf it
-found over the entry's hint once the index leaf is let go, unlogged as
+an index that goes past a stale or missing hint writes the leaf it was
+answered in over the entry's hint once the index leaf is let go, unlogged as
 every index change is, so each stale hint costs one read (D3870).
 
 Older versions of a row live apart, in an undo store that a database

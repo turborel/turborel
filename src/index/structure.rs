@@ -287,7 +287,7 @@ pub trait Index: Send + Sync {
         Ok(false)
     }
     /// \[DESIGN\] (RULES.md D3870) After a read of row `row` through its entry under `key`, the entry, if it keeps a hint and the read
-    /// found the row past it, stale or none, takes the leaf the read found the row in. A change that fails leaves the hint as it was.
+    /// went past it, stale or none, takes the leaf the read was answered in. A change that fails leaves the hint as it was.
     /// By default it keeps no hints, and changes nothing.
     fn mend_hint(&self, key: &Key, row: RowId) {
         let _ = (key, row);

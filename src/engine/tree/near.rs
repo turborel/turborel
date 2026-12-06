@@ -116,24 +116,27 @@ impl BLinkTree {
         }
         let (tried, stale) = self.hinted(key, (within, stamp), near, &mut reader)?;
         if let Tried::Answered(found) = tried {
-            self.tell_stale(key, stale && found.is_some(), near);
+            self.tell_stale(key, stale, near);
             return Ok(found);
         }
         if let Tried::Answered(found) = self.down_copies(key, (within, stamp), near, &mut reader)? {
-            self.tell_stale(key, stale && found.is_some(), near);
+            self.tell_stale(key, stale, near);
             return Ok(found);
         }
         let at = &mut near.at;
         let mut path = Path { tallied: true, ..Path::default() };
         let (leaf, found) = self.descend((within, Target::Key(key)), 0, &mut path, |leaf| located(leaf, key, at, &mut reader))?;
         near.leaf = Some((leaf.0, stamp));
-        self.tell_stale(key, stale && found.is_some(), near);
+        self.tell_stale(key, stale, near);
         Ok(found)
     }
 
     /// \[DESIGN\] (RULES.md D3870) Tells the index that gave `key`'s row
     /// its entry, if `stale`, the hint stale or none, the leaf the read
-    /// found the row in, the one `near` was left at.
+    /// was answered in, the one `near` was left at. That is the row's leaf,
+    /// or for a row not in the tree, as one deleted and taken out is, the
+    /// leaf that holds the key's range, so a later read of the entry learns
+    /// there is no row from one leaf with no descent.
     fn tell_stale(&self, key: &[u8], stale: bool, near: &Near) {
         if let (true, Some(row), Some((leaf, _))) = (stale, self.row_of(key), near.leaf) {
             hints::found_stale(row, leaf);

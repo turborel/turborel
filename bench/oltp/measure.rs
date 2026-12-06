@@ -101,6 +101,22 @@ pub fn hints(client: &mut impl Client) -> [f64; 4] {
     [0, 1, 2, 3].map(|i| row.get(i).and_then(turborel::value::Value::as_f64).unwrap_or(0.0_f64))
 }
 
+/// The reads of each table by its index entries' hints, by table name,
+/// as `hints` counts them of all.
+pub fn table_hints(client: &mut impl Client) -> BTreeMap<String, [f64; 4]> {
+    let sql = "SELECT TABLE_NAME, HINTS_FOUND, HINTS_MOVED, HINTS_MISSED, HINTS_ABSENT FROM INFORMATION_SCHEMA.TABLE_ACTIVITY";
+    let Ok(found) = client.direct(sql, true) else { return BTreeMap::new() };
+    let mut all = BTreeMap::new();
+    for row in found {
+        let name = if let turborel::value::Value::Char(s) = &row[0] { s.to_string() } else { continue };
+        let counts: &mut [f64; 4] = all.entry(name).or_default();
+        for (i, count) in counts.iter_mut().enumerate() {
+            *count += row.get(i + 1).and_then(turborel::value::Value::as_f64).unwrap_or(0.0_f64);
+        }
+    }
+    all
+}
+
 /// Prints what the hints counted between `before` and `after`, the moved
 /// and missed as shares of the reads through a hint, under `heading`.
 pub fn hint_shares(heading: &str, before: [f64; 4], after: [f64; 4]) {

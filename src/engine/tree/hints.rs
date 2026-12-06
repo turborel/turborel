@@ -35,7 +35,8 @@ std::thread_local! {
 }
 
 /// \[DESIGN\] (RULES.md D3870) Tells that a read of row `row` through its
-/// entry's hint found the hint stale, or none, and the row in leaf `leaf`,
+/// entry's hint found the hint stale, or none, and was answered in leaf
+/// `leaf`, which holds the row or, for a row not in the tree, its range,
 /// so the index that gave the entry may give it that leaf. The hint the
 /// row is noted with is kept beside it.
 pub(crate) fn found_stale(row: u64, leaf: u64) {

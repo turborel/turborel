@@ -133,16 +133,17 @@ pub(in crate::exec) fn fetch(
 ) -> Result<Option<(RowId, Row)>> {
     reading.entry();
     let Reading { columns, near, projection, counts, pruning, .. } = reading;
-    let Some(row) = storage.get_near(tx, id, columns.as_deref(), near)? else {
+    let read = storage.get_near(tx, id, columns.as_deref(), near)?;
+    if let Some(pruning) = pruning {
+        pruning.mend(key, id);
+    }
+    let Some(row) = read else {
         if let Some(pruning) = pruning {
             pruning.prune(near.gone.take(), key, id);
         }
         return Ok(None);
     };
     fetched(counts);
-    if let Some(pruning) = pruning {
-        pruning.mend(key, id);
-    }
     // \[DESIGN\] (RULES.md D501) A key of the row's own values is checked
     // in place, with no key made of the row.
     if projection.is_none() && !ix.is_collated() && !ix.has_expressions() {
@@ -180,16 +181,17 @@ pub(in crate::exec) fn fetch_encoded(
 ) -> Result<Option<Row>> {
     reading.entry();
     let Reading { columns, near, counts, key: made, pruning, .. } = reading;
-    let Some(row) = storage.get_near(tx, id, columns.as_deref(), near)? else {
+    let read = storage.get_near(tx, id, columns.as_deref(), near)?;
+    if let Some(pruning) = pruning {
+        pruning.mend_encoded(key, id);
+    }
+    let Some(row) = read else {
         if let Some(pruning) = pruning {
             pruning.prune_encoded(near.gone.take(), (key, types), id);
         }
         return Ok(None);
     };
     fetched(counts);
-    if let Some(pruning) = pruning {
-        pruning.mend_encoded(key, id);
-    }
     made.clear();
     encode_columns(&row, &ix.columns, types, made)?;
     if made.as_slice() == key {

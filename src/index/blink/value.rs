@@ -84,7 +84,7 @@ impl BLinkIndex {
 
     /// \[DESIGN\] (RULES.md D3870) After the read of row `row`, whose entry
     /// under the key of bytes `key` it lent, gives the entry the leaf the
-    /// read found the row in, if the read found its hint stale or none. It
+    /// read was answered in, if the read found its hint stale or none. It
     /// gives whether it did. A change that fails leaves the entry as it
     /// was, a hint being only a guess.
     pub(super) fn refreshed(&self, key: &[u8], row: RowId) -> bool {

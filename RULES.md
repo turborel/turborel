@@ -44946,8 +44946,10 @@ read are mended, and each once. The second was taken.
 
 The tree's read of a row by its id tells, when the hint it started from
 was none, led to a leaf right of it, or led nowhere and it went down
-from the root, the leaf it found the row in, with the row and the hint
-the row was noted with (`hints::found_stale`, `engine/tree/near.rs`). A
+from the root, the leaf it was answered in, with the row and the hint
+the row was noted with. That is the row's leaf, or for a row not in the
+tree the leaf that holds the key's range, so a later read of the entry
+learns there is no row from that one leaf (`hints::found_stale`, `engine/tree/near.rs`). A
 read through an index holds no index leaf's latch while it reads the
 row, as a point read lets it go once it has the entries (D881) and a
 search reads from a scan's copy. Once the row is read, the index takes
@@ -44970,7 +44972,26 @@ the change is not logged either. A crash that loses it, or a page read
 back with the old hint, costs the read it saved. Nothing reads a hint
 but to try a leaf, which is checked to be the key's (D500). The write
 takes the index leaf's latch alone once for each stale entry a read
-meets, after which reads of it are answered at the hint. A global
+meets, after which reads of it are answered at the hint.
+
+It serves the two ways hints are lost under an order-entry load. A table
+that grows at its right edge splits its last leaf again and again, each
+split moving rows right of the hints their entries took, and the first
+read of each such row follows a right link and mends it. Deletes that
+leave leaves sparse take them out and move the rows kept into others,
+so a hint names a page no longer the table's leaf, which a read cannot
+trust and so misses, going down from the root. It too finds the row and
+mends the entry. An entry whose row is gone from the tree takes the
+leaf that holds its key, until the entry is pruned (D837) or collected.
+
+Other layouts were weighed. A stamp of a leaf's generation kept in the
+entry would tell a stale hint without reading the leaf, but the read
+then goes down the tree all the same, and the hinted leaf, read from
+the pool, already tells it at the price of one page. A link from each
+leaf's rows back to their entries would let a split rehint them, at the
+cost of every write that splits. A wider hint gains nothing while a
+table's leaves are numbered within four bytes. So the entry's value
+keeps its layout. A global
 index's entries, whose reads take no pruning, are not mended. Formats
 stay at version 1.
 
@@ -44978,7 +44999,8 @@ A unit test tells a stale hint once and only of its row, and not after
 a write of the row (`engine/tree/hints.rs`). An integration test splits
 leaves by lengthening every row, reads sampled rows by their key twice,
 direct and prepared, and shows the second reads all answered at their
-hints, none moved or missed (`test/integration/row_hints.rs`). The in-repo bench's scripted
+hints, none moved or missed, and another does the same after deletes
+take out the leaves left sparse (`test/integration/row_hints.rs`). The in-repo bench's scripted
 workloads take a phase of writes before their timed runs
 (`TURBOREL_OLTP_PREWRITE_SECS`) and report the hints' shares of each.
 

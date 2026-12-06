@@ -251,6 +251,28 @@ fn a_read_past_a_stale_hint_mends_it() {
     });
 }
 
+/// Verifies: [DESIGN] RULES.md D3870, D3718. Every row of T but those
+/// sampled is deleted and collected, so the leaves left sparse are taken
+/// out and the rows kept are moved into others. A read of each kept row
+/// whose hint names a leaf taken out goes down the tree, counted missed,
+/// and gives its entry the row's leaf, so a second read is answered at
+/// its hint. Regression test (R-TEST-7). Without the fix a hint left by
+/// deletes was missed by every read of its row until the row was written
+/// again.
+#[test]
+fn a_read_past_a_hint_deletes_left_mends_it() {
+    let db = table();
+    let s = db.session("S");
+    let rows: Vec<String> = (0..ROWS).map(|k| format!("({k}, 0, '{}')", "v".repeat(100))).collect();
+    s.run(&format!("INSERT INTO T VALUES {}", rows.join(", "))).unwrap();
+    s.commit().unwrap();
+    s.run("DELETE FROM T WHERE MOD(K, 97) <> 0").unwrap();
+    s.commit().unwrap();
+    db.maintain().unwrap();
+    db.maintain().unwrap();
+    mended(&s, |s, k| read_key(s, "T", k));
+}
+
 /// Shows the sampled rows of T read twice by `read`, the first time some
 /// past stale hints and the second all at their hints.
 fn mended(s: &Session, read: impl Fn(&Session, i64)) {

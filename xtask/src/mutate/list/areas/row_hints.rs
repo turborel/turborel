@@ -189,7 +189,7 @@ pub const ROW_HINTS: [Mutation; 21] = [
         file: "src/engine/tree/near.rs",
         original: "            hints::found_stale(row, leaf);\n",
         replacement: "            let _ = (row, leaf);\n",
-        integration: &["row_hints::a_read_past_a_stale_hint_mends_it"],
+        integration: &["row_hints::a_read_past_a_stale_hint_mends_it", "row_hints::a_read_past_a_hint_deletes_left_mends_it"],
         unit: &[],
     },
     Mutation {
@@ -219,7 +219,7 @@ pub const ROW_HINTS: [Mutation; 21] = [
         file: "src/exec/entries/pruning.rs",
         original: "        self.index.mend_hint(key, id);\n    }\n\n    /// As `mend`, of an entry whose key is the bytes `key`.\n    pub(in crate::exec) fn mend_encoded(&self, key: &[u8], id: RowId) {\n        self.index.mend_hint_encoded(key, id);\n",
         replacement: "        let _ = (key, id);\n    }\n\n    /// As `mend`, of an entry whose key is the bytes `key`.\n    pub(in crate::exec) fn mend_encoded(&self, key: &[u8], id: RowId) {\n        let _ = (key, id);\n",
-        integration: &["row_hints::a_read_past_a_stale_hint_mends_it"],
+        integration: &["row_hints::a_read_past_a_stale_hint_mends_it", "row_hints::a_read_past_a_hint_deletes_left_mends_it"],
         unit: &[],
     },
 ];
