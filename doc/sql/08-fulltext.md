@@ -473,7 +473,8 @@ EXPLAIN SELECT ID FROM DOCS
      Sort RANK(DOCS.BODY, CAST('"fox"' AS FT_PATTERN), 'DOCS_BODY') DESC
        Project DOCS.ID, RANK(DOCS.BODY, CAST('"fox"' AS FT_PATTERN), 'DOCS_BODY')
          NearestScan ANN.DOCS using DOCS_BODY [fulltext]: RANK(DOCS.BODY, CAST('"fox"' AS FT_PATTERN), 'DOCS_BODY') where CONTAINS(DOCS.BODY, CAST('"fox"' AS FT_PATTERN), 'DOCS_BODY') = 1  (first=2, cost=1785.8; certified bounds or scan)
-(21 rows)
+ -- plan id: dc2585c74e94d493
+(22 rows)
 ```
 
 The Rank and Contains calls must search one pattern, of the indexed

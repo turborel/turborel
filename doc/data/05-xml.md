@@ -357,7 +357,8 @@ OK
  Project CATALOGS.ID
    Filter XMLEXISTS(CATALOGS.DOC)  (est. rows=0)
      IndexScan ANN.CATALOGS using CATALOG_PATHS [xml_path]: CATALOGS.DOC has /catalog/@supplier = 'Atlas Office'  (est. rows=1, cost=60.5)
-(13 rows)
+ -- plan id: 439063e991f00ab0
+(14 rows)
 ```
 
 A shop of many catalogs has its index built on several threads, the
@@ -415,7 +416,8 @@ EXPLAIN SELECT C.ID, P.SKU FROM CATALOGS AS C, XMLTABLE('/catalog/product[tag = 
  Project C.ID, P.SKU
    Unnest of 1 collections
      IndexScan ANN.CATALOGS using CATALOG_PATHS [xml_path]: C.DOC has /catalog/product/tag = 'clearance'  (est. rows=3, cost=77.7)
-(13 rows)
+ -- plan id: 74ba643a49e0f101
+(14 rows)
 ```
 
 XML_VALUE keys a value first, for a value sought at a path given in
@@ -455,7 +457,8 @@ OK
  -- physical:
  Project CATALOGS.ID
    IndexScan ANN.CATALOGS using CATALOG_NODES [xml_primary]: CATALOGS.DOC has /catalog/product[@sku = 'S399']/tag, answered by the index  (est. rows=9, cost=129.3)
-(12 rows)
+ -- plan id: ed511cc6fc1e1951
+(13 rows)
 ```
 
 A query run on more threads than one reads an XML index in parts, as it
@@ -513,7 +516,8 @@ OK
      Aggregate group by [] computing [COUNT(*)]
        Filter XMLEXISTS(ORDERS.DOC) AND ORDERS.ID > 30  (est. rows=185)
          IndexScan ANN.ORDERS using ORDER_PATHS [xml_path]: ORDERS.DOC has //item/name = 'n1'  (est. rows=750, cost=6519.3)
-(17 rows)
+ -- plan id: 8425c7409304e10f
+(18 rows)
 OK
 OK
 ```

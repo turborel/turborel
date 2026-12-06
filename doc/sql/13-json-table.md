@@ -246,7 +246,8 @@ EXPLAIN SELECT JT.* FROM PURCHASES P,
  Project JT.B, JT.S
    JSON_TABLE 'lax $' of 2 columns PLAN (R OUTER ('lax $.items[*]'))
      SeqScan ANN.PURCHASES  (rows=2, cost=1.8)
-(13 rows)
+ -- plan id: f8f5fab485eaf4e6
+(14 rows)
 ```
 
 ## Errors

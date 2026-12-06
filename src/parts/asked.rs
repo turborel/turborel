@@ -81,6 +81,8 @@ pub(crate) fn asking(fragment: Vec<u8>, (db, tx): (&Db, TxId)) -> Option<Asking>
 ///
 /// SQLCODE -910 if the database is closed.
 pub(crate) fn serve(db: &Database, link: &Arc<dyn PartLink>, catch_up: Duration) -> Result<()> {
+    // [EXTENSION] It serves this database alone while the part runs (RULES.md D3570).
+    let _clocked = db.cpu_clocked();
     let Some(open) = opened(link) else { return Ok(()) };
     let st = db.snapshot()?;
     let ready = caught_up(db, awaited(&st, &open), catch_up)?;

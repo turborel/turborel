@@ -238,6 +238,7 @@ pub fn definitions() -> Vec<Definition> {
     all.extend(kept_alive());
     all.extend(node_settings());
     all.extend(protocol::definitions());
+    all.push(crate::told::definition());
     all
 }
 
