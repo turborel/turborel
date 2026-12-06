@@ -46074,7 +46074,7 @@ reservation is refused while it holds its lock never waits on itself.
 The list of holders is not locked while they are asked, and a holder
 dropped is forgotten.
 
-A unit test (`memory.rs`) fills a budget with a cache's reservations
+A unit test (`memory/yielding/tests.rs`) fills a budget with a cache's reservations
 and finds a reservation past the limit granted of what the cache gave
 back, no more than it was short of. The same reservation is refused
 while the cache is busy, and once the cache is dropped it is passed over.
