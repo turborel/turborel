@@ -126,9 +126,14 @@ impl Vr {
     /// and again at each heartbeat until the view starts. "Here v is its
     /// view-number, l is its log, v′ is the view number of the latest view
     /// in which its status was normal, n is the op-number, and k is the
-    /// commit-number."
+    /// commit-number." \[DESIGN\] f is [VRR §2.2]'s threshold, the group's
+    /// size less a quorum, which in a group of even size is one less than
+    /// a quorum's others (RULES.md D4181). The new primary still takes the
+    /// view only from a quorum's DOVIEWCHANGEs, which is what keeps every
+    /// committed record.
     fn check_started(&mut self, out: &mut Vec<Output>) {
-        if self.change.started.len().saturating_add(1) < self.quorum() {
+        let threshold = self.members.len().saturating_sub(self.quorum());
+        if self.change.started.len() < threshold {
             return;
         }
         self.change.done = true;

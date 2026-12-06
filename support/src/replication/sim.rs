@@ -130,6 +130,11 @@ pub struct Faults {
     /// whole group, each losing the writes its disk had not made durable
     /// (RULES.md D3803).
     pub whole: u32,
+    /// \[DESIGN\] Per mille, at each moment no link is cut, that links are cut
+    /// both ways each by an even chance, and that a member not the last
+    /// primary is cut off alone, each for up to `partition_moments`
+    /// (`World::part`, RULES.md D4180, D4181).
+    pub parting: (u32, u32),
 }
 
 /// What a run is, its group, how long, how busy, and its faults.
@@ -216,6 +221,8 @@ pub struct Report {
     pub deafened: u64,
     /// \[DESIGN\] Crashes of the whole group at once (`Faults::whole`).
     pub wholes: u64,
+    /// \[DESIGN\] Links cut at random or members cut off alone (`Faults::parting`).
+    pub parted: u64,
 }
 
 /// A database modelled as the records it holds, in order. It follows by

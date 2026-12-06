@@ -76,6 +76,7 @@ mod numbers;
 mod offered;
 mod operator_replicated;
 mod owner_recovery_replicated;
+mod parted;
 mod passwords;
 mod prepared;
 mod progress;

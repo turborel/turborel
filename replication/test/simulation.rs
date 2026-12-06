@@ -31,7 +31,7 @@ const SEEDS_OF_DEAFNESS: Range<u64> = 6000..6200;
 const SEEDS_OF_SILENCE: Range<u64> = 7000..7100;
 
 /// Runs `seeds` of `plan`, and fails naming every seed that failed.
-fn sweep(plan: &Plan, seeds: Range<u64>) -> Vec<Report> {
+pub(crate) fn sweep(plan: &Plan, seeds: Range<u64>) -> Vec<Report> {
     let make: Make = Arc::new(make_vr);
     let mut reports = Vec::new();
     let mut failures = Vec::new();

@@ -20,7 +20,9 @@ impl Vr {
         if self.lead.handing.is_some() {
             return;
         }
-        if !self.lead.serving || self.reconfiguring() {
+        // \[DESIGN\] A primary fallen silent takes none, as its PREPARE
+        // would be heard as the primary it no longer is (RULES.md D4180).
+        if !self.lead.serving || self.reconfiguring() || self.lapsed() {
             out.push(Output::Event(ReplicaEvent::AppendRefused));
             return;
         }
@@ -259,8 +261,10 @@ impl Vr {
         }
     }
 
-    /// The timer. A primary sends its heartbeat. A backup counts how long
-    /// it has not heard from its primary, and a replica how long its view
+    /// The timer. A primary sends its heartbeat, unless no quorum answered
+    /// it for a view timeout (`vr/lease.rs`, RULES.md D4180). A backup
+    /// counts how long it has not heard from its primary, and a replica how
+    /// long its view
     /// change or state transfer has lasted. Past the timeout, it asks the
     /// others to change to the next view, and starts the change once a
     /// quorum is willing (`vr/asking.rs`, RULES.md D1620). "A view change
@@ -293,7 +297,8 @@ impl Vr {
         }
         let leading = self.status == Status::Normal && self.is_primary();
         if leading {
-            if beat {
+            self.count_unanswered(counted);
+            if beat && !self.lapsed() {
                 self.heartbeat(out);
             }
             return;

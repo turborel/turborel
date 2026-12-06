@@ -123,6 +123,11 @@ impl Checker {
         self.outcomes.len()
     }
 
+    /// The member that last served as primary, if any did.
+    pub fn last_primary(&self) -> Option<ReplicaId> {
+        self.primaries.values().next_back().copied()
+    }
+
     /// The last epoch and view a primary served.
     pub fn last_served(&self) -> (u64, u64) {
         self.primaries.keys().next_back().copied().unwrap_or((0, 0))

@@ -53,6 +53,7 @@ pub(crate) fn calm_plan() -> Plan {
         deaf: 0,
         deaf_moments: 1,
         whole: 0,
+        parting: (0, 0),
     };
     Plan {
         replicas: 3,

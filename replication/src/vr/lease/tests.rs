@@ -1,0 +1,83 @@
+//! Unit tests of a primary falling silent (RULES.md D4180, R-TEST-1,
+//! R-TEST-8), each condition shown to matter one by one.
+
+use super::super::frame::Message;
+use super::super::{Vr, VrOptions};
+use crate::{Consensus, Input, Lsn, Member, Output, ReplicaEvent, ReplicaId, Record};
+
+/// Replica 1, the primary of view 0 of a new group of `count`, serving,
+/// its options the defaults: a view timeout of 10 ticks.
+fn primary(count: u32) -> Vr {
+    let members: Vec<Member> = (1..=count).map(|i| Member { id: ReplicaId(i), address: format!("m{i}:1") }).collect();
+    let mut vr = Vr::new(&members, ReplicaId(1), VrOptions::default()).unwrap();
+    vr.step(Input::Opened(Lsn(0)), &mut Vec::new());
+    vr
+}
+
+/// The COMMITs sent over `ticks` ticks, each in time if `counted`.
+fn heartbeats(vr: &mut Vr, ticks: u64, counted: bool) -> usize {
+    let mut out = Vec::new();
+    for _ in 0..ticks {
+        vr.tick(counted, &mut out);
+    }
+    out.iter()
+        .filter(|o| matches!(o, Output::Send { frame, .. } if matches!(Message::decode(frame).unwrap().1, Message::Commit(_))))
+        .count()
+}
+
+/// Whether `vr` refuses a record appended now.
+fn refuses(vr: &mut Vr) -> bool {
+    let mut out = Vec::new();
+    vr.append(Record::from(&b"r"[..]), &mut out);
+    out.contains(&Output::Event(ReplicaEvent::AppendRefused))
+}
+
+/// Verifies: [DESIGN] RULES.md D4180. A primary of three that no backup
+/// answers beats on through a view timeout less a tick, taking records,
+/// and falls silent at the view timeout, sending no COMMIT and refusing
+/// records. MC/DC of beating, a beat due and not lapsed: lapsed alone
+/// stops it. Of appending, lapsed alone refuses where serving and no
+/// reconfiguration take.
+#[test]
+fn a_primary_no_quorum_answers_falls_silent_at_a_view_timeout() {
+    let mut vr = primary(3);
+    let timeout = vr.options.view_timeout_ticks;
+    assert!(heartbeats(&mut vr, timeout - 1, true) > 0, "it beats before the timeout");
+    assert!(!vr.lapsed() && !refuses(&mut vr), "it takes a record before the timeout");
+    assert_eq!(heartbeats(&mut vr, 1, true), 0, "no COMMIT at the timeout");
+    assert!(vr.lapsed(), "lapsed at the view timeout");
+    assert_eq!(heartbeats(&mut vr, 3 * timeout, true), 0, "silent after it");
+    assert!(refuses(&mut vr), "it takes no record");
+}
+
+/// Verifies: [DESIGN] RULES.md D4180, D1624. Ticks taken late, as after a
+/// stall, count no silence of the quorum, so a primary that took many
+/// beats on. And a quorum's echo moving starts the count again, so a
+/// primary answered never falls silent, and one fallen silent beats again
+/// once an echo of a beat it sent comes. MC/DC of the count, the echo
+/// moved or not: moved resets it, unmoved adds a tick in time.
+#[test]
+fn late_ticks_and_a_quorums_echo_keep_a_primary_beating() {
+    let mut vr = primary(3);
+    let timeout = vr.options.view_timeout_ticks;
+    assert!(heartbeats(&mut vr, 3 * timeout, false) > 0, "late ticks count nothing");
+    assert!(!vr.lapsed());
+    for round in 0..3 {
+        vr.echoed(ReplicaId(2), vr.timers.now);
+        assert!(heartbeats(&mut vr, timeout - 1, true) > 0, "answered in round {round}, it beats");
+        assert!(!vr.lapsed(), "round {round}");
+    }
+    heartbeats(&mut vr, 2, true);
+    assert!(vr.lapsed(), "no echo for a view timeout");
+    vr.echoed(ReplicaId(2), vr.timers.now);
+    assert!(heartbeats(&mut vr, 2, true) > 0, "an echo moved, it beats again");
+}
+
+/// Verifies: [DESIGN] RULES.md D4180. A group of one, whose quorum is
+/// itself, never falls silent.
+#[test]
+fn a_group_of_one_never_falls_silent() {
+    let mut vr = primary(1);
+    heartbeats(&mut vr, 5 * vr.options.view_timeout_ticks, true);
+    assert!(!vr.lapsed() && !refuses(&mut vr));
+}

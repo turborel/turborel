@@ -243,6 +243,16 @@ impl Group {
         }
     }
 
+    /// Cuts the link between members `a` and `b`, both ways, or joins it
+    /// again (RULES.md D4180).
+    pub(crate) fn link(&self, (a, b): (usize, usize), cut: bool) {
+        for (from, to, relay) in &self.relays {
+            if (*from, *to) == (a, b) || (*from, *to) == (b, a) {
+                relay.cut(cut);
+            }
+        }
+    }
+
     /// Holds what member `me` sends over every connection open to another
     /// now, each kept open, as a half open connection is, while new ones
     /// pass. Not `silent`, it lets every connection held go again.
