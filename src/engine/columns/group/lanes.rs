@@ -69,7 +69,12 @@ pub(super) fn write<S: Seal>(
         }
         let lengths = lengths_of(column.records());
         let lane = Fields::from_records(&LENGTH, Cow::Borrowed(&lengths));
-        lanes.push(Some(write_column(pages, &LENGTH, (&lane, &Decoded::new(&LENGTH, &lengths), false), written)?));
+        let mut zones = write_column(pages, &LENGTH, (&lane, &Decoded::new(&LENGTH, &lengths), false), written)?;
+        // No set function reads a lane's sums, so its header keeps none (RULES.md D4020).
+        for zone in &mut zones {
+            zone.sum = None;
+        }
+        lanes.push(Some(zones));
     }
     Ok(lanes)
 }

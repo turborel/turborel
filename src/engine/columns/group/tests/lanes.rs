@@ -77,6 +77,10 @@ fn a_header_with_no_lane_is_read_as_a_group_without_lanes() {
     let fixed = Group::write(&plain, &[INTEGER, DataType::character(4)], (&ids, &padded), (&[], &[], &[])).unwrap();
     assert!(fixed.lane(1).is_none(), "none of a CHARACTER column, padded as it is read");
     let mut group = written(&plain, (100, 1), 900);
+    // Its chunks' sums are taken out, so the tables end its header (RULES.md D4020).
+    for zone in group.columns.iter_mut().flatten().flatten() {
+        zone.sum = None;
+    }
     let with = header::encode(&group, &TYPES).unwrap();
     group.lanes = vec![None; TYPES.len()];
     let without = header::encode(&group, &TYPES).unwrap();
