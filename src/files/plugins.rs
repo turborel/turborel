@@ -25,6 +25,7 @@ use crate::disk::memory::MemoryFileSystem;
 use crate::disk::shadow::ShadowFileSystem;
 use crate::error::{Code, Result, SqlError};
 use crate::hash::HashFunction;
+use crate::log::Lsn;
 use crate::memory::MemoryBudget;
 
 /// \[DESIGN\] The directory the plug-ins' directories are in.
@@ -40,8 +41,9 @@ pub enum Kept {
     /// Shadowed. What is written, made and removed in it reaches its files
     /// at the database's checkpoints, so after a crash it is as the last
     /// checkpoint left it. A plug-in's capture, written as its engine's
-    /// `StorageEngine::checkpoint` is called, is durable by the time its
-    /// `checkpoint_finish` is. Names ending `.shadow0` or `.shadow1` are
+    /// `StorageEngine::checkpoint` is called, is prepared by the time its
+    /// `checkpoint_finish` is, and durable once the checkpoint's image is
+    /// recorded (RULES.md D4040). Names ending `.shadow0` or `.shadow1` are
     /// refused in it. A database in memory keeps it as written.
     Shadowed,
 }
@@ -92,13 +94,23 @@ impl PluginFiles {
     /// Keeps them in `dir` of `fs` from now on. This is the database's
     /// `plugins/`, set as it is opened from its directory and before its
     /// tables are. The side files of shadowed directories are checksummed
-    /// with `hash`, and each such directory is recovered first.
+    /// with `hash`, and each such directory is recovered first, its batches
+    /// prepared for the checkpoint whose image holds through `decided`, or
+    /// an earlier one, its own (`ShadowFileSystem::decide`).
     ///
     /// # Errors
     ///
     /// As `ShadowFileSystem::recover`.
-    pub(crate) fn set_place(&self, fs: Arc<dyn FileSystem>, dir: PathBuf, hash: Arc<dyn HashFunction>) -> Result<()> {
+    pub(crate) fn set_place(
+        &self,
+        fs: Arc<dyn FileSystem>,
+        dir: PathBuf,
+        (hash, decided): (Arc<dyn HashFunction>, Option<u64>),
+    ) -> Result<()> {
         let shadows = Arc::new(ShadowFileSystem::new(Arc::clone(&fs), hash));
+        if let Some(through) = decided {
+            shadows.decide(through);
+        }
         let mut place = self.write();
         for (name, _) in place.declared.iter().filter(|(_, kept)| **kept == Kept::Shadowed) {
             shadows.recover(&dir.join(name))?;
@@ -192,14 +204,34 @@ impl PluginFiles {
         self.shadows().map_or(Ok(()), |s| s.release())
     }
 
-    /// Seals what the shadowed directories' files wrote, for the
-    /// checkpoint's commit (`ShadowFileSystem::seal`).
+    /// Seals what the shadowed directories' files wrote, owed to the
+    /// checkpoint whose capture holds through `through`
+    /// (`ShadowFileSystem::seal`, `ShadowFileSystem::sealed_for`).
     ///
     /// # Errors
     ///
     /// As `ShadowFileSystem::seal`.
-    pub(crate) fn seal(&self) -> Result<()> {
-        self.shadows().map_or(Ok(()), |s| s.seal())
+    pub(crate) fn seal_at(&self, through: Lsn) -> Result<()> {
+        self.shadows().map_or(Ok(()), |s| s.seal().map(|()| s.sealed_for(through.0)))
+    }
+
+    /// Prepares what was sealed for the checkpoint whose capture holds
+    /// through `through` (`ShadowFileSystem::prepare_sealed`, RULES.md
+    /// D4040).
+    ///
+    /// # Errors
+    ///
+    /// As `ShadowFileSystem::prepare_sealed`.
+    pub(crate) fn prepare_sealed(&self, through: u64) -> Result<()> {
+        self.shadows().map_or(Ok(()), |s| s.prepare_sealed(through))
+    }
+
+    /// Tells it the image of the checkpoint whose capture holds through
+    /// `through` is recorded (`ShadowFileSystem::decide`).
+    pub(crate) fn decide(&self, through: u64) {
+        if let Some(shadows) = self.shadows() {
+            shadows.decide(through);
+        }
     }
 
     /// Commits what was sealed (`ShadowFileSystem::commit_sealed`).

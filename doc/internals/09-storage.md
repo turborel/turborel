@@ -225,18 +225,29 @@ committed. So the buffer pool may evict a dirty page at any moment.
 writes    into side file A                   reads find the newest
 seal      A becomes the batch, writes go into B
 capture   owed pages, as they stood, put into A
-commit    A synced, then its commit block synced
+prepare   A synced, then a block naming the checkpoint synced
+image     the catalog records the checkpoint's image, A's commit
 copy      A's granules copied into the data file, synced, A forgotten
 ```
 
 A checkpoint seals the side file being written, which writes nothing,
 and new writes go to the other. The pages it owes are captured into the
-sealed batch as writers go on (D590, D1139). Then it commits the batch,
-and the commit block is the data file's commit point. A crash before
-that block is durable leaves the file as the last checkpoint left it. A
-crash after it finds the block when the file is opened, and the copy is
-made again. At most one side file can hold a commit block, because a
-batch commits before the next is sealed.
+sealed batch as writers go on (D590, D1139). Then it prepares the batch,
+records its image, and only then commits the batch (D4040). The image
+is the commit point of every file the checkpoint wrote, since each file
+commits on its own. A crash before the image is recorded leaves each
+file as the last checkpoint left it, as a batch prepared for a later
+checkpoint than the image names is thrown away when the file is opened.
+A crash after it finds the prepared block or the commit block, and the
+copy is made again. So the tables are never ahead of the image they are
+opened by, whatever definitions, loads or index builds came between. At
+most one side file can hold either block, because a batch commits before
+the next is sealed. A batch sealed for a checkpoint that fails before
+its image is recorded is never committed nor sealed over, so no
+checkpoint is taken until the database is opened again. The row store
+therefore captures after every other engine and after the plug-ins'
+directories are sealed, so a capture refused before it leaves nothing of
+its sealed.
 
 Each granule has one block of its own in a side file. Its first write
 appends the block, and every later write goes over it in place, whatever
@@ -492,13 +503,26 @@ space is refused but to the file system that marked it, which the
 restore works through. The mark goes once the database is recovered and
 closed, and the next restore removes a space a crash left marked.
 
+A cluster's range is restored in place in its own space (14.12). The
+space keeps two more objects then, the intent `-i`, a descriptor naming
+the kept checkpoint, the branch, the timeline and the compute node's
+order, and `-j`, the log's records from the checkpoint to the point,
+and the checkpoint is pinned at the directory's `-i` (D3752). The intent
+is put last and decides the restore. A journal acknowledging the
+space's commits is ended before it, as a close ends it, so no crash
+leaves a space only that journal opens. Putting the space back is one
+more manifest, numbered past the newest, naming the checkpoint's files
+and no journal, so it is the one commit point a sync is, a crash leaves
+the old manifest or the new one, and no claim replays a journal over the
+checkpoint (D3755).
+
 ## See also
 
 - Decisions D3, D19, D25, D26, D30, D31, D38, D48, D55, D56, D161, D162,
   D246, D251, D283, D284, D460, D471, D590, D683, D1122, D1136, D1139,
   D1146, D1530 to D1536, D1541, D1628, D1630, D1631, D1640 to D1642,
-  D1645, D2532, D2533, D2720, D2721, D3591 and D3592 to D3596, and rules R-ERR-4 and R-SAFE-1,
-  in RULES.md.
+  D1645, D2532, D2533, D2720, D2721, D3591, D3592 to D3596, D3752 and
+  D3755, and rules R-ERR-4 and R-SAFE-1, in RULES.md.
 - The contracts `FileSystem`, `DiskFile`, `Encoding`, `HashFunction` and
   `Eviction`.
 - The modules `src/disk`, `src/files`, `src/hash` and `src/db`.

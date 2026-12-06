@@ -55,13 +55,16 @@ pub(super) const USER_PROTECTED: u8 = 33;
 pub(super) const USER_STATEMENT_LOG: u8 = 34;
 /// \[EXTENSION\] A statement of a user whose log is on (RULES.md D2984).
 pub(super) const STATEMENT_LOGGED: u8 = 35;
+/// \[EXTENSION\] A range restored in place from here on, written by its
+/// page node (RULES.md D3751).
+pub(super) const RANGE_RESTORED: u8 = 36;
 
 /// \[DESIGN\] The tag of every kind of record, in tag order (RULES.md
 /// D57). A kind added gets its tag in `Change::kind`, whose match has no
 /// wildcard, so it does not compile until it has one. A test fails until
 /// its tag is listed here, because `Record::decode` then reads a tag this
 /// does not list.
-pub const KINDS: [u8; 35] = [
+pub const KINDS: [u8; 36] = [
     INSERT,
     UPDATE,
     DELETE,
@@ -97,13 +100,14 @@ pub const KINDS: [u8; 35] = [
     USER_PROTECTED,
     USER_STATEMENT_LOG,
     STATEMENT_LOGGED,
+    RANGE_RESTORED,
 ];
 
 /// \[DESIGN\] The kinds written only through a replicated log (RULES.md
-/// D57). A database alone writes none. So the tests of the core's own
-/// statements cover every kind but these, and the replication crate's
-/// tests cover these.
-pub const REPLICATED: [u8; 1] = [RECONFIGURATION];
+/// D57, D3751). A database alone writes none. So the tests of the core's
+/// own statements cover every kind but these, and the replication crate's
+/// and the cluster's tests cover these.
+pub const REPLICATED: [u8; 2] = [RECONFIGURATION, RANGE_RESTORED];
 
 impl Change {
     /// \[DESIGN\] The tag of its kind, as its record is written. It is one
@@ -143,6 +147,7 @@ impl Change {
             Change::StatementLogged(_) => STATEMENT_LOGGED,
             Change::Spatial(_) => SPATIAL,
             Change::RestorePoint { .. } => RESTORE_POINT,
+            Change::RangeRestored { .. } => RANGE_RESTORED,
             Change::Trained { .. } => TRAINED,
             Change::Linked { .. } => LINKED,
         }
