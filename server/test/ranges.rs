@@ -31,6 +31,11 @@ fn two_ranges() -> Vec<(Running, Database)> {
 /// A client of `servers`' ranges, `me` its number, its records PENDING
 /// for `deadline`. A key's range is 1 for an even last digit, else 2.
 fn client(servers: &[(Running, Database)], me: u64, deadline: Duration) -> Arc<Ranges> {
+    Arc::new(ranges_of(servers, me, deadline))
+}
+
+/// The client `client` makes, not yet shared.
+fn ranges_of(servers: &[(Running, Database)], me: u64, deadline: Duration) -> Ranges {
     let addresses: Vec<_> = servers.iter().map(|(s, _)| s.address).collect();
     let connect: Connect = Arc::new(move |range| {
         let index = usize::try_from(range - 1).unwrap();
@@ -40,7 +45,7 @@ fn client(servers: &[(Running, Database)], me: u64, deadline: Duration) -> Arc<R
         Ok(connection)
     });
     let route: Route = Arc::new(|key: &str| if key.bytes().last().unwrap_or(b'0').is_multiple_of(2) { 1 } else { 2 });
-    Arc::new(Ranges::new(connect, route, SCHEMA_DEFAULT, (me, deadline)))
+    Ranges::new(connect, route, SCHEMA_DEFAULT, (me, deadline))
 }
 
 /// A store over two new ranges holding `workload`'s keys before any write.
@@ -182,4 +187,43 @@ fn a_dead_coordinators_transaction_is_aborted_past_its_deadline() {
     later.commit().unwrap();
     stale.put("k0", "from a stale read");
     assert!(matches!(stale.commit(), Err(RangeError::Conflict(_))), "the stale read is refused");
+}
+
+/// Verifies: [EXTENSION] RULES.md D3924. A client's steps wait on others
+/// for its wait limit. With a limit of zero, a read that meets an intent
+/// still pending is refused at once with a conflict, and a transaction
+/// pushed by a later read is refused rather than pushed. With the default,
+/// the client's deadline, the same transaction is pushed and commits, and
+/// a reader meeting the intent of a record left PENDING with that deadline
+/// waits it out and reads past it, with no sleep of its own.
+#[test]
+fn a_clients_steps_wait_on_others_for_its_wait_limit() {
+    let servers = two_ranges();
+    let held = client(&servers, 1, Duration::from_secs(600));
+    held.prepare_ranges(&[1, 2]).unwrap();
+    let impatient = Arc::new(ranges_of(&servers, 2, Duration::from_secs(600)).waiting(Duration::ZERO));
+    let mut dead = held.begin();
+    dead.put("k0", "lost");
+    dead.prepare().unwrap();
+    drop(dead);
+    assert!(matches!(impatient.begin().get("k0"), Err(RangeError::Conflict(_))), "refused at once");
+
+    let pushed = |ranges: &Arc<Ranges>| {
+        let mut first = ranges.begin();
+        assert_eq!(first.get("k2").unwrap(), None);
+        let mut later = held.begin();
+        assert_eq!(later.get("k2").unwrap(), None);
+        later.commit().unwrap();
+        first.put("k2", "pushed");
+        first.commit()
+    };
+    assert!(matches!(pushed(&impatient), Err(RangeError::Conflict(_))), "no push within no time");
+    pushed(&held).unwrap();
+
+    let short = client(&servers, 3, Duration::from_millis(50));
+    let mut left = short.begin();
+    left.put("k4", "lost");
+    left.prepare().unwrap();
+    drop(left);
+    assert_eq!(short.begin().get("k4").unwrap(), None, "waited past the deadline");
 }

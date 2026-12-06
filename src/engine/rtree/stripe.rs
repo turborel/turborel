@@ -15,9 +15,15 @@ use crate::disk::pager::PageId;
 use crate::error::Result;
 use crate::spatial::Bounds;
 
-/// \[DESIGN\] The most nodes of one level read for cuts. A level of more
-/// has entries enough above it, as a B-link tree's cuts read
-/// (`engine/tree/cuts.rs`).
+/// \[DESIGN\] (RULES.md D3937) The most nodes of one level read for cuts,
+/// as a B-link tree's cuts read (`engine/tree/cuts.rs`). A level is read
+/// only while the one above holds fewer centres than asked, and a level of
+/// more nodes than this holds more centres. So it bounds the cuts only of
+/// a read asked for more than `MOST_NODES / CENTRES_PER_PART` parts, 1024,
+/// as many as the most workers a server runs, each a part of four
+/// centres. Reading a level costs a page a node, at most a node's least
+/// fanout's share of the read it cuts, and this many pages bound what is
+/// read before the read starts.
 const MOST_NODES: usize = 4096;
 /// \[DESIGN\] The centres read for each part asked, of which the cuts are
 /// every so many, so a part's entries are within about a quarter of its

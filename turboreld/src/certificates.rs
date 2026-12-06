@@ -1,12 +1,13 @@
-//! \[DESIGN\] `turboreld --dir PATH tls init [--name NAME]...` (RULES.md
-//! D3215). It makes a database a certificate authority of its own, and
+//! \[DESIGN\] `turboreld --dir PATH tls init [--name NAME]...
+//! [--valid-years N]` (RULES.md D3215, D3927). It makes a database a certificate authority of its own, and
 //! a certificate that authority signs for the server, of this machine's
 //! loopback by name and address and of each name given. It writes the
 //! authority's certificate, the server's and the server's key into the
 //! directory `tls` of the database's own, and turns SERVER.TLS ON with
 //! them. So a client that trusts the authority's file verifies the server
 //! as `verify-full`, the client's default, asks (D3210), from its first
-//! connection.
+//! connection. The certificates hold for `--valid-years`, two by default
+//! (`DEFAULT_VALID_YEARS`).
 //!
 //! Each certificate names its key by a Subject Key Identifier, and the
 //! server's names the authority's key by an Authority Key Identifier, as
@@ -36,6 +37,8 @@ pub const TLS_COMMAND: &str = "tls";
 const INIT: &str = "init";
 /// The option naming one more name of the server's certificate.
 const NAME_OPTION: &str = "--name";
+/// The option giving the years the certificates hold (RULES.md D3927).
+const YEARS_OPTION: &str = "--valid-years";
 /// The directory of the files, within the database's. It is the node's
 /// own, so an export leaves it behind, and no backup or member installing
 /// one takes it (RULES.md D3510).
@@ -53,10 +56,17 @@ pub const KEY_FILE: &str = "key.pem";
 const LOOPBACK: [&str; 3] = ["localhost", "127.0.0.1", "::1"];
 /// The common name of the authority, which no client checks.
 const AUTHORITY_NAME: &str = "Turborel database authority";
-/// The years the certificates hold from the day they are made. A
-/// database's own authority signs one server, so a span of years spares
-/// its operator a renewal, while one not forever bounds a key lost.
-const VALID_YEARS: i64 = 10;
+/// \[DESIGN\] The years the certificates hold from the day they are made,
+/// unless `--valid-years` says (RULES.md D3927). The server's key is a
+/// private authentication key, kept on the server's disk, and NIST SP
+/// 800-57 Part 1 Rev. 5 §5.3.6 (Table 1) suggests a cryptoperiod of one
+/// to two years for one. The authority's key signs once and is dropped,
+/// so only the server's bounds the span, and two, the upper end, spares
+/// the operator a yearly renewal of a database's own authority.
+pub const DEFAULT_VALID_YEARS: u32 = 2;
+/// The last year a certificate may hold to. RFC 5280 §4.1.2.5.2 writes a
+/// GeneralizedTime's year in four digits.
+const LAST_YEAR: i32 = 9999;
 /// The day of a month every month has, the last day a certificate made on
 /// a later day holds to, in its last year.
 const LAST_COMMON_DAY: i64 = 28;
@@ -74,6 +84,8 @@ const ON: &str = "ON";
 pub struct TlsInit {
     /// The names the server's certificate is of beside the loopback's.
     pub names: Vec<String>,
+    /// The years the certificates hold, from 1 (RULES.md D3927).
+    pub valid_years: u32,
 }
 
 /// The command the words after `tls` name.
@@ -86,15 +98,31 @@ pub fn parse_tls(words: &[String]) -> Result<TlsInit, String> {
     if first != INIT {
         return Err(format!("{TLS_COMMAND} takes {INIT}, not {first}"));
     }
-    let mut names = Vec::new();
+    let mut init = TlsInit { names: Vec::new(), valid_years: DEFAULT_VALID_YEARS };
     let mut rest = rest.iter();
     while let Some(word) = rest.next() {
-        if word != NAME_OPTION {
-            return Err(format!("{TLS_COMMAND} {INIT} takes {NAME_OPTION} NAME, not {word}"));
+        let option = word.as_str();
+        let value = rest.next().ok_or_else(|| match option {
+            NAME_OPTION | YEARS_OPTION => format!("{option} needs a value"),
+            _ => wrong_option(option),
+        })?;
+        match option {
+            NAME_OPTION => init.names.push(value.clone()),
+            YEARS_OPTION => init.valid_years = years(value)?,
+            _ => return Err(wrong_option(option)),
         }
-        names.push(rest.next().ok_or_else(|| format!("{NAME_OPTION} needs a value"))?.clone());
     }
-    Ok(TlsInit { names })
+    Ok(init)
+}
+
+/// The refusal of `word`, no option of `tls init`.
+fn wrong_option(word: &str) -> String {
+    format!("{TLS_COMMAND} {INIT} takes {NAME_OPTION} NAME and {YEARS_OPTION} N, not {word}")
+}
+
+/// The years `text` gives `--valid-years`, a whole number from 1.
+fn years(text: &str) -> Result<u32, String> {
+    text.parse().ok().filter(|&n: &u32| n > 0).ok_or_else(|| format!("{YEARS_OPTION} takes a whole number of years from 1, not {text}"))
 }
 
 /// The certificates `tls init` makes, as PEM: the authority's, the
@@ -127,7 +155,7 @@ pub fn run_tls_init(config: &Config, init: &TlsInit, out: &mut dyn Write) -> Res
             folder.display()
         ));
     }
-    let made = made(&init.names, today())?;
+    let made = made(&init.names, today(), init.valid_years)?;
     within(config, None, |server| {
         std::fs::create_dir_all(&folder).map_err(|e| format!("cannot make {}: {e}", folder.display()))?;
         written(&authority, &made.authority, false)?;
@@ -165,11 +193,12 @@ fn today() -> (i64, i64, i64) {
 }
 
 /// `params` held from `(year, month, day)`, a day of the calendar, for
-/// `VALID_YEARS`.
-fn hold(params: &mut CertificateParams, (year, month, day): (i64, i64, i64)) -> Result<(), String> {
+/// `years`.
+fn hold(params: &mut CertificateParams, (year, month, day): (i64, i64, i64), years: u32) -> Result<(), String> {
     let wrong = |_| "today is no day a certificate holds from".to_owned();
     let (year, month, day) = (i32::try_from(year).map_err(wrong)?, u8::try_from(month).map_err(wrong)?, u8::try_from(day).map_err(wrong)?);
-    let last = i32::try_from(VALID_YEARS).map_err(wrong)?.checked_add(year).ok_or("the last year is past the calendar")?;
+    let past = || format!("{years} years from {year} is past {LAST_YEAR}, the last year a certificate can hold to");
+    let last = i32::try_from(years).ok().and_then(|n| n.checked_add(year)).filter(|&last| last <= LAST_YEAR).ok_or_else(past)?;
     let last_day = u8::try_from(i64::from(day).min(LAST_COMMON_DAY)).map_err(wrong)?;
     params.not_before = rcgen::date_time_ymd(year, month, day);
     params.not_after = rcgen::date_time_ymd(last, month, last_day);
@@ -177,8 +206,9 @@ fn hold(params: &mut CertificateParams, (year, month, day): (i64, i64, i64)) -> 
 }
 
 /// The authority, the server's certificate of the loopback and `more`
-/// signed by it, and the server's key, each held from `today`.
-fn made(more: &[String], today: (i64, i64, i64)) -> Result<Made, String> {
+/// signed by it, and the server's key, each held from `today` for
+/// `years`.
+fn made(more: &[String], today: (i64, i64, i64), years: u32) -> Result<Made, String> {
     let failed = |e: rcgen::Error| format!("cannot make the certificates: {e}");
     let mut params = CertificateParams::new(Vec::<String>::new()).map_err(failed)?;
     params.distinguished_name.push(DnType::CommonName, AUTHORITY_NAME);
@@ -187,7 +217,7 @@ fn made(more: &[String], today: (i64, i64, i64)) -> Result<Made, String> {
     // A self-signed authority names its own key as its authority's too,
     // which RFC 5280 §4.2.1.1 allows (RULES.md D3512).
     params.use_authority_key_identifier_extension = true;
-    hold(&mut params, today)?;
+    hold(&mut params, today, years)?;
     let signing = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).map_err(failed)?;
     let issuer = CertifiedIssuer::self_signed(params, signing).map_err(failed)?;
     let key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).map_err(failed)?;
@@ -200,7 +230,7 @@ fn made(more: &[String], today: (i64, i64, i64)) -> Result<Made, String> {
     // (RFC 5280 §4.2.1.1, §4.2.1.2, RULES.md D3512).
     server.is_ca = IsCa::ExplicitNoCa;
     server.use_authority_key_identifier_extension = true;
-    hold(&mut server, today)?;
+    hold(&mut server, today, years)?;
     let certificate = server.signed_by(&key, &issuer).map_err(failed)?;
     Ok(Made { authority: issuer.pem(), chain: certificate.pem(), key: key.serialize_pem() })
 }
@@ -238,37 +268,58 @@ pub fn files(dir: &Path) -> [PathBuf; 3] {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D3215. `tls init` takes `--name NAME`
-    /// more than once, and nothing else, saying what is wrong.
+    /// Verifies: [DESIGN] RULES.md D3215, D3927. `tls init` takes `--name
+    /// NAME` more than once and `--valid-years N`, two years when it names
+    /// none, and nothing else, saying what is wrong. Years of 0, of a
+    /// negative number or of no number are refused.
     #[test]
-    fn tls_init_takes_names() {
+    fn tls_init_takes_names_and_years() {
         let words = |text: &str| text.split_whitespace().map(str::to_owned).collect::<Vec<_>>();
-        assert_eq!(parse_tls(&words("init")), Ok(TlsInit { names: Vec::new() }));
-        let named = parse_tls(&words("init --name db.example --name 10.0.0.5")).unwrap();
-        assert_eq!(named.names, ["db.example", "10.0.0.5"]);
+        assert_eq!(parse_tls(&words("init")), Ok(TlsInit { names: Vec::new(), valid_years: DEFAULT_VALID_YEARS }));
+        assert_eq!(DEFAULT_VALID_YEARS, 2);
+        let named = parse_tls(&words("init --name db.example --valid-years 5 --name 10.0.0.5")).unwrap();
+        assert_eq!((named.names.as_slice(), named.valid_years), (["db.example", "10.0.0.5"].map(str::to_owned).as_slice(), 5));
         assert_eq!(parse_tls(&words("")).unwrap_err(), "tls takes init");
         assert_eq!(parse_tls(&words("make")).unwrap_err(), "tls takes init, not make");
-        assert_eq!(parse_tls(&words("init db")).unwrap_err(), "tls init takes --name NAME, not db");
+        assert_eq!(parse_tls(&words("init db")).unwrap_err(), "tls init takes --name NAME and --valid-years N, not db");
+        assert_eq!(parse_tls(&words("init db x")).unwrap_err(), "tls init takes --name NAME and --valid-years N, not db");
         assert_eq!(parse_tls(&words("init --name")).unwrap_err(), "--name needs a value");
+        assert_eq!(parse_tls(&words("init --valid-years")).unwrap_err(), "--valid-years needs a value");
+        for wrong in ["0", "-1", "two", "4294967296"] {
+            let refused = parse_tls(&words(&format!("init --valid-years {wrong}"))).unwrap_err();
+            assert_eq!(refused, format!("--valid-years takes a whole number of years from 1, not {wrong}"));
+        }
         assert_eq!(names(&named.names), ["localhost", "127.0.0.1", "::1", "db.example", "10.0.0.5"]);
     }
 
-    /// Verifies: [DESIGN] RULES.md D3215. The certificates hold from the
-    /// day given for ten years, to the 28th in the last year of one made
-    /// later in a month, so a February's always has its day. A month no
-    /// calendar has is refused, and so is a name no certificate holds.
+    /// Verifies: [DESIGN] RULES.md D3215, D3927. The certificates hold
+    /// from the day given for the years given, to the 28th in the last
+    /// year of one made later in a month, so a February's always has its
+    /// day. Each certificate made says its last day as its notAfter, which
+    /// moves with the years. A month no calendar has is refused, and so are
+    /// years past 9999 and a name no certificate holds.
     #[test]
     fn the_certificates_hold_for_their_years() {
         let mut params = CertificateParams::default();
-        hold(&mut params, (2026, 12, 4)).unwrap();
+        hold(&mut params, (2026, 12, 4), 10).unwrap();
         assert_eq!((params.not_before, params.not_after), (rcgen::date_time_ymd(2026, 12, 4), rcgen::date_time_ymd(2036, 12, 4)));
-        hold(&mut params, (2024, 1, 31)).unwrap();
-        assert_eq!(params.not_after, rcgen::date_time_ymd(2034, 1, 28));
-        assert!(hold(&mut params, (2026, 300, 1)).is_err());
-        let pems = made(&["db.example".to_owned()], (2026, 12, 4)).unwrap();
+        hold(&mut params, (2024, 1, 31), 2).unwrap();
+        assert_eq!(params.not_after, rcgen::date_time_ymd(2026, 1, 28));
+        assert!(hold(&mut params, (2026, 300, 1), 2).is_err());
+        assert!(hold(&mut params, (2026, 12, 4), 7973).is_ok(), "to 9999");
+        let past = hold(&mut params, (2026, 12, 4), 7974).unwrap_err();
+        assert_eq!(past, "7974 years from 2026 is past 9999, the last year a certificate can hold to");
+        assert!(hold(&mut params, (2026, 12, 4), u32::MAX).is_err(), "past any year");
+        for (years, after) in [(2_u32, b"281204000000Z"), (3, b"291204000000Z")] {
+            let pems = made(&["db.example".to_owned()], (2026, 12, 4), years).unwrap();
+            for pem in [&pems.authority, &pems.chain] {
+                assert!(der(pem).windows(after.len()).any(|w| w == after), "the notAfter of {years} years");
+            }
+        }
+        let pems = made(&["db.example".to_owned()], (2026, 12, 4), DEFAULT_VALID_YEARS).unwrap();
         assert!(pems.authority.starts_with("-----BEGIN CERTIFICATE-----"));
         assert!(pems.chain.starts_with("-----BEGIN CERTIFICATE-----") && pems.key.contains("PRIVATE KEY"));
-        assert!(made(&["ünicode.example".to_owned()], (2026, 12, 4)).is_err());
+        assert!(made(&["ünicode.example".to_owned()], (2026, 12, 4), DEFAULT_VALID_YEARS).is_err());
         let (year, month, day) = today();
         assert!(year > 2000 && (1..=12).contains(&month) && (1..=31).contains(&day), "a day of the calendar");
     }
@@ -308,7 +359,7 @@ mod tests {
     /// strictly refused it.
     #[test]
     fn the_certificates_name_their_keys() {
-        let pems = made(&[], (2026, 12, 4)).unwrap();
+        let pems = made(&[], (2026, 12, 4), DEFAULT_VALID_YEARS).unwrap();
         let (authority, server) = (der(&pems.authority), der(&pems.chain));
         let own = key_id(&authority, SKI).unwrap();
         assert_eq!(own.len(), 20, "a truncated SHA-256 of the key");

@@ -64,9 +64,14 @@ checks the server's certificate against the host it names, or against
 `turboreld --dir DB tls init`, on a database no server holds, makes the
 database a certificate authority of its own, and a certificate it signs
 for the server, of `localhost`, 127.0.0.1 and ::1 and of each `--name
-NAME` given, valid ten years. It writes the authority's certificate,
-the server's and the server's key into DB/tls, the key readable by its
-owner alone on Unix, and sets SERVER.TLS ON, SERVER.TLS_CERTIFICATE and
+NAME` given, valid two years, or the whole years from 1 that
+`--valid-years N` gives. Two is the longer end of the one to two years
+NIST SP 800-57 Part 1 suggests a private authentication key, such as
+the server's, be used before it is replaced. Certificates past their
+last day are refused by every client, so they are made new before it,
+by removing DB/tls and running `tls init` again. It writes the
+authority's certificate, the server's and the server's key into DB/tls,
+the key readable by its owner alone on Unix, and sets SERVER.TLS ON, SERVER.TLS_CERTIFICATE and
 SERVER.TLS_KEY to them. The authority's key signs once and is never
 written. A client trusting DB/tls/ca.pem then verifies the server by
 name or by address. Each certificate names its key by a Subject Key
