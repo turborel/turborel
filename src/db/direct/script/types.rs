@@ -12,7 +12,7 @@
 use super::{Cx, Item, Phase, Script, Space, qualified, schema_object};
 use crate::ast::UserFunction;
 use crate::catalog::{ColumnDefault, ConstraintAttributes, ConstraintKind, DomainDesc, QualifiedName, types_in};
-use crate::error::Result;
+use crate::error::{Code, Result, SqlError};
 use crate::value::DataType;
 use crate::value::collation::Pad;
 use crate::value::datetime::Moment;
@@ -67,7 +67,8 @@ fn in_schema(cx: &Cx<'_>, item: Item, name: &QualifiedName) -> Item {
 ///
 /// # Errors
 ///
-/// Its default, a large object, cannot be read.
+/// Its default, a large object, cannot be read. SQLCODE -900 for a
+/// constraint of it that is no CHECK, which no domain definition makes.
 fn domain_item(cx: &Cx<'_>, d: &DomainDesc) -> Result<Item> {
     let mut sql = format!("CREATE DOMAIN {} AS {}", qualified(&d.name), d.data_type);
     let mut needs = type_needs(&d.data_type, None);
@@ -82,7 +83,10 @@ fn domain_item(cx: &Cx<'_>, d: &DomainDesc) -> Result<Item> {
     }
     let mut item = Item::new(Phase::Before, "DOMAIN", String::new());
     for c in &d.constraints {
-        let ConstraintKind::Check { text, reads, names, .. } = &c.kind else { continue };
+        let ConstraintKind::Check { text, reads, names, .. } = &c.kind else {
+            let msg = format!("[EXTENSION] SCRIPT DATABASE cannot write constraint {} of domain {}, as it is no CHECK", c.name, d.name);
+            return Err(SqlError::new(Code::Unsupported, msg));
+        };
         sql.push_str(" CONSTRAINT ");
         sql.push_str(&qualified(&c.name));
         sql.push_str(" CHECK (");
