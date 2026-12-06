@@ -400,8 +400,15 @@ fn switched(cx: &Cx<'_>, phase: Phase, from: &Acting, to: &Acting) -> Vec<Row> {
         (Acting::Owner | Acting::Role(_) | Acting::User(_), Acting::User(u)) => vec![session(u)],
         (Acting::Owner, Acting::Owner) => Vec::new(),
     };
-    sql.into_iter().map(|s| row_of(phase, AUTHORIZATION, None, s)).collect()
+    // A session's user and role are set only between transactions (ISO/IEC
+    // 9075-2:2023 §19.2 GR1, §19.3 GR1), so what was made is committed first.
+    std::iter::once(COMMIT.to_owned()).chain(sql).map(|s| row_of(phase, AUTHORIZATION, None, s)).collect()
 }
+
+/// What ends a transaction of the script, before its user changes and at
+/// its end, so what it made is kept whether or not its client commits
+/// each statement.
+const COMMIT: &str = "COMMIT";
 
 /// \[EXTENSION\] The kind of a row that changes whom the script acts as.
 const AUTHORIZATION: &str = "AUTHORIZATION";
@@ -420,6 +427,7 @@ fn emitted(cx: &Cx<'_>, items: Vec<Item>, loads: Vec<Load>, tx: &Txn) -> Result<
     let (loaded, reads, mut acting) = rows::loaded(cx, loads, (tx, acting))?;
     let mut tail = sequenced(cx, after, &mut acting);
     tail.extend(switched(cx, Phase::After, &acting, &Acting::Owner));
+    tail.push(row_of(Phase::After, COMMIT, None, COMMIT.to_owned()));
     let rest: RowIter = Box::new(head.into_iter().map(Ok).chain(loaded).chain(tail.into_iter().map(Ok)));
     Ok((rest, reads))
 }
