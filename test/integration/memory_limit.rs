@@ -61,7 +61,7 @@ fn filled(db: &Database, rows: u32) {
 
 /// Verifies: [DESIGN] RULES.md D2960, D2961, D2963, D3701. Under a limit
 /// the defaults of MEMORY.BUDGET_BYTES and STORAGE.POOL_BYTES are three
-/// quarters of it and a third of that, of STORAGE.CACHE_BYTES an eighth
+/// quarters of it and a third of that, of STORAGE.CACHE_BYTES a sixth
 /// of the budget, of MEMORY.WORK_BYTES a sixteenth, and of
 /// STORAGE.SYSTEM_CACHE_BYTES what the budget leaves of the limit, shown
 /// as the settings' defaults.
@@ -77,7 +77,7 @@ fn what_follows_a_limit_is_sized_of_it() {
     assert_eq!((shown.budget, shown.pool), (192 * MIB, 64 * MIB));
     assert_eq!(db.setting("MEMORY.BUDGET_BYTES").unwrap().to_string(), (192 * MIB).to_string(), "the default followed");
     assert_eq!(db.setting("STORAGE.POOL_BYTES").unwrap().to_string(), (64 * MIB).to_string());
-    assert_eq!(db.setting("STORAGE.CACHE_BYTES").unwrap().to_string(), (24 * MIB).to_string());
+    assert_eq!(db.setting("STORAGE.CACHE_BYTES").unwrap().to_string(), (32 * MIB).to_string());
     assert_eq!(db.setting("MEMORY.WORK_BYTES").unwrap().to_string(), (12 * MIB).to_string());
     assert_eq!(db.setting("STORAGE.SYSTEM_CACHE_BYTES").unwrap().to_string(), (64 * MIB).to_string());
     db.set_setting("STORAGE.POOL_BYTES", &bytes(200 * MIB)).unwrap();

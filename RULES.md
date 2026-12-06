@@ -44391,7 +44391,8 @@ itself and never refuses it (a pool of 32 GiB under a budget set to
 1 GiB was refused at the first query, SQLCODE -918). At 1 GB with 64
 clients the process peaked at 520 MB with a pool of 96 MiB, so a pool
 of 256 MiB leaves a third of the machine to the system's cache. A
-store's cache keeps an eighth of the budget.
+store's cache keeps a sixth of the budget, what the pool's third and
+eight work areas' half leave (D3910).
 
 MEMORY.WORK_BYTES was a fixed 256 MiB, two thirds of a 512 MB machine's
 budget. Its default is now a sixteenth of the budget, at most 256 MiB.

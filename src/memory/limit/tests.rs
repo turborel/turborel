@@ -78,7 +78,7 @@ fn the_container_limit_is_read_or_refused_clearly() {
 /// Verifies: [DESIGN] RULES.md D2961, D3701. Over a table of machines,
 /// from a virtual machine of 512 MiB to a host of 128 GiB, the budget's
 /// default is three quarters of the limit, the pool's a third of the
-/// budget, a quarter of the limit, a store's cache's an eighth of the
+/// budget, a quarter of the limit, a store's cache's a sixth of the
 /// budget, the work area's a sixteenth of it up to 256 MiB, and the
 /// system's cache what the budget leaves of the limit. The budget is at
 /// least its setting's least, and the work area then at its own least.
@@ -88,11 +88,11 @@ fn what_follows_the_limit_is_sized_of_it() {
     const MIB: usize = 1 << 20;
     const GIB: usize = 1 << 30;
     let shapes = [
-        (512 * MIB, Defaults { budget: 384 * MIB, pool: 128 * MIB, cache: 48 * MIB, work: 24 * MIB, system_cache: 128 * MIB }),
-        (GIB, Defaults { budget: 768 * MIB, pool: 256 * MIB, cache: 96 * MIB, work: 48 * MIB, system_cache: 256 * MIB }),
-        (2 * GIB, Defaults { budget: 1536 * MIB, pool: 512 * MIB, cache: 192 * MIB, work: 96 * MIB, system_cache: 512 * MIB }),
-        (8 * GIB, Defaults { budget: 6 * GIB, pool: 2 * GIB, cache: 768 * MIB, work: 256 * MIB, system_cache: 2 * GIB }),
-        (128 * GIB, Defaults { budget: 96 * GIB, pool: 32 * GIB, cache: 12 * GIB, work: 256 * MIB, system_cache: 32 * GIB }),
+        (512 * MIB, Defaults { budget: 384 * MIB, pool: 128 * MIB, cache: 64 * MIB, work: 24 * MIB, system_cache: 128 * MIB }),
+        (GIB, Defaults { budget: 768 * MIB, pool: 256 * MIB, cache: 128 * MIB, work: 48 * MIB, system_cache: 256 * MIB }),
+        (2 * GIB, Defaults { budget: 1536 * MIB, pool: 512 * MIB, cache: 256 * MIB, work: 96 * MIB, system_cache: 512 * MIB }),
+        (8 * GIB, Defaults { budget: 6 * GIB, pool: 2 * GIB, cache: GIB, work: 256 * MIB, system_cache: 2 * GIB }),
+        (128 * GIB, Defaults { budget: 96 * GIB, pool: 32 * GIB, cache: 16 * GIB, work: 256 * MIB, system_cache: 32 * GIB }),
     ];
     for (limit, defaults) in shapes {
         assert_eq!(defaults_of(Some(limit)), defaults, "{limit}");
@@ -146,10 +146,10 @@ fn a_limit_falls_below_the_one_before() {
 
 /// Verifies: [DESIGN] RULES.md D3910. A connection's floor is 512 KiB and
 /// a copy is charged 8 KiB, 384 of them at most. The pool keeps its size
-/// beside the floors and 32 copies of the connections in and a sixth of
-/// the budget, and shrinks beside more, to a sixteenth of the budget at
-/// least. Under no limit it is as given. Each connection may keep the
-/// copies that what is left beside a room holds, at most 384.
+/// beside the floors of the connections in and a work area's sixteenth of
+/// the budget, and shrinks beside more, to that sixteenth at least. Under
+/// no limit it is as given. Each connection may keep the copies that what
+/// is free beside a room holds, at most 384.
 #[test]
 fn the_connections_the_memory_holds_are_sized_of_it() {
     const MIB: usize = 1 << 20;
@@ -158,9 +158,9 @@ fn the_connections_the_memory_holds_are_sized_of_it() {
     assert_eq!((FLOOR_BYTES, COPY_BYTES, page), (512 * KIB, 8 * KIB, 8 * KIB));
     assert_eq!(crate::engine::tree::leaves::MOST_COPIES, 384, "256 inner nodes and 128 leaves");
     let defaults = defaults_of(Some(512 * MIB));
-    assert_eq!(pool_beside(Some(512 * MIB), defaults.budget, defaults.pool, 100), defaults.pool, "a third of the budget beside 100");
-    assert_eq!(pool_beside(Some(512 * MIB), 384 * MIB, 128 * MIB, 400), 24 * MIB, "a sixteenth of the budget beside 400");
-    assert_eq!(pool_beside(Some(512 * MIB), 384 * MIB, 128 * MIB, 300), 384 * MIB - 300 * 768 * KIB - 64 * MIB, "what is left");
+    assert_eq!(pool_beside(Some(512 * MIB), defaults.budget, defaults.pool, 400), defaults.pool, "a third of the budget beside 400");
+    assert_eq!(pool_beside(Some(512 * MIB), 384 * MIB, 128 * MIB, 800), 24 * MIB, "a work area's sixteenth beside 800");
+    assert_eq!(pool_beside(Some(512 * MIB), 384 * MIB, 128 * MIB, 600), 384 * MIB - 300 * MIB - 24 * MIB, "what is left");
     assert_eq!(pool_beside(None, 384 * MIB, 128 * MIB, 1000), 128 * MIB, "under no limit");
     assert_eq!(copies_of(64 * MIB, 0, 256), 32, "64 MiB among 256");
     assert_eq!(copies_of(80 * MIB, 16 * MIB, 256), 32, "beside the room");
@@ -169,9 +169,9 @@ fn the_connections_the_memory_holds_are_sized_of_it() {
     assert_eq!(copies_of(0, 0, 0), 384, "with no connection in");
 }
 
-/// Verifies: [DESIGN] RULES.md D3910. A login reserves its floor, and the
-/// copies of the connections in take what the budget leaves beside a sixth
-/// of it. A floor that does not fit, as work took that sixth, takes the
+/// Verifies: [DESIGN] RULES.md D3910. A login reserves its floor, which
+/// stands, and the copies of the connections in take half of what the
+/// standing reservations leave, the work grants' half kept free. A floor that does not fit, as work took that half, takes the
 /// copies' room first. One that does not fit even then asks
 /// the pool to give way, and is refused only if it still does not fit,
 /// the copies sized again for those in. A connection leaving gives its
@@ -180,7 +180,9 @@ fn the_connections_the_memory_holds_are_sized_of_it() {
 fn logins_are_admitted_the_copies_giving_way_first() {
     const MIB: usize = 1 << 20;
     let budget = crate::memory::MemoryBudget::new(12 * MIB);
-    let pool = Mutex::new(Some(budget.reserve(6 * MIB, "pool").unwrap()));
+    let mut standing = budget.reserve(6 * MIB, "pool").unwrap();
+    standing.stand();
+    let pool = Mutex::new(Some(standing));
     let admission = Admission::default();
     let asked = AtomicUsize::new(0);
     let gives = || {
@@ -191,24 +193,25 @@ fn logins_are_admitted_the_copies_giving_way_first() {
     };
     let (first, fell) = admission.admit(&budget, &gives).unwrap();
     assert_eq!((first.bytes(), budget.connections()), (FLOOR_BYTES, 1));
-    // 12 MiB less the pool's 6, the floor and a room of 2 leave 3.5 MiB,
-    // 448 copies, held to 384, as many as before.
-    assert_eq!((budget.copies(), fell), (384, false));
-    assert_eq!(budget.reserved_for(COPIES_CHARGE), 384 * COPY_BYTES);
+    // The pool and the floor stand, 6.5 MiB, and the grants share half of
+    // the 5.5 left. The copies take the other half, 352 each.
+    assert_eq!((budget.copies(), fell), (352, true));
+    assert_eq!(budget.reserved_for(COPIES_CHARGE), 352 * COPY_BYTES);
     // Work takes the room, so the next floor fits only as the copies give
     // theirs back, the pool not asked.
     let work = budget.reserve(12 * MIB - budget.reserved(), "work").unwrap();
     let (second, _) = admission.admit(&budget, &gives).unwrap();
-    // What is left beside the room, half a MiB, is 32 copies each.
+    // Nothing is free of the grants' half while the work holds it.
     let after = (budget.copies(), budget.reserved_for(COPIES_CHARGE), asked.load(Ordering::Relaxed));
-    assert_eq!(after, (32, 512 << 10, 0), "the copies gave way");
+    assert_eq!(after, (0, 0, 0), "the copies gave way");
     drop(work);
     let mut floors = vec![first, second];
     for _ in 0..4_u32 {
         floors.push(admission.admit(&budget, &gives).unwrap().0);
     }
-    // Six floors take 3 MiB, leaving 1 MiB beside the room, 21 copies each.
-    assert_eq!((budget.copies(), asked.load(Ordering::Relaxed)), (21, 0));
+    // Six floors stand beside the pool, 9 MiB, so the copies take half of
+    // the 3 left, 32 each.
+    assert_eq!((budget.copies(), asked.load(Ordering::Relaxed)), (32, 0));
     while let Ok((floor, _)) = admission.admit(&budget, &gives) {
         floors.push(floor);
     }
@@ -226,7 +229,7 @@ fn logins_are_admitted_the_copies_giving_way_first() {
         admission.leave(&budget, &grows);
     }
     assert_eq!(budget.connections(), 4);
-    // The pool grew back to 6 MiB, which leaves 4 MiB, 2 beside the room,
-    // 64 copies each.
+    // The pool grew back to 6 MiB, which with 4 floors leaves 4 MiB, half
+    // of it 64 copies each.
     assert_eq!(budget.copies(), 64);
 }

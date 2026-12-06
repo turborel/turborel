@@ -11,15 +11,16 @@
 //! speed its reads but are not needed for them. Every connection's thread
 //! may keep the same number of copies, and the copies of a database's
 //! connections are one reservation, that number of 8 KiB pages for each.
-//! The number is what the budget leaves beside its other reservations and a
-//! sixth kept for work areas, up to the most a thread keeps. It is sized
-//! again as each connection comes and goes. A thread holding more drops
-//! the rest at its next read.
+//! The floors stand as the pools do, and the work grants share half of
+//! what the standing reservations leave (D683). The copies take what is
+//! free of the other half, up to the most a thread keeps. The number is
+//! sized again as each connection comes and goes. A thread holding more
+//! drops the rest at its next read.
 //!
 //! A login whose floor does not fit takes room from the copies first, then
-//! from the buffer pool, which is then held beside the floors and the least
-//! copies of the connections in, down to a sixteenth of the budget. Only a
-//! floor that fits after both is refused. Brown, Carey and Livny, "Managing
+//! from the buffer pool, which is then held beside the floors of the
+//! connections in and one work area's share of the budget, down to that
+//! share (D3701). Only a floor that fits after both is refused. Brown, Carey and Livny, "Managing
 //! Memory to Meet Multiclass Workload Response Time Goals", VLDB 1993, and
 //! Davison and Graefe, "Dynamic Resource Brokering for Multi-User Query
 //! Execution", SIGMOD 1995, broker memory between consumers the same way,
@@ -38,8 +39,10 @@ use crate::memory::{MemoryBudget, Reservation};
 use crate::sync::lock_builtin;
 
 /// \[DESIGN\] The bytes a connection holds however little it does, its
-/// floor. Measured with 256 connections, each held 231 to 237 KiB idle
-/// and 200 to 320 KiB more once its thread ran, its copies aside.
+/// floor, as measured (RULES.md D3910). With 256 connections each held
+/// 237 KiB idle, and 323 KiB more once its thread ran a few reads, of
+/// which the six or so copies those reads keep are 48 KiB. 237 and 275
+/// make 512.
 pub const FLOOR_BYTES: usize = 512 << 10_u32;
 /// \[DESIGN\] The bytes a copy of a page is charged, a page of the default
 /// size.
@@ -48,32 +51,22 @@ pub const COPY_BYTES: usize = 8 << 10_u32;
 pub const CONNECTION_CHARGE: &str = "connection";
 /// What the copies of a database's connections are listed as.
 pub const COPIES_CHARGE: &str = "connections' copies";
-/// \[DESIGN\] The copies each connection is counted at as the pool is held
-/// beside the connections in, 256 KiB of them.
-const LEAST_COPIES: usize = 32;
-/// \[DESIGN\] The budget kept beside the copies and the pool, for work
-/// areas, one part in six.
-const ROOM_PART: usize = 6;
-/// \[DESIGN\] The least the pool shrinks to beside the connections, one
-/// part in sixteen of the budget.
-const POOL_FLOOR_PART: usize = 16;
-
 /// \[DESIGN\] The pool of `pool` bytes held under `limit` beside the
-/// floors and least copies of `connections` connections and a sixth of
-/// the budget, as the module says. Under no limit it is as given.
+/// floors of `connections` connections and a work area's share of the
+/// budget, and down to that share at least (RULES.md D3701, D3910). Under
+/// no limit it is as given.
 pub(crate) fn pool_beside(limit: Option<usize>, budget: usize, pool: usize, connections: usize) -> usize {
     if limit.is_none() {
         return pool;
     }
-    let each = FLOOR_BYTES.saturating_add(LEAST_COPIES.saturating_mul(COPY_BYTES));
-    let charges = connections.saturating_mul(each);
-    let room = budget.saturating_sub(charges).saturating_sub(budget.checked_div(ROOM_PART).unwrap_or(0));
-    pool.min(room.max(budget.checked_div(POOL_FLOOR_PART).unwrap_or(0)))
+    let work = super::work_share(budget);
+    let floors = connections.saturating_mul(FLOOR_BYTES);
+    pool.min(budget.saturating_sub(floors).saturating_sub(work).max(work))
 }
 
 /// \[DESIGN\] The copies each of `connections` connections may keep when
 /// `free` bytes of the budget are left beside the copies, `room` of them
-/// kept for work areas, at most `MOST_COPIES`.
+/// kept for the work grants, at most `MOST_COPIES`.
 pub(crate) fn copies_of(free: usize, room: usize, connections: usize) -> usize {
     let each = connections.saturating_mul(COPY_BYTES);
     free.saturating_sub(room).checked_div(each).map_or(MOST_COPIES, |n| n.min(MOST_COPIES))
@@ -149,6 +142,10 @@ impl Admission {
                 }
             },
         };
+        let mut floor = floor;
+        // Held while the connection lasts, as a pool is while the database
+        // is open, so the work grants share what it leaves (D683).
+        floor.stand();
         held.0 = held.0.saturating_add(1);
         budget.connections.store(held.0, Ordering::Release);
         self.size(&mut held, budget);
@@ -199,7 +196,11 @@ impl Admission {
         let now = held.1.as_ref().map_or(0, Reservation::bytes);
         let limit = budget.limit();
         let free = limit.saturating_sub(budget.reserved().saturating_sub(now));
-        let mut copies = copies_of(free, limit.checked_div(ROOM_PART).unwrap_or(0), held.0);
+        // The work grants share half of what the standing reservations,
+        // the pools and the floors, leave (D683), and the copies take what
+        // is free of the other half.
+        let grants = limit.saturating_sub(budget.standing()) >> 1_u32;
+        let mut copies = copies_of(free, grants, held.0);
         let bytes = held.0.saturating_mul(copies).saturating_mul(COPY_BYTES);
         let sized = match held.1.as_mut() {
             Some(reservation) => reservation.resize(bytes),

@@ -552,7 +552,7 @@ Under a limit five defaults are sized of it.
 |---|---|
 | MEMORY.BUDGET_BYTES | three quarters of the limit |
 | STORAGE.POOL_BYTES | a third of the budget, a quarter of the limit |
-| STORAGE.CACHE_BYTES | an eighth of the budget |
+| STORAGE.CACHE_BYTES | a sixth of the budget, what the pool and eight work areas leave |
 | MEMORY.WORK_BYTES | a sixteenth of the budget, at most 256 MiB |
 | STORAGE.SYSTEM_CACHE_BYTES | what the budget leaves of the limit |
 
@@ -598,7 +598,7 @@ OK
  MEMORY.BUDGET_BYTES                                          | 201326592                                                    | DEFAULT
  MEMORY.LIMIT_BYTES                                           | 268435456                                                    | NODE
  MEMORY.WORK_BYTES                                            | 12582912                                                     | DEFAULT
- STORAGE.CACHE_BYTES                                          | 25165824                                                     | DEFAULT
+ STORAGE.CACHE_BYTES                                          | 33554432                                                     | DEFAULT
  STORAGE.POOL_BYTES                                           | 67108864                                                     | DEFAULT
  STORAGE.SYSTEM_CACHE_BYTES                                   | 67108864                                                     | DEFAULT
 (6 rows)

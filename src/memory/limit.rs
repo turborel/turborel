@@ -79,9 +79,11 @@ const LIMIT_PARTS: usize = 4;
 /// memory, and a quarter left the system's cache room on a machine of
 /// 512 MB.
 const POOL_BUDGET_PART: usize = 3;
-/// \[DESIGN\] The default cache of a store is an eighth of the budget, as
-/// the default pool, `db::POOL_BYTES`, is of `memory::DEFAULT_BUDGET`.
-const CACHE_PART: usize = 8;
+/// \[DESIGN\] The default cache of a store is a sixth of the budget, what
+/// the pool's third and the half eight operators' work areas take leave
+/// (RULES.md D3701, D3910). A database not kept on a store has no such
+/// cache, and the sixth is the room of its connections' copies.
+const CACHE_PART: usize = 6;
 /// \[DESIGN\] The default MEMORY.WORK_BYTES is a sixteenth of the budget,
 /// at most `spill::DEFAULT_WORK_MEMORY` (RULES.md D3701). Eight operators
 /// at that hold half the budget, which with the pool's third leaves a
@@ -315,6 +317,11 @@ pub(crate) struct Sizes {
     pub(crate) cache: usize,
 }
 
+/// A work area's default share of `budget`, a sixteenth (RULES.md D3701).
+fn work_share(budget: usize) -> usize {
+    budget.checked_div(WORK_PART).unwrap_or(0)
+}
+
 /// The budget's share of `limit`, at least `LEAST_BUDGET`.
 pub(super) fn budget_of(limit: usize) -> usize {
     limit.checked_div(LIMIT_PARTS).unwrap_or(0).saturating_mul(BUDGET_PARTS).max(LEAST_BUDGET)
@@ -346,7 +353,7 @@ pub(crate) fn defaults_of(limit: Option<usize>) -> Defaults {
     };
     let budget = budget_of(limit);
     let part = |n: usize| budget.checked_div(n).unwrap_or(0);
-    let work = part(WORK_PART).min(crate::spill::DEFAULT_WORK_MEMORY);
+    let work = work_share(budget).min(crate::spill::DEFAULT_WORK_MEMORY);
     Defaults { budget, pool: part(POOL_BUDGET_PART), cache: part(CACHE_PART), work, system_cache: limit.saturating_sub(budget) }
 }
 
