@@ -73,6 +73,9 @@ pub const RANGE_KEEP_SECONDS: &str = "CLUSTER.RANGE_KEEP_SECONDS";
 /// to answer, a commit's sync among them, before it fails, a commit then
 /// in doubt. A log node holds a sync half as long (RULES.md D3102).
 pub const LOG_WAIT_MS: &str = "CLUSTER.LOG_WAIT_MS";
+/// \[EXTENSION\] The bytes of records a node asks the log nodes for in one
+/// read, and a seed appends in one request (RULES.md D3922).
+pub const REQUEST_BYTES: &str = "CLUSTER.REQUEST_BYTES";
 /// \[EXTENSION\] Whether a node takes only links whose certificates name
 /// their role, and a writer's or follower's its ranges, CLOSED, or also
 /// those that name none, OPEN (RULES.md D3760).
@@ -113,6 +116,22 @@ const DEFAULT_KEEP_SECONDS: usize = 86_400;
 /// writer may wait for them is the operator's to say.
 const DEFAULT_LOG_WAIT_MS: usize = 10_000;
 
+/// \[DESIGN\] The default of CLUSTER.REQUEST_BYTES (RULES.md D3922). A
+/// node catching up asks for one request's records, waits for them, and
+/// asks again, so each request costs a round trip besides its bytes. A
+/// share `b / (b + r * t)` of the link is then used, for requests of `b`
+/// bytes over a link of rate `r` and round trip `t`. The sweep of the
+/// catch-up benchmark (`server/examples/catchup`) chose it. See the
+/// decision for how.
+pub const DEFAULT_REQUEST_BYTES: u32 = 4 << 20;
+/// \[DESIGN\] The fewest CLUSTER.REQUEST_BYTES, a record's worth, as a
+/// read gives one record at least however few bytes it asks for.
+const LEAST_REQUEST_BYTES: i128 = 1;
+/// \[DESIGN\] The most CLUSTER.REQUEST_BYTES, a gibibyte, a quarter of
+/// the longest message a link carries (`MAX_MESSAGE`), so an answer
+/// holding one record past what was asked still crosses.
+const MOST_REQUEST_BYTES: i128 = 1 << 30;
+
 /// The cluster's settings, as `declare_replication` declares them.
 pub(super) fn definitions() -> impl Iterator<Item = Definition> {
     nodes().into_iter().chain(pages()).chain(live()).chain(until()).chain(followers()).chain([certificates()])
@@ -151,7 +170,7 @@ fn followers() -> [Definition; 1] {
 }
 
 /// The settings of every node of a cluster.
-fn nodes() -> [Definition; 8] {
+fn nodes() -> [Definition; 9] {
     let text = Kind::Text { max: MAX_TEXT };
     let empty = || Value::Char(String::new().into());
     [
@@ -196,6 +215,12 @@ fn nodes() -> [Definition; 8] {
             Kind::Integer { min: 10, max: i128::from(u32::MAX) },
             whole(DEFAULT_LOG_WAIT_MS),
             "The milliseconds a compute node waits for most log nodes to answer before a request fails, a commit then in doubt and never answered as committed; a log node holds a sync half as long.",
+        ),
+        node(
+            REQUEST_BYTES,
+            Kind::Integer { min: LEAST_REQUEST_BYTES, max: MOST_REQUEST_BYTES },
+            whole(usize::try_from(DEFAULT_REQUEST_BYTES).unwrap_or(usize::MAX)),
+            "The bytes of records a page node, compute node or follower asks the log nodes for in one read as it catches up or replays, and a seed appends in one request; each request costs a round trip, so a link with a longer one wants more.",
         ),
     ]
 }

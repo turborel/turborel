@@ -39,9 +39,6 @@ use turborel_replication::Lsn;
 use super::super::client::LogClient;
 use super::{Range, Ranges, range_path};
 
-/// \[DESIGN\] The bytes of records a seed appends at once.
-const APPEND_BYTES: usize = 1 << 20;
-
 /// \[EXTENSION\] Where a range made new is seeded from (RULES.md D3600).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RangeSeed {
@@ -168,7 +165,7 @@ pub(super) fn logged_from(client: &LogClient, number: u64, first: u64, records: 
     #[cfg(test)]
     held::wait(number);
     let mut next = first;
-    for batch in batches(records) {
+    for batch in batches(records, usize::try_from(client.request_bytes()).unwrap_or(usize::MAX)) {
         let bodies: Vec<Vec<u8>> = batch.iter().map(|(_, body)| body.clone()).collect();
         let (view, positions) = client.append((epoch, nonce), &bodies)?;
         if positions.iter().zip(next..).any(|(at, n)| at.0 != n) || positions.len() != bodies.len() {
@@ -181,12 +178,13 @@ pub(super) fn logged_from(client: &LogClient, number: u64, first: u64, records: 
     Ok(())
 }
 
-/// `records` in runs of about `APPEND_BYTES` each.
-fn batches(records: &[(Lsn, Vec<u8>)]) -> Vec<&[(Lsn, Vec<u8>)]> {
+/// `records` in runs of about `most` bytes each, CLUSTER.REQUEST_BYTES's,
+/// as a node reads them back (RULES.md D3922).
+fn batches(records: &[(Lsn, Vec<u8>)], most: usize) -> Vec<&[(Lsn, Vec<u8>)]> {
     let (mut runs, mut start, mut bytes) = (Vec::new(), 0_usize, 0_usize);
     for (at, (_, body)) in records.iter().enumerate() {
         bytes = bytes.saturating_add(body.len());
-        if bytes >= APPEND_BYTES {
+        if bytes >= most {
             runs.extend(records.get(start..=at));
             (start, bytes) = (at.saturating_add(1), 0);
         }

@@ -139,6 +139,7 @@ impl Hub {
         self.pieces.count_in(&db.memory_budget()?, SERVICE_RESERVATION)?;
         if let Some((serving, _)) = &self.parts {
             serving.count_in(&db.memory_budget()?)?;
+            serving.bound_links(crate::replication::link_bytes(db));
         }
         let (host, port) = host_and_port(&self.listen)?;
         let mut failed = refused(&format!("{} names no address", self.listen));

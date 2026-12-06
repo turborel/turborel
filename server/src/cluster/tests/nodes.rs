@@ -44,6 +44,7 @@ pub(super) fn compute_config(range: u64, log_nodes: &LogNodes, page: &str) -> Co
         log_wait: TICK.saturating_mul(100),
         patience: Duration::from_secs(30),
         cache_bytes: 16 << 20,
+        request_bytes: crate::settings::cluster::DEFAULT_REQUEST_BYTES,
     }
 }
 
@@ -86,6 +87,7 @@ pub(super) fn page_node_dropping(
         tick: TICK,
         keep_seconds: 3600,
         cache_bytes: 16 << 20,
+        request_bytes: crate::settings::cluster::DEFAULT_REQUEST_BYTES,
         seed,
     };
     (PageNode::start(&page_db, runtime, store, config).unwrap(), page_db)

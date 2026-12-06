@@ -70,12 +70,14 @@ use turborel_replication::{
 
 pub use self::grouped::{GROUPING, Keep, adopt, adopt_named, offer_grouping};
 use self::member_tls::{PRESENTED, Security};
-pub use self::net::{Ask, Asking, Hub, LinkSeen, SERVICE_HELLO, Serve, TcpTransport, client_tls, members_of, own_certificate};
+pub use self::net::{
+    Ask, Asking, Hub, LINK_RATE, LinkSeen, SERVICE_HELLO, Serve, TcpTransport, client_tls, link_bytes_at, members_of, own_certificate,
+};
 pub use self::ranged::RangeParts;
 pub(crate) use self::shown::role_of;
 pub use self::shown::{Links, Replicas};
 use crate::settings::seeding::{SEED_ARCHIVE, SEED_BACKUP};
-use crate::settings::{self, LISTEN, MEMBERS, REPLICA, RETAIN_BYTES, TICK_MS};
+use crate::settings::{self, LINK_BYTES, LISTEN, MEMBERS, REPLICA, RETAIN_BYTES, TICK_MS};
 pub use turborel_replication::JOURNAL;
 
 /// An error of the node's own (SQLCODE -910).
@@ -341,6 +343,17 @@ fn seed(db: &Database, dir: &Path, (new_group, plugin_journal): (bool, bool)) ->
     let report = seed_member(db, &options, FileLogOptions::default())?;
     db.tell(&Event::Replica { change: ReplicaChange::Seeded { backup: report.backup, position: report.last.0 } });
     Ok(())
+}
+
+/// \[EXTENSION\] The bytes each link of `db`'s node holds
+/// (REPLICATION.LINK_BYTES), or, if it is 0, what a link at `LINK_RATE`
+/// carries between two heartbeats at its REPLICATION.TICK_MS (RULES.md
+/// D3921).
+pub fn link_bytes(db: &Database) -> usize {
+    match settings::count(db, LINK_BYTES) {
+        0 => link_bytes_at(Duration::from_millis(u64::try_from(settings::count(db, TICK_MS)).unwrap_or(u64::MAX))),
+        bytes => bytes,
+    }
 }
 
 /// Its transport, and its state transfer.

@@ -59,6 +59,7 @@ impl RangeParts {
     pub fn new(db: &Database, range: u64, runtime: &Handle, tick: std::time::Duration) -> Result<RangeParts> {
         let serving = Arc::new(Serving::default());
         serving.count_in(&db.memory_budget()?)?;
+        serving.bound_links(super::link_bytes(db));
         let (offered, numbers) = (Mutex::default(), Mutex::default());
         Ok(RangeParts { range, runtime: runtime.clone(), security: Security::of(db)?, timing: Timing::of(tick), serving, offered, numbers })
     }

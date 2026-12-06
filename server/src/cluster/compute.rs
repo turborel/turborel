@@ -61,8 +61,6 @@ use crate::replication::{Ask, Asking, RangeParts, client_tls};
 
 mod shown;
 
-/// \[DESIGN\] The bytes of records a compute node follows at once.
-const FOLLOW_BYTES: u32 = 4 << 20;
 /// \[DESIGN\] The ticks between a watch's asking whether the range was
 /// dropped while nothing failed, five seconds at the default tick, so an
 /// idle node stops soon and the log nodes are asked little.
@@ -86,8 +84,12 @@ pub struct ComputeConfig {
     pub log_wait: Duration,
     /// How long it waits for the log and page nodes as it starts.
     pub patience: Duration,
-    /// The bytes of its store's cache.
+    /// The bytes of its store's cache, its STORAGE.CACHE_BYTES (RULES.md
+    /// D3920).
     pub cache_bytes: usize,
+    /// The bytes of records it asks the log nodes for at once
+    /// (CLUSTER.REQUEST_BYTES, RULES.md D3922).
+    pub request_bytes: u32,
 }
 
 /// \[EXTENSION\] A compute node started.
@@ -171,7 +173,9 @@ impl ComputeNode {
     pub fn start(db: &Database, config: &ComputeConfig) -> Result<ComputeNode> {
         let tls = client_tls(db)?;
         let wait = config.tick.saturating_mul(100);
-        let client = Arc::new(LogClient::new(config.range, &config.log_nodes, tls.as_ref(), (config.log_wait, config.tick)));
+        let client = Arc::new(
+            LogClient::new(config.range, &config.log_nodes, tls.as_ref(), (config.log_wait, config.tick)).asking(config.request_bytes),
+        );
         let asked = |address: &String| -> Arc<dyn Ask> { Arc::new(Asking::new(address.clone(), tls.clone(), wait)) };
         let pages: Vec<Arc<dyn Ask>> = config.page_nodes.iter().map(asked).collect();
         ComputeNode::start_over(db, config, (client, pages))
@@ -274,7 +278,9 @@ impl Writer {
         // Made once, as the node opens.
         let _first = writer.pages.0.set(Arc::clone(&target));
         writer.pages.1.store(through, Ordering::Release);
-        let options = StoreOptions { cache_bytes: config.cache_bytes, local, budget: None };
+        // Reserved of the node's budget, and moved as its database's
+        // STORAGE.CACHE_BYTES changes, as any store's cache (RULES.md D3920).
+        let options = StoreOptions { cache_bytes: config.cache_bytes, local, budget: Some(db.memory_budget()?) };
         let fs: Arc<dyn FileSystem> = Arc::new(StoreFileSystem::new(target, options)?);
         db.set_log_storage(Box::new(ServiceLogs(Arc::clone(&writer.log))))?;
         let holds = db.open_following(&fs, &range_path(config.range), &OpenOptions::default())?;
@@ -385,7 +391,7 @@ impl Writer {
     fn serve_from(&self, holds: Lsn) -> Result<()> {
         let (clock, patience, tick) = &self.timing;
         let positions = (Lsn(self.log.epoch()), Lsn(holds.0.saturating_add(1)));
-        let read = |next: Lsn| self.log.client().read(next, FOLLOW_BYTES);
+        let read = |next: Lsn| self.log.client().read_next(next);
         let replay = |records: Vec<(Lsn, Vec<u8>)>| Standby::replay(&self.db, &mut records.into_iter().map(Ok)).map(|_| ());
         follow::caught_up(positions, (&**clock, *patience, *tick), read, replay)?;
         let log: Arc<dyn turborel::log::Log> = Arc::<ServiceLog>::clone(&self.log);

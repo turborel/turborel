@@ -229,6 +229,7 @@ impl Run {
             tick: TICK,
             keep_seconds: 3600,
             cache_bytes: 16 << 20,
+            request_bytes: crate::settings::cluster::DEFAULT_REQUEST_BYTES,
             seed: None,
         };
         let pages = Arc::new(PageNode::stepped(store, config, BTreeMap::from([(1_u64, client(&sim))])));
@@ -284,6 +285,7 @@ impl Run {
             log_wait: TICK.saturating_mul(100),
             patience: Duration::from_secs(60),
             cache_bytes: 16 << 20,
+            request_bytes: crate::settings::cluster::DEFAULT_REQUEST_BYTES,
         };
         let clock: Arc<dyn Clock> = Arc::<Sim>::clone(&self.sim);
         let node = ComputeNode::stepped(&db, &config, (client(&self.sim), vec![asked]), &clock).unwrap();

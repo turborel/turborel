@@ -1,9 +1,10 @@
 //! \[EXTENSION\] The inbox, where a transport puts the frames arrived for a
 //! replica until its driver takes them (RULES.md D57, D3305).
 //!
-//! It is bounded in bytes by a share of its database's memory budget, and
-//! counted in it as `INBOX_RESERVATION` once its driver knows the budget
-//! (`Inbox::count_in`). Under the bound every frame is kept. A frame that
+//! It is bounded in bytes by what its transport's links hold, the links'
+//! bytes for each other member (`Inbox::bound_to`, RULES.md D3921), and
+//! counted in its database's memory budget as `INBOX_RESERVATION` once its
+//! driver knows the budget (`Inbox::count_in`). Under the bound every frame is kept. A frame that
 //! arrives past it removes the older frames of its tag from the same
 //! member, if its tag is one a newer frame makes useless (`REPLACEABLE`,
 //! RULES.md D3303), and is put at the end. Any other frame, as a PREPARE,
@@ -17,7 +18,7 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use turborel::error::Result;
-use turborel::memory::{DEFAULT_BUDGET, MemoryBudget, Reservation};
+use turborel::memory::{MemoryBudget, Reservation};
 
 use crate::ReplicaId;
 use crate::capabilities::replaceable;
@@ -25,14 +26,6 @@ use crate::capabilities::replaceable;
 /// \[DESIGN\] What the inbox's bytes are counted as in its database's
 /// memory budget (RULES.md D3305).
 pub const INBOX_RESERVATION: &str = "replication inbox";
-/// \[DESIGN\] The share of the memory budget the inbox holds before it
-/// replaces, one part in this many (RULES.md D3305). It is the share the
-/// default buffer pool takes of the default budget (`db::POOL_BYTES` of
-/// `memory::DEFAULT_BUDGET`). No size is derived for it, as what arrives
-/// between two turns depends on the group's load and its windows, so it is
-/// a share of what the operator gave the database. It only marks where
-/// replacing begins, since a PREPARE past it is kept.
-pub const INBOX_PART: usize = 8;
 
 /// \[EXTENSION\] Frames arrived for a replica, and not yet taken by its
 /// driver. A transport puts them here, in the order they arrived, each
@@ -54,6 +47,9 @@ struct Arrivals {
     frames: VecDeque<Arrived>,
     bytes: usize,
     counted: Option<Counted>,
+    /// The bytes past which a frame arrived replaces, none before its
+    /// transport bounds it.
+    most: Option<usize>,
 }
 
 /// The budget an inbox is counted in, and its reservation there.
@@ -64,10 +60,9 @@ struct Counted {
 
 impl Arrivals {
     /// The bytes held past which a frame arrived replaces the older of its
-    /// tag (`INBOX_PART`).
+    /// tag (`Inbox::bound_to`), and none before it is bounded.
     fn bound(&self) -> usize {
-        let limit = self.counted.as_ref().map_or(DEFAULT_BUDGET, |c| c.budget.limit());
-        limit.checked_div(INBOX_PART).unwrap_or(limit)
+        self.most.unwrap_or(usize::MAX)
     }
 
     /// Removes the frames from `from` of `frame`'s tag, if it is one a newer
@@ -122,9 +117,16 @@ impl Inbox {
         self.arrived.notify_all();
     }
 
+    /// \[DESIGN\] Bounds it to `bytes`, past which a frame arrived replaces
+    /// the older of its kind (RULES.md D3305, D3921). Its transport gives
+    /// what its links to the other members hold together, as what arrives
+    /// between two turns is what they sent.
+    pub fn bound_to(&self, bytes: usize) {
+        self.locked().most = Some(bytes);
+    }
+
     /// \[DESIGN\] Counts the bytes it holds in `budget`, as
-    /// `INBOX_RESERVATION`, from now on, and bounds it by its share of it
-    /// (RULES.md D3305). Its driver calls it once it knows its database's
+    /// `INBOX_RESERVATION`, from now on (RULES.md D3305). Its driver calls it once it knows its database's
     /// budget.
     ///
     /// # Errors

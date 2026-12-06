@@ -78,6 +78,7 @@ fn page_node(
         tick: Duration::from_millis(20),
         keep_seconds: 3600,
         cache_bytes: 16 << 20,
+        request_bytes: crate::settings::cluster::DEFAULT_REQUEST_BYTES,
         seed: None,
     };
     let pages = PageNode::start(&page_db, runtime, store, config).unwrap();

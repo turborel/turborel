@@ -76,7 +76,8 @@ const WAIT: Duration = Duration::from_secs(30);
 
 fn main() {
     let mib: usize = std::env::var(MIB_VAR).map_or(DEFAULT_MIB, |m| m.parse().unwrap());
-    let delays: Vec<u64> = std::env::var(DELAYS_VAR).unwrap_or_else(|_| DEFAULT_DELAYS.into()).split(',').map(|d| d.parse().unwrap()).collect();
+    let delays: Vec<u64> =
+        std::env::var(DELAYS_VAR).unwrap_or_else(|_| DEFAULT_DELAYS.into()).split(',').map(|d| d.parse().unwrap()).collect();
     let bench = Bench::new("catchup");
     let runtime = turborel_server::runtime::runtime(Some(2)).unwrap();
     let nodes = addresses(3);
@@ -110,7 +111,11 @@ fn addresses(count: u32) -> BTreeMap<ReplicaId, String> {
 
 /// Log node `me` of `nodes`, its log under the benchmark's directory, its
 /// links plain.
-fn log_node(bench: &Bench, runtime: &tokio::runtime::Handle, (me, nodes): (ReplicaId, &BTreeMap<ReplicaId, String>)) -> (LogNode, Database) {
+fn log_node(
+    bench: &Bench,
+    runtime: &tokio::runtime::Handle,
+    (me, nodes): (ReplicaId, &BTreeMap<ReplicaId, String>),
+) -> (LogNode, Database) {
     let db = Database::new();
     settings::declare_replication(&db).unwrap();
     settings::declare(&db).unwrap();

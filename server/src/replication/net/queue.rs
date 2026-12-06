@@ -8,7 +8,7 @@
 //! keeps its order after the frames before it. A queue so holds at most
 //! one frame of each such tag, whatever its size, and each is let through,
 //! as a view change waits on it. Every other frame counts against the
-//! queue's bound (`Sends::bound`), and one that would pass it, or pass
+//! queue's bound (`Sends::bound`, REPLICATION.LINK_BYTES), and one that would pass it, or pass
 //! `QUEUE` frames, is not queued. The first frame is always queued, so a
 //! frame larger than the bound still crosses. One not queued is dropped as
 //! a frame lost, which the consensus sends again, as a primary sends the
@@ -22,12 +22,13 @@
 //! however many queues hold it, once the transport serves.
 
 use std::collections::{BTreeMap, VecDeque};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use tokio::sync::Notify;
 use turborel::error::Result;
-use turborel::memory::{DEFAULT_BUDGET, MemoryBudget, Reservation};
+use turborel::memory::{MemoryBudget, Reservation};
 use turborel_replication::capabilities::replaceable;
 
 /// \[DESIGN\] What the bytes waiting for the links are counted as in the
@@ -41,20 +42,39 @@ pub(super) const TAKEN_RESERVATION: &str = "replication frames taken";
 /// consensus. It bounds the frames a queue holds when they are small, as
 /// the bytes bound them when they are large.
 pub(super) const QUEUE: usize = 4096;
-/// \[DESIGN\] The share of the memory budget the frames that may not be
-/// replaced, waiting for all links, hold, one part in this many, split
-/// among the links (RULES.md D3303). No size is derived for it. A record
-/// has no bound but a message's, and what a link drains in a heartbeat
-/// depends on its network. So it is the share the default buffer pool
-/// takes of the default budget (`db::POOL_BYTES` of
-/// `memory::DEFAULT_BUDGET`), a share of what the operator gave the
-/// database. The frames past it are those a primary sends again at the
-/// next heartbeat.
-pub(super) const SENDS_PART: usize = 8;
+/// \[DESIGN\] The rate of the link a link's bytes are sized for by
+/// default, in bytes a second, a gigabit's (RULES.md D3921). A frame past
+/// a link's bound is dropped and sent again at the next heartbeat, so a
+/// link need hold no more than it drains between two heartbeats, its rate
+/// times their interval, the bandwidth-delay product of a link whose
+/// delay is the heartbeat's. A link slower than the rate holds more than
+/// it drains, and the excess is sent again anyway. A faster one that
+/// still falls behind its sender drops what it could have sent in time,
+/// and is given REPLICATION.LINK_BYTES. A gigabit is the slowest link
+/// between servers in common use, so the default holds no more than the
+/// slowest drains, and a link falls behind only on a network slower than
+/// its members.
+pub const LINK_RATE: u64 = 125_000_000;
+/// The milliseconds in a second.
+const MILLIS: u64 = 1_000;
+
+/// \[DESIGN\] The bytes a link holds by default at ticks of `tick`, what
+/// one at `LINK_RATE` carries between two heartbeats (RULES.md D3921).
+pub fn link_bytes_at(tick: Duration) -> usize {
+    let millis = u64::try_from(tick.as_millis()).unwrap_or(u64::MAX).saturating_mul(turborel_replication::vr::HEARTBEAT_TICKS);
+    let bytes = LINK_RATE.saturating_mul(millis).checked_div(MILLIS).unwrap_or(0);
+    usize::try_from(bytes).unwrap_or(usize::MAX)
+}
+
+/// \[DESIGN\] The bytes a link holds by default before its node is
+/// given its own, at the default tick.
+pub(in crate::replication) fn default_link_bytes() -> usize {
+    let tick = u64::try_from(crate::settings::DEFAULT_TICK_MS).unwrap_or(u64::MAX);
+    link_bytes_at(Duration::from_millis(tick))
+}
 
 /// \[DESIGN\] Bytes held on a database's behalf, counted in its memory
-/// budget as one reservation once it is known, and bounded by a share of
-/// its limit, or of the default budget's before.
+/// budget as one reservation once it is known.
 #[derive(Default)]
 pub(in crate::replication) struct Counter {
     counted: Mutex<Count>,
@@ -64,7 +84,6 @@ pub(in crate::replication) struct Counter {
 #[derive(Default)]
 struct Count {
     bytes: usize,
-    budget: Option<Arc<MemoryBudget>>,
     reservation: Option<Reservation>,
 }
 
@@ -79,7 +98,6 @@ impl Counter {
         let mut count = self.locked();
         reservation.resize_anyway(count.bytes);
         count.reservation = Some(reservation);
-        count.budget = Some(Arc::clone(budget));
         Ok(())
     }
 
@@ -100,11 +118,6 @@ impl Counter {
     /// The bytes it holds.
     pub(super) fn bytes(&self) -> usize {
         self.locked().bytes
-    }
-
-    /// The limit of the budget it is counted in, or the default budget's.
-    pub(super) fn limit(&self) -> usize {
-        self.locked().budget.as_deref().map_or(DEFAULT_BUDGET, MemoryBudget::limit)
     }
 
     /// Its count, locked. Each change leaves it whole.
@@ -132,6 +145,8 @@ pub(super) struct Sends {
     /// other frame has while it is held.
     held: Mutex<BTreeMap<usize, usize>>,
     counter: Counter,
+    /// The bytes each link holds, 0 for `default_link_bytes`.
+    per_link: AtomicUsize,
 }
 
 impl Sends {
@@ -150,11 +165,19 @@ impl Sends {
         self.counter.bytes()
     }
 
-    /// \[DESIGN\] The bytes of frames that may not be replaced that each of
-    /// `links` queues holds (`SENDS_PART`).
-    pub(super) fn bound(&self, links: usize) -> usize {
-        let share = self.counter.limit().checked_div(SENDS_PART).unwrap_or(0);
-        share.checked_div(links.max(1)).unwrap_or(share)
+    /// \[DESIGN\] Bounds each link to `bytes` of frames that may not be
+    /// replaced (REPLICATION.LINK_BYTES, RULES.md D3921).
+    pub(super) fn bound_links(&self, bytes: usize) {
+        self.per_link.store(bytes, Ordering::Release);
+    }
+
+    /// \[DESIGN\] The bytes of frames that may not be replaced that each
+    /// link's queue holds (REPLICATION.LINK_BYTES, RULES.md D3921).
+    pub(super) fn bound(&self) -> usize {
+        match self.per_link.load(Ordering::Acquire) {
+            0 => default_link_bytes(),
+            bytes => bytes,
+        }
     }
 
     /// `frame` held by one more queue, counted if no other held it.

@@ -64,7 +64,8 @@ use self::hello::Offer;
 pub use self::hub::{Hub, SERVICE_HELLO, Serve};
 use self::linked::Linked;
 pub use self::linked::members_of;
-pub(super) use self::queue::Counter;
+pub(super) use self::queue::{Counter, default_link_bytes};
+pub use self::queue::{LINK_RATE, link_bytes_at};
 use self::queue::{Queue, Queued, Sends};
 use super::member_tls::Security;
 use super::shown::Links;
@@ -210,10 +211,7 @@ impl TcpTransport {
     /// SQLCODE -915 if it cannot listen, and -918 if the budget is already
     /// past its limit.
     pub fn serve(self: &Arc<Self>, runtime: &Handle, db: &Database, asker: JobAsker) -> Result<()> {
-        let budget = db.memory_budget()?;
-        self.sends.count_in(&budget)?;
-        self.taken.count_in(&budget, queue::TAKEN_RESERVATION)?;
-        self.parts.count_in(&budget)?;
+        self.counted_in(db)?;
         let (host, port) = host_and_port(&self.listen)?;
         let address = addresses(&host, port)?.into_iter().next().ok_or_else(|| refused(&format!("{} names no address", self.listen)))?;
         let listener = runtime
@@ -237,6 +235,7 @@ impl TcpTransport {
     /// `asker` asks for the driver's job. What happens is told through
     /// `db`, the node's database.
     pub(crate) fn serve_hosted(self: &Arc<Self>, runtime: &Handle, db: &Database, asker: JobAsker) {
+        self.bound_links(db);
         drop(self.asker.set(asker));
         drop(self.serving.set((runtime.clone(), db.clone())));
         self.keep_links();

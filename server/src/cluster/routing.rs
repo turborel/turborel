@@ -22,7 +22,7 @@ use turborel::db::Database;
 use turborel::error::{Code, Result, SqlError, SqlState};
 
 use super::client::LogClient;
-use super::{Role, log_nodes, log_wait, ranges, role, tick};
+use super::{Role, log_nodes, log_wait, ranges, request_bytes, role, tick};
 use crate::replication::client_tls;
 
 /// A refusal of a connection naming `range` that no node serves now
@@ -50,7 +50,7 @@ pub fn writer_of(db: &Database, range: u64) -> Result<Option<String>> {
         Role::Log | Role::Pages | Role::Follower => {}
     }
     let tls = client_tls(db)?;
-    let client = LogClient::new(range, &log_nodes(db)?, tls.as_ref(), (log_wait(db), tick(db)));
+    let client = LogClient::new(range, &log_nodes(db)?, tls.as_ref(), (log_wait(db), tick(db))).asking(request_bytes(db));
     let status = client.status()?;
     if status.leader.is_empty() {
         return Err(rejected(&format!("range {range} has no writer now")));

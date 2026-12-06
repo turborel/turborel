@@ -1,6 +1,7 @@
 // Unit tests of a link's queue, its bound and its count (RULES.md
 // R-TEST-1, D3303).
 
+use turborel::memory::DEFAULT_BUDGET;
 use turborel_replication::capabilities::tags;
 
 use super::*;
@@ -99,15 +100,20 @@ fn a_frame_shared_by_two_queues_is_counted_once() {
     assert_eq!((sends.bytes(), listed()), (0, Some(0)), "a queue let go");
 }
 
-/// Verifies: [DESIGN] RULES.md D3303. Each link's bound is its share of
-/// `SENDS_PART` of the budget, of the default budget before one is known.
+/// Verifies: [DESIGN] RULES.md D3303, D3921. Each link holds what one at
+/// `LINK_RATE` carries between two heartbeats by default, 25,000,000 bytes
+/// at the default tick, the bandwidth-delay product of a gigabit link over
+/// a heartbeat, and REPLICATION.LINK_BYTES once given, whatever the
+/// budget.
 #[test]
-fn each_link_holds_its_share_of_the_budget() {
+fn each_link_holds_what_it_drains_between_heartbeats() {
     let sends = Sends::default();
-    assert_eq!(sends.bound(1), DEFAULT_BUDGET.checked_div(SENDS_PART).unwrap());
-    assert_eq!(sends.bound(0), DEFAULT_BUDGET.checked_div(SENDS_PART).unwrap(), "no link counts as one");
-    sends.count_in(&MemoryBudget::new(SENDS_PART.saturating_mul(4000))).unwrap();
-    assert_eq!(sends.bound(4), 1000);
+    assert_eq!(sends.bound(), 25_000_000);
+    assert_eq!(link_bytes_at(Duration::from_millis(10)), 2_500_000, "a tenth of the tick, a tenth of the bytes");
+    sends.count_in(&MemoryBudget::new(1 << 20)).unwrap();
+    assert_eq!(sends.bound(), 25_000_000, "the budget does not size it");
+    sends.bound_links(1000);
+    assert_eq!(sends.bound(), 1000);
 }
 
 /// Verifies: [DESIGN] RULES.md D3303. A frame put while the link waits for

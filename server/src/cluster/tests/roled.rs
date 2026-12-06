@@ -160,6 +160,7 @@ fn closed_page_node(
         tick: TICK,
         keep_seconds: 3600,
         cache_bytes: 16 << 20,
+        request_bytes: crate::settings::cluster::DEFAULT_REQUEST_BYTES,
         seed: None,
     };
     PageNode::start(&page_db, runtime, store, config).unwrap()

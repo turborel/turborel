@@ -15,6 +15,8 @@
 //! log nodes the floor, the start of the oldest checkpoint kept, below
 //! which no record is needed. The files the database never syncs, its
 //! spill and older versions, are in memory, as a crash loses them anyway.
+//! The ranges' store caches share the node's STORAGE.CACHE_BYTES, each
+//! reserved of its budget (`pages/cached.rs`, RULES.md D3920).
 //!
 //! The node shows its log nodes and its ranges in INFORMATION_SCHEMA's
 //! cluster views (`pages/shown.rs`, RULES.md D3551).
@@ -39,7 +41,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -50,8 +52,7 @@ use turborel::db::backup::RestoreReport;
 use turborel::db::{Database, OpenOptions, Standby};
 use turborel::diagnostics::{Event, Restored};
 use turborel::disk::io::FileSystem;
-use turborel::disk::memory::MemoryFileSystem;
-use turborel::disk::store::{KeptCheckpoint, StoreFileSystem, StoreOptions, space_name};
+use turborel::disk::store::{KeptCheckpoint, space_name};
 use turborel::error::{Code, Result, SqlError};
 use turborel::threads::JobPolicy;
 use turborel::value::{Decimal, Value};
@@ -64,21 +65,20 @@ use super::shown as cluster_shown;
 use super::stores::RangeStores;
 use crate::replication::{Hub, Serve, client_tls};
 
+mod cached;
 mod copied;
 mod live;
 mod seeded;
 mod serve;
 mod shown;
 
+pub(super) use cached::CACHE_BYTES;
 #[cfg(test)]
 pub(crate) use copied::cut as copy_cut;
 pub use live::{Clients, RangeState};
 #[cfg(test)]
 pub(crate) use seeded::held as seed_held;
 pub use seeded::{RangeSeed, seeding_path};
-
-/// \[DESIGN\] The bytes of records a page node replays at once.
-const REPLAY_BYTES: u32 = 4 << 20;
 
 /// \[EXTENSION\] The path of range `range`'s database, the same in every
 /// store and on every node, so its objects are named alike.
@@ -98,7 +98,11 @@ pub struct PagesConfig {
     pub tick: Duration,
     /// The seconds each checkpoint is kept.
     pub keep_seconds: u64,
-    /// The bytes of its store's cache, for each range.
+    /// The bytes of records each range asks the log nodes for at once
+    /// (CLUSTER.REQUEST_BYTES, RULES.md D3922).
+    pub request_bytes: u32,
+    /// The bytes its ranges' store caches hold together before the node
+    /// runs, when its STORAGE.CACHE_BYTES gives them (RULES.md D3920).
     pub cache_bytes: usize,
     /// The backup and archive a range it makes new is seeded from, if any
     /// (RULES.md D3600).
@@ -124,6 +128,8 @@ struct Open {
     /// The position the newest checkpoint its store keeps holds the log
     /// through, 0 before one is kept.
     checkpoint: AtomicU64,
+    /// The bytes its store's cache holds, its share (`cached.rs`).
+    cache: AtomicUsize,
 }
 
 /// A range as the node keeps it.
@@ -207,8 +213,8 @@ impl PageNode {
     pub fn start(db: &Database, runtime: &Handle, stores: Arc<RangeStores>, config: PagesConfig) -> Result<PageNode> {
         let tls = client_tls(db)?;
         let wait = config.tick.saturating_mul(100);
-        let (log_nodes, tick) = (config.log_nodes.clone(), config.tick);
-        let made: Clients = Arc::new(move |range| Arc::new(LogClient::new(range, &log_nodes, tls.as_ref(), (wait, tick))));
+        let (log_nodes, tick, asked) = (config.log_nodes.clone(), config.tick, config.request_bytes);
+        let made: Clients = Arc::new(move |range| Arc::new(LogClient::new(range, &log_nodes, tls.as_ref(), (wait, tick)).asking(asked)));
         let clients = config.ranges.iter().map(|&range| (range, made(range))).collect();
         let listen = config.listen.clone();
         let store: Arc<dyn BackupTarget> = Arc::<RangeStores>::clone(&stores);
@@ -436,7 +442,7 @@ impl Ranges {
             placing.retake(db);
         }
         let kept = match range.open.get() {
-            Some(open) => follow(range, open, self.keep_of(range.number)),
+            Some(open) => self.recache(open).and_then(|()| follow(range, open, self.keep_of(range.number))),
             None => self.open(range, db).map(|open| {
                 // A range is kept by one thread or step at a time, so it
                 // is never set before.
@@ -455,13 +461,6 @@ impl Ranges {
                 self.config.tick.saturating_mul(10)
             }
         }
-    }
-
-    /// The file system of the store, its local files in memory.
-    fn store_fs(&self) -> Result<Arc<dyn FileSystem>> {
-        let local: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
-        let options = StoreOptions { cache_bytes: self.config.cache_bytes, local, budget: None };
-        Ok(Arc::new(StoreFileSystem::new(Arc::clone(&self.store), options)?))
     }
 
     /// `range`'s database, made in the group if new, seeded if its seed
@@ -499,7 +498,8 @@ impl Ranges {
         let holds = db.open_following(&fs, &path, &OpenOptions::default())?;
         let spaces = spaces_of(&fs, &path)?;
         let (replayed, floor, checkpoint) = (AtomicU64::new(holds.0), AtomicU64::new(0), AtomicU64::new(0));
-        Ok(Open { db, store: Arc::clone(&self.store), fs, log, spaces, keep: AtomicU64::new(keep), replayed, floor, checkpoint })
+        let (keep, cache) = (AtomicU64::new(keep), AtomicUsize::new(0));
+        Ok(Open { db, store: Arc::clone(&self.store), fs, log, spaces, keep, replayed, floor, checkpoint, cache })
     }
 
     /// The seconds range `range`'s checkpoints are kept: its own of
@@ -556,7 +556,7 @@ fn spaces_of(fs: &Arc<dyn FileSystem>, path: &Path) -> Result<Vec<String>> {
 /// tells the floor if it rose. Whether there were any.
 fn follow(range: &Range, open: &Open, keep: u64) -> Result<bool> {
     let from = Lsn(open.replayed.load(Ordering::Acquire).saturating_add(1));
-    let (_, records) = range.client.read(from, REPLAY_BYTES)?;
+    let (_, records) = range.client.read_next(from)?;
     let any = !records.is_empty();
     if any {
         let last = Standby::replay(&open.db, &mut records.into_iter().map(Ok))?;

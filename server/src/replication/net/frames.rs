@@ -140,23 +140,23 @@ async fn read_body<S: AsyncRead + Unpin>(stream: &mut S, len: u32) -> io::Result
 pub(in crate::replication) struct Pieces<'a> {
     partial: Vec<u8>,
     counter: &'a Counter,
-    /// The part of its budget's limit the counter may hold, past which a
-    /// piece fails the read, if bounded (RULES.md D3309).
-    share: Option<usize>,
+    /// The bytes of a message it may hold, past which a piece fails the
+    /// read, if bounded (RULES.md D3309, D3921).
+    most: Option<usize>,
 }
 
 impl<'a> Pieces<'a> {
     /// None held yet, what is held counted in `counter`.
     pub(in crate::replication) fn new(counter: &'a Counter) -> Pieces<'a> {
-        Pieces { partial: Vec::new(), counter, share: None }
+        Pieces { partial: Vec::new(), counter, most: None }
     }
 
-    /// \[DESIGN\] None held yet, what is held counted in `counter`, which
-    /// holds no more than one part in `part` of its budget's limit. A piece
-    /// that would take it past fails the read, and its link ends, what was
-    /// held let go (RULES.md D3309).
-    pub(in crate::replication) fn within(counter: &'a Counter, part: usize) -> Pieces<'a> {
-        Pieces { partial: Vec::new(), counter, share: Some(part) }
+    /// \[DESIGN\] None held yet, what is held counted in `counter`, and no
+    /// more than `most` bytes of a message held. A piece that would take it
+    /// past fails the read, and its link ends, what was held let go
+    /// (RULES.md D3309, D3921).
+    pub(in crate::replication) fn within(counter: &'a Counter, most: usize) -> Pieces<'a> {
+        Pieces { partial: Vec::new(), counter, most: Some(most) }
     }
 
     /// The next message or heartbeat read from `stream`, whole.
@@ -183,11 +183,10 @@ impl<'a> Pieces<'a> {
         if len > MAX_MESSAGE {
             return Err(io::Error::other(format!("a message of more than {len} bytes, past {MAX_MESSAGE}")));
         }
-        if let Some(part) = self.share {
-            let share = self.counter.limit().div_euclid(part.max(1));
-            if self.counter.bytes().saturating_add(piece.len()) > share {
-                return Err(io::Error::other(format!("pieces held past {share} bytes, one part in {part} of the memory budget")));
-            }
+        if let Some(most) = self.most
+            && len > most
+        {
+            return Err(io::Error::other(format!("a message held in pieces past {most} bytes, REPLICATION.LINK_BYTES")));
         }
         self.counter.add(piece.len());
         if self.partial.is_empty() {
