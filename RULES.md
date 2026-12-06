@@ -46270,7 +46270,7 @@ SQL and through the API alike (`Own::set`), where the API took the one
 before away and then failed.
 
 An integration test checks each of 19.4's rules
-(`test/integration/time_zone_set.rs`). Values in range, the least and
+(`test/integration/settings/time_zone_set.rs`). Values in range, the least and
 the greatest among them, are set by both statements [GR1b i]. Values out
 of range raise 22009 by both, the null value by SET TIME ZONE, and the
 API refuses both, each leaving the displacement as it was [GR1b ii]. LOCAL and
