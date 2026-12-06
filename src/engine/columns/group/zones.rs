@@ -76,10 +76,8 @@ pub(super) fn zone_of<C: Column + ?Sized>(column: &C, run: Run) -> Zone {
         }
     }
     let sum = sum_of_parts(&found);
-    let parts = found
-        .into_iter()
-        .map(|(s, _)| Part { nulls: s.nulls, bounds: s.bounds, filter: None, imprint: None, sketch: None })
-        .collect();
+    let parts =
+        found.into_iter().map(|(s, _)| Part { nulls: s.nulls, bounds: s.bounds, filter: None, imprint: None, sketch: None }).collect();
     Zone { run, nulls, bounds, sum, parts, table: None, found: FrameNote::default() }
 }
 
