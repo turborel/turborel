@@ -96,11 +96,11 @@ impl Database {
     ///
     /// SQLCODE -919 (SQLSTATE 08T02) while it awaits its group's state.
     fn refuse_awaiting_state(&self) -> Result<()> {
-        if !self.holds_no_group_state()? {
-            return Ok(());
+        if self.holds_no_group_state()? {
+            let msg = "[DESIGN] RULES.md D4200: the member awaits its group's state, so connect again once it is installed";
+            return Err(SqlError::new(Code::Connection, msg).with_state(SqlState::REOPENING));
         }
-        let msg = "[DESIGN] RULES.md D4200: the member awaits its group's state, so connect again once it is installed";
-        Err(SqlError::new(Code::Connection, msg).with_state(SqlState::REOPENING))
+        Ok(())
     }
 
     /// \[DESIGN\] Refuses a login begun in service `of` that the database was
