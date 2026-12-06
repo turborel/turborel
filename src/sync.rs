@@ -121,7 +121,7 @@ mod tests {
     fn stripes_follow_the_processors_within_their_bounds() {
         let online = crate::threads::online();
         let wanted = online.saturating_mul(STRIPES_A_THREAD).next_power_of_two();
-        for (least, most) in [(16, 256), (64, 4096), (1, 1), (1 << 20, 1 << 21)] {
+        for (least, most) in [(16, 256), (64, 4096), (1, 1), (1_usize << 20, 1_usize << 21)] {
             let stripes = stripes_between(least, most);
             assert_eq!(stripes, wanted.clamp(least, most), "{least} to {most} on {online}");
             assert!(stripes.is_power_of_two());
