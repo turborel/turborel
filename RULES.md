@@ -725,7 +725,7 @@ as the core of its verification approach (§8).
 | **Planning statistics** | |
 | D1089 | A statement's planning reads each table's statistics, rows and index keys once, and every step of it reads them so |
 | **Column store reads** | |
-| D1090 | A group's header is held by its entry of the directory and read with no lock of the cache, whose bound is a share of the memory budget |
+| D1090 | A group's header is held by its entry of the directory and read with no lock of the cache, which the memory budget bounds |
 | D1091 | A frozen row read by its id reads the one chunk of each column asked for |
 | D1092 | A table opened gathers its first statistics on the thread of the plan that asks, and a sampled pass costs its sample |
 | D1093 | A table's statistics are saved with its pages at each checkpoint, sealed as its rows are, and are a table opened's from the first |
@@ -1549,6 +1549,9 @@ as the core of its verification approach (§8).
 | D3832 | A statement waiting for a lock gives its worker's permit up and takes it again after, so waiters as many as the workers never leave the holder without one to end its transaction |
 | D3850 | The automaton passes over the characters the loop that takes the rest of a text holds once that loop's set is all its state waits at |
 | D3851 | Each morsel finds the groups of frozen rows it reads by binary search of the directory, not by a filter of every group |
+| D3855 | A group's header read for some columns holds their imprint edges and sketches alone, the others passed over undecoded |
+| D3856 | The column store's headers are bound by the memory budget alone by default, and give back first what a refused reservation lacks |
+| D3858 | A reservation the memory limit refuses asks the caches registered as yielding to give back what it is short of, and is tried once more |
 | D3894 | Five counts of the transaction path keep their values, each with its derivation or the reason it is a prior |
 | D3861 | A session's time zone displacement is parsed once as it is set, and its original one is the database's as its first statement begins |
 | D3870 | A read through an index entry that finds its row past a stale or missing hint gives the entry the row's leaf, in place, once the index's leaf is let go |
@@ -1591,6 +1594,9 @@ as the core of its verification approach (§8).
 | D4080 | CLOSED, a copy of a range is taken of a compute node's certificate binding the range copied, as the copy makes the new range and gives no right to it |
 | D4081 | A copy's group is made only if no log node holds it, its claim must be the group's first, and a copy that fails drops the group only if it took that claim |
 | D4090 | A page node's drop of a range removes the directories a `dir:` store kept for its objects, the deepest first, each removal synced |
+| D4100 | A node serves a connection naming a range by whether it writes the range now, as its writer tells, not by the role it was started in |
+| D4101 | A page node shows a range restored in place RESTORING from the decision until the restored range is open again |
+| D4102 | A statement on a compute node whose range is restored in place is answered from what the node holds until it opens the restored range, refused while it does, and never held |
 | D4120 | A compute node or follower writes or serves each range CLUSTER.RANGES names as a database of its own, served beside the node's own database, which holds no range |
 | D4121 | A program makes each range's database as it makes a database served beside its default, by a hook the cluster calls as it takes the range on |
 | D4122 | A Hello naming a range enters the range's database RANGE_n while the node writes it, one naming none enters the node's own database, and one naming both is refused |
@@ -22643,7 +22649,7 @@ through a snapshot of its own.
 
 ### Column store reads
 
-#### D1090. A group's header is held by its entry of the directory and read with no lock of the cache, whose bound is a share of the memory budget
+#### D1090. A group's header is held by its entry of the directory and read with no lock of the cache, which the memory budget bounds
 
 The headers of frozen row groups are cached (D31). One map behind one
 mutex, ordered by when each header was last read, would have every read
@@ -22664,10 +22670,10 @@ over, so the headers read lately stay. The order is not exactly by last
 read, which would cost the shared ordered tree.
 
 COLUMNSTORE.HEADER_CACHE_BYTES is -1 by default, which bounds the cache
-at a 64th of MEMORY.BUDGET_BYTES (`BUDGET_SHARE`). That is 16 MiB of the
-default budget of 1 GiB (`HEADER_CACHE_BYTES`), and a database given
-more memory holds the headers of as much more data. A value of 0 or
-more is the bound in bytes. What the cache holds is reserved of the
+by MEMORY.BUDGET_BYTES alone, its headers given back first when other
+work needs the memory (D3856). A value of 0 or more is the bound in
+bytes. A cache made with no budget, as a table opened alone, holds 16
+MiB (`HEADER_CACHE_BYTES`). What the cache holds is reserved of the
 budget (D38). A header is counted by the bytes it takes in memory, its
 structures, its zones' bounds, its columns' lengths lanes, its imprint
 edges' values, its sketches and its tables of symbols, each table once
@@ -28973,8 +28979,8 @@ whole headers. The listing of a table's bytes by column
 column, as it tells every column's chunks.
 
 Of a table of a hundred columns and many groups the whole headers
-together pass the cache's bound, by default a 64th of the memory budget
-(`BUDGET_SHARE`). Holding
+together may pass what the cache holds, the room its budget has (D3856).
+Holding
 each header whole as a scan holds what it reads, the listing would give
 up the headers the scans held, group after group, to hold whole ones it
 would not read again. The scans after it would read their headers again.
@@ -47215,6 +47221,84 @@ and taking its state while another thread opens the database again,
 and the statement is refused as of a service ended (SQLSTATE 08006).
 Before, the first test's tries were told done and lost, and the second's
 statement ran in the later service.
+
+#### D3855. A group's header read for some columns holds their imprint edges and sketches alone, the others passed over undecoded
+
+D1173 reads a header for the columns its reader asks for, but it still
+decoded every column's imprint edges (Sidirourgos and Kersten, "Column
+Imprints: A Secondary Index Structure", SIGMOD 2013) and every sketch's
+edges. A column's edges are up to 63 of its values, so a header read for
+one column of a table of a hundred columns held some 6,000 values of
+the others, many times its own chunks. A large table in small groups so
+took more headers than the cache holds by default (D1090) for queries
+that read a few columns, and each query read again the headers the one
+before had pushed out, which made a short query of a set several times
+slower than run alone.
+
+So a column's imprint edges and sketch are read with its chunks and
+passed over with them (`group::read`, `Reader::edges`, `Reader::sketch`).
+A column passed over has no edges and an empty sketch in the group, as
+it has no chunks. Its imprints are judged only with its chunks, which a
+column not read lacks, so an empty edge list is never taken for a column
+without imprints. A header read for every column, as a group's pages, its
+summary and its rewriting read it, holds every column's edges as before.
+The format does not change.
+
+#### D3856. The column store's headers are bound by the memory budget alone by default, and give back first what a refused reservation lacks
+
+The cache of headers was bound by default to a 64th of the memory budget
+(D1090). What a store's headers need is the groups its queries read,
+times the columns read of each, times a column's bytes in a header
+(`Group::bytes`). A fixed share fits that only by chance. A table of a
+hundred million rows loaded in groups of ten thousand rows has ten
+thousand headers, and a set of queries reading a few columns each needs
+more of them than a 64th of a large budget held. Each query then read
+again the headers the ones before had pushed out, and a short query run
+after the others took several times what it took alone.
+
+So COLUMNSTORE.HEADER_CACHE_BYTES of -1, the default, bounds the cache
+by the budget alone (`cache::bound`), and the cache registers with the
+budget as a holder that yields (D3858). It holds the headers its reads
+ask while the budget has room. A reservation the budget would refuse,
+of a grant, a spill area, a pool or another cache, first takes back
+headers, those not read lately first, as the cache gives them up itself
+(`HeaderCache::give_back`). This is the broker of a self-tuning memory
+manager, which moves memory from caches to the consumers that need it
+(Storm, Garcia-Arellano, Lightstone, Diao and Surendra, "Adaptive
+Self-tuning Memory in DB2", VLDB 2006). The cache reserves of the budget
+while it holds its own lock, so a request for it to give back that
+finds the lock held gives back none and does not wait. A bound of 0 or
+more set stands as before. A cache with no budget, as a table opened
+alone, holds 16 MiB (`HEADER_CACHE_BYTES`).
+
+#### D3858. A reservation the memory limit refuses asks the caches registered as yielding to give back what it is short of, and is tried once more
+
+The caches of a database reserve their memory of its budget (D38) as
+they fill. A cache holds memory only to save work, but a reservation it
+made stood until the cache itself gave it up, so a statement whose work
+area or sort needed memory was refused while caches held memory they
+could have let go. The share of the budget each cache may hold was
+therefore kept small, and a cache too small for its working set read
+its contents again and again.
+
+A holder that may give back what it holds now registers with its budget
+as yielding (`Yields`, `memory/yielding.rs`). A reservation, or a
+growth of one, that the limit refuses asks the yielding holders, in the
+order they registered, to give back the bytes it is short of, and is
+tried once more. So the caches shrink first under pressure and a
+statement is refused only once they have given back what they could, as
+a buffer pool gives up the pages it caches before the work that needs
+frames (Effelsberg and Härder, "Principles of Database Buffer
+Management", ACM TODS 1984). A holder gives back what it can without
+waiting, and one busy at the time gives nothing, so a cache whose own
+reservation is refused while it holds its lock never waits on itself.
+The list of holders is not locked while they are asked, and a holder
+dropped is forgotten.
+
+A unit test (`memory/yielding/tests.rs`) fills a budget with a cache's reservations
+and finds a reservation past the limit granted of what the cache gave
+back, no more than it was short of. The same reservation is refused
+while the cache is busy, and once the cache is dropped it is passed over.
 
 #### D3894. Five counts of the transaction path keep their values, each with its derivation or the reason it is a prior
 
