@@ -189,8 +189,12 @@ impl State {
             if let Err(e) = storage.validate(tx.id, at) {
                 // [DESIGN] RULES.md D441. The refusal rests on commits
                 // before it, and is told once they are durable.
+                // [EXTENSION] A branch preparing has no commit timestamp
+                // yet (`PREPARED`), so its refusal rests on the commits
+                // taken so far, and not on one never taken (RULES.md D3776).
                 if e.code == Code::Conflict {
-                    tx.depend(at.saturating_sub(1));
+                    let before = if at == super::PREPARED { tx.origin.shared.clock.latest_commit() } else { at.saturating_sub(1) };
+                    tx.depend(before);
                 }
                 // A conflict keeps its code, so the program can tell it to
                 // run the transaction again (RULES.md D29).

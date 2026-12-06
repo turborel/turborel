@@ -42581,7 +42581,9 @@ it, so its validation at its commit timestamp only moves it to its place
 (Breitbart, Georgakopoulos, Rusinkiewicz and Silberschatz, "On Rigorous
 Transaction Scheduling", 1991). Giving up its reads at prepare was ruled
 out, as two branches on two ranges could each write what the other read.
-A transaction that changed definitions or wrote a temporary table is not
+A branch refused as it prepares is told so once the commits taken by
+then are durable (D441), as it has no commit timestamp of its own to wait
+for. A transaction that changed definitions or wrote a temporary table is not
 prepared. Recovery and a promoted standby keep a branch left prepared
 again. An abort record ends its old transaction, and a transaction of its
 own makes its changes again and counts as having read the whole of each
