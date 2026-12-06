@@ -8,7 +8,8 @@
 //! Of a column of exact numbers, datetimes or times, whose record is an
 //! integer that orders as its values do (its units at the column's scale,
 //! or its instant in microseconds), the least and greatest of a range are
-//! found of the integers, and only the two found are decoded.
+//! found of the integers, and only the two found are decoded. Of exact
+//! numbers, their sum is found in the same pass, of the integers too.
 
 use std::borrow::Cow;
 use std::cmp::Ordering;
@@ -37,43 +38,74 @@ pub trait Column {
     /// The least and greatest of those from `from` to `to` that are not
     /// null, the first found of those equal, and how many are null.
     fn bounds(&self, (from, to): (usize, usize)) -> (Option<(Value, Value)>, u32) {
-        bounds_by(self, (from, to))
+        let found = self.stats((from, to));
+        (found.bounds, found.nulls)
     }
 
-    /// \[DESIGN\] (RULES.md D4020) The sum of those from `from` to `to`
-    /// that are not null, if each is an exact number and 128 bits hold
-    /// their sum. None if none is not null.
-    fn sum(&self, (from, to): (usize, usize)) -> Option<Decimal> {
-        sum_by(self, (from, to))
+    /// Their bounds and nulls as `bounds` finds them, and in the same pass
+    /// their sum (RULES.md D4020).
+    fn stats(&self, (from, to): (usize, usize)) -> Stats {
+        stats_by(self, (from, to))
     }
 }
 
-/// As `Column::sum`, each value added as SUM adds two exact numbers on its
-/// way, at the greater of their scales (`Decimal::wide_add`).
-fn sum_by<C: Column + ?Sized>(column: &C, (from, to): (usize, usize)) -> Option<Decimal> {
-    let mut sum: Option<Decimal> = None;
-    for n in from..to.min(column.len()) {
-        let v = column.value(n);
-        if v.is_null() {
-            continue;
+/// \[DESIGN\] What one pass over a range of a column's values finds.
+#[derive(Debug, Clone, Default)]
+pub struct Stats {
+    /// The least and greatest not null, the first found of those equal.
+    pub bounds: Option<(Value, Value)>,
+    /// How many are null.
+    pub nulls: u32,
+    /// (RULES.md D4020) The sum of those not null, if each is an exact
+    /// number and 128 bits hold their sum. None if none is not null.
+    pub sum: Option<Decimal>,
+}
+
+/// A sum of exact numbers as it is made, value by value. It is lost for
+/// good once a value is not an exact number or 128 bits do not hold it.
+struct Adding<T> {
+    /// The sum so far, none before the first value.
+    total: Option<T>,
+    /// Whether it is still known.
+    known: bool,
+}
+
+impl<T: Copy> Adding<T> {
+    /// No value yet.
+    fn new() -> Adding<T> {
+        Adding { total: None, known: true }
+    }
+
+    /// Adds `value` by `add`, or loses the sum if `value` is none.
+    fn add(&mut self, value: Option<T>, add: impl Fn(T, T) -> Option<T>) {
+        if !self.known {
+            return;
         }
-        let Value::Exact(d) = v.as_ref() else { return None };
-        sum = Some(sum.map_or(Some(*d), |s| s.wide_add(*d))?);
+        let next = value.and_then(|v| self.total.map_or(Some(v), |t| add(t, v)));
+        self.known = next.is_some();
+        self.total = next;
     }
-    sum
+
+    /// The sum, if it is known and any value was added.
+    fn sum(&self) -> Option<T> {
+        self.total.filter(|_| self.known)
+    }
 }
 
-/// As `Column::bounds`, each value compared as `compare` does. A value is
-/// cloned only when it is a new least or greatest.
-fn bounds_by<C: Column + ?Sized>(column: &C, (from, to): (usize, usize)) -> (Option<(Value, Value)>, u32) {
+/// As `Column::stats`, each value compared as `compare` does, and added as
+/// SUM adds two exact numbers on its way, at the greater of their scales
+/// (`Decimal::wide_add`). A value is cloned only when it is a new least or
+/// greatest.
+fn stats_by<C: Column + ?Sized>(column: &C, (from, to): (usize, usize)) -> Stats {
     let mut bounds: Option<(Value, Value)> = None;
-    let mut nulls = 0_u32;
+    let (mut nulls, mut adding) = (0_u32, Adding::new());
     for n in from..to.min(column.len()) {
         let v = column.value(n);
         if v.is_null() {
             nulls = nulls.saturating_add(1);
             continue;
         }
+        adding.add(if let Value::Exact(d) = v.as_ref() { Some(*d) } else { None }, Decimal::wide_add);
         match &mut bounds {
             None => bounds = Some((v.as_ref().clone(), v.into_owned())),
             Some((least, greatest)) => match (compare(&v, least) == Some(Ordering::Less), compare(&v, greatest) == Some(Ordering::Greater))
@@ -85,7 +117,7 @@ fn bounds_by<C: Column + ?Sized>(column: &C, (from, to): (usize, usize)) -> (Opt
             },
         }
     }
-    (bounds, nulls)
+    Stats { bounds, nulls, sum: adding.sum() }
 }
 
 impl Column for [Value] {
@@ -200,16 +232,23 @@ impl<'a> Decoded<'a> {
         self.records.record(n).and_then(|r| self.t.decode_record(r))
     }
 
-    /// As `Column::bounds`, of a column of `ordinal`, by its integers. The
-    /// first least and greatest found are decoded alone. A record that is
-    /// not of the ordinal's width is a null, as it decodes to none.
-    fn ordered_bounds(&self, ordinal: Ordinal, (from, to): (usize, usize)) -> Option<(Option<(Value, Value)>, u32)> {
+    /// As `Column::stats`, of a column of `ordinal`, by its integers. The
+    /// first least and greatest found are decoded alone. Of exact numbers,
+    /// the units are summed as integers at the column's scale, none
+    /// decoded. A record that is not of the ordinal's width is a null, as
+    /// it decodes to none.
+    fn ordered_stats(&self, ordinal: Ordinal, (from, to): (usize, usize)) -> Option<Stats> {
         let (mut nulls, mut least, mut greatest) = (0_u32, None::<(i128, usize)>, None::<(i128, usize)>);
+        let scale = if let DataType::Exact { scale, .. } = self.t { Some(*scale) } else { None };
+        let mut adding = Adding::new();
         for n in from..to.min(self.records.len()) {
             let Some(k) = self.records.record(n).and_then(|r| ordinal.read(r)) else {
                 nulls = nulls.saturating_add(1);
                 continue;
             };
+            if scale.is_some() {
+                adding.add(Some(k), i128::checked_add);
+            }
             if least.is_none_or(|(l, _)| k < l) {
                 least = Some((k, n));
             }
@@ -217,8 +256,9 @@ impl<'a> Decoded<'a> {
                 greatest = Some((k, n));
             }
         }
-        let (Some((_, l)), Some((_, g))) = (least, greatest) else { return Some((None, nulls)) };
-        Some((Some((self.decoded(l)?, self.decoded(g)?)), nulls))
+        let sum = scale.and_then(|scale| adding.sum().map(|units| Decimal::new(units, scale)));
+        let (Some((_, l)), Some((_, g))) = (least, greatest) else { return Some(Stats { bounds: None, nulls, sum }) };
+        Some(Stats { bounds: Some((self.decoded(l)?, self.decoded(g)?)), nulls, sum })
     }
 }
 
@@ -231,21 +271,7 @@ impl Column for Decoded<'_> {
         self.decoded(n).map_or(Cow::Borrowed(&Value::Null), Cow::Owned)
     }
 
-    fn bounds(&self, (from, to): (usize, usize)) -> (Option<(Value, Value)>, u32) {
-        self.ordinal.and_then(|o| self.ordered_bounds(o, (from, to))).unwrap_or_else(|| bounds_by(self, (from, to)))
-    }
-
-    /// Of exact numbers, their units summed as integers at the column's
-    /// scale, none decoded, a record not of the ordinal's width a null as
-    /// in `ordered_bounds`. Of other types, as `Column::sum`.
-    fn sum(&self, (from, to): (usize, usize)) -> Option<Decimal> {
-        let (Some(ordinal), DataType::Exact { scale, .. }) = (self.ordinal, self.t) else { return sum_by(self, (from, to)) };
-        let mut sum: Option<i128> = None;
-        for n in from..to.min(self.records.len()) {
-            if let Some(k) = self.records.record(n).and_then(|r| ordinal.read(r)) {
-                sum = Some(sum.map_or(Some(k), |s| s.checked_add(k))?);
-            }
-        }
-        sum.map(|units| Decimal::new(units, *scale))
+    fn stats(&self, (from, to): (usize, usize)) -> Stats {
+        self.ordinal.and_then(|o| self.ordered_stats(o, (from, to))).unwrap_or_else(|| stats_by(self, (from, to)))
     }
 }

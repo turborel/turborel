@@ -67,7 +67,7 @@ mod zones;
 use std::borrow::Cow;
 use std::sync::Arc;
 
-pub use column::{Column, Decoded, Ordinal, Rowed};
+pub use column::{Column, Decoded, Ordinal, Rowed, Stats};
 pub use header::{put_summary, read, read_summaries};
 pub use lanes::LENGTH;
 pub use summary::{Overall, Placed, Summary};

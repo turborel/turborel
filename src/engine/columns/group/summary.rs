@@ -82,7 +82,7 @@ impl Overall {
 }
 
 /// The sum of the sums of `zones`, those of no value not null passed over,
-/// added as `Column::sum` adds values. None if a chunk's is not known or
+/// added as `Column::stats` adds values. None if a chunk's is not known or
 /// 128 bits cannot hold it.
 fn sum_of(zones: &[Zone]) -> Option<Decimal> {
     zones.iter().filter(|z| z.nulls < z.run.rows).try_fold(Decimal::new(0, 0), |sum, z| sum.wide_add(z.sum?))
