@@ -27,8 +27,9 @@ fn explained(s: &Session, sql: &str) -> String {
     lines.join("\n")
 }
 
-/// The three ranges, L made on each with range 1's tag, T holding 50 and
-/// 60 on range 1 and the row each row of L names, committed.
+/// The three ranges, L made on range 1 and so on each with range 1's tag
+/// (RULES.md D3786), T holding 50 and 60 on range 1 and the row each row
+/// of L names, committed.
 fn filled() -> ([Database; 3], Arc<LocalRanges>) {
     let (dbs, ranges) = three();
     let l = QualifiedName { auth: "APP".into(), ident: "L".into() };
@@ -36,13 +37,8 @@ fn filled() -> ([Database; 3], Arc<LocalRanges>) {
     let first = dbs[0].session("APP");
     first.run(schema).unwrap();
     first.commit().unwrap();
-    let tag = dbs[0].span_tag(&l).unwrap().unwrap();
-    for db in &dbs[1..] {
-        let s = db.session("APP");
-        s.set_span_tags(vec![(l.clone(), tag)]).unwrap();
-        s.run(schema).unwrap();
-        s.commit().unwrap();
-    }
+    let tag = dbs[0].span_tag(&l).unwrap();
+    assert_eq!([dbs[1].span_tag(&l).unwrap(), dbs[2].span_tag(&l).unwrap()], [tag, tag]);
     let s = dbs[0].session("APP");
     let named = |a: i64| if a % 2 == 1 { 1000 + a } else { 6000 + a };
     let ls: Vec<String> = (1..=ROWS).map(|a| format!("({a}, {})", named(a))).collect();
