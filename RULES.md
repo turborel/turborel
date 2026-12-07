@@ -1600,6 +1600,7 @@ as the core of its verification approach (§8).
 | D4101 | A page node shows a range restored in place RESTORING from the decision until the restored range is open again |
 | D4102 | A statement on a compute node whose range is restored in place is answered from what the node holds until it opens the restored range, refused while it does, and never held |
 | D4210 | A compute node opening its restored range again to write it is being opened until it is promoted, so no statement meets its database following the log |
+| D4211 | ALTER RANGE joins its compute node to the restored range as the database's own work, so the call that ended its service does not refuse the join |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -48492,6 +48493,26 @@ before it is promoted, and finds a read and a change both refused with
 08T02 and the node writing once ALTER RANGE answers
 (`cluster/tests/restored.rs`). A mutation that opens the service with
 the database following is caught.
+
+#### D4211. ALTER RANGE joins its compute node to the restored range as the database's own work, so the call that ended its service does not refuse the join
+
+ALTER RANGE asks the node's restorer within the session's call, and once
+the page node answers the node joins the restored range there, opening
+its database again in place (D3753). A call records the service it was
+admitted under, and a change of the database made on its thread once the
+service changed is refused as a connection lost (D1413). The opening
+ends that service, so the join's own changes as it opened and promoted
+the database were refused with SQLSTATE 08006. The join failed each
+time, ALTER RANGE answered with the node not writing, and the node's
+watch joined later by serving again, its database following the log
+and taking statements meanwhile (D3116). So ALTER RANGE asks the
+restorer with the thread's record cleared, as making a database a group
+of one in place does (D2931). The join is the database's own work, as a
+reopen's is, and ALTER RANGE answers once the node writes the restored
+range, as D3750 has it. The session that ran it is still refused from
+its next statement on (D3753). The test of D4210 holds the join that
+ALTER RANGE runs, which the call reaches only so, and a mutation that
+keeps the record is caught.
 
 
 #### D4082. A copy of a range is made only while its page node owns it by an object the store never replaces, so a node undoes only its own copy cut short

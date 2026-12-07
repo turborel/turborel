@@ -311,16 +311,19 @@ fn a_page_node_shows_its_range_restoring_until_it_opens_again() {
     c.stop();
 }
 
-/// Verifies: [EXTENSION] RULES.md D4102, D4210. Held once its database is
-/// opened again over the restored range, before it follows the log and is
-/// promoted, the compute node refuses a read and a change alike with
-/// SQLSTATE 08T02, as a database being opened again does, and once ALTER
-/// RANGE answers it writes the restored range.
+/// Verifies: [EXTENSION] RULES.md D4102, D4210, D4211. ALTER RANGE joins
+/// the compute node to the restored range itself. Held once its database
+/// is opened again over the restored range, before it follows the log and
+/// is promoted, the node refuses a read and a change alike with SQLSTATE
+/// 08T02, as a database being opened again does, and once ALTER RANGE
+/// answers it writes the restored range.
 ///
-/// Regression test (R-TEST-7). The database took statements from its
-/// opening on, following the log until it was promoted, so a change
-/// meanwhile was refused as by a database that follows another writer's
-/// log, which the test of a restore cut short met as it wrote on.
+/// Regression test (R-TEST-7). The join within ALTER RANGE was refused
+/// with SQLSTATE 08006 as a change of the service the restore ended, and
+/// the node's watch joined later with its database taking statements
+/// while it followed the log, so a change meanwhile was refused as by a
+/// database that follows another writer's log, which the test of a
+/// restore cut short met as it wrote on.
 #[test]
 fn a_range_opened_again_to_write_takes_no_statement_until_it_writes() {
     let c = Cluster::new("ranges_reopened_to_write", 36);

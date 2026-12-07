@@ -5,9 +5,10 @@
 //! it, a change of bounds unseen, changed back or undone, a page node's
 //! claim taken without its order, a journal kept over the decision or
 //! named by the space put back, the restored range's records let go, and
-//! a range shown other than RESTORING while it is restored (D4101), and a
+//! a range shown other than RESTORING while it is restored (D4101), a
 //! compute node taking statements as it follows the log before it writes
-//! the restored range (D4210), each broken.
+//! the restored range (D4210), and its join refused as the call's change
+//! (D4211), each broken.
 
 use super::super::{Mutation, Package};
 
@@ -28,7 +29,7 @@ const TO_WRITE: &str = "cluster::tests::restored::a_range_opened_again_to_write_
 
 /// Each mechanism of a restore in place taken away, which its tests must
 /// then fail.
-pub const CLUSTER_RESTORES: [Mutation; 18] = [
+pub const CLUSTER_RESTORES: [Mutation; 19] = [
     Mutation {
         name: "restore-time-to-come",
         package: Package::Server,
@@ -206,6 +207,16 @@ pub const CLUSTER_RESTORES: [Mutation; 18] = [
         file: "server/src/cluster/compute/restore.rs",
         original: "let holds = self.db.reopen_over_to_write(&fs)?;",
         replacement: "let holds = self.db.reopen_over(&fs)?;",
+        integration: &[],
+        unit: &[TO_WRITE],
+    },
+    Mutation {
+        name: "restore-joined-as-the-call",
+        package: Package::Server,
+        breaks: "a compute node's join within ALTER RANGE is refused as a change of the service the restore ended, left to its watch",
+        file: "src/db/backup/in_place.rs",
+        original: "        let _own = Database::unadmitted();\n",
+        replacement: "",
         integration: &[],
         unit: &[TO_WRITE],
     },
