@@ -74,6 +74,13 @@ fn run(db: &Database, sql: &str) -> Result<(), Code> {
     exec(&db.session("OPS"), sql).map(drop)
 }
 
+/// Runs `sql` as OPS on `db`, which must succeed.
+fn ran(db: &Database, sql: &str) {
+    if let Err(e) = db.session("OPS").run(sql) {
+        panic!("{sql}: {e}");
+    }
+}
+
 /// Verifies: [EXTENSION] RULES.md D3790, D3791, D3793, D3789. A split
 /// gives the keys from its key up to a range made new, which takes range
 /// 1's catalog; a boundary moved up, down, and onto a third range's keys
@@ -83,15 +90,15 @@ fn run(db: &Database, sql: &str) -> Result<(), Code> {
 #[test]
 fn splits_moves_and_merges_hand_rows_over() {
     let (dbs, _views) = ranges(3);
-    run(&dbs[0], "ALTER RANGE 1 SPLIT AT APP.T (100) INTO RANGE 2").unwrap();
+    ran(&dbs[0], "ALTER RANGE 1 SPLIT AT APP.T (100) INTO RANGE 2");
     assert_eq!((held(&dbs[0]), held(&dbs[1])), (keys(0, 100), keys(100, ROWS)));
-    run(&dbs[0], "ALTER RANGE 2 SPLIT AT APP.T (150) INTO RANGE 3").unwrap();
-    run(&dbs[0], "ALTER RANGE 2 MOVE BOUNDARY TO APP.T (120)").unwrap();
+    ran(&dbs[0], "ALTER RANGE 2 SPLIT AT APP.T (150) INTO RANGE 3");
+    ran(&dbs[0], "ALTER RANGE 2 MOVE BOUNDARY TO APP.T (120)");
     assert_eq!((held(&dbs[1]), held(&dbs[2])), (keys(100, 120), keys(120, ROWS)));
-    run(&dbs[0], "ALTER RANGE 1 MOVE BOUNDARY TO APP.T (110)").unwrap();
-    run(&dbs[0], "ALTER RANGE 3 MOVE BOUNDARY TO APP.T (115)").unwrap();
+    ran(&dbs[0], "ALTER RANGE 1 MOVE BOUNDARY TO APP.T (110)");
+    ran(&dbs[0], "ALTER RANGE 3 MOVE BOUNDARY TO APP.T (115)");
     assert_eq!([held(&dbs[0]), held(&dbs[1]), held(&dbs[2])], [keys(0, 110), keys(110, 115), keys(115, ROWS)]);
-    run(&dbs[0], "ALTER RANGE 2 MERGE INTO RANGE 1").unwrap();
+    ran(&dbs[0], "ALTER RANGE 2 MERGE INTO RANGE 1");
     assert_eq!((held(&dbs[0]), held(&dbs[1])), (keys(0, 115), Vec::new()));
     assert_eq!(dbs[1].span_bounds().map(|b| (b.state, b.peer)), Some((State::Forwarded, 1)));
     assert_eq!(dbs[0].span_bounds().map(|b| b.above), Some(3));
@@ -108,11 +115,11 @@ fn splits_moves_and_merges_hand_rows_over() {
 fn a_hand_off_that_breaks_the_chain_is_refused() {
     let (dbs, _views) = ranges(3);
     assert_eq!(run(&dbs[0], "ALTER RANGE 1 SPLIT AT APP.T (100) INTO RANGE 1"), Err(Code::Unsupported));
-    run(&dbs[0], "ALTER RANGE 1 SPLIT AT APP.T (100) INTO RANGE 2").unwrap();
+    ran(&dbs[0], "ALTER RANGE 1 SPLIT AT APP.T (100) INTO RANGE 2");
     assert_eq!(run(&dbs[0], "ALTER RANGE 2 SPLIT AT APP.T (50) INTO RANGE 3"), Err(Code::Unsupported));
     assert_eq!(run(&dbs[0], "ALTER RANGE 1 BOUND"), Err(Code::Unsupported));
     assert_eq!(exec(&dbs[0].session("APP"), "ALTER RANGE 1 MERGE INTO RANGE 2").err(), Some(Code::Privilege));
-    run(&dbs[0], "ALTER RANGE 2 SPLIT AT APP.T (150) INTO RANGE 3").unwrap();
+    ran(&dbs[0], "ALTER RANGE 2 SPLIT AT APP.T (150) INTO RANGE 3");
     assert_eq!(run(&dbs[0], "ALTER RANGE 1 MERGE INTO RANGE 3"), Err(Code::Unsupported));
     assert_eq!([held(&dbs[0]), held(&dbs[1]), held(&dbs[2])], [keys(0, 100), keys(100, 150), keys(150, ROWS)]);
 }
@@ -159,8 +166,8 @@ fn transfers_go_on_while_keys_are_handed_off() {
             format!("ALTER RANGE {a} MERGE INTO RANGE 1"),
             format!("ALTER RANGE {b} MERGE INTO RANGE 1"),
         ] {
-            while let Err(code) = run(&dbs[0], &sql) {
-                assert_eq!(code, Code::Conflict, "{sql}");
+            while let Err(e) = dbs[0].session("OPS").run(&sql) {
+                assert_eq!(e.code, Code::Conflict, "{sql}: {e}");
             }
         }
     }
@@ -231,18 +238,18 @@ fn a_hand_off_cut_short_is_ended_by_the_next() {
     let cut = handing(&dbs);
     incoming(&dbs, cut.keys.high.clone().unwrap());
     dbs[0].set_span_bounds(cut).unwrap();
-    run(&dbs[0], "ALTER RANGE 1 SPLIT AT APP.T (100) INTO RANGE 2").unwrap();
+    ran(&dbs[0], "ALTER RANGE 1 SPLIT AT APP.T (100) INTO RANGE 2");
     assert_eq!((held(&dbs[0]), held(&dbs[1])), (keys(0, 100), keys(100, ROWS)), "rolled back, then split again");
 
     let (dbs, _views) = ranges(2);
-    run(&dbs[0], "ALTER RANGE 1 SPLIT AT APP.T (100) INTO RANGE 2").unwrap();
+    ran(&dbs[0], "ALTER RANGE 1 SPLIT AT APP.T (100) INTO RANGE 2");
     let cut = handing(&dbs);
     let none = turborel::span::Interval { low: cut.keys.high.clone().unwrap(), high: cut.keys.high.clone() };
     dbs[1]
         .set_span_bounds(turborel::span::Bounds { state: State::Incoming, peer: 1, keys: none, ..dbs[1].span_bounds().unwrap() })
         .unwrap();
     dbs[0].set_span_bounds(cut).unwrap();
-    run(&dbs[0], "ALTER RANGE 1 MOVE BOUNDARY TO APP.T (50)").unwrap();
+    ran(&dbs[0], "ALTER RANGE 1 MOVE BOUNDARY TO APP.T (50)");
     assert_eq!((held(&dbs[0]), held(&dbs[1])), (keys(0, 50), keys(50, ROWS)), "committed, then moved");
     assert_eq!(dbs[0].span_bounds().map(|b| (b.state, b.peer, b.above, b.handing)), Some((State::Serving, 0, 2, None)));
 }
