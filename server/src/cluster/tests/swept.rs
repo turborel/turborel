@@ -171,8 +171,9 @@ fn swept(seed: u64, workload: &Workload, (faults, txns): (Faults, u64)) -> (Hist
     let mut store = Swept::new(&cluster, txns);
     let history = run(&mut store, &spec, seed);
     assert!(store.settled, "the cluster settles once the faults stop: prepared {:?}", cluster.prepared());
+    let refused = std::mem::take(&mut store.refused);
     drop(store);
-    checked(&cluster, workload, &history);
+    checked(&cluster, workload, &history, &refused);
     let counts = cluster.counts();
     cluster.stop();
     (history, counts)
@@ -180,11 +181,17 @@ fn swept(seed: u64, workload: &Workload, (faults, txns): (Faults, u64)) -> (Hist
 
 /// Checks a run's history and what the cluster holds, as the module's
 /// documentation says.
-fn checked(cluster: &Cluster, workload: &Workload, history: &History) {
+fn checked(cluster: &Cluster, workload: &Workload, history: &History, refused: &[(u64, String)]) {
     let found = check(history);
     assert!(found.forbidden.is_empty(), "{workload:?}:\n{}\nthe history: {:#?}", found.report(), history.txns);
     let finals = history.txns.last().unwrap();
-    assert_eq!(finals.outcome, Outcome::Committed, "the final reads commit: {finals:?}");
+    let last = refused.iter().rev().take(4).collect::<Vec<_>>();
+    assert_eq!(
+        finals.outcome,
+        Outcome::Committed,
+        "the final reads commit: {finals:?}, the last refusals {last:?}\n{}",
+        cluster.describe()
+    );
     assert_eq!(cluster.prepared(), RANGES.map(|r| (r, 0)).to_vec(), "no branch stays prepared");
     assert_eq!(cluster.counts().stalls, 0, "every range link answers what asks an answer");
     assert_eq!(cluster.world.violation(), None, "the log groups stay safe");

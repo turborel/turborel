@@ -36,6 +36,8 @@ pub(super) struct Swept<'c> {
     txns: u64,
     /// Whether the cluster settled for the final reads.
     pub(super) settled: bool,
+    /// Each refusal, by its session, for a check that fails.
+    pub(super) refused: Vec<(u64, String)>,
 }
 
 /// The number `text` reads, or a refusal if it reads none.
@@ -51,7 +53,7 @@ fn refused(e: &SqlError) -> Refused {
 impl<'c> Swept<'c> {
     /// The store of `cluster`, whose workload runs `txns` transactions.
     pub(super) fn new(cluster: &'c Cluster, txns: u64) -> Swept<'c> {
-        Swept { cluster, sessions: BTreeMap::new(), begun: 0, txns, settled: false }
+        Swept { cluster, sessions: BTreeMap::new(), begun: 0, txns, settled: false, refused: Vec::new() }
     }
 
     /// Runs `work` in `session`'s transaction on its node, if the node is
@@ -63,7 +65,8 @@ impl<'c> Swept<'c> {
         } else {
             Err(Refused("its node was killed".into()))
         };
-        if done.is_err() {
+        if let Err(Refused(why)) = &done {
+            self.refused.push((session, why.clone()));
             self.end(session);
         }
         self.cluster.turn();
@@ -108,7 +111,11 @@ impl Store for Swept<'_> {
             self.settled = self.cluster.settle();
         }
         let range = RANGES[usize::try_from(self.cluster.world.draw(3)).unwrap_or(0)];
-        let node = self.cluster.node(range).ok_or_else(|| Refused(format!("range {range} has no node up")))?;
+        let Some(node) = self.cluster.node(range) else {
+            let why = format!("range {range} has no node up");
+            self.refused.push((session, why.clone()));
+            return Err(Refused(why));
+        };
         let s = self.cluster.within(node.id, || node.db.session("APP"));
         self.sessions.insert(session, (node.id, s));
         self.change(session, &format!("SET TRANSACTION ISOLATION LEVEL {}", level.sql()))
