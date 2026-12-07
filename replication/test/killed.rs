@@ -4,7 +4,7 @@
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
@@ -71,17 +71,17 @@ fn killed_after(checkpoint: Option<usize>) {
         let (driver, db, job) = alone_on(&fs, &log, Arc::new(Stepping));
         assert!(run_until(&db, job, &|| driver.serving().is_some()), "it serves");
         let steps: [&dyn Fn(&Database); 4] = [
-            &|db| {
-                db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER)").unwrap();
+            &|of| {
+                of.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER)").unwrap();
             },
-            &|db| {
-                let s = db.session("APP");
+            &|of| {
+                let s = of.session("APP");
                 s.run("INSERT INTO T VALUES (1)").unwrap();
                 s.commit().unwrap();
             },
-            &|db| db.create_user("U1385", b"secret").unwrap(),
-            &|db| {
-                let s = db.session("APP");
+            &|of| of.create_user("U1385", b"secret").unwrap(),
+            &|of| {
+                let s = of.session("APP");
                 s.run("INSERT INTO T VALUES (2)").unwrap();
                 s.commit().unwrap();
             },
@@ -133,7 +133,7 @@ impl Wait for Held {
     fn wait(&self, driver: &Arc<Driver>) -> Result<()> {
         if self.armed.swap(false, Ordering::SeqCst) {
             self.holding.store(true, Ordering::SeqCst);
-            while !*self.go.lock().unwrap() {
+            while !*self.go.lock().unwrap_or_else(PoisonError::into_inner) {
                 thread::sleep(Duration::from_millis(1_u64));
             }
         }
