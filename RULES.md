@@ -42950,7 +42950,9 @@ is not. Copying under a closed lock alone was ruled out, as the ranges
 would serve nothing for as long as the copy takes.
 
 A hand-off cut short leaves the source's bounds naming the keys handed.
-The next hand-off it runs ends that one first. If the peer holds the
+The next hand-off it runs ends that one first, as does a statement or
+another range reading its bounds while it runs none. A range runs one
+hand-off at a time. If the peer holds the
 keys it took them, and the source forgets them. Else rows of the keys
 left at the source mean the transaction rolled back, and the source
 takes the keys back. No row left means it committed, and the peer is
