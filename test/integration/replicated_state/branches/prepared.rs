@@ -320,3 +320,32 @@ fn an_anchor_keeps_its_decision_until_the_branch_asking_has_committed() {
     db.branch_learned(b"asked", 2).unwrap();
     assert_eq!(db.branch_outcome(b"asked").unwrap(), Decision::Aborted, "let go once it committed");
 }
+
+/// Verifies: [EXTENSION] RULES.md D4238, D3777. An anchor's branch that
+/// wrote no row of its own range commits with a commit record, so its
+/// decision outlasts a crash and a branch asking after is answered
+/// committed. Regression test (R-TEST-7): its commit wrote no record, as a
+/// transaction that only read writes none, so the decision lived in memory
+/// alone and an anchor opened again answered rolled back, a committed
+/// transaction's rows on its other ranges then undone.
+#[test]
+fn an_anchor_that_wrote_no_row_keeps_its_decision_through_a_crash() {
+    let scratch = Scratch::new("branch-anchor-read");
+    let dir = scratch.path("db");
+    let open = || {
+        let db = Database::new();
+        db.open_files(&after_crash(), &dir, &OpenOptions::default()).unwrap();
+        db
+    };
+    let crashed = open();
+    base(&crashed);
+    let s = crashed.session("APP");
+    rows(&s, "SELECT V FROM T WHERE K = 1").unwrap();
+    s.prepare_branch(b"reader", 61, &[2]).unwrap();
+    crashed.commit_branch(b"reader", 62).unwrap();
+    // A commit after it makes its record durable, as the end record's is.
+    committed(&crashed, &["UPDATE T SET V = 13 WHERE K = 3"]).unwrap();
+    let db = open();
+    assert_eq!(db.branch_outcome(b"reader").unwrap(), Decision::Committed(62));
+    drop(crashed);
+}

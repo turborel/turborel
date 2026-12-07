@@ -82,7 +82,10 @@ impl State {
             // [DESIGN] RULES.md D922. Its participants are taken, not
             // copied. One that wrote is given them back for its rollback
             // if the commit fails. One that only read is done with them.
-            (mem::take(&mut st.joined), st.wrote)
+            // [EXTENSION] One that logged a record though it wrote no row,
+            // as an anchor's branch that prepared does, ends with a commit
+            // record, which is its transaction's decision (RULES.md D4238).
+            (mem::take(&mut st.joined), st.wrote || st.logged)
         };
         if !wrote {
             let read = Self::commit_read(tx, &joined);

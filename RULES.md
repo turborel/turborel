@@ -1686,6 +1686,7 @@ as the core of its verification approach (§8).
 | D4235 | An anchor whose commit record could not be written keeps no decision, and its coordinator tells every branch to roll back |
 | D4236 | A prepared branch whose commit record was refused stops its database's changes and is decided after recovery, never rolled back alone |
 | D4237 | A branch that asks its anchor learns the decision only once it says it committed |
+| D4238 | A transaction that logged a record though it wrote no row, as an anchor's branch that prepared, commits with a commit record |
 | D4250 | A branch is told its fellow ranges as it is told to prepare, and its prepare record keeps them, so a branch kept again after a crash knows them too |
 | D4251 | A branch prepared whose anchor cannot be reached asks its fellows, and a fellow not yet prepared is refused for good, by the cooperative termination protocol |
 | D4252 | A range remembers the last transactions over ranges whose part on it ended, in memory alone, to show them and to answer a fellow |
@@ -51316,6 +51317,25 @@ is lost, asks again and is answered as before. The regression test asks
 an anchor's decision twice and checks it kept, then lets it go once the
 branch says it committed
 (`replicated_state/branches/prepared.rs`).
+
+#### D4238. A transaction that logged a record though it wrote no row, as an anchor's branch that prepared, commits with a commit record
+
+A transaction that wrote no row commits with no commit record, as it
+changed nothing (D29). An anchor's branch whose transaction wrote rows
+only on other ranges is such a one, though it logged its prepare record,
+and its commit record is the transaction's decision (D3777). So the
+decision lived in memory alone. Once the anchor's database was opened
+again, after a sync failed or its node restarted, a branch still to
+learn it asked and was answered rolled back, as presumed abort reads a
+prepare record with no commit record after it (C. Mohan, B. Lindsay and
+R. Obermarck, ACM TODS 11(4), 1986). The branch undid the rows of a
+transaction whose commit its client had been told. The simulated sweep
+(D4231) found it as a committed list append held on no range. Now a
+transaction that logged any record commits through the path of one that
+wrote, its participants validated and its commit record appended and
+synced, whether or not it wrote a row. The regression test commits an
+anchor's branch that only read, crashes, and checks the anchor still
+answers committed (`replicated_state/branches/prepared.rs`).
 
 ## 2. Project layout
 
