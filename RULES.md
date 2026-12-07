@@ -1383,7 +1383,7 @@ as the core of its verification approach (§8).
 | D3789 | A range's keys are handed off by a copy, a tail of its log and a cutover under both ranges' bounds locks |
 | D3790 | A split, a merge and a move of a boundary are each one hand-off, of the keys at one end of a range |
 | D3791 | A range made new takes its source's catalog before any key is handed to it |
-| D3792 | The ranges client is SQL on one connection over the spanning table RANGES.KV, and coordinates nothing |
+| D3792 | The ranges client is SQL on one connection over the spanning table KV.KV, and coordinates nothing |
 | D3793 | ALTER RANGE BOUND, SPLIT AT, MERGE INTO and MOVE BOUNDARY TO hand a range's keys off, run by the owner or an operator |
 | D4190 | A range's bounds are a log record of their own, outside any transaction, and its checkpoints keep them |
 | D4240 | A range made new joins its chain as its source's peer, named in the source's logged bounds before the catalog is sent, under the source's bounds lock |
@@ -43260,11 +43260,13 @@ recovery and a replica make again (D4190). A range that holds a table
 takes no catalog, with SQLCODE -900.
 `src/db/rollback/branch/ranged.rs`.
 
-#### D3792. The ranges client is SQL on one connection over the spanning table RANGES.KV, and coordinates nothing
+#### D3792. The ranges client is SQL on one connection over the spanning table KV.KV, and coordinates nothing
 
 `turborel_client::ranges::Ranges` keeps its keys and values in the table
-KV of a schema it names, RANGES by default, of two columns, K
-VARCHAR(1000) PRIMARY KEY and V VARCHAR(32000). On a spanning database
+KV of a schema it names, KV by default, of two columns, K
+VARCHAR(1000) PRIMARY KEY and V VARCHAR(32000). The schema RANGES is
+the server's own on a spanning database, where it shows the records of
+transactions over ranges (D4253), so the client's table is never there. On a spanning database
 KV is one table over every range, its rows on the ranges their keys go
 to (D3771). A transaction of the client reads a key by a SELECT at
 SERIALIZABLE on one connection to any node, holds its writes, and at its

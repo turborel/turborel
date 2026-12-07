@@ -21,7 +21,7 @@ use crate::settings::REPLICATION_TLS;
 
 /// The ranges client's table, made on one range and reaching every
 /// other as a definition does (RULES.md D3775).
-const KV: &str = "CREATE SCHEMA RANGES AUTHORIZATION X CREATE TABLE KV (K VARCHAR(1000) PRIMARY KEY, V VARCHAR(32000))";
+const KV: &str = "CREATE SCHEMA KV AUTHORIZATION X CREATE TABLE KV (K VARCHAR(1000) PRIMARY KEY, V VARCHAR(32000))";
 /// The keys range 2 holds from; range 1 holds those below.
 const SECOND: &str = "h";
 /// The keys range 3 holds from, up to the end of KV's keys.
@@ -29,7 +29,7 @@ const THIRD: &str = "p";
 
 /// KV's name.
 fn kv() -> QualifiedName {
-    QualifiedName { auth: "RANGES".into(), ident: "KV".into() }
+    QualifiedName { auth: "KV".into(), ident: "KV".into() }
 }
 
 /// The writer of `range` taking range links at `link`, and its database.
@@ -124,17 +124,17 @@ fn a_client_speaking_frames_commits_over_three_ranges_on_a_node_writing_none() {
     let server = start(&dbs[3], &[]);
     let mut raw = server.raw();
     raw.hello("X");
-    assert!(completed(&ran(&mut raw, "INSERT INTO RANGES.KV VALUES ('a', '1'), ('m', '2'), ('x', '3')")));
+    assert!(completed(&ran(&mut raw, "INSERT INTO KV.KV VALUES ('a', '1'), ('m', '2'), ('x', '3')")));
     assert!(completed(&ran(&mut raw, "COMMIT")));
 
     // Each range's keys read on its own database, within its own bounds,
     // so the read reaches no other range.
     let bounded = [("a", "K < 'h'"), ("m", "K >= 'h' AND K < 'p'"), ("x", "K >= 'p'")];
     for (db, (key, keys_held)) in dbs.iter().zip(bounded) {
-        assert_eq!(rows(&db.session("X"), &format!("SELECT K FROM RANGES.KV WHERE {keys_held}")).unwrap(), [key], "{keys_held}");
+        assert_eq!(rows(&db.session("X"), &format!("SELECT K FROM KV.KV WHERE {keys_held}")).unwrap(), [key], "{keys_held}");
         assert!(db.prepared_branches().is_empty(), "{key}: nothing kept prepared");
     }
-    let read = ran(&mut raw, "SELECT K, V FROM RANGES.KV ORDER BY K");
+    let read = ran(&mut raw, "SELECT K, V FROM KV.KV ORDER BY K");
     let count: usize = read.iter().map(|r| if let Reply::Rows(rows) = r { rows.len() } else { 0 }).sum();
     assert_eq!(count, 3, "the three keys read back: {read:?}");
     assert!(completed(&read));

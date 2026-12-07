@@ -2,7 +2,7 @@
 //! connection to a node that coordinates them (RULES.md D3792, D3108,
 //! D3109). Four ranges are databases of this process linked by channels
 //! (`turborel_test_support::spans`): ranges 1 to 3 hold the keys of
-//! RANGES.KV, and range 4, which holds none of them, serves the client
+//! KV.KV, and range 4, which holds none of them, serves the client
 //! and coordinates every transaction over the three. Histories of
 //! interleaved sessions are checked by the history checker, and a bank's
 //! transfers between ranges on threads of their own keep its total. A
@@ -29,7 +29,7 @@ use turborel_test_support::server::{Running, start};
 use turborel_test_support::spans::LocalRanges;
 
 /// The definition of KV, as the ranges client makes it.
-const KV: &str = "CREATE SCHEMA RANGES AUTHORIZATION X CREATE TABLE KV (K VARCHAR(1000) PRIMARY KEY, V VARCHAR(32000))";
+const KV: &str = "CREATE SCHEMA KV AUTHORIZATION X CREATE TABLE KV (K VARCHAR(1000) PRIMARY KEY, V VARCHAR(32000))";
 /// The keys range 2 holds from; range 1 holds those below.
 const SECOND: &str = "l3";
 /// The keys range 3 holds from, up to the end of KV's keys.
@@ -101,7 +101,7 @@ fn client(spanned: &Spanned) -> Arc<Ranges> {
 /// The keys range `range`, of 1 to 3, holds of KV, read on its own
 /// database, which is given no ranger and so reads its own rows alone.
 fn held(spanned: &Spanned, range: usize) -> Vec<String> {
-    rows(&spanned.dbs[range - 1].session("X"), "SELECT K FROM RANGES.KV ORDER BY K").unwrap()
+    rows(&spanned.dbs[range - 1].session("X"), "SELECT K FROM KV.KV ORDER BY K").unwrap()
 }
 
 /// Verifies: [EXTENSION] RULES.md D3792, D3109. List-append, register and

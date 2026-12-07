@@ -170,7 +170,7 @@ fn again(what: &str, step: impl Fn() -> Result<(), RangeError>) {
     assert!(eventually(done) && last.borrow().is_none(), "{what}: {:?}", last.borrow());
 }
 
-/// Makes RANGES.KV by `ranges` and moves the boundary of range 1 to its
+/// Makes KV.KV by `ranges` and moves the boundary of range 1 to its
 /// key `n` by the client's call, the keys between going with it.
 fn client_moves(ranges: &Ranges) {
     ranges.prepare().unwrap();
@@ -187,7 +187,7 @@ fn client_writes(ranges: &Arc<Ranges>, node: &Compute) {
         }
         txn.commit()
     });
-    assert_eq!(held_of(node, 1, ("OPS", "SELECT COUNT(*) FROM RANGES.KV")), ["3"], "every key at range 1");
+    assert_eq!(held_of(node, 1, ("OPS", "SELECT COUNT(*) FROM KV.KV")), ["3"], "every key at range 1");
     let mut txn = ranges.begin();
     assert_eq!(txn.get("z").unwrap().as_deref(), Some("1"), "read where it lies");
     txn.commit().unwrap();
@@ -201,7 +201,7 @@ fn client_writes(ranges: &Arc<Ranges>, node: &Compute) {
 /// range 2 merged back at compute node 2, which reaches range 1 over its
 /// range link. The rows go with the keys, half to range 2 and back. In
 /// between the ranges client, reaching compute node 1 as the command
-/// does, makes RANGES.KV and moves the boundary of range 1 by ALTER RANGE
+/// does, makes KV.KV and moves the boundary of range 1 by ALTER RANGE
 /// (D3792), and once range 1 holds every key again it writes three keys
 /// there and reads one back.
 #[test]

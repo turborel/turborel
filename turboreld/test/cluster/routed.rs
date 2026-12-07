@@ -65,7 +65,7 @@ fn unaware(port: u16) -> Result<(), String> {
 /// The keys range `range`'s table KV holds, read at its compute node.
 fn keys_of(cluster: &Cluster, range: usize) -> Vec<String> {
     let mut c = connection::connect(("127.0.0.1", cluster.nodes.ports.compute[range - 1]), "X", &mut Trust).unwrap();
-    match c.query("SELECT K FROM RANGES.KV ORDER BY K").unwrap() {
+    match c.query("SELECT K FROM KV.KV ORDER BY K").unwrap() {
         Outcome::Rows { rows, .. } => rows.iter().map(|row| row[0].to_string()).collect(),
         Outcome::Done(_) => Vec::new(),
     }

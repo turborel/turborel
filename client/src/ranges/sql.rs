@@ -1,6 +1,6 @@
 //! \[EXTENSION\] The SQL the ranges client sends, and what its failures
 //! mean to a transaction (RULES.md D3792). The keys and values are the
-//! table KV of the client's schema, RANGES unless named. On a spanning
+//! table KV of the client's schema, KV unless named. On a spanning
 //! database KV is one table over every range, its rows on the ranges
 //! their keys go to, so the node a connection reached reads and writes
 //! each key where it lies.
@@ -15,7 +15,7 @@ use crate::agent::Connected;
 use crate::connection::Outcome;
 
 /// \[EXTENSION\] The schema of a cluster's ranges' keys, unless named.
-pub const SCHEMA_DEFAULT: &str = "RANGES";
+pub const SCHEMA_DEFAULT: &str = "KV";
 
 /// The SQLCODE of a statement that changed no row, no data
 /// [ISO/IEC 9075:1992 §22.1].
