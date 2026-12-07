@@ -281,11 +281,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	decision	D3630	fc86976b0b73e812	
 05-catalog	decision	D37	8a5d3e381fd9b7f9	
 05-catalog	decision	D3771	a951e0974aaef5ed	
-05-catalog	decision	D4234		
 05-catalog	decision	D3775	21d1dcaf14cfa12a	
 05-catalog	decision	D39	3f7a3ce993de1b04	
 05-catalog	decision	D41	bdc5b861300a643d	
 05-catalog	decision	D4104	1a648afc9b3f2222	
+05-catalog	decision	D4234		
 05-catalog	decision	D47	fa678de7cafbcff0	
 05-catalog	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	decision	D57	87f1e2e2a0d31475	a database whose log was lost now keeps its files and awaits its group state, and Standby gained a checkpoint asked and a test of that wait (D3805, D3806), which this chapter does not describe
@@ -434,10 +434,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	decision	D3775	21d1dcaf14cfa12a	
 07-transactions	decision	D3776	2ec6bf8018704407	
 07-transactions	decision	D3777	4f15471f7fbbdc78	
-07-transactions	decision	D4232		
-07-transactions	decision	D4233		
 07-transactions	decision	D3780	97dc57c4ead2b3ed	
 07-transactions	decision	D38	2274628ff1bacfe1	
+07-transactions	decision	D4232		
+07-transactions	decision	D4233		
 07-transactions	decision	D44	b9b90085ec7f7425	
 07-transactions	decision	D440	7a57da8141f71faa	
 07-transactions	decision	D441	3b308dd343859def	
@@ -563,6 +563,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D4150	ca683460128302d9	D4150 gains that a restore or a copy closes the database it made with no archive, which this chapter does not describe
 08-log	decision	D4151	bc73f2fa9a8f7b0e	
 08-log	decision	D4152	4448d4355b6b7b61	
+08-log	decision	D4234		
 08-log	decision	D441	3b308dd343859def	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D470	7d0c387cd246d57f	
 08-log	decision	D475	f72aea03d174303e	
