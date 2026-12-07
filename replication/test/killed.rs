@@ -68,7 +68,9 @@ fn killed_after(checkpoint: Option<usize>) {
         let (driver, db, job) = alone_on(&fs, &log, Arc::new(Stepping));
         assert!(run_until(&db, job, &|| driver.serving().is_some()), "it serves");
         let steps: [&dyn Fn(&Database); 4] = [
-            &|db| db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER)").unwrap(),
+            &|db| {
+                db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER)").unwrap();
+            },
             &|db| {
                 let s = db.session("APP");
                 s.run("INSERT INTO T VALUES (1)").unwrap();

@@ -33,12 +33,14 @@ const MEMBER: &str = "service::a_member_opened_again_after_a_crash_tells_no_less
 const KILLED: &str = "driver::lasting::a_primary_killed_after_serving_serves_again_only_once_rejoined";
 /// The test of a backup made again rejoining once it hears its primary.
 const REJOINS: &str = "rejoin::a_backup_made_again_rejoins_once_it_hears_its_primary";
+/// The test of a checkpoint taken while a user is made, then a kill.
+const MADE: &str = "killed::a_checkpoint_while_a_user_is_made_never_loses_it_to_a_kill";
 
 /// The test of a whole group stopped at once after retention.
 const WHOLE: &str = "whole_group::a_whole_group_stopped_at_once_after_retention_serves_again";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const DURABLE: [Mutation; 20] = [
+pub const DURABLE: [Mutation; 21] = [
     Mutation {
         name: "journal-sync-under-the-lock",
         package: Package::Replication,
@@ -238,5 +240,15 @@ pub const DURABLE: [Mutation; 20] = [
         replacement: "        self.delivered.0 = self.delivered.0.max(through);\n        self.delivered.1 = self.delivered.0;\n",
         integration: &[],
         unit: &["plugin::tests::a_plugin_journal_tells_a_delivered_entry_durable_once_synced"],
+    },
+    Mutation {
+        name: "checkpoint-past-a-definition-in-flight",
+        package: Package::Replication,
+        breaks: "a checkpoint records an image past a definition's record before its change is published, so a kill loses it",
+        file: "src/db/checkpoint/taking.rs",
+        original: "            if !current.tx.building() && !current.tx.is_defining() {",
+        replacement: "            if !current.tx.building() {",
+        integration: &[MADE],
+        unit: &[],
     },
 ];

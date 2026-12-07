@@ -1593,6 +1593,7 @@ as the core of its verification approach (§8).
 | D4144 | A replica made again from its journal takes no login and serves no read until it has rejoined its group and holds what the group committed |
 | D4145 | VR tells a replica made again rejoined once it is normal in a view by its group's word, through that view's log as it entered |
 | D4146 | A host plug-in's journal keeps a delivered position, made durable with the next sync, flush or state |
+| D4147 | A checkpoint waits for a definition logged and not yet published, so its image never passes a record its catalog lacks |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -48307,6 +48308,42 @@ recovered position across and back, and find the host journal tell a
 position durable only once a SYNC or STATE after it answered, and hold
 one past its records to them. A mutation tells a position durable as
 it is written.
+
+#### D4147. A checkpoint waits for a definition logged and not yet published, so its image never passes a record its catalog lacks
+
+A change of the definitions made outside a transaction, as CREATE USER
+makes, appended its record, synced it and then published the state
+that held it (`Database::change`). A checkpoint takes the log's end
+with the gate shut and captures the state published (D25). One taken
+between the append and the publication recorded an image whose
+position was past the record but whose catalog lacked it, and recovery
+replays the log only from that position on. On a replicated log the
+sync waits for the group, so the window spanned a round trip, and as
+views changed much longer. A primary killed before its next checkpoint
+then opened again without a user its group had committed, and the log
+its journal held past the record never gave it back (D1413). It served
+without the user as a backup and as primary again.
+
+So such a record is appended with the gate held, and the definition is
+noted in flight until the turn that logged it ends, by which time its
+change is published or never will be (`txn/defining.rs`). A checkpoint
+that shuts the gate while one is in flight opens it again and waits for
+that turn to end (`Database::wait_defined`), then shuts it again. A
+note no other turn holds is cleared, so a checkpoint never waits for
+itself. A definition made in a transaction is published with its
+commit under the gate, and recovery reads its transaction from its
+first record, so it is never noted. This is the rule a checkpoint keeps
+for every row change already, that nothing it captures is half done
+(D25), held now for the catalog as for the pages. The replay a member
+opened again needs past its database's end is the one D1413 makes, from
+its own journal, through where its delivered entry is durable (D4140).
+
+The tests have a primary make a user while its sync is held, take a
+checkpoint meanwhile, and be killed with no close. Opened again it
+serves the user. Other tests kill a primary with no checkpoint and
+with one after each step of a table, a row, a user and a row, and find
+it serves all of them again. A mutation lets a checkpoint shut the
+gate while a definition is in flight.
 
 ## 2. Project layout
 
