@@ -393,6 +393,13 @@ impl Database {
         // [DESIGN] RULES.md D3824. Its files make none of the database's own
         // from now on, as the next service makes them.
         current.tx.files_end().end();
+        // [DESIGN] RULES.md D3701. Its data file's pool gives its share of
+        // the budget back, so the next service's, sized of the same limit,
+        // is made beside the frames it still holds until it is dropped. A
+        // pool made of a count of frames holds no share, and keeps its size.
+        if let Some((data, _)) = current.rekey.data() {
+            let _kept = data.resize(0);
+        }
         let mut fresh = State {
             generation: current.generation.saturating_add(1),
             tx: Arc::new(Transactions::default()),

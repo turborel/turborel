@@ -1,8 +1,9 @@
 //! The mutations of the memory defaults a server sizes of its machine
 //! (R-TEST-9, RULES.md D3700, D3701). The least of the container's limit
 //! and the physical memory turned, version 1's most taken for a limit,
-//! the word of what bounds lost, and the pool's, the work area's and the
-//! system cache's shares of the limit each lost.
+//! the word of what bounds lost, the pool's, the work area's and the
+//! system cache's shares of the limit each lost, and an ending service's
+//! pool keeping its share as a database opens again in place.
 
 use super::super::super::{Mutation, Package};
 
@@ -14,7 +15,7 @@ const SIZED: &str = "memory::limit::tests::what_follows_the_limit_is_sized_of_it
 const FOLLOWED: &str = "memory_limit::what_follows_a_limit_is_sized_of_it";
 /// Each default sized of the machine broken alone, and the tests that
 /// fail.
-pub const MACHINE_FIT: [Mutation; 6] = [
+pub const MACHINE_FIT: [Mutation; 7] = [
     Mutation {
         name: "machine-bound-turned",
         package: Package::Core,
@@ -74,5 +75,15 @@ pub const MACHINE_FIT: [Mutation; 6] = [
         replacement: "system_cache: limit }",
         integration: &[FOLLOWED],
         unit: &[SIZED],
+    },
+    Mutation {
+        name: "reopen-pool-share-kept",
+        package: Package::Turboreld,
+        breaks: "a database opened again in place gives its ending service's pool's share back before the next is made (RULES.md D3701)",
+        file: "src/db/standby/reopen.rs",
+        original: "            let _kept = data.resize(0);\n",
+        replacement: "",
+        integration: &["grouped::a_program_made_a_group_in_place_is_taken_out_and_grows_back"],
+        unit: &[],
     },
 ];

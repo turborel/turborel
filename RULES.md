@@ -46987,6 +46987,15 @@ and `system_cache`, so the log a server starts with shows what was sized
 and of what. Over a table of machines from 512 MiB to 128 GiB a unit
 test shows each default.
 
+A database opened again in place (D57) makes its next service's data
+file's pool while the ending service's still stands. With the pool a
+third of the budget, the ending pool and the other pool of that size
+the database held left too little for the next, and the server
+program's tests of a group made in place were refused it (SQLCODE
+-918). The ending service's pool now gives its
+share back as its files end (`end_service`), its frames let go as
+nothing holds them, so the next pool is made of its full size.
+
 | Machine | Budget | Pool | Cache | Work area | System's cache |
 |---|---|---|---|---|---|
 | 512 MiB | 384 MiB | 128 MiB | 48 MiB | 24 MiB | 128 MiB |
