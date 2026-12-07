@@ -31,7 +31,7 @@ const SEEDS_OF_DEAFNESS: Range<u64> = 6000..6200;
 const SEEDS_OF_SILENCE: Range<u64> = 7000..7100;
 
 /// Runs `seeds` of `plan`, and fails naming every seed that failed.
-fn sweep(plan: &Plan, seeds: Range<u64>) -> Vec<Report> {
+pub(crate) fn sweep(plan: &Plan, seeds: Range<u64>) -> Vec<Report> {
     let make: Make = Arc::new(make_vr);
     let mut reports = Vec::new();
     let mut failures = Vec::new();
@@ -163,8 +163,9 @@ fn mixed_groups_replace_a_lapsed_primary_and_stay_safe() {
     assert!(reports.iter().all(|r| r.committed > 0), "every group commits");
 }
 
-/// Verifies: [DESIGN] RULES.md D1620, D1682 [VRR §8.1]. Groups of three of
-/// one build, one member at a time deaf for up to six view timeouts, keep
+/// Verifies: [DESIGN] RULES.md D1620, D1682, D4182 [VRR §8.1]. Groups of
+/// three of one build, one backup at a time deaf for up to six view
+/// timeouts, never the primary, which would fall silent and be replaced, keep
 /// their first view. A deaf backup times out and asks, and the others,
 /// hearing their primary, are never willing, so a lone member's timer never
 /// deposes a healthy primary. Groups with a plain member, counted willing,
