@@ -18,6 +18,7 @@
 //! hand-off first (`resumed.rs`).
 
 mod control;
+mod joined;
 mod moved;
 mod resumed;
 mod served;
@@ -33,7 +34,6 @@ use crate::ast::IsolationLevel;
 use crate::db::session::TransactionMode;
 use crate::db::{Database, Session, State};
 use crate::error::{Code, Result, SqlError};
-use crate::settings::LOCKS_TIMEOUT_MS;
 use crate::span::bounds::State as RangeState;
 use crate::span::gate::Bounded;
 use crate::span::{Bounds, Interval, Ranger};
@@ -87,9 +87,9 @@ impl Database {
         let ranger = st.jobs.ranging().get().ok_or_else(|| refused("the database spans no ranges"))?;
         let _one = st.jobs.ranging().handing().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         self.resume_handing(&*ranger)?;
-        let own = self.span_bounds().ok_or_else(|| refused("the range was given no bounds"))?;
+        let mut own = self.span_bounds().ok_or_else(|| refused("the range was given no bounds"))?;
         let control = Control::open(&*ranger, to, st.types.clone())?;
-        let plan = self.hand_plan(&own, (to, &keys), &control)?;
+        let plan = self.hand_plan(&st, &mut own, (to, &keys), &control)?;
         self.hand(&st, (&control, &*ranger), &plan, keys)
     }
 
@@ -102,9 +102,8 @@ impl Database {
         };
         let mut moving = Moving::new(plan.target.range, keys, from);
         let copied = self.copied(&mover, &mut moving);
-        let wait =
-            Duration::from_millis(u64::try_from(st.settings.integer(LOCKS_TIMEOUT_MS)).ok().filter(|ms| *ms > 0).unwrap_or(u64::MAX));
-        let cut = copied.and_then(|()| control.close(wait)).and_then(|()| self.cutover(st, (&mover, &mut moving), plan, wait));
+        let wait = joined::lock_wait(st);
+        let cut = copied.and_then(|()| control.close(wait)).and_then(|()| self.cutover(st, (&mover, &mut moving), plan, (control, wait)));
         if let Err(e) = cut {
             drop(mover.rollback());
             drop(control.reopen());
@@ -133,12 +132,20 @@ impl Database {
     }
 
     /// The cutover, the target's bounds lock closed: the source's closed,
-    /// the last rows sent, its bounds logged as handing the keys, their
-    /// rows deleted, and the hand-off's transaction committed. Undone, the
+    /// the target's catalog found to be this range's (RULES.md D4241), the
+    /// last rows sent, its bounds logged as handing the keys, their rows
+    /// deleted, and the hand-off's transaction committed. Undone, the
     /// bounds as they were, if any of it fails.
-    fn cutover(&self, st: &Arc<State>, (mover, moving): (&Session, &mut Moving), plan: &Plan, wait: Duration) -> Result<()> {
+    fn cutover(
+        &self,
+        st: &Arc<State>,
+        (mover, moving): (&Session, &mut Moving),
+        plan: &Plan,
+        (control, wait): (&Control, Duration),
+    ) -> Result<()> {
         let idle = || st.tx.branches.listed().is_empty();
         let _closed = st.jobs.ranging().gate().close(wait, &idle)?;
+        self.holds_our_catalog((plan.target.range, control), Code::Conflict, "so the hand-off is undone")?;
         let sent = if moving.from.is_some() {
             mover.copy_handed(moving, Which::Keyless).and_then(|()| mover.tail_handed(moving).map(drop))
         } else {
@@ -167,18 +174,24 @@ impl Database {
     }
 
     /// The hand-off of `keys` from `own`'s range to `to`, which `control`
-    /// reaches: a range never given bounds takes this range's catalog and
-    /// is made incoming first.
-    fn hand_plan(&self, own: &Bounds, (to, keys): (u64, &Interval), control: &Control) -> Result<Plan> {
+    /// reaches. A range never given bounds joins the chain as `own`'s peer,
+    /// taking this range's catalog, and is made incoming first
+    /// (`joined.rs`). One made incoming before, by a hand-off cut short,
+    /// must hold this range's catalog still.
+    fn hand_plan(&self, st: &State, own: &mut Bounds, (to, keys): (u64, &Interval), control: &Control) -> Result<Plan> {
         let at = ends(own, keys, to)?;
         let theirs = control.bounds()?;
         let made = match &theirs {
             None => {
-                control.adopt(self.catalog_image()?)?;
+                self.join_chain(st, own, (to, control))?;
                 true
             }
             Some(t) => t.state == RangeState::Incoming && t.peer == own.range,
         };
+        if made && theirs.is_some() {
+            let then = "so its keys go to a range made new";
+            self.holds_our_catalog((to, control), Code::Unsupported, then)?;
+        }
         let plan = plan(own, keys, (to, theirs.as_ref().filter(|_| !made)), at)?;
         if made {
             let empty = Interval { low: keys.low.clone(), high: Some(keys.low.clone()) };
@@ -242,13 +255,13 @@ pub(super) fn plan(own: &Bounds, keys: &Interval, (to, theirs): (u64, Option<&Bo
         End::Upper => {
             let kept = Interval { low: own.keys.low.clone(), high: Some(keys.low.clone()) };
             let handing = Bounds { keys: kept.clone(), peer: to, handing: Some(keys.clone()), ..own.clone() };
-            (handing, Bounds { keys: kept, above: to, ..own.clone() })
+            (handing, Bounds { keys: kept, above: to, peer: 0, ..own.clone() })
         }
         End::Lower => {
             let low = keys.high.clone().ok_or_else(|| refused("the keys handed have an end"))?;
             let kept = Interval { low, high: own.keys.high.clone() };
             let handing = Bounds { keys: kept.clone(), peer: to, handing: Some(keys.clone()), ..own.clone() };
-            (handing, Bounds { keys: kept, below: to, ..own.clone() })
+            (handing, Bounds { keys: kept, below: to, peer: 0, ..own.clone() })
         }
     };
     relinks.retain(|(range, ..)| *range != 0);

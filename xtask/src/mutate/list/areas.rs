@@ -48,6 +48,7 @@ mod debugger;
 mod debugger_api;
 mod declared_types;
 mod handed;
+mod joined_ranges;
 mod kept_costs;
 mod keyed_loads;
 mod lane_runs;

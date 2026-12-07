@@ -1,7 +1,8 @@
 //! \[EXTENSION\] What a range's writer answers a hand-off (RULES.md D3789):
-//! its bounds and catalog, its bounds or catalog set, its bounds lock
-//! closed until opened again or the link closes, a neighbour renamed, or
-//! a hand-off run here as the range giving keys.
+//! its bounds and catalog, its bounds or catalog set, its catalog's
+//! fingerprint (RULES.md D4241), its bounds lock closed until opened again
+//! or the link closes, a neighbour renamed, or a hand-off run here as the
+//! range giving keys.
 
 use std::time::Duration;
 
@@ -61,6 +62,7 @@ impl Database {
             }
             Hand::Neighbour(was, now) => self.renamed_neighbour(was, now).map(|()| Message::Done(0)),
             Hand::Give(to, keys) => self.give_keys(to, keys).map(|()| Message::Done(0)),
+            Hand::Catalog => self.catalog_fingerprint().map(|f| Message::Handed(f.to_le_bytes().to_vec())),
             Hand::Begin(_) => Err(SqlError::new(Code::Connection, "[EXTENSION] RULES.md D3789: a hand-off's branch begins its own link")),
         }
     }

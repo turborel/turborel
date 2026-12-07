@@ -274,8 +274,15 @@ is ended by the next one (`handing/resumed.rs`), by whether the target
 holds the keys or the source still holds their rows. A split, a merge
 and a move of a boundary are each one hand-off of the keys at one end
 of a range (D3790, `handing/statements.rs`). A range made new takes
-its source's catalog first (D3791, `db/rollback/branch/ranged.rs`). A
-range merged away is forwarded, never given keys again (D3617). The
+its source's catalog first (D3791, `db/rollback/branch/ranged.rs`).
+The source closes its own bounds lock for that moment, so no
+definition is open on it, and logs its bounds naming the new range its
+peer before it sends the catalog, so every definition after reaches
+the new range too (D4240, `handing/joined.rs`). At the cutover the two
+ranges' catalogs are compared by a fingerprint of what every range
+holds alike, and a target holding another undoes the hand-off. A range
+told to take a catalog it holds already takes it as done (D4241,
+`db/snapshot/fingerprint.rs`). A range merged away is forwarded, never given keys again (D3617). The
 messages between the writers are HAND and HANDED on a range link of
 their own (`span/wire/hand.rs`, `handing/control.rs`,
 `handing/served.rs`).
@@ -691,8 +698,11 @@ runs on every range (D3786). Once it ran here, the session sends its
 text with its default schema and the span tags its tables drew as a
 define to its transaction's branch on each other range
 (`branch/defining.rs`). It finds them from its own bounds and the
-neighbours each range answers with, so it walks the whole chain even
-where its map is thin. The branch runs it as the session ran it
+neighbours and peer each range answers with, so it walks the whole
+chain even where its map is thin, and reaches a range made new while
+keys move to it (D4242). A range named a peer that has taken no
+catalog yet runs nothing, as the catalog it takes holds the
+definition. The branch runs it as the session ran it
 (`served/defined.rs`) and keeps the definitions staged while it is
 prepared, publishing them as it commits (D3780). A branch changes
 definitions or rows, not both, so one kept again after a crash makes no
@@ -702,8 +712,8 @@ row its definitions would have to precede.
 
 - Decisions D25, D1621, D3100 to D3116, D3590, D3600 to D3609, D3642,
   D3670, D3730 to D3739, D3740 to D3745, D3750 to D3755, D3760 to D3763,
-  D3772 to D3775, D3777, D3780, D3786, D3788, D3880, D3881 and D4070 in
-  RULES.md.
+  D3772 to D3775, D3777, D3780, D3786, D3788, D3880, D3881, D4070 and
+  D4240 to D4242 in RULES.md.
 - The contracts `Standby` and `Log`.
 - The modules `replication/src/service` for the member, its relay and
   its wire, `server/src/cluster` for the nodes, `src/db/backup/restore.rs`

@@ -18,6 +18,8 @@ use turborel_test_support::spans::LocalRanges;
 
 use crate::common::{exec, rows};
 
+mod joined;
+
 /// The schema of T.
 const SCHEMA: &str = "CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V INTEGER)";
 
@@ -184,8 +186,9 @@ fn transfers_go_on_while_keys_are_handed_off() {
 /// Verifies: [EXTENSION] RULES.md D3791, D4190. A database made new that
 /// takes another range's catalog, and then its bounds, holds both after a
 /// crash, recovery making the catalog and the bounds again from their
-/// records, as before the crash. One that holds a table takes no other
-/// catalog, SQLCODE -900.
+/// records, as before the crash. Told to take the same catalog again, it
+/// takes it as done (RULES.md D4241). One that holds a table takes no
+/// other catalog, SQLCODE -900.
 #[test]
 fn a_catalog_taken_and_bounds_given_outlast_a_crash() {
     let source = Database::new();
@@ -201,6 +204,8 @@ fn a_catalog_taken_and_bounds_given_outlast_a_crash() {
     assert!(matches!(opened, turborel::db::Opened::Recovered(_)), "{opened:?}");
     assert_eq!(super::super::state(&db), expected);
     assert_eq!(rows(&db.session("APP"), "SELECT COUNT(*) FROM T").unwrap(), ["0"], "the catalog's table is made again");
+    db.adopt_catalog(&source.catalog_image().unwrap()).unwrap();
+    source.schema("CREATE SCHEMA AUTHORIZATION ZED CREATE TABLE Z (K INTEGER NOT NULL PRIMARY KEY)").unwrap();
     assert_eq!(db.adopt_catalog(&source.catalog_image().unwrap()).map_err(|e| e.code), Err(Code::Unsupported));
     drop((db, made));
 }

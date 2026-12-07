@@ -644,6 +644,19 @@ Range 2 gave every key to range 1.
 A key is resolved by the catalog of the node the statement runs on, so
 a split names its key at a node of a range that holds the table.
 
+Definitions go on while keys move. Before a range made new takes the
+source's catalog, the source closes its bounds lock a moment, so no
+definition is open on it, and names the new range its peer in its
+bounds. Every table, index, grant or user made after that reaches the
+new range as well, at whichever node it is made, so the new range holds
+the chain's catalog as it takes its keys. A hand-off cut short leaves
+the source naming its peer, so the new range keeps up until the
+hand-off is run again. At the cutover the two ranges' catalogs are
+compared, and a hand-off whose target holds another is undone with
+SQLSTATE 40001. A split run again into a range made new by a hand-off
+cut short, whose catalog is no longer the chain's, is refused with
+SQLSTATE 0A000, and its keys are given to another range made new.
+
 ## When a node fails
 
 | Node lost | What follows |

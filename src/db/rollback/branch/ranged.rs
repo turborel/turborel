@@ -51,16 +51,24 @@ impl Database {
     /// \[EXTENSION\] Takes `catalog`, another range's (`catalog_image`), as
     /// this database's own: its schemas, tables, indexes, routines, users
     /// and settings, each table empty with a storage of its own (RULES.md
-    /// D3791). It is logged and synced first.
+    /// D3791). It is logged and synced first. A database that holds the
+    /// same catalog already, by fingerprint, as one that took it before a
+    /// crash cut its hand-off short, takes nothing and is done (RULES.md
+    /// D4241).
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if the database is closed. SQLCODE -900 if it holds a
-    /// table already, as only a range made new takes a catalog. SQLCODE
-    /// -916 if `catalog` is malformed. The log's, if the record cannot be
-    /// written or synced; an engine's or index method's, making a storage.
+    /// table and another catalog, as only a range made new takes a
+    /// catalog. SQLCODE -916 if `catalog` is malformed. The log's, if the
+    /// record cannot be written or synced; an engine's or index method's,
+    /// making a storage.
     pub fn adopt_catalog(&self, catalog: &[u8]) -> Result<()> {
         let snapshot = image_of(catalog, &self.types()?)?;
+        let taken = snapshot.clone().fingerprint();
+        if self.catalog_fingerprint()? == taken {
+            return Ok(());
+        }
         self.change(|st| {
             if !st.catalog.tables().is_empty() {
                 return Err(SqlError::new(

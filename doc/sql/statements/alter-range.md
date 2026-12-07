@@ -76,7 +76,8 @@ on any compute node of it. BOUND gives the range every key, a range
 never given bounds, and does nothing to one that holds every key
 already. SPLIT AT gives the range's keys from the key up to its end to
 the range named, made new by its page node, which takes the range's
-catalog first. MERGE INTO gives every key of the range to the range
+catalog first and every definition made after it, at any node, until
+it takes its keys. MERGE INTO gives every key of the range to the range
 named, next to it or made new, and the range merged away is forwarded
 there and never given keys again. MOVE BOUNDARY TO moves the range's
 upper boundary to a key past its least, else its lower boundary, the
@@ -117,6 +118,9 @@ MERGE and ALTER RANGE MOVE BOUNDARY.
 11. A split's key is one the range holds past its least, and a range
     key's table spans ranges and has at most as many literals as its
     primary key has columns.
+12. A range made new by a hand-off cut short, given keys again, holds
+    the catalog of the range giving them, and so does the range taking
+    keys at the cutover.
 
 ## PRIVILEGES
 
@@ -127,11 +131,11 @@ The database's owner's, or a user's granted the role OPERATOR
 
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
-| 0A000 | -900 | The database is no cluster's range, spans no ranges, or a hand-off breaks rule 9, 10 or 11 |
+| 0A000 | -900 | The database is no cluster's range, spans no ranges, or a hand-off breaks rule 9, 10, 11 or 12 |
 | 08006 | -919 | A later statement of a session the restore ended |
 | 22007 | -301 | The timestamp string writes no timestamp |
 | 25000 | -917 | The session has a transaction open |
-| 40001 | -911 | A range's bounds lock was held past LOCKS.TIMEOUT_MS, so the hand-off is to be run again |
+| 40001 | -911 | A range's bounds lock was held past LOCKS.TIMEOUT_MS, so the hand-off is to be run again, or the range taking keys held another catalog at the cutover, breaking rule 12, so the hand-off was undone |
 | 40003 | -919 | The page node's answer was lost, so whether the range was restored is not known until the compute node writes it again |
 | 42000 | -104 | Its user is neither the database's owner nor a holder of OPERATOR |
 | TB910 | -910 | The number is not the range the compute node writes, or the page node refused the restore |

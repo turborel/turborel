@@ -40,7 +40,7 @@
 //!   away (25):    below u64 | above u64 | the keys it holds
 //!   decided (26): u8 1 then the global timestamp u64 for committed, 2
 //!                 for rolled back, 3 for not yet decided
-//!   defined (27): below u64 | above u64
+//!   defined (27): below u64 | above u64 | peer u64 (RULES.md D4242)
 //!   handed (28):  bytes a hand-off asked for
 //! keys:           the least, bytes | the one past the last, u8 1 then its
 //!                 bytes, or 0 for none
@@ -251,8 +251,10 @@ pub enum Message {
     Away(u64, u64, Interval),
     /// The decision an outcome asked.
     Decided(Decision),
-    /// A definition ran: the ranges next below and above the branch's.
-    Defined(u64, u64),
+    /// A definition ran, and these are the ranges next below and above the
+    /// branch's and the range keys move to or from as it hands them, its
+    /// peer (RULES.md D4242).
+    Defined(u64, u64, u64),
     /// What a hand-off asks (RULES.md D3789).
     Hand(Hand),
     /// What a hand-off asked for, as bytes.

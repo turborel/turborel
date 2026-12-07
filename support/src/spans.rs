@@ -7,7 +7,8 @@
 //! as a coordinator's crash loses them, or the link the next message of a
 //! kind is sent on, as a link cut as it is sent. The ranges count the
 //! messages the coordinator sends, and may hold each one a while before
-//! it goes, as a link of that delay would.
+//! it goes, as a link of that delay would. A test may run something just
+//! before a message of a kind goes, as another node does at that moment.
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
@@ -127,7 +128,13 @@ struct Sent {
     /// The kind of the next message whose link is lost as it is sent, 0
     /// for none.
     cut: AtomicU8,
+    /// What runs just before the next message whose bytes begin so is
+    /// sent, once.
+    before: Mutex<Option<Before>>,
 }
+
+/// The first bytes of a message, and what runs just before it is sent.
+type Before = (Vec<u8>, Box<dyn FnOnce() + Send>);
 
 impl LocalRanges {
     /// The ranges seen from range `own`'s writer, none held yet.
@@ -170,6 +177,13 @@ impl LocalRanges {
         self.sent.cut.store(kind, Ordering::SeqCst);
     }
 
+    /// Runs `act` once, just before the next message whose bytes begin
+    /// with `prefix` is sent, as something another node does at that
+    /// moment.
+    pub fn before_sending(&self, prefix: Vec<u8>, act: impl FnOnce() + Send + 'static) {
+        *self.sent.before.lock().unwrap_or_else(PoisonError::into_inner) = Some((prefix, Box::new(act)));
+    }
+
     /// Loses every link opened, as a coordinator's crash does, and gives
     /// how each branch's service ended.
     pub fn lose_links(&self) -> Vec<Result<()>> {
@@ -195,6 +209,13 @@ impl BranchLink for Shared {
         let delay = self.1.delay_micros.load(Ordering::SeqCst);
         if delay > 0 {
             thread::sleep(Duration::from_micros(delay));
+        }
+        let due = {
+            let mut before = self.1.before.lock().unwrap_or_else(PoisonError::into_inner);
+            before.take_if(|(prefix, _)| message.starts_with(prefix))
+        };
+        if let Some((_, act)) = due {
+            act();
         }
         let kind = message.first().copied().unwrap_or(0);
         if kind != 0 && self.1.cut.compare_exchange(kind, 0, Ordering::SeqCst, Ordering::SeqCst).is_ok() {

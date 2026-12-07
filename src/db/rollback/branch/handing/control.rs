@@ -1,8 +1,8 @@
 //! \[EXTENSION\] What the writer of a range giving keys asks of another
 //! range's writer during a hand-off (RULES.md D3789), on a range link of
 //! its own (`span/wire/hand.rs`): its bounds, its bounds or catalog
-//! set, its bounds lock closed and opened, a neighbour renamed,
-//! or a hand-off run there.
+//! set, the fingerprint of its catalog, its bounds lock closed and
+//! opened, a neighbour renamed, or a hand-off run there.
 
 use std::time::Duration;
 
@@ -142,5 +142,18 @@ impl Control {
     /// As `ask`; the hand-off's.
     pub(super) fn give(&self, to: u64, keys: Interval) -> Result<()> {
         self.ask(Hand::Give(to, keys)).map(drop)
+    }
+
+    /// The fingerprint of the range's catalog (RULES.md D4241).
+    ///
+    /// # Errors
+    ///
+    /// As `ask`; SQLCODE -916 if the answer is malformed.
+    pub(super) fn fingerprint(&self) -> Result<u64> {
+        let bytes = self.ask(Hand::Catalog)?.ok_or_else(|| lost("a hand-off asked a catalog's fingerprint and was answered done"))?;
+        let mut r = Reader::received(&bytes, "catalog's fingerprint");
+        let fingerprint = r.u64()?;
+        r.finish()?;
+        Ok(fingerprint)
     }
 }

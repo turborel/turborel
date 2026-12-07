@@ -1380,6 +1380,9 @@ as the core of its verification approach (§8).
 | D3791 | A range made new takes its source's catalog before any key is handed to it |
 | D3793 | ALTER RANGE BOUND, SPLIT AT, MERGE INTO and MOVE BOUNDARY TO hand a range's keys off, run by the owner or an operator |
 | D4190 | A range's bounds are a log record of their own, outside any transaction, and its checkpoints keep them |
+| D4240 | A range made new joins its chain as its source's peer, named in the source's logged bounds before the catalog is sent, under the source's bounds lock |
+| D4241 | Ranges compare catalogs by a fingerprint of what every range holds alike, a hand-off commits only to a range holding its source's, and a range takes again a catalog it holds as done |
+| D4242 | A definition reaches each range's peer as well as its neighbours, and a range named a peer that has taken no catalog runs none |
 | D3200 | While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it |
 | D3201 | Statistics whose pass found no row are not given of a table holding rows |
 | D3202 | While the maintenance runs on its own threads, the plan that finds a table's statistics outgrown gathers them on its own thread |
@@ -43033,6 +43036,64 @@ as a range's own table would be given a span tag and its rows a range,
 and a change of its bounds must stand apart from the transactions it
 orders. `src/log/record/ranged.rs`, `src/db/rollback/branch/ranged.rs`,
 `src/db/image.rs`.
+
+#### D4240. A range made new joins its chain as its source's peer, named in the source's logged bounds before the catalog is sent, under the source's bounds lock
+
+A range made new takes its source's catalog (D3791), but a definition
+committed over the chain after that reached only the ranges linked by
+their neighbours, and the new range is linked so only at the cutover.
+A table made or altered while the rows were copied was then missing or
+older on the new range, and a hand-off cut short left it so. Now the
+source closes its bounds lock a moment, which waits for every branch
+and transaction on it to end, so no definition is open there. With it
+closed the source logs its bounds naming the new range its peer, and
+only then sends its catalog. A definition that ended before is in the
+catalog sent, and one begun after reaches the new range as the source's
+peer (D4242). The source keeps naming its peer after a hand-off cut
+short or undone, so the new range keeps up until the hand-off is run
+again, and forgets it once the keys are handed. The catalog is copied
+and then followed by each change, as the rows are copied and then
+followed by the log (Das, Nishimura, Agrawal and El Abbadi, "Albatross:
+Lightweight Elasticity in Shared Storage Databases for the Cloud using
+Live Data Migration", VLDB 2011). Refusing definitions for the whole of
+a hand-off was ruled out, as a copy may run long.
+`src/db/rollback/branch/handing/joined.rs`,
+`src/db/rollback/branch/handing.rs`.
+
+#### D4241. Ranges compare catalogs by a fingerprint of what every range holds alike, a hand-off commits only to a range holding its source's, and a range takes again a catalog it holds as done
+
+A range's fingerprint is the XXH3 hash of its catalog's image (D3791)
+with the parts that are each range's own left out, its sequence
+generators' counters, the database settings its node was given and the
+statements it logged. So two ranges have the same fingerprint when
+their definitions, privileges, users and roles are the same. The
+hand-off asks the target's (`HAND` 9) at the cutover, both bounds locks
+closed, and undoes itself with SQLSTATE 40001 if it differs from the
+source's, so keys never move to a range whose tables are not theirs. A
+range made incoming by a hand-off cut short is checked as the hand-off
+is run again, and refused with SQLCODE -900 if it holds another, so its
+keys go to a range made new. A range told to take a catalog whose
+fingerprint is its own already, as after a crash between taking it and
+being named incoming, takes nothing and is done. Comparing whole images
+was ruled out, as they differ by what each range holds of its own, and
+sending one costs as much as the catalog.
+`src/db/snapshot/fingerprint.rs`,
+`src/db/rollback/branch/handing/joined.rs`,
+`src/db/rollback/branch/ranged.rs`.
+
+#### D4242. A definition reaches each range's peer as well as its neighbours, and a range named a peer that has taken no catalog runs none
+
+DEFINED answers with the range's peer after its neighbours, 0 for none,
+and the node running a definition walks peers as it walks neighbours,
+starting from its own range's peer. So the definition reaches a range
+made new while keys move to it, and the range a range made new moves
+them from. A range never given bounds that holds no table and is asked
+a definition is one a hand-off named its peer and has not yet sent a
+catalog, as after a crash between the two. It answers DEFINED and runs
+nothing, as the catalog it is sent when the hand-off is run again holds
+the definition. A range never given bounds that holds a table runs it.
+`src/span/wire/define.rs`, `src/db/rollback/branch/defining.rs`,
+`src/db/rollback/branch/served/defined.rs`.
 
 #### D3880. STATUS is asked of any range, whatever ranges the asker's certificate binds, and by a log node too, so any node of a CLOSED cluster sends a client on to a range's writer
 

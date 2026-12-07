@@ -99,7 +99,7 @@ fn a_definition_and_its_answer_read_back_as_written() {
     let all = [
         Message::Define(Define { sql: "CREATE TABLE T (K INTEGER)".into(), schema: "APP".into(), tags, alone: false }),
         Message::Define(Define { sql: String::new(), schema: String::new(), tags: Vec::new(), alone: true }),
-        Message::Defined(0, 3),
+        Message::Defined(0, 3, 4),
     ];
     for message in &all {
         let (bytes, back) = again(message);
@@ -153,6 +153,7 @@ fn every_message_of_a_hand_off_reads_back_as_written() {
         Hand::Open,
         Hand::Neighbour(1, 4),
         Hand::Give(3, Interval::every()),
+        Hand::Catalog,
     ];
     for hand in all {
         let (bytes, back) = again(&Message::Hand(hand.clone()));

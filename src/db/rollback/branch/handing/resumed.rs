@@ -63,7 +63,8 @@ impl Database {
 }
 
 /// The bounds of `own`'s range before it began to hand `keys` off: its
-/// keys and the keys handed as one, served.
+/// keys and the keys handed as one, served, still naming its peer, so a
+/// definition still reaches a range made new for them (RULES.md D4242).
 fn before(own: &Bounds, keys: &Interval) -> Result<Bounds> {
     let whole = if own.state == RangeState::Merging {
         keys.clone()
@@ -74,7 +75,7 @@ fn before(own: &Bounds, keys: &Interval) -> Result<Bounds> {
     } else {
         return Err(refused("the keys a range hands off lie next to those it keeps"));
     };
-    Ok(Bounds::serving(own.range, whole, (own.below, own.above)))
+    Ok(Bounds { peer: own.peer, ..Bounds::serving(own.range, whole, (own.below, own.above)) })
 }
 
 /// The bounds of `own`'s range once its peer took `keys`, which it
