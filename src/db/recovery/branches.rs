@@ -137,7 +137,11 @@ impl Database {
                     st.storage_of(table)?.read_by_condition(tx.id, &whole)?;
                 }
             }
-            // Its definitions are made again as it commits, as logged.
+            // Its definitions are logged again in its new transaction, and
+            // made again as it commits.
+            for change in &branch.defined {
+                tx.log_change(change.clone()).and_then(|()| tx.wrote_definitions())?;
+            }
             let staged = (!branch.defined.is_empty()).then(|| Staged::logged(&st, branch.defined));
             st.prepare_again((&tx, staged), (&branch.name, branch.time))?;
             st.tx.branches.unserve(&branch.name);
