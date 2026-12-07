@@ -49097,7 +49097,7 @@ So the client runs the file back with `-f` or `\i`. `inserts` writes
 WITH DATA. `csv` and `text` write WITH DATA FILES, each table's rows to
 a file beside the script, named after it, a number and the table, as
 `\export` writes them with a header, and `\import` of each in the
-script. `schema` names the schemas written.
+script, after a COMMIT, as an import begins with no transaction open. `schema` names the schemas written.
 
 A text file has no quotes, so `text` writes it escaped, as `\export`
 does with `escape`, and its `\import` reads it so. A backslash is

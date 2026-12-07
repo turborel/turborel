@@ -229,7 +229,9 @@ fn written<S: Statements + ?Sized>(connection: &mut S, how: &Dump, rows: &[Row],
             Export { query: text(row, STATEMENT), file: path.clone(), form, header: true, delimiter, null: null.to_owned(), escape };
         export::export(connection, &export)?;
         let table = format!("{}.{}", quoted(&schema), quoted(&name));
-        writeln!(out, "\\import {table} {} {option}", path_word(&path)).map_err(cannot)?;
+        // An import begins with no transaction open, as it commits its
+        // batches, so the one a statement before it opened ends first.
+        writeln!(out, "COMMIT;\n\\import {table} {} {option}", path_word(&path)).map_err(cannot)?;
     }
     Ok(())
 }
