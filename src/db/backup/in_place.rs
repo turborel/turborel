@@ -252,11 +252,11 @@ impl Database {
             // that keeps the record.
             record_member_file(&**fs, dir, MEMBER)?;
             self.checkpoint()?;
-            self.close()
+            self.close_made()
         })();
         if finished.is_err() {
             // The failure is what is told; the restore stays decided.
-            let _ = self.close();
+            let _ = self.close_made();
         }
         finished?;
         Ok((kept.end(), kept.read_from(Lsn(0)).collect::<Result<KeptRecords>>()?, intent))

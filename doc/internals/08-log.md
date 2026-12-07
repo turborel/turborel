@@ -606,6 +606,18 @@ of it (D1597). Only a restore or a copy begins a timeline, so SET
 DATABASE refuses ARCHIVE.TIMELINE. A refusal is kept up a round each,
 told once as an event, and shown in ARCHIVE_STATUS (D1615).
 
+A clean stop archives every durable record the archive lacks before the
+database reports closed, by the forced round `archive_now` takes, after
+the closing checkpoint, so the records short of a segment go as one of
+their own (D4150). The next round, as the database runs again, lists
+the archive and begins past that segment's last record, so a restore
+reads each record once. A target out of reach is tried again for no
+longer than ARCHIVE.TIMEOUT_MS, and SERVER.SHUTDOWN_TIMEOUT_MS where a
+server sets it, and the stop then tells the archive behind at its last
+record (D4151). A replica group's primary archives so as its node
+stops, before it is deposed, as a deposed database archives nothing
+(D4152).
+
 ## 8.12 Replicas
 
 Replication moves the log, the catalog and the durable files as bytes

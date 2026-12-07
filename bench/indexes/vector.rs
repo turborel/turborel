@@ -2,9 +2,12 @@
 //! apart from SQL. Each is built of the same clustered vectors one insert
 //! at a time, as CREATE INDEX fills one while writers go on, then searched
 //! approximately with a sweep of each method's knob. These are DiskANN's
-//! search list L and beam width W, HNSW's efSearch and IVF's NPROBE. Each
+//! search list L and beam width W, HNSW's efSearch and IVF's NPROBE, the
+//! last also at the index's own default (RULES.md D3930). Each
 //! sweep point reports its queries a second and, as a note, its recall@10
-//! against the exact ten nearest by COSINE. Set TURBOREL_VECTOR_ROWS for
+//! against the exact ten nearest by COSINE. IVF is searched within a
+//! radius too, one holding about `RANGE_ROWS` rows of a query, at its
+//! default, noting the share of the rows within it found. Set TURBOREL_VECTOR_ROWS for
 //! scale (default 20000) and TURBOREL_VECTOR_METHOD to one method. The
 //! build's time includes the maintenance due as it goes.
 
@@ -32,6 +35,9 @@ const DISKANN_LISTS: [u32; 5] = [10, 20, 40, 80, 160];
 const DISKANN_WIDTHS: [u32; 2] = [1, 4];
 const HNSW_EF: [u32; 5] = [10, 20, 40, 80, 160];
 const IVF_PROBES: [u32; 5] = [1, 2, 4, 8, 16];
+/// The rows the radius of IVF's search within one holds about a query, the
+/// median over the queries of their distances to that many rows.
+const RANGE_ROWS: usize = 100;
 
 /// The build and the sweep of each method, or of TURBOREL_VECTOR_METHOD's
 /// alone.
@@ -57,7 +63,11 @@ pub fn workloads(bench: &Bench) {
                 .flat_map(|l| DISKANN_WIDTHS.iter().map(move |w| (format!("L={l} W={w}"), asked(Some(*l), Some(*w), None))))
                 .collect(),
             "hnsw" => HNSW_EF.iter().map(|ef| (format!("ef={ef}"), asked(Some(*ef), None, None))).collect(),
-            _ => IVF_PROBES.iter().map(|p| (format!("probes={p}"), asked(None, None, Some(*p)))).collect(),
+            _ => IVF_PROBES
+                .iter()
+                .map(|p| (format!("probes={p}"), asked(None, None, Some(*p))))
+                .chain([("probes=default".to_owned(), asked(None, None, None))])
+                .collect(),
         };
         for (label, approximation) in sweep {
             let recall = search(&index, &queries, approximation, Some(&exact));
@@ -67,6 +77,70 @@ pub fn workloads(bench: &Bench) {
             });
             harness::note(&format!("{name} {label}: recall@{K} {recall:.3}"));
         }
+        if name == "ivf" {
+            ranged(bench, &index, (&data, &queries));
+        }
+    }
+}
+
+/// IVF's search within a radius holding about `RANGE_ROWS` rows of a
+/// query, at its default, and as a note the share of the rows within it found.
+fn ranged(bench: &Bench, index: &Arc<dyn Index>, (data, queries): (&[Vec<f32>], &[Vec<f32>])) {
+    let mut reach: Vec<f32> = queries
+        .iter()
+        .map(|q| {
+            let mut d: Vec<f32> = data.iter().map(|v| cosine_distance(v, q)).collect();
+            d.sort_by(f32::total_cmp);
+            d[RANGE_ROWS.min(d.len()) - 1]
+        })
+        .collect();
+    reach.sort_by(f32::total_cmp);
+    let radius = reach[reach.len() / 2];
+    let within: Vec<HashSet<u64>> = queries
+        .iter()
+        .map(|q| data.iter().enumerate().filter(|(_, v)| cosine_distance(v, q) <= radius).map(|(row, _)| row as u64).collect())
+        .collect();
+    let approximation = Approximation { radius: Some(f64::from(radius)), ..asked(None, None, None) };
+    let (found, all) = search_within(index, queries, approximation, Some(&within));
+    bench.measure(Case::new(format!("ivf range default, {}x{DIMS}", data.len()), "queries"), || {
+        black_box(search_within(index, queries, approximation, None));
+        QUERIES as u64
+    });
+    harness::note(&format!("ivf range default: found {:.3} of the rows within", found as f64 / all.max(1) as f64));
+}
+
+/// The rows of `within` found and their count over every query, if
+/// `within` is given; else none.
+fn search_within(
+    index: &Arc<dyn Index>,
+    queries: &[Vec<f32>],
+    approximation: Approximation,
+    within: Option<&[HashSet<u64>]>,
+) -> (usize, usize) {
+    let budget = Arc::new(MemoryBudget::new(1 << 30));
+    let (mut found, mut all) = (0_usize, 0_usize);
+    for (n, q) in queries.iter().enumerate() {
+        let entries = Arc::clone(index).approximate(&query_of(q, approximation), &budget, None).unwrap().unwrap();
+        let rows: Vec<u64> = entries.map(|e| e.unwrap().2).collect();
+        if let Some(within) = within {
+            found += rows.iter().filter(|r| within[n].contains(r)).count();
+            all += within[n].len();
+        }
+    }
+    (found, all)
+}
+
+/// The search of `q` by COSINE as `approximation` asks.
+fn query_of(q: &[f32], approximation: Approximation) -> NearestQuery {
+    NearestQuery {
+        function: turborel::functions::ScalarRef(cosine()),
+        column: 0,
+        argument: 0,
+        value: vector_value(q),
+        descending: false,
+        statistics: None,
+        metric: Some("COSINE".to_owned()),
+        approximate: Some(approximation),
     }
 }
 
@@ -102,17 +176,7 @@ fn search(index: &Arc<dyn Index>, queries: &[Vec<f32>], approximation: Approxima
     let budget = Arc::new(MemoryBudget::new(1 << 30));
     let mut found = 0_usize;
     for (n, q) in queries.iter().enumerate() {
-        let query = NearestQuery {
-            function: turborel::functions::ScalarRef(cosine()),
-            column: 0,
-            argument: 0,
-            value: vector_value(q),
-            descending: false,
-            statistics: None,
-            metric: Some("COSINE".to_owned()),
-            approximate: Some(approximation),
-        };
-        let entries = Arc::clone(index).approximate(&query, &budget, None).unwrap().unwrap();
+        let entries = Arc::clone(index).approximate(&query_of(q, approximation), &budget, None).unwrap().unwrap();
         let rows: Vec<u64> = entries.take(K).map(|e| e.unwrap().2).collect();
         if let Some(exact) = exact {
             found += rows.iter().filter(|r| exact[n].contains(r)).count();

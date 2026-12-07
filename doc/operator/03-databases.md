@@ -648,10 +648,9 @@ The node's operator sets it with no session at all, in the configuration
 file, which SIGHUP reads again, as it reads the hold. A file that names
 STORAGE.MAX_BYTES sets it, and one that no longer names it puts it back
 to 0, as a restart would. A value `--set` gave stays. SERVER.TLS_CLIENT_CA
-is taken again on SIGHUP too, if the file names it. It is the
-database's, logged and kept, so a file that does not name it leaves it
-as SQL set it, and on a group it is set on the primary and reaches every
-member.
+is taken again on SIGHUP too. It is the node's, as the hold is, so a file
+that no longer names it puts it back to empty, and on a group each
+member's file gives its own.
 
 ```toml
 [STORAGE]

@@ -129,6 +129,24 @@ pub enum Event {
     Opened(Opened),
     /// A database kept in a directory was closed cleanly.
     Closed,
+    /// \[EXTENSION\] A database stopping cleanly with ARCHIVE.MODE ON
+    /// archived every durable record not yet archived (RULES.md D4150). It
+    /// tells the position of the last record archived, none if the log
+    /// holds none yet.
+    ArchivedAtStop {
+        /// The last record's position archived.
+        through: Option<u64>,
+    },
+    /// \[EXTENSION\] A database stopping cleanly with ARCHIVE.MODE ON could
+    /// not archive every durable record within its bound, and stopped
+    /// with the archive behind (RULES.md D4151). It tells the position of
+    /// the last record archived, none if none is known, and why.
+    ArchiveBehind {
+        /// The last record's position archived.
+        through: Option<u64>,
+        /// Why the rest were not.
+        error: SqlError,
+    },
     /// A checkpoint was taken. It tells the number taken since the database
     /// opened, and what it took (RULES.md D810).
     CheckpointTaken {
@@ -439,6 +457,7 @@ impl Event {
             | Event::Fenced
             | Event::JournalDiscarded(_)
             | Event::StopHurried { .. }
+            | Event::ArchiveBehind { .. }
             | Event::TlsFailed { .. }
             | Event::TlsReloadFailed { .. }
             | Event::LoginFailed { .. }
@@ -457,6 +476,7 @@ impl Event {
             },
             Event::Opened(Opened::Created | Opened::Reopened)
             | Event::Closed
+            | Event::ArchivedAtStop { .. }
             | Event::CheckpointTaken { .. }
             | Event::FormatsSettled { .. }
             | Event::IndexBuilt { .. }
