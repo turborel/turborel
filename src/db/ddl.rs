@@ -79,6 +79,12 @@ impl Staged {
         self.changes.len()
     }
 
+    /// Whether one of its changes alters `table`, whose rows it may then
+    /// carry into new storage or new columns.
+    pub(super) fn alters(&self, table: &QualifiedName) -> bool {
+        self.changes.iter().any(|c| matches!(c, Change::AlterTable { table: t, .. } if t == table))
+    }
+
     /// \[EXTENSION\] The definitions `changes` make on `published`, as
     /// logged, a branch's that a log read left prepared, kept again
     /// (`db/recovery/branches.rs`, RULES.md D3780). What they make is made
