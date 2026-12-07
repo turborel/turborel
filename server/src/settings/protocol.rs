@@ -1,6 +1,6 @@
 //! \[DESIGN\] The native protocol's settings (RULES.md D194, D196). One is
 //! the shortest frame sent compressed, read as each connection is granted
-//! compression. The other is the log position a session waits for before
+//! compression, the node's (D4103). The other is the log position a session waits for before
 //! each statement, a session's own to set.
 
 use turborel::db::Session;
@@ -9,7 +9,7 @@ use turborel::value::Value;
 use turborel_protocol::MAX_BODY;
 use turborel_protocol::compress::DEFAULT_THRESHOLD;
 
-use super::{connected, whole};
+use super::{connected, own, whole};
 
 /// \[DESIGN\] The bytes of the shortest frame sent compressed to a client
 /// granted compression, or 0 if compression is not granted (RULES.md
@@ -34,12 +34,12 @@ pub(super) fn definitions() -> [Definition; 2] {
         seen_by: SeenBy::Everyone,
     };
     [
-        connected(
+        own(connected(
             COMPRESSION_MIN_BYTES,
             (0, i128::from(MAX_BODY)),
             DEFAULT_THRESHOLD,
             "The bytes of the shortest frame sent compressed to a client that asked for compression, read as it connects. Zero means no compression.",
-        ),
+        )),
         read_after,
     ]
 }

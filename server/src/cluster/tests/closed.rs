@@ -23,7 +23,7 @@ use turborel_replication::service::{Answer, Refusal, Request};
 use turborel_replication::{Lsn, ReplicaId};
 use turborel_test_support::Scratch;
 use turborel_test_support::database::rows;
-use turborel_test_support::server::{Running, start_at};
+use turborel_test_support::server::{Running, start};
 use turborel_test_support::tls::{Pki, pki};
 
 use super::super::client::LogClient;
@@ -40,6 +40,7 @@ use super::roled::{answer, presenting};
 use super::seeded::source;
 use super::{eventually, listening_at, node_ports};
 use crate::replication::client_tls;
+use crate::settings::PORT;
 use crate::settings::cluster::{CLOSED, LOG_NODES, RANGES, ROLE};
 
 /// The tick of the nodes.
@@ -147,7 +148,7 @@ fn closed_node(
 /// A server of `db` listening at 127.0.0.1:`port`, and that address.
 fn served(db: &Database, port: u16) -> (Running, String) {
     let address = listening_at(&format!("127.0.0.1:{port}"));
-    let running = start_at(db, port);
+    let running = start(db, &[(PORT, i128::from(port))]);
     assert_eq!(running.address.port(), port, "the server listens where its claim tells clients");
     (running, address)
 }
@@ -175,11 +176,13 @@ fn sent_on(address: &str, n: i64) {
     served.query("COMMIT").unwrap();
 }
 
-/// Verifies: [EXTENSION] RULES.md D3610, D3743, D4100. Three log nodes and
-/// a page node CLOSED, a compute node A writing range 1, a standby
-/// follower S of range 1 whose certificate names the roles follower and
-/// compute, and a compute node C3 of range 3, each serving clients at the
-/// address its claim would tell. A client naming range 1 told C3 is sent
+/// Verifies: [EXTENSION] RULES.md D3610, D3743, D4100, D4103. Three log
+/// nodes and a page node CLOSED, a compute node A writing range 1, a
+/// standby follower S of range 1 whose certificate names the roles
+/// follower and compute, and a compute node C3 of range 3, each serving
+/// clients at the address its claim would tell, its SERVER.PORT set on
+/// it. A's port never reaches S by the range's log, so S listens at its
+/// own. A client naming range 1 told C3 is sent
 /// on to A and served there, and so is one told S, which S refuses with
 /// SQLSTATE 08T03 naming A. A is lost: its node and its server stop. S
 /// takes the range, and from then on serves a client naming range 1
@@ -190,6 +193,9 @@ fn sent_on(address: &str, n: i64) {
 /// the role its settings started it in, so a standby that took its range
 /// still answered as a follower does, sending a client naming the range
 /// to the range's writer, itself, until the client's sends were spent.
+/// Regression test (R-TEST-7). SERVER.PORT was the database's, so A's was
+/// logged and replayed on S, whose server then could not listen, its port
+/// taken by A.
 #[test]
 fn a_standby_that_took_its_range_serves_a_client_naming_it() {
     let scratch = Scratch::new("closed_standby");

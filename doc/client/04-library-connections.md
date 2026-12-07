@@ -217,7 +217,9 @@ refused the user.
 A server whose database is being opened again in place, as a replica's
 node starts, is deposed or takes over, as its group's members are
 changed, grown or shrunk, or as a database served alone is made a group,
-refuses a login with SQLSTATE 08T02 until it is open. A round of the
+refuses a login with SQLSTATE 08T02 until it is open. A replica's server
+whose database was made anew, or whose log was lost, refuses one so
+until its group's state is installed. A round of the
 hosts that kept none, one of them
 refusing so, is made again after a wait, while the wait ends within the
 connect timeout from the first round. Each wait is twice the one before,

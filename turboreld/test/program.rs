@@ -52,12 +52,13 @@ pub(crate) fn running(config: Config) -> Running {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D36, D42. The program serves the
-/// database kept in its directory where its settings say, set from the
+/// Verifies: [DESIGN] RULES.md D25, D36, D42, D4103. The program serves
+/// the database kept in its directory where its settings say, set from the
 /// command line. It listens over TCP at the port the system chose, and over
 /// a Unix socket too, on Windows a named pipe. Told to stop, it closes the
-/// database cleanly. Run again with no setting given, it listens where the
-/// settings kept say. It serves what was committed, its files as the
+/// database cleanly. Run again with only where it listens given, as that is
+/// the node's and kept nowhere, it trusts this machine's clients as the
+/// setting kept says. It serves what was committed, its files as the
 /// settings fixed at its creation say. They go through LZ4 and
 /// AES-256-GCM, which it registers, the key from `--keys`, as T's rows do.
 /// Without the key it is refused. A fixed setting given again otherwise is
@@ -80,6 +81,11 @@ fn the_program_serves_a_kept_database_until_told_to_stop() {
     line.extend(["--log".into(), log.display().to_string()]);
     if cfg!(any(unix, windows)) {
         line.extend(["--set".into(), format!("SERVER.SOCKET={}", scratch.socket("s").display())]);
+    }
+    // Where it listens, the node's, given at each start.
+    let mut listen = vec!["--set".to_owned(), "SERVER.PORT=0".to_owned()];
+    if cfg!(any(unix, windows)) {
+        listen.extend(["--set".into(), format!("SERVER.SOCKET={}", scratch.socket("s").display())]);
     }
     let (at, stop, thread) = running(config(&line));
     assert_eq!(at.len(), if cfg!(any(unix, windows)) { 2 } else { 1 }, "{at:?}");
@@ -107,11 +113,15 @@ fn the_program_serves_a_kept_database_until_told_to_stop() {
     // As the Operator's Guide shows it, of a database made with 16384.
     let fixed = "SQLCODE -910 (SQLSTATE TB910): the database was created with STORAGE.PAGE_BYTES = 16384, fixed then: it cannot be 4096";
     assert_eq!(refused, format!("cannot open {dir}: {fixed}"));
-    let same = config(&["--dir".into(), dir.clone(), "--keys".into(), keys.clone(), "--set".into(), "STORAGE.PAGE_BYTES=16384".into()]);
+    let mut same = vec!["--dir".into(), dir.clone(), "--keys".into(), keys.clone(), "--set".into(), "STORAGE.PAGE_BYTES=16384".into()];
+    same.extend(listen.iter().cloned());
+    let same = config(&same);
     let (_, stop, thread) = running(same);
     drop(stop);
     thread.join().unwrap().unwrap();
-    let (at, stop, thread) = running(config(&["--dir".into(), dir, "--keys".into(), keys]));
+    let mut again = vec!["--dir".into(), dir, "--keys".into(), keys];
+    again.extend(listen);
+    let (at, stop, thread) = running(config(&again));
     assert_eq!(at.len(), if cfg!(any(unix, windows)) { 2 } else { 1 }, "kept: {at:?}");
     let mut c = connection::connect(at[0].parse::<SocketAddr>().unwrap(), "X", &mut Trust).unwrap();
     assert_eq!(rows(&c.query("SELECT K FROM T").unwrap()), ["7"]);

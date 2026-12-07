@@ -19,13 +19,10 @@
 //! `KEPT_AGAIN`, so no other branch kept again is refused for it, as the
 //! branches were ordered against each other as they first prepared.
 //!
-//! A branch that changed definitions has them logged again by the new
-//! transaction, before its prepare record, and holds again the tables and
-//! views they make, alter or drop, as it held them first (RULES.md D4233). Its commit
-//! then publishes them with a commit record its records go with, so a
-//! recovery after replays them, and a recovery before it commits keeps
-//! the branch again with them. A transaction that only changed
-//! definitions commits so too, as one that wrote rows does.
+//! It holds again, exclusively, each table and view the branch's
+//! definitions make, alter or drop, as the branch held them first, so no
+//! other transaction makes or changes one of those names while it waits
+//! (RULES.md D4233).
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -65,7 +62,8 @@ impl Redo {
 }
 
 /// The tables and views `change`, a definition a branch logged, makes,
-/// alters or drops, which no other transaction may change while the branch waits.
+/// alters or drops, which no other transaction may change while the branch
+/// waits.
 fn defined_names(change: &Change) -> Vec<QualifiedName> {
     let mut names = crate::db::ddl::renewed_by(change);
     if let Change::Drop { object: DropTarget::Table(name) | DropTarget::View(name), .. } = change {
@@ -133,14 +131,25 @@ impl Database {
                 log.append(&Record { tx: branch.tx, change: Change::Abort { at: 0 } }.encode())?;
             }
             let tx = Arc::new(st.begin());
+            // Its definitions first, logged again in its new transaction
+            // and made anew, so its rows are made again in what they made,
+            // as an ALTER TABLE's copy is (RULES.md D3780).
+            for change in &branch.defined {
+                tx.log_change(change.clone()).and_then(|()| tx.wrote_definitions())?;
+            }
+            for name in branch.defined.iter().flat_map(defined_names) {
+                st.acquire_name(&tx, &name, LockMode::Exclusive)?;
+            }
+            let staged = if branch.defined.is_empty() { None } else { Some(Staged::logged(&st, branch.defined)?) };
+            let seen = staged.as_ref().map_or(&st, Staged::state);
             let mut ids = HashMap::new();
             for redo in &branch.changes {
                 match redo {
                     Redo::Insert(table, id, row) => {
-                        ids.insert(*id, st.insert_row(&tx, table, row)?);
+                        ids.insert(*id, seen.insert_row(&tx, table, row)?);
                     }
-                    Redo::Update(table, id, row) => st.update_row(&tx, table, *ids.get(id).unwrap_or(id), row)?,
-                    Redo::Delete(table, id) => st.delete_row(&tx, table, *ids.get(id).unwrap_or(id))?,
+                    Redo::Update(table, id, row) => seen.update_row(&tx, table, *ids.get(id).unwrap_or(id), row)?,
+                    Redo::Delete(table, id) => seen.delete_row(&tx, table, *ids.get(id).unwrap_or(id))?,
                 }
             }
             let whole = Condition { columns: Vec::new(), probe: Probe::All };
@@ -152,16 +161,6 @@ impl Database {
                     st.storage_of(table)?.read_by_condition(tx.id, &whole)?;
                 }
             }
-            // Its definitions are made again as it commits, as logged, and
-            // logged again by the new transaction (RULES.md D4233).
-            for change in &branch.defined {
-                for name in defined_names(change) {
-                    st.acquire_name(&tx, &name, LockMode::Exclusive)?;
-                }
-                tx.log_change(change.clone())?;
-                tx.wrote_definitions()?;
-            }
-            let staged = (!branch.defined.is_empty()).then(|| Staged::logged(&st, branch.defined));
             st.prepare_again((&tx, staged), (&branch.name, branch.time))?;
             st.tx.branches.unserve(&branch.name);
         }

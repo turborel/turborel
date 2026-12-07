@@ -259,7 +259,11 @@ fn range_searches_by_codes_give_the_rows_decoding_gave_d2790() {
     for Indexes { name, hnsw, hnsw_decoded, ivf, ivf_decoded, .. } in sets {
         let flat = flat.as_slice();
         assert_eq!(ranged(flat, &|q, r, s| hnsw.range(q, r, s)), ranged(flat, &|q, r, s| hnsw_decoded.range(q, r, s)), "hnsw {name}");
-        assert_eq!(ranged(flat, &|q, r, s| ivf.range(q, r, s)), ranged(flat, &|q, r, s| ivf_decoded.range(q, r, s)), "ivf {name}");
+        assert_eq!(
+            ranged(flat, &|q, r, s| ivf.range(q, (r, ivf::Reach::All), s)),
+            ranged(flat, &|q, r, s| ivf_decoded.range(q, (r, ivf::Reach::All), s)),
+            "ivf {name}"
+        );
     }
 }
 

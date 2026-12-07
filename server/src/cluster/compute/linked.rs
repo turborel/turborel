@@ -9,6 +9,7 @@
 //! takes parts at, or listening at CLUSTER.LISTEN anew if it has none.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use tokio::runtime::Handle;
 use turborel::db::Database;
@@ -22,6 +23,9 @@ use crate::replication::{Hub, Serve, Spanning, TcpTransport, client_tls};
 pub struct Links {
     hub: Arc<Hub>,
     spanning: Arc<Spanning>,
+    /// Whether the hub is its own, which it stops, and not its node's,
+    /// which takes the links of the node's other ranges too.
+    owned: bool,
 }
 
 /// What a compute node's hub serves of the log service: nothing, as it
@@ -51,9 +55,22 @@ impl Links {
         if config.link.is_empty() {
             return Ok(None);
         }
-        let hub = Arc::new(Hub::new(db, (config.link.clone(), config.tick), Arc::new(NoGroups))?);
+        let hub = Links::hub(db, (&config.link, config.tick), runtime)?;
+        let links = Links::on_hub(db, config, Arc::clone(&hub), runtime).inspect_err(|_| hub.stop())?;
+        Ok(Some(Links { owned: true, ..links }))
+    }
+
+    /// \[EXTENSION\] A hub of `db`'s that takes range links at `link`,
+    /// its tick `tick`, listening on `runtime`, as a node of several ranges
+    /// takes the links of each at one hub (RULES.md D4127).
+    ///
+    /// # Errors
+    ///
+    /// As `listen`'s.
+    pub fn hub(db: &Database, (link, tick): (&str, Duration), runtime: &Handle) -> Result<Arc<Hub>> {
+        let hub = Arc::new(Hub::new(db, (link.to_owned(), tick), Arc::new(NoGroups))?);
         hub.serve(runtime, db)?;
-        Links::on_hub(db, config, hub, runtime).map(Some)
+        Ok(hub)
     }
 
     /// \[EXTENSION\] The range links of the compute node `config` makes of
@@ -70,12 +87,17 @@ impl Links {
         hub.take_spans(Arc::clone(&spanning));
         let ranger: Arc<dyn turborel::span::Ranger> = Arc::<Spanning>::clone(&spanning);
         db.set_ranger(Some(ranger))?;
-        Ok(Links { hub, spanning })
+        Ok(Links { hub, spanning, owned: false })
     }
 
-    /// \[EXTENSION\] Stops listening, every link ended.
+    /// \[EXTENSION\] Stops taking its range's links, its own hub
+    /// stopped, every link ended.
     pub fn stop(&self) {
-        self.hub.stop();
+        if self.owned {
+            self.hub.stop();
+        } else {
+            self.hub.let_spans(self.spanning.range());
+        }
         self.spanning.stop();
     }
 }
