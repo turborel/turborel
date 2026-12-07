@@ -74,6 +74,16 @@ pub(super) struct Unstamped {
 }
 
 impl RowTable {
+    /// \[EXTENSION\] Moves `tx`, a branch prepared that commits at `at`
+    /// having read alone here, from its prepared place among the validated
+    /// to `at` (RULES.md D4296). A commit that wrote nothing is not
+    /// validated again, so its place would else stay prepared, and refuse
+    /// every later writer of what it read for as long as the table is open.
+    fn read_prepared(&self, tx: TxId, at: Timestamp) {
+        lock_builtin(&self.versions.validated).commit_prepared(tx, at);
+        self.versions.validated_due.fetch_min(at, Ordering::SeqCst);
+    }
+
     /// Commits `tx` at `at` here. Its status is stored, and what its
     /// versions superseded is made garbage for when `at` is past the
     /// horizon, filed once while it is within the bytes held (RULES.md
@@ -81,10 +91,13 @@ impl RowTable {
     pub(in crate::engine::rows) fn commit_open(&self, tx: TxId, at: Timestamp) {
         let removed = self.versions.open.remove(tx);
         let Some(open) = removed else { return };
-        let (changes, adopted) = {
+        let (changes, adopted, prepared) = {
             let mut open = lock_builtin(&open);
-            (mem::take(&mut open.changes), mem::take(&mut open.adopted))
+            (mem::take(&mut open.changes), mem::take(&mut open.adopted), mem::replace(&mut open.prepared, false))
         };
+        if prepared {
+            self.read_prepared(tx, at);
+        }
         let count = u64::try_from(changes.len()).unwrap_or(u64::MAX);
         if count == 0 {
             // It changed nothing here, so it takes no list and no work areas

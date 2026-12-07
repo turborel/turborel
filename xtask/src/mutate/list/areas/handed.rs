@@ -3,8 +3,9 @@
 //! during the copy missed, the moved rows kept at the source, a range
 //! merged away whose neighbour still names it, BOUND taken over bounds
 //! held, a restore taken across a record of bounds, a branch over ranges
-//! prepared as the log is read on passed over, and a commit not yet
-//! durable as the rows are read passed over, each broken.
+//! prepared as the log is read on passed over, a commit not yet durable
+//! as the rows are read passed over, and an anchor that only read left
+//! prepared once it commits (D4296), each broken.
 
 use super::super::{Mutation, Package};
 
@@ -18,12 +19,16 @@ const TRANSFERS: &str = "replicated_state::branches::handed::transfers_go_on_whi
 const RUNS_OUT: &str = "span::gate::tests::a_close_that_runs_out_leaves_it_open";
 /// The server's test of keys handed between writers over links.
 const WRITERS: &str = "cluster::tests::handed::keys_are_handed_between_writers_while_transfers_run";
+/// The test of an anchor that read and wrote nothing, committed.
+const ANCHOR: &str = "replicated_state::branches::prepared::an_anchor_that_only_read_holds_nothing_once_it_commits";
+/// The test of rows a transaction over ranges wrote, handed to its anchor.
+const TO_ANCHOR: &str = "replicated_state::branches::handed::rows_a_transaction_over_ranges_wrote_are_handed_to_its_anchor";
 /// The unit test of bounds logged past a point.
 const LOGGED: &str = "db::backup::in_place::tests::bounds_logged_past_a_point_are_a_change";
 
 /// Each mechanism of a hand-off taken away, which its tests must then
 /// fail.
-pub const HANDED_KEYS: [Mutation; 8] = [
+pub const HANDED_KEYS: [Mutation; 9] = [
     Mutation {
         name: "handoff-lock-over-holders",
         package: Package::Core,
@@ -103,5 +108,15 @@ pub const HANDED_KEYS: [Mutation; 8] = [
         replacement: "    drop(latest);\n",
         integration: &[],
         unit: &[WRITERS],
+    },
+    Mutation {
+        name: "handoff-anchor-read-held",
+        package: Package::Core,
+        breaks: "an anchor that read and wrote nothing stays prepared once it commits, refusing every later writer of what it read, a hand-off's among them",
+        file: "src/engine/rows/mvcc/stamps.rs",
+        original: "        if prepared {\n            self.read_prepared(tx, at);\n        }\n",
+        replacement: "        let _ = prepared;\n",
+        integration: &[ANCHOR, TO_ANCHOR],
+        unit: &[],
     },
 ];

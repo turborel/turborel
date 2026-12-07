@@ -1698,6 +1698,7 @@ as the core of its verification approach (§8).
 | D4262 | The database settings given a node at start reach its default range, those read as it opens before it opens and the others once the node writes it |
 | D4265 | The maintenance job whose thread is stopped is due while a table is noted, as its thread would have looked again |
 | D4270 | A state transfer refused room again after its limit was raised is told at once, as the export it is served may have grown past the limit told |
+| D4296 | A branch prepared that commits having written nothing is moved from its prepared place among the validated to its commit, so it holds what it read no more |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -50935,6 +50936,37 @@ a database's timeout, finds it logged in the range and its trust of
 local clients set as the range opened, then a follower replaying it,
 and a standby logging its own once it takes the range
 (`turboreld/test/cluster/followed.rs`).
+
+#### D4296. A branch prepared that commits having written nothing is moved from its prepared place among the validated to its commit, so it holds what it read no more
+
+A branch prepared is validated as if it commits after every other and
+is kept in each table's validated at that place until it ends, so every
+writer of what it read and every reader of what it wrote meanwhile is
+refused (D3776). Its commit validates it again at its commit timestamp,
+which moves it to that place. A transaction that wrote nothing commits
+without validating, as it is ordered at its snapshot, so the anchor of a
+transaction over ranges that only read on its own range left its
+prepared place in the table for as long as the table stayed open. A
+branch that only read rolls back instead, which takes its place away. Every later writer of a row
+it read was then refused with SQLSTATE 40001, run again as often as it
+would. A hand-off whose target was such an anchor was refused at every
+cutover, as its branch writes the rows handed there, so a merge or a
+move of a boundary over rows a transaction coordinated at the target had
+written never ended.
+
+Now a table's commit of a transaction kept prepared that was not
+validated again moves it from its prepared place to the timestamp it
+commits at (`RowTable::read_prepared`, `engine/rows/mvcc/stamps.rs`), as
+its validation would have. A read alone commits at its snapshot, before
+any validation that could miss it, so it orders nothing after and is
+collected with the rest. Removing it was weighed and is the same here,
+but moving it keeps one path for every branch that ends committed. The
+integration tests commit an anchor that read a row and see the row's
+next writer commit (`branches/prepared.rs`), and merge into a range the
+range a transaction coordinated there wrote into, the merge committing
+at its first try (`branches/handed.rs`). The examples of `turborel
+range` have the ranges client write before it moves a boundary
+(`cli/test/manual/ranges.rs`).
 
 #### D4220. A call that reads the CPU clock leaves out what its reads cost, so CPU_MICROS estimates a call that reads none
 
