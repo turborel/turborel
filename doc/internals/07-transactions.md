@@ -446,12 +446,12 @@ decision as any prepared one does, and the coordinator, told it failed,
 decides a rollback. A coordinator whose own prepare failed so rolls back
 its anchor's branch as it tells the others to, since no commit record
 follows. No branch is then left holding its locks with no one to decide
-it. An anchor whose commit record could not be written rolled back and
+it. An anchor whose commit record cannot be written rolls back and
 keeps no decision, and its coordinator tells each branch to roll back
-(D4235). The commit says whether its record was appended, and one that
-was keeps its decision though its sync failed, since the record may
-stand. A prepared branch whose own commit record was refused never
-rolls back alone. It keeps its changes and locks, its database takes no
+(D4235). The commit says whether the log took its record, and one the
+log took keeps its decision though its sync failed, since the record
+may stand. A prepared branch whose own commit record the log refuses
+never rolls back alone. It keeps its changes and locks, its database takes no
 change until it is opened again, and recovery keeps the branch to ask
 the anchor (D4236).
 
