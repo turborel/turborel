@@ -58,6 +58,7 @@ mod open_time;
 mod outside_bounds;
 mod pinned_users;
 mod row_hints;
+mod span_fellows;
 mod spanning;
 mod storage_bounds;
 mod write_costs;
