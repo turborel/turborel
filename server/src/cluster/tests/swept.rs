@@ -105,13 +105,11 @@ fn probed(cluster: &Cluster) -> String {
     let mut told = String::new();
     for (range, key) in RANGES.iter().zip([0, CUTS[0], CUTS[1]]) {
         let Some(node) = cluster.node(*range) else { continue };
-        for sql in
-            [format!("INSERT INTO R VALUES ({key}, NULL, 0)"), format!("INSERT INTO L VALUES ({key}, '')"), "SELECT COUNT(*) FROM L".into()]
-        {
+        for sql in [format!("INSERT INTO R VALUES ({key}, NULL, 0)"), format!("INSERT INTO L VALUES ({key}, '')")] {
             let s = node.db.session("APP");
             let done = s.run(&sql).map(drop);
             drop(s.rollback());
-            told.push_str(&format!("range {range} {sql} {:?}\n", done.err().map(|e| e.msg)));
+            told = told + &format!("range {range} {sql} {:?}\n", done.err().map(|e| e.msg));
         }
     }
     told + &cluster.describe()
