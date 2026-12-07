@@ -363,22 +363,20 @@ impl State {
         let mut recorded = !(tx.wrote() || anchor);
         let ended = tx.set_global(global).and_then(|()| match &staged {
             _ if recorded => self.rollback(&tx),
-            Some(defined) => self.commit_recording(&tx, &mut |at| publish(defined, at), &mut recorded),
-            None => self.commit_recording(&tx, &mut |_| Ok(()), &mut recorded),
+            Some(defined) => self.commit_recording(&tx, &mut |at| publish(defined, at), (&mut recorded, !anchor)),
+            None => self.commit_recording(&tx, &mut |_| Ok(()), (&mut recorded, !anchor)),
         });
         // A commit refused before its record was written rolled back, so an
         // anchor keeps no decision of it, and its transaction is presumed
         // aborted (RULES.md D4235). One whose record was appended may stand
         // in the log, though its sync failed.
         self.tx.branches.ended(name, recorded.then_some(global));
-        // A branch prepared here promised to commit as its anchor decides,
-        // so one whose commit record was refused cannot end rolled back.
-        // The database takes no change until it is opened again, and its
-        // recovery keeps the branch again from its prepare record, to ask
-        // the anchor (RULES.md D4236, D3776).
+        // A branch prepared here whose commit record was refused stays
+        // prepared, the database taking no change until it is opened again
+        // and its recovery keeps the branch to ask the anchor (RULES.md
+        // D4236, D3776). It is held in doubt meanwhile.
         let ended = match ended {
             Err(e) if !recorded && !anchor => {
-                self.tx.stop_changes(&e);
                 Err(SqlError::new(
                     Code::InDoubt,
                     format!(

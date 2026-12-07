@@ -50368,10 +50368,14 @@ took the path of any commit, so a commit record its log refused to
 append, as one whose members are down does, rolled the branch back here
 while the other ranges committed. The simulated sweep (D4231) found it
 as a table its transaction made standing on every range but one. Now the
-branch's commit undoes its changes here as a commit in doubt does
-(D3401), and the database takes no change from then on, as after a sync
-that failed (D25). The branch answers in doubt, so its coordinator keeps
-the decision. A compute node's watch opens the database again, and its
+branch's commit leaves it as it was, its changes not undone and its
+locks held, so no reader on its range sees the transaction there in
+part. The database takes no change from then on, as after a sync that
+failed (D25), and holds the branch in doubt. The branch answers in
+doubt, so its coordinator keeps the decision. A first form of this rule
+undid the branch's changes as a commit in doubt does (D3401), and the
+sweep found an audit reading a bank total short by the amount that
+range had undone while the others committed. A compute node's watch opens the database again, and its
 recovery keeps the branch again from its prepare record (D3776), which
 asks the anchor and commits. An anchor's own commit refused is the
 transaction's decision to abort instead (D4235). The regression test
