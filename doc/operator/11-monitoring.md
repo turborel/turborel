@@ -28,6 +28,7 @@ Each view an operator reads is told in a chapter of its own.
 | REPLICAS | the members of the group, their roles and their lag | [Serving](09-replication.md#serving) |
 | OWNER_RECOVERY | where the latest owner recovery a member staged stands | [Where a recovery stands](09-replication.md#where-a-recovery-stands) |
 | CLUSTER_NODES, CLUSTER_RANGES, CLUSTER_LOG_GROUPS | on a node of a cluster, the nodes it knows, its ranges and, on a log node, each range's group | [What a node shows](14-cluster.md#what-a-node-shows) |
+| CLUSTER_TRANSACTIONS | on a compute node taking range links, the transactions over ranges in flight on its range or recently decided there | [Transactions over ranges shown](14-cluster.md#transactions-over-ranges-shown) |
 | BACKUPS, ARCHIVED_SEGMENTS, RESTORE_POINTS | the backup history | [The backup history](10-backups.md#the-backup-history) |
 | ARCHIVE_STATUS | where archiving of the log stands, and a timeline another database holds | [Backups and Recovery](10-backups.md) |
 | RETAINED_HISTORY | the bytes kept so a restore or a copy can reach back | [History kept](#history-kept) |
@@ -63,7 +64,8 @@ tables on which they hold a privilege, and those tables' indexes.
 
 A holder of MONITOR also sees the rows of SERVER, FILES, JOBS,
 MEMORY_RESERVATIONS, REPLICAS, OWNER_RECOVERY and a cluster node's
-CLUSTER_NODES, CLUSTER_RANGES and CLUSTER_LOG_GROUPS, which other users
+CLUSTER_NODES, CLUSTER_RANGES, CLUSTER_LOG_GROUPS, CLUSTER_TRANSACTIONS
+and RANGES.TXNS, which other users
 see empty, and every user in USERS, where another user sees itself. A
 holder of OPERATOR sees the rows of REPLICAS and the cluster's views.
 OWNER_RECOVERY tells whether a recovery of the owner's password
