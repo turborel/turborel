@@ -433,7 +433,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	decision	D3775	21d1dcaf14cfa12a	
 07-transactions	decision	D3776	2ec6bf8018704407	
 07-transactions	decision	D3777	4f15471f7fbbdc78	
-07-transactions	decision	D3780	310d00dc6283b9c5	
+07-transactions	decision	D3780	97dc57c4ead2b3ed	
 07-transactions	decision	D38	2274628ff1bacfe1	
 07-transactions	decision	D4250	21a2067ce1ec42f2	
 07-transactions	decision	D4251	af70e14e00e42bb5	
@@ -1132,7 +1132,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3775	21d1dcaf14cfa12a	
 14-cluster	decision	D3776	2ec6bf8018704407	
 14-cluster	decision	D3777	4f15471f7fbbdc78	
-14-cluster	decision	D3780	310d00dc6283b9c5	
+14-cluster	decision	D3780	97dc57c4ead2b3ed	
 14-cluster	decision	D3786	eae93d041a396a0d	
 14-cluster	decision	D3788	f7a9980070dc65d2	
 14-cluster	decision	D3880	4e623b0074d3142d	
