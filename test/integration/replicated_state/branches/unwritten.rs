@@ -28,13 +28,13 @@ const COMMIT: u8 = 4;
 /// A log in memory that refuses to append a commit record while
 /// `refusing` is set, and fails every sync while `unsyncing` is.
 #[derive(Default)]
-struct Refusing {
+struct Faulty {
     log: MemoryLog,
     refusing: AtomicBool,
     unsyncing: AtomicBool,
 }
 
-impl Log for Refusing {
+impl Log for Faulty {
     fn capabilities(&self) -> LogCapabilities {
         LogCapabilities { durable: true }
     }
@@ -73,7 +73,7 @@ const SCHEMA: &str = "CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER 
 /// The three ranges, range 1's database given the ranger and logging to
 /// `log`, T made on each with range 1's tag, range 1 holding the keys
 /// below 1000, range 2 those below 5000 and range 3 the rest.
-fn three(log: &Arc<Refusing>) -> ([Database; 3], Arc<LocalRanges>) {
+fn three(log: &Arc<Faulty>) -> ([Database; 3], Arc<LocalRanges>) {
     let dbs: [Database; 3] = std::array::from_fn(|i| {
         let db = Database::new();
         let own: Arc<dyn Log> = if i == 0 { Arc::clone(log) as Arc<dyn Log> } else { Arc::new(MemoryLog::new()) };
@@ -108,7 +108,7 @@ fn three(log: &Arc<Refusing>) -> ([Database; 3], Arc<LocalRanges>) {
 /// asking it committed what the anchor had undone.
 #[test]
 fn a_coordinator_whose_commit_record_was_not_written_keeps_no_decision() {
-    let log = Arc::new(Refusing::default());
+    let log = Arc::new(Faulty::default());
     let (dbs, _ranges) = three(&log);
     let s = dbs[0].session("APP");
     exec(&s, "INSERT INTO T VALUES (1, 10), (2000, 20)").unwrap();
@@ -135,7 +135,7 @@ fn a_coordinator_whose_commit_record_was_not_written_keeps_no_decision() {
 /// range and not the others.
 #[test]
 fn a_coordinator_whose_commit_record_failed_to_sync_tells_no_branch_to_roll_back() {
-    let log = Arc::new(Refusing::default());
+    let log = Arc::new(Faulty::default());
     let (dbs, _ranges) = three(&log);
     let s = dbs[0].session("APP");
     exec(&s, "INSERT INTO T VALUES (1, 10), (2000, 20), (6000, 30)").unwrap();
