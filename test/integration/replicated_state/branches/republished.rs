@@ -1,5 +1,5 @@
 //! \[EXTENSION\] Tables a branch made, written once it committed, however
-//! the database came by them (RULES.md D3780, D3786). A branch that made
+//! the database came by them (RULES.md D3780, D4233). A branch that made
 //! a table publishes it with its storage and lock, as a local definition
 //! does, whether it committed as it was told, after a crash kept it, on a
 //! standby promoted, or replayed whole on a standby or as the database
@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use turborel::db::{Database, OpenOptions, Standby};
 use turborel::log::{Log, Lsn, MemoryLog};
+use turborel::txn::LockWait;
 
 use crate::common::{Scratch, after_crash, exec, rows};
 
@@ -45,8 +46,12 @@ fn a_table_a_branch_made_is_written_once_it_commits() {
     assert_eq!(writes_u(&db), Ok(vec!["1".to_string()]));
 }
 
-/// Verifies: [EXTENSION] RULES.md D3780, D3776. A table a branch made is
-/// written once the branch, kept again after a crash, commits.
+/// Verifies: [EXTENSION] RULES.md D4233, D3780, D3776. A table a branch
+/// made is written once the branch, kept again after a crash, commits,
+/// and again after the next crash, its definitions logged by the
+/// transaction that kept it. Regression test (R-TEST-7): a branch kept
+/// again that only made a table had written nothing, so its commit rolled
+/// back and the table never was.
 #[test]
 fn a_table_a_branch_kept_again_made_is_written_once_it_commits() {
     let scratch = Scratch::new("branch-republished-kept");
@@ -59,10 +64,39 @@ fn a_table_a_branch_kept_again_made_is_written_once_it_commits() {
     let crashed = open();
     base(&crashed);
     prepared(&crashed, "made", 21);
+    let kept = open();
+    kept.commit_branch(b"made", 22).unwrap();
+    assert_eq!(writes_u(&kept), Ok(vec!["1".to_string()]));
     let db = open();
-    db.commit_branch(b"made", 22).unwrap();
-    assert_eq!(writes_u(&db), Ok(vec!["1".to_string()]));
-    drop(crashed);
+    let s = db.session("APP");
+    assert_eq!(rows(&s, "SELECT K FROM U").map_err(|e| format!("{e:?}")), Ok(vec!["1".to_string()]));
+    drop((crashed, kept));
+}
+
+/// Verifies: [EXTENSION] RULES.md D4233, D3776. A branch kept again after
+/// a crash holds the table it made, so no other transaction makes one of
+/// its name while it waits, and a second crash keeps it again with it.
+#[test]
+fn a_branch_kept_again_holds_the_table_it_made_through_another_crash() {
+    let scratch = Scratch::new("branch-republished-twice");
+    let dir = scratch.path("db");
+    let open = || {
+        let db = Database::new();
+        db.open_files(&after_crash(), &dir, &OpenOptions::default()).unwrap();
+        db.set_lock_wait(LockWait::NoWait).unwrap();
+        db
+    };
+    let crashed = open();
+    base(&crashed);
+    prepared(&crashed, "made", 61);
+    let kept = open();
+    let s = kept.session("APP");
+    assert!(exec(&s, "CREATE TABLE U (K INTEGER NOT NULL PRIMARY KEY)").is_err(), "U's name is held");
+    drop(s.rollback());
+    let again = open();
+    again.commit_branch(b"made", 62).unwrap();
+    assert_eq!(writes_u(&again), Ok(vec!["1".to_string()]));
+    drop((crashed, kept));
 }
 
 /// Verifies: [EXTENSION] RULES.md D3780. A table a branch made and
@@ -95,8 +129,10 @@ fn promoted(log: &Arc<MemoryLog>) -> Database {
     standby
 }
 
-/// Verifies: [EXTENSION] RULES.md D3780. A table a branch made is written
-/// on a standby promoted with the branch prepared, once it commits there.
+/// Verifies: [EXTENSION] RULES.md D4233, D3780. A table a branch made is
+/// written on a standby promoted with the branch prepared, once it commits
+/// there. Regression test (R-TEST-7): the branch kept again on promotion
+/// had written nothing, so its commit rolled back and the table never was.
 #[test]
 fn a_table_a_branch_made_is_written_on_a_standby_promoted_before_it_commits() {
     let log = Arc::new(MemoryLog::new());

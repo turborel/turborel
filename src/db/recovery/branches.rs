@@ -18,20 +18,29 @@
 //! with its locks and versions as a branch prepared is. It prepares at
 //! `KEPT_AGAIN`, so no other branch kept again is refused for it, as the
 //! branches were ordered against each other as they first prepared.
+//!
+//! A branch that changed definitions has them logged again by the new
+//! transaction, before its prepare record, and holds again the tables and
+//! views they make, alter or drop, as it held them first (RULES.md D4233). Its commit
+//! then publishes them with a commit record its records go with, so a
+//! recovery after replays them, and a recovery before it commits keeps
+//! the branch again with them. A transaction that only changed
+//! definitions commits so too, as one that wrote rows does.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::analysis::Analysis;
 use super::changes::{Changes, RowChange, decode_change};
+use crate::catalog::QualifiedName;
 use crate::db::{Database, Staged};
 use crate::error::{Code, Result, SqlError};
 use crate::index::Probe;
 use crate::log::Lsn;
-use crate::log::record::{Change, Record};
+use crate::log::record::{Change, DropTarget, Record};
 use crate::storage::Condition;
-use crate::txn::TxId;
 use crate::txn::branches::{Left, Redo};
+use crate::txn::{LockMode, TxId};
 
 impl Redo {
     /// `change` made again.
@@ -53,6 +62,16 @@ impl Redo {
             (_, None) => Redo::Delete(table, change.row),
         })
     }
+}
+
+/// The tables and views `change`, a definition a branch logged, makes,
+/// alters or drops, which no other transaction may change while the branch waits.
+fn defined_names(change: &Change) -> Vec<QualifiedName> {
+    let mut names = crate::db::ddl::renewed_by(change);
+    if let Change::Drop { object: DropTarget::Table(name) | DropTarget::View(name), .. } = change {
+        names.push(name.clone());
+    }
+    names
 }
 
 impl Database {
@@ -133,7 +152,15 @@ impl Database {
                     st.storage_of(table)?.read_by_condition(tx.id, &whole)?;
                 }
             }
-            // Its definitions are made again as it commits, as logged.
+            // Its definitions are made again as it commits, as logged, and
+            // logged again by the new transaction (RULES.md D4233).
+            for change in &branch.defined {
+                for name in defined_names(change) {
+                    st.acquire_name(&tx, &name, LockMode::Exclusive)?;
+                }
+                tx.log_change(change.clone())?;
+                tx.wrote_definitions()?;
+            }
             let staged = (!branch.defined.is_empty()).then(|| Staged::logged(&st, branch.defined));
             st.prepare_again((&tx, staged), (&branch.name, branch.time))?;
             st.tx.branches.unserve(&branch.name);

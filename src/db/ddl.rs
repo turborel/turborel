@@ -255,7 +255,7 @@ impl State {
 
 /// The tables `change` renews: those it alters or creates, whose rows
 /// the snapshots of statements and transactions begun before do not see.
-fn renewed_by(change: &Change) -> Vec<QualifiedName> {
+pub(super) fn renewed_by(change: &Change) -> Vec<QualifiedName> {
     match change {
         // [EXTENSION] A table renamed is renewed under its new name too (RULES.md D402).
         Change::AlterTable { table, action, .. } => renamed_by(table, action),

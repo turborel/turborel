@@ -11,8 +11,9 @@
 //! claim naming no link address (D3788), branches kept again refusing
 //! each other, an index join asking no range for a key of one column, a
 //! branch whose prepare record failed to sync left with no one to decide
-//! it on either side (D4232), and a coordinator's prepared point untold
-//! (D4230), each broken.
+//! it on either side (D4232), a coordinator's prepared point untold
+//! (D4230), and a branch kept again neither logging its definitions again
+//! nor holding their tables (D4233), each broken.
 
 use super::super::{Mutation, Package};
 
@@ -42,6 +43,8 @@ const COORDINATED: &str = "replicated_state::branches::spanned::a_transaction_co
 /// coordinator's points.
 const ANCHOR_UNSYNCED: &str = "replicated_state::branches::unsynced::an_anchor_whose_prepare_record_failed_to_sync_rolls_its_branch_back";
 const BRANCH_UNSYNCED: &str = "replicated_state::branches::unsynced::a_branch_whose_prepare_record_failed_to_sync_learns_the_rollback";
+const KEPT_MADE: &str = "replicated_state::branches::republished::a_table_a_branch_kept_again_made_is_written_once_it_commits";
+const KEPT_HELD: &str = "replicated_state::branches::republished::a_branch_kept_again_holds_the_table_it_made_through_another_crash";
 const POINTS: &str = "cluster::tests::swept::a_coordinator_killed_at_each_point_of_its_commit_leaves_one_decision";
 /// An index join's test.
 const JOINED: &str = "replicated_state::branches::reached::a_join_asks_each_range_its_keys_together";
@@ -302,6 +305,26 @@ pub const SPANNING: [Mutation; 23] = [
         original: "                return Ok(Next::Prepared);\n",
         replacement: "                return Ok(Next::Ended);\n",
         integration: &[BRANCH_UNSYNCED],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-kept-definitions-unlogged",
+        package: Package::Core,
+        breaks: "a branch kept again logs no definition again, so it wrote nothing and its commit rolls the table it made back",
+        file: "src/db/recovery/branches.rs",
+        original: "                tx.wrote_definitions()?;\n",
+        replacement: "",
+        integration: &[KEPT_MADE],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-kept-definitions-unheld",
+        package: Package::Core,
+        breaks: "a branch kept again holds no table its definitions make, so another transaction makes one of that name",
+        file: "src/db/recovery/branches.rs",
+        original: "                    st.acquire_name(&tx, &name, LockMode::Exclusive)?;\n",
+        replacement: "",
+        integration: &[KEPT_HELD],
         unit: &[],
     },
     Mutation {

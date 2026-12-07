@@ -63,11 +63,13 @@ fn failed_commit(dbs: &[Database; 3], logs: &[Arc<HeldLog>; 3], failing: usize) 
     logs[failing].failing.store(false, Ordering::SeqCst);
 }
 
-/// Writes keys 1 and 2000 in a new transaction on range 1's node and
-/// commits, which fails while a branch holds their locks.
-fn writes_again(dbs: &[Database; 3]) -> Result<(), String> {
-    let s = dbs[0].session("APP");
-    exec(&s, "INSERT INTO T VALUES (1, 11), (2000, 21)").map_err(|e| format!("{e:?}"))?;
+/// Writes key `key` of T on `db`, the range holding it, in a new
+/// transaction, and commits, which fails while a branch holds its lock. A
+/// database whose log failed a sync takes no more changes, so only the
+/// other range's key is written again.
+fn writes_again(db: &Database, key: u32) -> Result<(), String> {
+    let s = db.session("APP");
+    exec(&s, &format!("INSERT INTO T VALUES ({key}, 11)")).map_err(|e| format!("{e:?}"))?;
     s.commit().map_err(|e| format!("{e:?}"))
 }
 
@@ -82,7 +84,7 @@ fn an_anchor_whose_prepare_record_failed_to_sync_rolls_its_branch_back() {
     let (dbs, logs, _ranges) = three();
     failed_commit(&dbs, &logs, 0);
     assert!(dbs.iter().all(|db| db.prepared_branches().is_empty()), "no branch stays prepared");
-    assert_eq!(writes_again(&dbs), Ok(()), "the keys' locks were let go");
+    assert_eq!(writes_again(&dbs[1], 2000), Ok(()), "range 2's branch let its lock go");
 }
 
 /// Verifies: [EXTENSION] RULES.md D4232, D3777. A branch whose prepare
@@ -97,5 +99,5 @@ fn a_branch_whose_prepare_record_failed_to_sync_learns_the_rollback() {
     let (dbs, logs, _ranges) = three();
     failed_commit(&dbs, &logs, 1);
     assert!(dbs.iter().all(|db| db.prepared_branches().is_empty()), "no branch stays prepared");
-    assert_eq!(writes_again(&dbs), Ok(()), "the keys' locks were let go");
+    assert_eq!(writes_again(&dbs[0], 1), Ok(()), "range 1's branch let its lock go");
 }
