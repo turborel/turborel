@@ -1,6 +1,6 @@
 //! A replica killed as primary, its database's files and its journal kept
 //! as a process kill leaves them, opened again holds every record its group
-//! committed, a user among them, before it serves (RULES.md D1413, D4144).
+//! committed, a user among them, before it serves (RULES.md D1413, D4144, D4147).
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,9 +17,12 @@ use turborel::threads::{JobHandle, JobPolicy};
 use turborel_replication::driver::{Ticks, Unwatched, Wait};
 use turborel_replication::{Driver, DriverJob, GroupLogs, LogJournal, Parts, Recovered, ReplicaId, Vr, WholeFiles};
 use turborel_test_support::database::rows;
+use turborel_test_support::replication::Make;
 use turborel_test_support::replication::configuration;
+use turborel_test_support::replication::sim::Replicas;
 
-use crate::common::options;
+use crate::common::{make_vr, options};
+use crate::databases::calm_plan;
 use crate::restart::{Alone, Stepping, run_until};
 
 /// A replica alone, its journal over `log` and its database's files on
@@ -176,4 +179,57 @@ fn a_checkpoint_while_a_user_is_made_never_loses_it_to_a_kill() {
     assert!(run_until(&db, job, &|| driver.serving().is_some() && !driver.rejoining()), "it serves again");
     assert!(db.is_user("U1").unwrap());
     assert!(db.is_user("U1385").unwrap(), "the user its group committed, made as a checkpoint was taken");
+}
+
+/// What replica `index`'s database serves, read as `user`, while it is up.
+fn served(group: &Replicas, index: usize, user: &str) -> (bool, Vec<String>) {
+    let db = group.database(index).unwrap();
+    (db.is_user("U1385").unwrap(), rows(&db.session(user), "SELECT K FROM APP.T ORDER BY K").unwrap())
+}
+
+/// Verifies: [DESIGN] RULES.md D4147, D4144, D1413 [VRR §4.3]. A primary of
+/// a group of three makes a table and a row, takes a checkpoint, then makes
+/// a user, grants it the table and writes a row, which its group commits.
+/// It is killed before another checkpoint, its unsynced writes lost. It
+/// serves the user, its grant and both rows once it rejoins as a backup,
+/// and again once it is primary again. Regression test (R-TEST-7). A
+/// primary killed so opened again with less than its group had committed,
+/// and never regained a user it had made.
+#[test]
+fn a_primary_killed_holds_what_its_group_committed_as_backup_and_as_primary_again() {
+    let make: Make = Arc::new(make_vr);
+    let mut group = Replicas::new(1, &calm_plan(), &make).unwrap();
+    group.moments(50).unwrap();
+    assert_eq!(group.primary(), Some(0));
+    let first = group.database(0).unwrap();
+    first.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL UNIQUE, V INTEGER)").unwrap();
+    let s = first.session("APP");
+    s.run("INSERT INTO T VALUES (1, 10)").unwrap();
+    s.commit().unwrap();
+    first.checkpoint().unwrap();
+    first.create_user("U1385", b"secret").unwrap();
+    s.run("GRANT SELECT ON T TO U1385").unwrap();
+    s.run("INSERT INTO T VALUES (2, 20)").unwrap();
+    s.commit().unwrap();
+    group.moments(50).unwrap();
+    let held = (true, vec!["1".to_owned(), "2".to_owned()]);
+    assert_eq!(served(&group, 1, "U1385"), held, "a backup holds what the group committed");
+
+    group.crash(0).unwrap();
+    drop((s, first));
+    group.moments(300).unwrap();
+    assert_ne!(group.primary(), Some(0), "a backup serves the next view");
+    assert_eq!(served(&group, 0, "U1385"), held, "the primary killed, a backup now");
+
+    // The primaries after are killed in turn until it is primary again.
+    for _ in 0..6 {
+        if group.primary() == Some(0) {
+            break;
+        }
+        let primary = group.primary().unwrap();
+        group.crash(primary).unwrap();
+        group.moments(300).unwrap();
+    }
+    assert_eq!(group.primary(), Some(0), "it is primary again");
+    assert_eq!(served(&group, 0, "U1385"), held, "the primary killed, primary again");
 }
