@@ -1616,6 +1616,8 @@ as the core of its verification approach (§8).
 | D4151 | A stop tries a target out of reach again for ARCHIVE.TIMEOUT_MS at most, and no longer than SERVER.SHUTDOWN_TIMEOUT_MS gives a server's stop, then tells the archive behind |
 | D4152 | A replica group's primary archives as its node stops, before it is deposed |
 | D4200 | A member made anew to follow, or whose log was lost, refuses every login with SQLSTATE 08T02 until it holds its group's state |
+| D4210 | A compute node opening its restored range again to write it is being opened until it is promoted, so no statement meets its database following the log |
+| D4211 | ALTER RANGE joins its compute node to the restored range as the database's own work, so the call that ended its service does not refuse the join |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -48594,6 +48596,54 @@ short for RESTORING (D4101), not a refusal of the restore. The test
 reads the compute node through a restore and finds every read answered
 or refused with a connection's failure, and the view showing SERVING,
 RESTORING and SERVING (`cluster/tests/restored.rs`).
+
+#### D4210. A compute node opening its restored range again to write it is being opened until it is promoted, so no statement meets its database following the log
+
+A compute node joins its range restored in place by opening its
+database again over the restored range's checkpoint, following the log
+through its claim and being promoted (D3753). The opening ended once
+the database followed, so from then until the promotion a statement was
+taken by a database that follows. A read was answered from the restored
+range, and a change was refused with SQLSTATE 25000 as by a database that
+follows another replica's log, though no other replica writes the range
+and the node was about to. A client that read the restored range and
+then wrote met that refusal, which names no failure to try again after,
+and the test of a restore cut short met it now and then as it wrote on
+once the restored range read back. A replica in recovery takes no part
+in serving requests until it holds the state it recovers [VRR §4.3],
+and the node's database recovers the restored range until it writes it.
+So the node opens it again to write (`Database::reopen_over_to_write`),
+and the database stays being opened until the promotion ends that.
+Until then a login and a statement are refused with SQLSTATE 08T02, as
+by any database being opened again (D3827, D4102), and the client
+connects again. A follower, which never writes, takes statements once
+its database is open, as before. A join that fails after the opening
+leaves the database being opened, and the watch's next try opens it
+again (D3116). The test holds a join once the database is opened and
+before it is promoted, and finds a read and a change both refused with
+08T02 and the node writing once ALTER RANGE answers
+(`cluster/tests/restored.rs`). A mutation that opens the service with
+the database following is caught.
+
+#### D4211. ALTER RANGE joins its compute node to the restored range as the database's own work, so the call that ended its service does not refuse the join
+
+ALTER RANGE asks the node's restorer within the session's call, and once
+the page node answers the node joins the restored range there, opening
+its database again in place (D3753). A call records the service it was
+admitted under, and a change of the database made on its thread once the
+service changed is refused as a connection lost (D1413). The opening
+ends that service, so the join's own changes as it opened and promoted
+the database were refused with SQLSTATE 08006. The join failed each
+time, ALTER RANGE answered with the node not writing, and the node's
+watch joined later by serving again, its database following the log
+and taking statements meanwhile (D3116). So ALTER RANGE asks the
+restorer with the thread's record cleared, as making a database a group
+of one in place does (D2931). The join is the database's own work, as a
+reopen's is, and ALTER RANGE answers once the node writes the restored
+range, as D3750 has it. The session that ran it is still refused from
+its next statement on (D3753). The test of D4210 holds the join that
+ALTER RANGE runs, which the call reaches only so, and a mutation that
+keeps the record is caught.
 
 
 #### D4082. A copy of a range is made only while its page node owns it by an object the store never replaces, so a node undoes only its own copy cut short
