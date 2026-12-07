@@ -203,6 +203,11 @@ pub(super) fn next(link: &dyn BranchLink, types: &TypeRegistry) -> Result<Option
     }
 }
 
+/// Answers that a message is done, the branch going on.
+fn done(link: &dyn BranchLink) -> Result<Next> {
+    link.send(Message::Done(0).encode()).map(|()| Next::On)
+}
+
 /// Answers `message` of the branch `open` began in `session`.
 fn answered(
     session: &Session,
@@ -222,14 +227,8 @@ fn answered(
         Message::Match(asked) => session.branch_match(&asked, link).map(|()| Next::On),
         Message::Next(sequence, count) => send_block(link, session.db.sequence_block(&sequence, count)).map(|()| Next::On),
         Message::Savepoints(ids) => session.branch_savepoints(&ids, saved).map(|()| Next::On),
-        Message::RollbackTo(id) => {
-            session.branch_rollback_to(id, saved)?;
-            link.send(Message::Done(0).encode()).map(|()| Next::On)
-        }
-        Message::Undo => {
-            session.branch_undo(named)?;
-            link.send(Message::Done(0).encode()).map(|()| Next::On)
-        }
+        Message::RollbackTo(id) => session.branch_rollback_to(id, saved).and_then(|()| done(link)),
+        Message::Undo => session.branch_undo(named).and_then(|()| done(link)),
         Message::Prepare(seen) => {
             ranger.saw(seen);
             let time = ranger.now();
