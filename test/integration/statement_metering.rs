@@ -249,7 +249,7 @@ fn workload(s: &Session, rounds: u32) -> u32 {
 /// statements, as `s` reads them.
 fn estimated(s: &Session) -> [i64; 3] {
     let read = "SELECT SUM(CPU_MICROS), SUM(CPU_CALLS), SUM(CALLS) FROM INFORMATION_SCHEMA.STATEMENT_STATISTICS \
-                WHERE STATEMENT_TEXT LIKE 'SELECT V FROM T WHERE K%' OR STATEMENT_TEXT LIKE 'SELECT SUM(V%'";
+                WHERE STATEMENT_TEXT LIKE 'SELECT V FROM T WHERE K%' OR STATEMENT_TEXT LIKE 'SELECT SUM%WHERE V%'";
     let counts: Vec<i64> = one(s, read).split(',').map(|n| n.parse().unwrap()).collect();
     counts.try_into().unwrap()
 }
