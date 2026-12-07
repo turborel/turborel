@@ -169,7 +169,10 @@ fn the_cluster_examples_run_as_printed() {
     assert!(settled, "log node 1 knows the writer: {:?}", logs.iter().map(|log| table(&log.db, per_node)).collect::<Vec<_>>());
 
     let page = "operator/14-cluster.md";
-    let all = examples(page);
+    // The transactions over ranges shown need ranges this cluster of one
+    // range has not, and run in `spanned.rs`.
+    let over_ranges = |sql: &str| sql.contains("CLUSTER_TRANSACTIONS") || sql.contains("RANGES.TXNS");
+    let all: Vec<Example> = examples(page).into_iter().filter(|e| !matches!(e, Example::Sql { sql, .. } if over_ranges(sql))).collect();
     for (n, example) in all.iter().enumerate() {
         let Example::Sql { sql, shown: printed } = example else { continue };
         // A client of its own for each, as CREATE DATABASE COPY runs

@@ -95,10 +95,11 @@ impl Database {
                 // An anchor's branch left undecided is rolled back, as its
                 // coordinator is gone, and as an outcome asked of it is
                 // presumed (`txn/branches/decided.rs`, RULES.md D3777).
-                if let Change::Prepared { name, time, joined, ranges } = change
+                if let Change::Prepared { name, time, joined, ranges, fellows } = change
                     && ranges.is_empty()
                 {
-                    Some(Left { tx, name, time, joined, changes: Vec::new(), defined: defined.remove(&tx).unwrap_or_default() })
+                    let defined = defined.remove(&tx).unwrap_or_default();
+                    Some(Left { tx, name, time, joined, fellows, changes: Vec::new(), defined })
                 } else {
                     None
                 }
@@ -161,6 +162,9 @@ impl Database {
                     st.storage_of(table)?.read_by_condition(tx.id, &whole)?;
                 }
             }
+            // Kept again with the fellows it was told, so it can ask them
+            // while its anchor cannot be reached (RULES.md D4250).
+            st.tx.branches.fellows(&branch.name, branch.fellows, true);
             st.prepare_again((&tx, staged), (&branch.name, branch.time))?;
             st.tx.branches.unserve(&branch.name);
         }

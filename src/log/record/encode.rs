@@ -21,7 +21,7 @@ impl Record {
             }
             Change::Delete { table, generation, row, before } => put_row_change(out, (table, *generation, *row), &[before]),
             Change::Commit { at, wall, floor, global } => marks::put_commit(out, (*at, *wall), *floor, *global),
-            Change::Prepared { name, time, joined, ranges } => marks::put_prepared(out, (name, *time), joined, ranges),
+            Change::Prepared { name, time, joined, ranges, fellows } => marks::put_prepared(out, (name, *time), joined, (ranges, fellows)),
             Change::Forgotten { name } => out.put_bytes(name),
             Change::RestorePoint { name, wall } => marks::put_point(out, name, *wall),
             Change::RangeRestored { branch, wall } => marks::put_restored(out, *branch, *wall),

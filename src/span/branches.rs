@@ -146,6 +146,7 @@ impl Branch {
                 | Message::Prepared(_)
                 | Message::Away(..)
                 | Message::Decided(_)
+                | Message::Refused
                 | Message::Handed(_)
                 | Message::Defined(..)) => {
                     return Ok(Answered { rows, last });
@@ -156,13 +157,14 @@ impl Branch {
                 | Message::Write(..)
                 | Message::Mark
                 | Message::Undo
-                | Message::Prepare(_)
+                | Message::Prepare(..)
                 | Message::Commit(_)
                 | Message::Abort
                 | Message::Fetch(..)
                 | Message::Savepoints(_)
                 | Message::RollbackTo(_)
                 | Message::Outcome(..)
+                | Message::AskPrepared(..)
                 | Message::Hand(_)
                 | Message::Define(_)
                 | Message::Match(_)

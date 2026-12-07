@@ -314,7 +314,7 @@ pub const PART_KINDS: [Tag; 7] = [
 /// \[EXTENSION\] Every kind of a range link's messages (TBSPAN), each
 /// once, as `turborel::span::wire` writes them (RULES.md D3788). None
 /// needs a capability.
-pub const SPAN_KINDS: [Tag; 26] = [
+pub const SPAN_KINDS: [Tag; 28] = [
     base(turborel::span::wire::OPEN, "OPEN"),
     base(turborel::span::wire::SCAN, "SCAN"),
     base(turborel::span::wire::GET, "GET"),
@@ -341,6 +341,8 @@ pub const SPAN_KINDS: [Tag; 26] = [
     base(turborel::span::wire::DECIDED, "DECIDED"),
     base(turborel::span::wire::DEFINED, "DEFINED"),
     base(turborel::span::wire::HANDED, "HANDED"),
+    base(turborel::span::wire::ASK_PREPARED, "PREPARED?"),
+    base(turborel::span::wire::REFUSED, "REFUSED"),
 ];
 
 /// \[EXTENSION\] Every kind of a service link's frames (TBSERV), each

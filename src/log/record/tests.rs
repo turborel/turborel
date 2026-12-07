@@ -61,8 +61,14 @@ fn every_kind() -> Vec<Record> {
         Change::GroupLoaded(GroupLoaded { table: table(), generation: 4, first: 1, last: u64::MAX, extent: vec![0, 0xFF, 9] }),
         Change::Commit { at: 42, wall: 7, floor: u64::MAX, global: 0 },
         Change::Commit { at: 43, wall: 8, floor: 0, global: u64::MAX },
-        Change::Prepared { name: vec![0, 0xFF, 7], time: u64::MAX, joined: vec![table(), table()], ranges: vec![2, u64::MAX] },
-        Change::Prepared { name: vec![], time: 0, joined: vec![], ranges: vec![] },
+        Change::Prepared {
+            name: vec![0, 0xFF, 7],
+            time: u64::MAX,
+            joined: vec![table(), table()],
+            ranges: vec![2, u64::MAX],
+            fellows: vec![],
+        },
+        Change::Prepared { name: vec![], time: 0, joined: vec![], ranges: vec![], fellows: vec![3, 1] },
         Change::Forgotten { name: vec![0, 0xFF, 7] },
         Change::Ranged(Ranged::Bounds(crate::span::Bounds::serving(u64::MAX, crate::span::Interval::every(), (0, u64::MAX)))),
         Change::Ranged(Ranged::Bounds(crate::span::Bounds {

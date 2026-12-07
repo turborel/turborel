@@ -33,6 +33,7 @@ pub mod remote;
 pub mod saved;
 pub mod wire;
 
+pub use crate::txn::branches::shown::{TxnShown, TxnState};
 pub use bounds::Bounds;
 pub use clock::Hybrid;
 pub use keys::Interval;

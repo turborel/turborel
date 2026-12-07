@@ -463,13 +463,23 @@ standing for the old (D3776). It holds again the tables and views the
 branch's definitions make, alter or drop, so no other transaction
 changes them while it waits (D4233).
 
+Every other branch is told its fellow ranges as it prepares, and its
+prepare record names them (D4250). While the anchor cannot be reached it
+asks them instead (`txn/branches/fellows.rs`, D4251). A fellow prepared
+answers with its prepare time, one that learned the decision tells it,
+and one served and not yet preparing is marked refused, so its own
+prepare fails and the anchor never commits. A range remembers the last
+transactions whose part on it ended, in memory alone, to answer so and
+to show them (`txn/branches/shown.rs`, D4252).
+
 ## See also
 
 - Decisions D19, D25, D28, D29, D31, D33, D38, D44, D49, D79, D88,
   D224, D296, D440, D441, D442, D443, D445, D448, D450, D451,
   D452, D453, D454, D455, D456, D470, D533, D743, D746, D747, D844,
   D851, D920, D925, D1236, D1259, D1886, D1889, D3775, D3776, D3777,
-  D3780, D4147, D4232, D4233, D4235 and D4236 in RULES.md.
+  D3780, D4147, D4232, D4233, D4235, D4236, D4250, D4251 and D4252 in
+  RULES.md.
 - The contracts `TableStorage`, `StorageEngine`, `Index` and `Log`.
 - The modules `src/txn`, `src/storage`, `src/engine/rows`,
   `src/engine/columns`, `src/db` and `test/integration`.

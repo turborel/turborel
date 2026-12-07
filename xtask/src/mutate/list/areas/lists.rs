@@ -148,7 +148,7 @@ pub(super) fn newest() -> [&'static [Mutation]; 41] {
 
 /// The latest areas, in order, in a list of their own as `newest` holds
 /// no more.
-pub(super) fn latest() -> [&'static [Mutation]; 9] {
+pub(super) fn latest() -> [&'static [Mutation]; 10] {
     [
         &super::handed::HANDED_KEYS,
         &super::joined_ranges::JOINED_RANGES,
@@ -159,5 +159,6 @@ pub(super) fn latest() -> [&'static [Mutation]; 9] {
         &super::ranged_nodes::RANGED_NODES,
         &super::made_anew::MADE_ANEW,
         &super::silent_primary::SILENT_PRIMARY,
+        &super::span_fellows::SPAN_FELLOWS,
     ]
 }

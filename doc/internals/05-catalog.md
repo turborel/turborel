@@ -230,6 +230,12 @@ settings, memory, jobs, files, statistics, activity and storage, sit
 beside the standard's views in the same schema, as the standard allows,
 and are built the same way. `src/system.rs` holds their list.
 
+A database whose tables span ranges is given two more as it is given
+its ranges, RANGES.TXNS and INFORMATION_SCHEMA.CLUSTER_TRANSACTIONS
+(D4253, D4254). Their rows are made from the transactions over ranges
+the range keeps and remembers, not from the snapshot's definitions,
+and 14.14 tells what they show.
+
 ## 5.7 Settings
 
 Every setting is declared once in a registry, with its kind, its
@@ -276,8 +282,8 @@ derived from the link it is meant for.
 ## See also
 
 - Decisions D25, D27, D33, D34, D36, D37, D39, D41, D47, D48, D57,
-  D62, D64, D88, D780, D3410, D3411, D3582, D3583, D3771, D3775 and D4234 in
-  RULES.md, and rule R-ERR-4.
+  D62, D64, D88, D780, D3410, D3411, D3582, D3583, D3771, D3775, D4234,
+  D4253 and D4254 in RULES.md, and rule R-ERR-4.
 - The contracts `Catalog`, `CatalogStorage`, `CatalogStore`,
   `SystemTable` and `Configurable`.
 - The modules `src/catalog`, `src/db/state.rs`,

@@ -13,9 +13,12 @@
 //! none, until its transaction's decision reaches it (RULES.md D3776).
 //! Once its link is lost it asks its anchor range for the decision
 //! (`outcome.rs`, RULES.md D3777). A link that opens with an outcome
-//! asked is a branch on another range asking this one, its anchor.
+//! asked is a branch on another range asking this one, its anchor. One
+//! that opens with PREPARED? is a fellow branch asking while the anchor
+//! cannot be reached (`txn/branches/fellows.rs`, RULES.md D4251).
 
 mod defined;
+mod fellows;
 mod keyed;
 mod saved;
 
@@ -57,12 +60,19 @@ impl Database {
     /// knows of the ranges of its spanning database and how it reaches
     /// their writers, or none. The branches prepared here with no link
     /// then ask their anchor ranges their decisions through it (RULES.md
-    /// D3777).
+    /// D3777). A database given its ranges shows RANGES.TXNS and
+    /// INFORMATION_SCHEMA.CLUSTER_TRANSACTIONS (RULES.md D4253, D4254).
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if the database is closed.
     pub fn set_ranger(&self, ranger: Option<Arc<dyn Ranger>>) -> Result<()> {
+        if ranger.is_some() {
+            self.change(|st| {
+                crate::system::spanned_tables(&mut st.system);
+                Ok(())
+            })?;
+        }
         self.snapshot()?.jobs.ranging().set(ranger);
         self.request_outcomes();
         Ok(())
@@ -90,11 +100,13 @@ impl Database {
                 let answer = self.branch_outcome(&name, range).map_or_else(Message::Failed, Message::Decided);
                 return link.send(answer.encode());
             }
+            Some(Message::AskPrepared(name, _)) => return link.send(self.snapshot()?.tx.branches.asked_prepared(&name).encode()),
             // [EXTENSION] A block of a sequence generator's values (RULES.md D3787).
             Some(Message::Next(sequence, count)) => return send_block(link, self.sequence_block(&sequence, count)),
             _ => return Ok(()),
         };
         ranger.saw(open.seen);
+        self.snapshot()?.tx.branches.serve(&open.name);
         let session = match begun(self, &open, handing) {
             Ok(session) => session,
             Err(e) => return link.send(Message::Failed(e).encode()),
@@ -107,6 +119,7 @@ impl Database {
             // ends rolled back, never as a session dropped may end.
             Ok(Next::On) | Err(_) => {
                 let rolled = session.rollback();
+                self.snapshot()?.tx.branches.not_prepared(&open.name);
                 served.and(rolled)
             }
         }
@@ -209,11 +222,12 @@ fn done(link: &dyn BranchLink) -> Result<Next> {
 }
 
 /// Prepares the branch `open` began in `session`, at a hybrid time past
-/// `seen`, and answers PREPARED, or FAILED for a prepare that failed but
-/// kept the branch.
-fn prepared(session: &Session, (open, ranger): (&Open, &dyn Ranger), seen: u64, link: &dyn BranchLink) -> Result<Next> {
+/// `seen`, told its fellow ranges `told`, and answers PREPARED, or FAILED
+/// for a prepare that failed but kept the branch.
+fn prepared(session: &Session, (open, ranger): (&Open, &dyn Ranger), (seen, told): (u64, Vec<u64>), link: &dyn BranchLink) -> Result<Next> {
     ranger.saw(seen);
     let time = ranger.now();
+    session.branch_fellows(&open.name, told)?;
     if let Err(e) = session.prepare_branch(&open.name, time, &[]) {
         // A prepare whose record's sync failed keeps the branch, as the
         // record may stand. It then waits for its decision as a branch
@@ -250,13 +264,9 @@ fn answered(
         Message::Savepoints(ids) => session.branch_savepoints(&ids, saved).map(|()| Next::On),
         Message::RollbackTo(id) => session.branch_rollback_to(id, saved).and_then(|()| done(link)),
         Message::Undo => session.branch_undo(named).and_then(|()| done(link)),
-        Message::Prepare(seen) => prepared(session, (open, ranger), seen, link),
-        Message::Commit(_) => {
-            session.commit()?;
-            link.send(Message::Done(0).encode()).map(|()| Next::Ended)
-        }
-        Message::Abort => {
-            session.rollback()?;
+        Message::Prepare(seen, told) => prepared(session, (open, ranger), (seen, told), link),
+        ending @ (Message::Commit(_) | Message::Abort) => {
+            session.branch_ended(&open.name, matches!(ending, Message::Commit(_)))?;
             link.send(Message::Done(0).encode()).map(|()| Next::Ended)
         }
         Message::Define(define) => {
@@ -271,6 +281,8 @@ fn answered(
         | Message::Failed(_)
         | Message::Away(..)
         | Message::Outcome(..)
+        | Message::AskPrepared(..)
+        | Message::Refused
         | Message::Defined(..)
         | Message::Decided(_)
         | Message::Hand(_)
