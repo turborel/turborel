@@ -267,8 +267,9 @@ fn estimated(s: &Session) -> [i64; 3] {
 /// measure, as its calls read pay for their reads, which the estimate
 /// leaves out. The two run in turns, so each meets the load the other
 /// does. Before each turn of the session read, the clock is set to be
-/// read about once in `ESTIMATE_EVERY` statements, by the time a statement
-/// took in its turn before, so a machine loaded unevenly reads a share of
+/// read about once in `ESTIMATE_EVERY` statements, by the time its turn
+/// before took with the turn beside it, as the session's rate counts the
+/// time between its turns, so a machine loaded unevenly reads a share of
 /// it near that however fast the build is. The run lasts until the time
 /// read spans `READ_TICKS` of the scheduler's ticks, so the estimate is as
 /// close on a loaded machine as on an idle one, the thread's CPU and not
@@ -293,10 +294,9 @@ fn the_cpu_estimate_tracks_the_threads_cpu() {
         ran += thread_cpu() - before;
         statements += i64::from(n);
         read_db.set_cpu_every(every.unwrap_or(began.elapsed() * ESTIMATE_EVERY / n)).unwrap();
-        let began = Instant::now();
         let n = workload(&read, ROUNDS.1);
-        every = Some(began.elapsed() * ESTIMATE_EVERY / n);
         let [estimate, sampled, calls] = estimated(&read);
+        every = Some(began.elapsed() * ESTIMATE_EVERY / n);
         if sampled >= ESTIMATE_READ && estimate * sampled * 1_000 >= READ_TICKS * tick * calls {
             break [estimate, sampled, calls];
         }
