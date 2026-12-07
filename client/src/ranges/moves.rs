@@ -78,7 +78,16 @@ mod tests {
     /// is that of the row of KV in the client's schema, its quotes doubled.
     #[test]
     fn a_key_named_is_a_row_of_kv() {
-        let ranges = Ranges::new(Arc::new(|| unreachable!("no connection is made")), "S");
+        let refused = || crate::Failure {
+            sqlcode: -919,
+            sqlstate: "08001".into(),
+            message: "no connection is made".into(),
+            rule: None,
+            position: None,
+            active: false,
+            diagnostics: None,
+        };
+        let ranges = Ranges::new(Arc::new(move || Err(refused())), "S");
         assert_eq!(ranges.key("o'k"), "S.KV ('o''k')");
     }
 }
