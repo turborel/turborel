@@ -4,7 +4,11 @@
 //! CSV a field is quoted where it holds the delimiter, a quote, a line
 //! break or spaces at either end, is empty or is the null text, a quote
 //! in it written twice, so it reads back as written. Text cannot hold the
-//! delimiter or a line break, nor the null text, and refuses them.
+//! delimiter or a line break, nor the null text, and refuses them. Text
+//! escaped holds them all. A backslash is written `\\`, a tab `\t`, a line
+//! feed `\n` and a carriage return `\r`, so no value written is the null
+//! text, which has one backslash. Only a delimiter other than a tab is
+//! refused there.
 //!
 //! A character large object is written as its text. A binary string, a
 //! binary large object among them, is written as its octets in hexits, two
@@ -48,6 +52,31 @@ pub enum Quoting {
     /// Never quoted, so a field that holds the delimiter, a line break or
     /// the null text is refused, as tab-separated text has it.
     Refused,
+    /// \[DESIGN\] Never quoted, a backslash, a tab and a line break in a
+    /// field written by a backslash and a letter (RULES.md D4169).
+    Escaped,
+}
+
+/// What begins an escape in text escaped.
+const BACKSLASH: char = '\\';
+
+/// `text` escaped, each backslash, tab and line break in it written by a
+/// backslash and a letter.
+fn escaped(text: &str) -> Cow<'_, str> {
+    if !text.contains([BACKSLASH, TAB, '\r', '\n']) {
+        return Cow::Borrowed(text);
+    }
+    let mut out = String::with_capacity(text.len().saturating_add(8));
+    for c in text.chars() {
+        match c {
+            BACKSLASH => out.push_str("\\\\"),
+            TAB => out.push_str("\\t"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            other => out.push(other),
+        }
+    }
+    Cow::Owned(out)
 }
 
 /// \[DESIGN\] Rows as delimited text (RULES.md D975).
@@ -104,6 +133,14 @@ impl Delimited {
                 buf.extend_from_slice(text.as_bytes());
                 Ok(())
             }
+            Quoting::Escaped => {
+                let written = escaped(text);
+                if written.contains(self.delimiter) || *written == *self.null {
+                    return Err(unheld(text));
+                }
+                buf.extend_from_slice(written.as_bytes());
+                Ok(())
+            }
         }
     }
 
@@ -145,10 +182,16 @@ impl Delimited {
             let rest = carried.split_off(cut);
             let whole = std::mem::replace(&mut carried, rest);
             let text = std::str::from_utf8(&whole).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-            if !quoted && text.contains([self.delimiter, '\r', '\n']) {
+            let written = match self.quoting {
+                Quoting::Quoted => Cow::Owned(text.replace(QUOTE, QUOTE_TWICE)),
+                Quoting::Refused if text.contains([self.delimiter, '\r', '\n']) => return Err(unheld(text)),
+                Quoting::Refused => Cow::Borrowed(text),
+                Quoting::Escaped => escaped(text),
+            };
+            if self.quoting == Quoting::Escaped && written.contains(self.delimiter) {
                 return Err(unheld(text));
             }
-            out.write_all(if quoted { Cow::Owned(text.replace(QUOTE, QUOTE_TWICE)) } else { Cow::Borrowed(text) }.as_bytes())
+            out.write_all(written.as_bytes())
         })?;
         if !carried.is_empty() {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "a character large object ends within a character"));

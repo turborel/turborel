@@ -36,7 +36,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	protocol/src	b64ef4d2dae26c02	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
 01-system	tree	replication/src	a3df365d013e8854	the client's range commands and the log service's member add parts chapters 12 and 14 describe, and the outline here stays true
 01-system	tree	server/src	945204e2529a9c1b	the server tree gained the permit a commit gives up while it waits for the log sync, which this outline of the system does not describe
-01-system	tree	src/db	bec02297b478648c	src/db and turboreld/src gain owner recovery, a member taken out, schema object set grants, the grants a new object takes, the directory kind record and a module of remarks; the chapter names no module of the database it would have to add
+01-system	tree	src/db	fe3db414cd4bc8bf	the trees it rests on gain SCRIPT DATABASE, one more direct statement, and the client command that writes its rows to files; the layers and crates stand as told
 01-system	tree	turboreld/src	4741c0b37d174f9c	the server and program trees gain a node of several ranges, each a database of its own which chapter 14 describes, and this chapter stays true
 02-invariants	chapter	-	104b9e28b9bb2e34	
 02-invariants	decision	D15	8de599b9a4a0325a	
@@ -176,7 +176,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	tree	src/logical	a5933f5da0f1ee4e	the trees it rests on now compare conjuncts and kept-plan probes part by part, not by text, which leaves what it says of moving filters and kept plans true
 03-statements	tree	src/optimizer	b0f24cc59e6087cc	the trees it rests on now compare conjuncts and kept-plan probes part by part, not by text, which leaves what it says of moving filters and kept plans true
 03-statements	tree	src/params	5161f15e5488996c	the binder gives a compared dynamic parameter the longest string type and the parameters refuse a string past it (D3360 to D3365), and the chapter does not describe the types parameters take
-03-statements	tree	src/parser	cae2f4c9d10d1193	COMMENT ON is one more schema statement parsed and bound the way the chapter describes
+03-statements	tree	src/parser	88348463aedfb108	SCRIPT DATABASE is one more direct statement lexed, parsed and bound the way the chapter tells
 03-statements	tree	src/physical	8234aff63e52ef71	What it rests on changed in wording or by a merge alone, and nothing the chapter says changed
 03-statements	tree	src/stats	f80cd331506849b1	
 04-execution	chapter	-	9018ce5e0ac56b90	
@@ -663,7 +663,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	tree	src/disk/shadow	0b508c136bcbab20	
 09-storage	tree	src/files	94aa289a52c5b41d	a service opens its files through a view that makes none of the database own files once the service ended, which the log chapter tells; the account of the file manager stays true
 09-storage	tree	src/hash	3e4c3bbc1dafa1ec	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-10-runtime	chapter	-	eecfaa78edc68fbc	
+10-runtime	chapter	-	11847f64fe36722d	
 10-runtime	decision	D1159	f300b252b1473303	
 10-runtime	decision	D1246	5c90a414a00969e1	
 10-runtime	decision	D1472	1dd0b5bd2666755a	D1472 now runs each stack case in a process of its own; one builder still gives every thread one measured stack
@@ -689,11 +689,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D29	aba464feceebeae1	
 10-runtime	decision	D290	2fb0af2eee26e4f5	
 10-runtime	decision	D2901	51a0194fd0a8bca4	
-10-runtime	decision	D2960	9097e32b4a65704a	
-10-runtime	decision	D2961	a8a05a779dabb733	
+10-runtime	decision	D2960	75b8623246d97a8a	
+10-runtime	decision	D2961	377c275086de364a	
 10-runtime	decision	D2962	a9beebc095120cc4	
-10-runtime	decision	D2963	0a645acc2f56a486	
-10-runtime	decision	D2964	e45197dd020a4760	
+10-runtime	decision	D2963	a2179dc1395577ae	
+10-runtime	decision	D2964	29dbc56bfb0fa08d	
 10-runtime	decision	D2965	a86d6817a41e90a3	
 10-runtime	decision	D298	8cb84ed07db9a6fb	
 10-runtime	decision	D3	5b745a14e38fb413	D3 and D26 now name rcgen in turboreld for tls init (D3215), which this chapter does not describe
@@ -703,8 +703,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D3480	93796526dcb67f76	D3480, which the chapter already tells, is now mapped, and nothing it says changed
 10-runtime	decision	D3570	1d951ea18a236e6a	
 10-runtime	decision	D3579	af54891748f2259a	D3579 gains only the test of work run apart, and the CPU the chapter tells is unchanged
+10-runtime	decision	D3700	06eba730bedda154	
+10-runtime	decision	D3701	259ff5cae3e8b7ce	D3701 now tells that a database opened again in place gives its ending pool's share back, a step of the opening this chapter does not tell
 10-runtime	decision	D38	2274628ff1bacfe1	
 10-runtime	decision	D3858	e95538547f62fc20	D3858 now names the module its test is in, which the chapter does not tell
+10-runtime	decision	D3910	05a5bc7131f2d314	D3700, D3701 and D3910, which the chapter already tells, are now mapped
 10-runtime	decision	D40	073ebb54372ea65e	D40 says a setting change is told once, a fact of the events the chapter does not state
 10-runtime	decision	D405	e3f01a47c7bf4bba	
 10-runtime	decision	D4265	f9eed3cfa63b6ba0	D4265 now also tells how the policy test asks by a batch, and the chapter still says a stopped maintenance thread leaves a noted table due
@@ -716,11 +719,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D682	810cb625c20c2ff4	
 10-runtime	decision	D683	2e4a04c49c8a1791	
 10-runtime	decision	D746	736b5d3aa68a2e6a	
-10-runtime	decision	D765	047a7c07ecff1be7	
+10-runtime	decision	D765	11c8fae8cbbb5958	
 10-runtime	decision	D972	9abeb448cc6d092e	
 10-runtime	item	src/clock.rs#Clock	1ee6edb3df401361	
 10-runtime	item	src/diagnostics.rs#Diagnostics	7d40cec688cf776e	
-10-runtime	item	src/memory.rs#MemoryBudget	538e3b289c198608	
+10-runtime	item	src/memory.rs#MemoryBudget	a983ae1145dc894f	
 10-runtime	item	src/memory/limit.rs#LimitSource	32dd012cba70b8ff	
 10-runtime	item	src/spill.rs#Spill	a3908218fac64924	
 10-runtime	item	src/threads.rs#BackgroundJob	f9e61de344590bbb	
@@ -732,7 +735,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
 10-runtime	tree	src/threads	885f7c9812b60586	src/threads gains the clocks that sum the CPU of a database's threads, which chapter 10 tells, and the telling of lock waits and of waits for another transaction's sync to the host, the outermost of nested waits alone, so a server gives its worker up (D3830, D3832); nothing this chapter says changes
-11-server	chapter	-	9b961e8fad2eef7b	
+11-server	chapter	-	3029aa71c23e5000	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
@@ -803,6 +806,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D3830	42fbf692f43fba08	
 11-server	decision	D3832	d22b8110374dcd16	D3832 now tells its server tests, of row and table lock waiters and of a worker held by a client taking no rows; what this chapter says of the permit given up stays true
 11-server	decision	D39	3f7a3ce993de1b04	
+11-server	decision	D3910	05a5bc7131f2d314	D3910, which the chapter already tells, is now mapped
 11-server	decision	D393	10ca12141daa4bbe	
 11-server	decision	D4103	3a97e8f892781e2b	D4103 lists TRUST_LOCAL and SCRAM_WITHOUT_TLS among the database's settings, which the chapter does not name
 11-server	decision	D4104	1a648afc9b3f2222	
@@ -826,7 +830,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	945204e2529a9c1b	
 11-server	tree	server/src/native	0a22c7b215cc4c4d	
-12-replication	chapter	-	1801913258602916	
+12-replication	chapter	-	cffd8fef0a235afc	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
@@ -971,6 +975,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D4040	dac9d7938b93ca1f	the capture order is the storage chapter's matter; a follower records its images as any database does
 12-replication	decision	D4060	d8839e7d7dcff2a4	
 12-replication	decision	D4061	becedf1f718a10be	
+12-replication	decision	D4182	3b5ee3db07e2a840	
+12-replication	decision	D4183	5c69bc6cdf3094d9	
+12-replication	decision	D4184	785b0011f33419f9	
 12-replication	decision	D4200	fcb00e6bfe684479	
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	
@@ -986,7 +993,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	tree	replication/src	a3df365d013e8854	
 12-replication	tree	replication/src/driver	e1f2ad7acc6cd801	
-12-replication	tree	replication/src/vr	3fbde9c68d6b4e2f	
+12-replication	tree	replication/src/vr	a5fb36b86375587c	
 12-replication	tree	src/db/standby	f640ed3f1785db83	
 12-replication	tree	src/parts	c941f5511cb2cc35	
 12-replication	tree	src/spread	18603e9d526c8590	

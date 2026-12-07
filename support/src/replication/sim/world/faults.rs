@@ -33,10 +33,16 @@ impl World {
         }
         if faults.deaf > 0 && !self.network.losing() && self.rng.chance(faults.deaf) {
             let members = self.epochs.members().to_vec();
-            let (to, until) = (members[self.rng.index(members.len())], self.now + self.rng.between(1, faults.deaf_moments));
+            // \[DESIGN\] A deaf primary hears no quorum's echo, falls
+            // silent and is replaced (RULES.md D4182), so the member made
+            // deaf is a backup, never the last primary.
+            let primary = self.checker.last_primary();
+            let backups: Vec<ReplicaId> = members.iter().copied().filter(|&m| Some(m) != primary).collect();
+            let (to, until) = (backups[self.rng.index(backups.len())], self.now + self.rng.between(1, faults.deaf_moments));
             self.network.deafen(to, &members, until);
             self.report.deafened += 1;
         }
+        self.part();
         let mut crashed = Vec::new();
         for index in 0..self.nodes.len() {
             if self.nodes[index].up && self.rng.chance(faults.crash) {
@@ -55,6 +61,39 @@ impl World {
             self.report.wholes += 1;
         }
         crashed
+    }
+
+    /// \[DESIGN\] While no link is cut, cuts links both ways at random, or
+    /// a member not the last primary off alone, as `Faults::parting` asks
+    /// (RULES.md D4182, D4183). A chance is drawn only where the plan asks
+    /// it, so every other plan's seeds make the runs they made before.
+    fn part(&mut self) {
+        let (partial, lone) = self.plan.faults.parting;
+        if (partial == 0 && lone == 0) || self.network.cutting() {
+            return;
+        }
+        let members = self.epochs.members().to_vec();
+        let until = self.now + self.rng.between(1, self.plan.faults.partition_moments);
+        let mut cut = Vec::new();
+        if self.rng.chance(partial) {
+            for (at, &a) in members.iter().enumerate() {
+                cut.extend(members.iter().skip(at + 1).filter(|_| self.rng.chance(PER_MILLE / 2)).map(|&b| (a, b)));
+            }
+        } else if let Some(primary) = self.checker.last_primary().filter(|_| self.rng.chance(lone)) {
+            let others: Vec<ReplicaId> = members.iter().copied().filter(|&m| m != primary).collect();
+            if let Some(&alone) = others.get(self.rng.index(others.len().max(1))) {
+                cut.extend(members.iter().filter(|&&m| m != alone).map(|&m| (alone, m)));
+            }
+        }
+        if cut.is_empty() {
+            return;
+        }
+        for &(a, b) in &cut {
+            self.network.cut(a, b, until);
+            self.network.cut(b, a, until);
+        }
+        self.report.parted += 1;
+        self.note(cut[0].0, &format!("links {cut:?} cut both ways until moment {until}"));
     }
 
     /// Fills disks of members up at random, each for a while, so long as

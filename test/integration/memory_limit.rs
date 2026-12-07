@@ -15,7 +15,7 @@ use turborel::disk::memory::MemoryFileSystem;
 use turborel::engine::rows::{RowStore, TableOptions};
 use turborel::error::{Code, Result, SqlError};
 use turborel::log::MemoryLog;
-use turborel::memory::{GivenLimit, Host, LimitSource, SOURCE_CONTAINER, SOURCE_NONE, SOURCE_PROGRAM, SOURCE_SETTING};
+use turborel::memory::{GivenLimit, Host, LimitSource, SOURCE_CONTAINER, SOURCE_MEMORY, SOURCE_NONE, SOURCE_PROGRAM, SOURCE_SETTING};
 use turborel::storage::{StorageEngine, TableStorage};
 use turborel::value::{Decimal, Value};
 
@@ -59,9 +59,12 @@ fn filled(db: &Database, rows: u32) {
     s.commit().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D2960, D2961, D2963. Under a limit the
-/// defaults of MEMORY.BUDGET_BYTES and STORAGE.POOL_BYTES are three
-/// quarters of it and an eighth of that, shown as the settings' defaults.
+/// Verifies: [DESIGN] RULES.md D2960, D2961, D2963, D3701. Under a limit
+/// the defaults of MEMORY.BUDGET_BYTES and STORAGE.POOL_BYTES are three
+/// quarters of it and a third of that, of STORAGE.CACHE_BYTES a sixth
+/// of the budget, of MEMORY.WORK_BYTES a sixteenth, and of
+/// STORAGE.SYSTEM_CACHE_BYTES what the budget leaves of the limit, shown
+/// as the settings' defaults.
 /// A pool set past half the budget is held to half. MEMORY.LIMIT_BYTES set
 /// stands over the source, and put back to its default the source is read
 /// again. A source with no limit leaves the built-in defaults and a value
@@ -71,9 +74,12 @@ fn what_follows_a_limit_is_sized_of_it() {
     let (db, given) = following(256 * MIB);
     let shown = db.memory_followed().unwrap();
     assert_eq!((shown.followed.limit, shown.followed.source), (Some(256 * MIB), SOURCE_PROGRAM));
-    assert_eq!((shown.budget, shown.pool), (192 * MIB, 24 * MIB));
+    assert_eq!((shown.budget, shown.pool), (192 * MIB, 64 * MIB));
     assert_eq!(db.setting("MEMORY.BUDGET_BYTES").unwrap().to_string(), (192 * MIB).to_string(), "the default followed");
-    assert_eq!(db.setting("STORAGE.POOL_BYTES").unwrap().to_string(), (24 * MIB).to_string());
+    assert_eq!(db.setting("STORAGE.POOL_BYTES").unwrap().to_string(), (64 * MIB).to_string());
+    assert_eq!(db.setting("STORAGE.CACHE_BYTES").unwrap().to_string(), (32 * MIB).to_string());
+    assert_eq!(db.setting("MEMORY.WORK_BYTES").unwrap().to_string(), (12 * MIB).to_string());
+    assert_eq!(db.setting("STORAGE.SYSTEM_CACHE_BYTES").unwrap().to_string(), (64 * MIB).to_string());
     db.set_setting("STORAGE.POOL_BYTES", &bytes(200 * MIB)).unwrap();
     assert_eq!(db.memory_followed().unwrap().pool, 96 * MIB, "half the budget");
     db.set_setting("MEMORY.LIMIT_BYTES", &bytes(64 * MIB)).unwrap();
@@ -87,8 +93,41 @@ fn what_follows_a_limit_is_sized_of_it() {
     given.set(None);
     let shown = db.reread_memory().unwrap();
     assert_eq!((shown.followed.limit, shown.followed.source, shown.budget, shown.pool), (None, SOURCE_PROGRAM, 1024 * MIB, 200 * MIB));
+    assert_eq!(db.setting("MEMORY.WORK_BYTES").unwrap().to_string(), (256 * MIB).to_string(), "the built-in default");
     let shown = Database::new().memory_followed().unwrap();
     assert_eq!((shown.followed.limit, shown.followed.source, shown.budget, shown.pool), (None, SOURCE_NONE, 1024 * MIB, 128 * MIB));
+}
+
+/// A source of two bounds, a container's of `container` bytes and a
+/// machine's memory of `memory`, telling the least as `Machine` does.
+struct Bounded {
+    container: usize,
+    memory: usize,
+}
+
+impl LimitSource for Bounded {
+    fn limit(&self) -> Result<Option<usize>> {
+        Ok(Some(self.container.min(self.memory)))
+    }
+    fn bound(&self) -> Result<(Option<usize>, &'static str)> {
+        let kind = if self.container <= self.memory { SOURCE_CONTAINER } else { SOURCE_MEMORY };
+        Ok((self.limit()?, kind))
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D2963, D3700. A source of several bounds
+/// is shown as the one that bounds it now, the machine's memory under a
+/// larger container, as a virtual machine's is, and the container under
+/// a larger machine.
+#[test]
+fn a_limit_is_shown_as_what_bounds_it() {
+    let db = Database::new();
+    db.follow_memory(Arc::new(Bounded { container: 8 * GIB, memory: GIB })).unwrap();
+    let shown = db.memory_followed().unwrap();
+    assert_eq!((shown.followed.limit, shown.followed.source, shown.pool), (Some(GIB), SOURCE_MEMORY, 256 * MIB));
+    db.follow_memory(Arc::new(Bounded { container: 512 * MIB, memory: 8 * GIB })).unwrap();
+    let shown = db.memory_followed().unwrap();
+    assert_eq!((shown.followed.limit, shown.followed.source, shown.pool), (Some(512 * MIB), SOURCE_CONTAINER, 128 * MIB));
 }
 
 /// Verifies: [DESIGN] RULES.md D2960, D2961, D2521. A limit raised while
@@ -101,13 +140,13 @@ fn what_follows_a_limit_is_sized_of_it() {
 fn a_raised_limit_grows_the_pool_within_seconds() {
     let (db, given) = following(64 * MIB);
     filled(&db, 1);
-    assert!((6 * MIB..7 * MIB).contains(&db.memory().unwrap().1), "a pool of 6 MiB");
+    assert!((16 * MIB..17 * MIB).contains(&db.memory().unwrap().1), "a pool of 16 MiB");
     given.set(Some(1024 * MIB));
     let began = Instant::now();
-    while db.memory().unwrap().1 < 96 * MIB && began.elapsed() < PATIENCE {
+    while db.memory().unwrap().1 < 256 * MIB && began.elapsed() < PATIENCE {
         std::thread::sleep(Duration::from_millis(10));
     }
-    assert!(db.memory().unwrap().1 >= 96 * MIB, "the pool grown: {:?}", db.memory_followed());
+    assert!(db.memory().unwrap().1 >= 256 * MIB, "the pool grown: {:?}", db.memory_followed());
     assert_eq!(db.memory().unwrap().0, 768 * MIB);
     // A run is counted once it ends, after what it did shows (RULES.md D3325).
     let ran = || db.jobs().iter().any(|j| j.label == "turborel-memory" && j.runs > 0);
@@ -153,7 +192,7 @@ fn a_limit_changed_under_load_fails_no_statement() {
     let failures = failures.into_inner().unwrap();
     assert!(failures.is_empty(), "{failures:?}");
     let shown = db.reread_memory().unwrap();
-    assert_eq!((shown.budget, shown.pool, shown.grace), (12 * MIB, 3 << 19_u32, 0));
+    assert_eq!((shown.budget, shown.pool, shown.grace), (12 * MIB, 4 * MIB, 0));
     assert!(shown.reserved <= shown.budget, "{shown:?}");
     assert!(given.given_back() > 0);
     db.close().unwrap();
@@ -216,7 +255,7 @@ fn a_transaction_under_way_keeps_the_memory_it_had() {
     db.follow_memory(given.clone()).unwrap();
     filled(&db, 1024);
     let budget = Arc::clone(&host.lock().unwrap().as_ref().unwrap().memory);
-    let cache = budget.reserve(40 * MIB, "a cache").unwrap();
+    let cache = budget.reserve(28 * MIB, "a cache").unwrap();
     let s = db.session("A");
     s.run("INSERT INTO T VALUES (0, 'open')").unwrap();
     given.set(Some(32 * MIB));
@@ -394,10 +433,10 @@ fn a_spill_area_reserved_as_the_budget_falls_is_granted() {
     };
     assert_eq!(spill_area(&fall), Ok(65536), "as the limit fell");
     let shown = db.memory_followed().unwrap();
-    assert_eq!((shown.budget, shown.pool, shown.grace), (12 * MIB, 3 << 19_u32, 0));
+    assert_eq!((shown.budget, shown.pool, shown.grace), (12 * MIB, 4 * MIB, 0));
     assert!(shown.reserved <= shown.budget, "{shown:?}");
     given.set(Some(512 * MIB));
-    assert_eq!(db.reread_memory().unwrap().pool, 48 * MIB);
+    assert_eq!(db.reread_memory().unwrap().pool, 128 * MIB);
     let lowered = || db.set_setting("MEMORY.BUDGET_BYTES", &bytes(16 * MIB)).unwrap();
     assert_eq!(spill_area(&lowered), Ok(65536), "as the budget set fell");
     let shown = db.memory_followed().unwrap();
@@ -467,10 +506,10 @@ fn a_database_opened_again_in_place_keeps_the_limits_shares() {
         assert!(shown.reserved <= shown.budget, "{} reserved of {}", shown.reserved, shown.budget);
         (shown.budget, shown.pool)
     };
-    assert_eq!(shares(&db), (12 * GIB, 1536 * MIB), "followed");
+    assert_eq!(shares(&db), (12 * GIB, 4 * GIB), "followed");
     db.depose().unwrap();
     db.reopen().unwrap();
-    assert_eq!(shares(&db), (12 * GIB, 1536 * MIB), "opened again in place");
+    assert_eq!(shares(&db), (12 * GIB, 4 * GIB), "opened again in place");
     assert_eq!(db.setting("MEMORY.BUDGET_BYTES").unwrap().to_string(), (12 * GIB).to_string(), "the default followed");
 }
 

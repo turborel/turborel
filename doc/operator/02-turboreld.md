@@ -303,11 +303,16 @@ the server stopped, TLS's files are taken again as their settings
 change, and a hold, BACKUP.TARGETS, USERS.PINNED or
 CLUSTER.RANGE_STORES is changed by a restart.
 
-The server follows its container's memory limit with no signal, read
-each second. Each database served takes an equal share of it, its
-budget, buffer pool and cache sized of that share, and a lowered limit
-gives the memory freed back to the system
-([Following a memory limit](04-settings.md#following-a-memory-limit)).
+The server follows its machine's memory with no signal, the least of
+its container's limit and the physical memory, read each second. Each
+database served takes an equal share of it, its budget, buffer pool,
+cache, work area and the system's cache the planner prices sized of
+that share, and a lowered limit gives the memory freed back to the
+system ([Following a memory limit](04-settings.md#following-a-memory-limit)).
+Each connection is charged against that budget as it logs in, and one
+the memory cannot hold is refused, so the server is never killed for
+the connections it took
+([Connections and memory](04-settings.md#connections-and-memory)).
 
 The server's threads are named `turborel-server-<n>`, with at most
 SERVER.WORKERS running a statement at once

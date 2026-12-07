@@ -53,7 +53,14 @@ pub struct Export {
     pub delimiter: char,
     /// What a null is written as.
     pub null: String,
+    /// Whether text is written escaped, so it holds every value.
+    pub escape: bool,
 }
+
+/// \[DESIGN\] What a null is written as in text escaped, unless `null`
+/// says otherwise, apart from the empty field of an empty string (RULES.md
+/// D4169).
+pub const ESCAPED_NULL: &str = "\\N";
 
 /// The one character `text` is.
 ///
@@ -81,7 +88,9 @@ impl Export {
             Some(query) => query.trim().to_owned(),
             None => format!("TABLE {what}"),
         };
-        let mut how = Export { query, file: PathBuf::from(file), form: Form::Csv, header: false, delimiter: ',', null: String::new() };
+        let mut how =
+            Export { query, file: PathBuf::from(file), form: Form::Csv, header: false, delimiter: ',', null: String::new(), escape: false };
+        let mut null = None;
         let mut each = options.iter().map(String::as_str);
         while let Some(option) = each.next() {
             let mut value = || each.next().ok_or_else(|| format!("\\export: {option} needs a value"));
@@ -91,16 +100,22 @@ impl Export {
                 "native" => how.form = Form::Native,
                 "header" => how.header = true,
                 "delimiter" => how.delimiter = one_char(value()?)?,
-                "null" => value()?.clone_into(&mut how.null),
+                "escape" => how.escape = true,
+                "null" => null = Some(value()?.to_owned()),
                 other => return Err(format!("\\export: {other} is no option")),
             }
         }
+        how.null = null.unwrap_or_else(|| if how.escape { ESCAPED_NULL.to_owned() } else { String::new() });
         Ok(how)
     }
 
     /// The layout its delimited forms are written by.
     fn delimited(&self) -> Delimited {
-        let quoting = if self.form == Form::Text { Quoting::Refused } else { Quoting::Quoted };
+        let quoting = match (self.form == Form::Text, self.escape) {
+            (true, false) => Quoting::Refused,
+            (true, true) => Quoting::Escaped,
+            (false, _) => Quoting::Quoted,
+        };
         Delimited { quoting, header: self.header, delimiter: self.delimiter, null: self.null.clone(), line_end: LF.to_owned() }
     }
 }
@@ -146,7 +161,8 @@ mod tests {
     /// Verifies: [DESIGN] RULES.md D216, D975; [RFC 4180 §2]. A CSV field
     /// is quoted if it holds the delimiter, a quote or a line break, is
     /// empty or is the null text, so it reads back as written. Text refuses
-    /// a value it cannot hold. Each line ends with LF.
+    /// a value it cannot hold, and text escaped holds it, its null `\N`
+    /// unless `null` says otherwise (D4169). Each line ends with LF.
     #[test]
     fn fields_read_back_as_written() {
         let field = |how: &Export, v: &str| {
@@ -166,5 +182,10 @@ mod tests {
         assert!(field(&text, "a\tb").is_err());
         assert!(field(&text, "N").is_err());
         assert_eq!(text.delimited().null, "N");
+        let escaped = Export::parse(&args("T f text escape")).unwrap();
+        assert_eq!((escaped.delimited().quoting, escaped.null.as_str()), (Quoting::Escaped, ESCAPED_NULL));
+        assert_eq!(field(&escaped, "a\tb").unwrap(), "a\\tb");
+        assert_eq!(field(&escaped, "").unwrap(), "");
+        assert_eq!(Export::parse(&args("T f text escape null -")).unwrap().null, "-");
     }
 }

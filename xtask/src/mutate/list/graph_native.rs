@@ -153,7 +153,7 @@ pub const GRAPH_NATIVE: [Mutation; 20] = [
         package: Package::Core,
         breaks: "ALTER TABLE drops or alters a pseudo-column",
         file: "src/db/graphs/native.rs",
-        original: "if desc.column_desc(column).is_some_and(|(_, c)| c.hidden()) {",
+        original: "if !restarted && desc.column_desc(column).is_some_and(|(_, c)| c.hidden()) {",
         replacement: "if false {",
         integration: &["graph_native::statements::node_and_edge_tables_are_altered_and_dropped_4_2"],
         unit: &[],

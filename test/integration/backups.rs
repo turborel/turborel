@@ -28,6 +28,7 @@ mod claims;
 mod held;
 mod kept;
 mod role;
+mod scripts;
 mod stopped;
 mod targets;
 

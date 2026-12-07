@@ -15,7 +15,8 @@
 //! leaf's copy does (D808).
 //!
 //! A thread keeps 256 copies, found by their page, across all the trees it
-//! reads. The one to give way is chosen by a clock bit set as a descent
+//! reads, or fewer while a server's connections are short of memory
+//! (RULES.md D3910). The one to give way is chosen by a clock bit set as a descent
 //! reads it (RULES.md D807).
 
 use std::cell::RefCell;
@@ -78,13 +79,25 @@ impl Copies {
         }
     }
 
+    /// \[DESIGN\] Drops the copies past the first `most`, as the copies a
+    /// thread may keep fell (RULES.md D3910).
+    fn shed(&mut self, most: usize) {
+        self.kept.truncate(most);
+        self.at.retain(|_, at| *at < most);
+        self.hand = 0;
+    }
+
     /// Keeps `bytes`, page `id` of `file` read with `stamp`, at the page's
     /// place, or a free one, or the victim's. It writes into the bytes of
     /// the copy it replaces when no descent holds them, so a page read
     /// again allocates nothing.
     fn put(&mut self, (file, id, stamp): (FileId, u64, Stamp), bytes: &[u8], parsed: Parsed) {
+        let most = leaves::inner_kept();
+        if self.kept.len() > most {
+            self.shed(most);
+        }
         let found = self.at.get(&(file, id)).copied();
-        if found.is_none() && self.kept.len() < KEPT {
+        if found.is_none() && self.kept.len() < most {
             self.at.insert((file, id), self.kept.len());
             self.kept.push(Copy { file, id, stamp, bytes: Rc::from(bytes), parsed, used: true });
             return;

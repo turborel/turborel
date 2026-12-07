@@ -2,9 +2,14 @@
 //! column or a generated column. That is SET GENERATED and the options of
 //! its sequence generator, DROP IDENTITY and DROP EXPRESSION. Each changes the
 //! column's descriptor alone, and no row.
+//!
+//! \[EXTENSION\] RESTART alone restarts too the generator a column draws
+//! its values from that is no identity column, a system-generated
+//! self-referencing column's or a node's or edge's identity's, so a
+//! database's script gives back where each stood (RULES.md D4179).
 
-use crate::ast::AlterColumnAction;
-use crate::catalog::{ColumnDesc, Generated, QualifiedName};
+use crate::ast::{AlterColumnAction, SequenceOptions};
+use crate::catalog::{ColumnDesc, Generated, GraphColumn, QualifiedName, SequenceDesc};
 use crate::db::State;
 use crate::db::rule;
 use crate::db::sequences::Epochs;
@@ -28,6 +33,13 @@ impl State {
         let no_identity = |name: &str| rule(format!("[ISO/IEC 9075-2:2023 §11.12 SR7] column {name} of {qn} is not an identity column"));
         match action {
             AlterColumnAction::Identity { always, options } => {
+                if always.is_none()
+                    && restart_alone(options)
+                    && let Some(sequence) = drawn_generator(c)
+                {
+                    *sequence = self.altered(sequence.clone(), options, (at, epochs))?;
+                    return Ok(());
+                }
                 let Some(Generated::Identity(identity)) = &mut c.generated else { return Err(no_identity(&c.name)) };
                 // [§11.20 SR1, GR1] the options, as §9.37 alters a generator.
                 identity.sequence = self.altered(identity.sequence.clone(), options, (at, epochs))?;
@@ -65,5 +77,31 @@ impl State {
             }
         }
         Ok(())
+    }
+}
+
+/// Whether `o` is RESTART alone.
+pub(in crate::db) fn restart_alone(o: &SequenceOptions) -> bool {
+    let set = o.increment.is_none() && o.maximum.is_none() && o.minimum.is_none() && o.cycle.is_none();
+    set && o.start.is_none() && o.restart.is_some()
+}
+
+/// \[EXTENSION\] The generator column `c` draws its values from that is
+/// no identity column's, if it has one. That is a system-generated
+/// self-referencing column's [ISO/IEC 9075-2:2023 §4.17.9], or a node's or
+/// edge's identity's (RULES.md D4179).
+fn drawn_generator(c: &mut ColumnDesc) -> Option<&mut SequenceDesc> {
+    match &mut c.generated {
+        Some(Generated::SystemReference(sequence) | Generated::Graph(GraphColumn::Node(sequence) | GraphColumn::Edge(sequence))) => {
+            Some(sequence)
+        }
+        Some(
+            Generated::Identity(_)
+            | Generated::Expression(_)
+            | Generated::DerivedReference(_)
+            | Generated::SystemTime { .. }
+            | Generated::Graph(GraphColumn::From | GraphColumn::To),
+        )
+        | None => None,
     }
 }

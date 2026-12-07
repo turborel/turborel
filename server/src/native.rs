@@ -75,7 +75,7 @@ use lent::{Lent, Loan, Running, Slot};
 use next::{Next, next_work};
 use requests::{Held, Serves};
 use served::Served;
-use turborel::db::{Database, Session};
+use turborel::db::{ConnectionCharge, Database, Session};
 use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel::value::types::TypeRegistry;
 use turborel_protocol::capability::{COMPRESSION, DIAGNOSTICS, STATUS};
@@ -186,6 +186,9 @@ struct Admitted {
     /// What the login told of the session's settings, held so a statement
     /// sends only what it changes.
     told: status::Status,
+    /// Its connection's floor of memory, charged against the budget while
+    /// it lasts (RULES.md D3910).
+    charged: ConnectionCharge,
 }
 
 /// What a Hello offers beside its credentials, the capabilities it asks
@@ -337,6 +340,9 @@ async fn authenticate(
     present.stoppable(session.canceller());
     // [EXTENSION] Refused past its user's CONNECTION LIMIT (RULES.md D1486).
     present.authenticated(&authorization, db.user_limits(&authorization)?.connections)?;
+    // [DESIGN] Its floor of memory charged, refused only past what the
+    // budget holds once the copies and the pool gave way (RULES.md D3910).
+    let charged = charge(services, db)?;
     present.attributed(offer.attributes);
     let threshold = settings::count(db, settings::COMPRESSION_MIN_BYTES);
     let offered = if threshold == 0 { Capabilities::all().without(COMPRESSION) } else { Capabilities::all() };
@@ -353,7 +359,22 @@ async fn authenticate(
     wire.grant(None, granted.has(DIAGNOSTICS));
     wire.send_all(&replies).await?;
     wire.grant(granted.has(COMPRESSION).then_some(threshold), granted.has(DIAGNOSTICS));
-    Ok(Admitted { session, login: Login { key, user: member, authorization, role: offer.role }, granted, told })
+    Ok(Admitted { session, login: Login { key, user: member, authorization, role: offer.role }, granted, told, charged })
+}
+
+/// \[DESIGN\] A connection admitted to `db`, its floor of memory charged
+/// against the budget as it logs in and held while it lasts. A budget
+/// that cannot hold the floor once the copies of the connections' threads
+/// and the pool have given way refuses the login (SQLSTATE 08004), as one
+/// past SERVER.MAX_CONNECTIONS is, counted and told (RULES.md D3910).
+fn charge(services: &Services, db: &Database) -> Result<ConnectionCharge> {
+    db.admit_connection().map_err(|e| {
+        services.over_memory(db);
+        rejected(format!(
+            "[DESIGN] RULES.md D3910: the server has as many connections as its memory holds; {}",
+            e.msg.trim_start_matches("[DESIGN] ")
+        ))
+    })
 }
 
 /// Refuses `session` of `db`, made for a login begun in service
@@ -485,7 +506,7 @@ fn limits(services: &Services) -> (usize, usize, usize) {
 /// the connection to close with. A Reset or a ChangeUser renews the
 /// session here (`native/renew.rs`).
 async fn run(wire: Wire, (services, present, peer): (&Services, &Present, &Peer), admitted: Admitted) -> (Wire, Result<()>) {
-    let Admitted { session, mut login, granted, told } = admitted;
+    let Admitted { session, mut login, granted, told, charged: _charged } = admitted;
     let slot = Slot::new();
     let mut running = Running::new(services, present, login.user.as_deref());
     let serves = Serves { db: services.database().clone(), requests: Arc::clone(services.requests()), present: Some(present.clone()) };

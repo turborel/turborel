@@ -150,7 +150,10 @@ pub(crate) fn cast_is_valid(from: &DataType, to: &DataType) -> bool {
 /// binary strings alone. A type beyond the standard says for itself.
 pub(crate) fn binary_castable(from: &DataType, to: &DataType) -> bool {
     let beyond = matches!(from, DataType::Extension(_)) || matches!(to, DataType::Extension(_));
-    beyond || from.is_binary() == to.is_binary()
+    // \[EXTENSION\] A binary string is cast to a reference of its octets,
+    // as a script writes one (RULES.md D4179).
+    let referenced = matches!(from, DataType::Binary { .. } | DataType::VarBinary { .. }) && matches!(to, DataType::Reference(_));
+    beyond || referenced || from.is_binary() == to.is_binary()
 }
 
 /// [ISO/IEC 9075:1992 §6.10 SR4] Whether CAST takes a value of `from` to
