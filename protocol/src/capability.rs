@@ -99,10 +99,9 @@ pub const SCROLL: &str = "scroll";
 /// \[EXTENSION\] Hello names the range of a cluster the session is of, in
 /// its attribute `RANGE_ATTRIBUTE`. A node of the cluster that does not
 /// write that range refuses the connection with SQLSTATE 08T03, the
-/// address of the range's writer the Error's detail (RULES.md D3610).
-/// Asked, it says too that the client reads the bounds a range keeps, and
-/// a range that keeps them refuses a client that does not ask with
-/// SQLSTATE 08T04 (RULES.md D3619).
+/// address of the range's writer the Error's detail (RULES.md D3610). A
+/// client that does not ask is served by any node, whatever bounds its
+/// range keeps (RULES.md D3619).
 pub const RANGE: &str = "range";
 
 /// \[EXTENSION\] The connection attribute that names the range, a whole

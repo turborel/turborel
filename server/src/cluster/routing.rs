@@ -15,11 +15,9 @@
 //! is claimed by, is refused with SQLSTATE 08004, which a client may try
 //! again.
 //!
-//! A range that keeps bounds refuses, with SQLSTATE 08T04, a client that
-//! does not ask for `range`, as one of an earlier release does not: such a
-//! client does not read the bounds, and would write keys the range no
-//! longer holds (RULES.md D3619). Only a compute node or a follower holds a
-//! range's database, so only they look.
+//! A Hello that names no range is served by the node it reached, whatever
+//! bounds its range keeps, as the node routes each row to the range that
+//! holds its key (RULES.md D3619).
 //!
 //! A session is sent on, never carried. Its user is proved by the range's
 //! own database, which only the range's writer holds, and a node carrying
@@ -65,36 +63,6 @@ pub fn writer_of(db: &Database, range: u64) -> Result<Option<String>> {
         return Err(rejected(&format!("range {range} has no writer now")));
     }
     Ok(Some(status.leader))
-}
-
-/// The table the ranges client keeps a range's bounds in, in its schema
-/// (RULES.md D3612).
-pub(super) const BOUNDS: &str = "BOUNDS";
-
-/// \[EXTENSION\] Whether `db`'s node holds a range's database, so a client
-/// that does not read bounds is looked at (RULES.md D3619).
-pub fn holds_a_range(db: &Database) -> bool {
-    match role(db) {
-        Role::Compute | Role::Follower => true,
-        Role::None | Role::Log | Role::Pages => false,
-    }
-}
-
-/// \[EXTENSION\] Refuses a client that does not read bounds, if `db`'s
-/// range keeps them: a table BOUNDS of some schema holds a row (RULES.md
-/// D3619).
-///
-/// # Errors
-///
-/// SQLCODE -919, SQLSTATE 08T04, if the range keeps bounds; as the
-/// database fails the look.
-pub fn unread_refused(db: &Database) -> Result<()> {
-    if !holds_a_range(db) || !db.holds_rows_named(BOUNDS)? {
-        return Ok(());
-    }
-    let msg = "[EXTENSION] RULES.md D3619: the range keeps bounds, which a client that does not ask for the capability range does not \
-               read, so it would write keys the range no longer holds; connect with a client of this release";
-    Err(SqlError::new(Code::Connection, msg).with_state(SqlState::RANGE_UNREAD))
 }
 
 /// \[EXTENSION\] The refusal that sends a session of range `range` to its

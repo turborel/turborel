@@ -241,15 +241,10 @@ range restored in place is claimed. The client connects there. The node never ca
 the session on, since the range's users and the channel binding of its
 sign-in are the writer's.
 
-A compute node or a follower whose range keeps a row in a table BOUNDS
-of any schema refuses, before sign-in, a Hello that does not ask for
-`range` and enters the range's database, with SQLSTATE 08T04 (D3619).
-The check is of the database the Hello enters, so one naming no
-database is checked in the node's default range, which it enters
-(D4260), and one naming the node's own database is not, as it keeps no
-range. Such a client reads no bounds and would write keys the range
-gave away. The node reads its catalog and
-the table's count of rows, so no format changes for it.
+A Hello that does not ask for `range` is served by any node, whatever
+bounds its range keeps (D3619), since the node writes each row on the
+range that holds its key, whatever client sent the statement.
+
 
 A key reaches its range by the ranges' bounds (D3612, D3613). A range
 of a spanning database keeps its own bounds (`span/bounds.rs`), its
@@ -301,30 +296,19 @@ given keys again (D3617). The messages between the writers are HAND and
 HANDED on a range link of their own (`span/wire/hand.rs`,
 `handing/control.rs`, `handing/served.rs`).
 
-A transaction over several ranges is run by its client, by timestamps,
-intents and one range's record of its outcome (D3109). It takes a timestamp from the client's hybrid
-clock, past every timestamp the client has seen. A key holds its value,
-the timestamps of its last write and its latest read, and at most one
-intent. A read below the key's write is refused, and a read raises the
-key's read timestamp. The commit records the transaction PENDING at its
-anchor, the first range written, then prepares each range written,
-whose intents are written only at a timestamp past each key's write and
-read. A range that read a key later pushes the transaction, which reads
-every key again at a later timestamp and prepares again if each holds
-what it read, and else is refused. The anchor then records it COMMITTED
-and the client is answered. Intents are resolved after, and by any
-reader that meets one, by the anchor's record. A record left PENDING
-past its deadline is aborted by the first reader that meets it, so a
-coordinator that dies blocks no one for longer, and only the anchor
-decides.
-
-Each step on a range is one SERIALIZABLE transaction of its database, so
-two steps on one key are ordered by the certification of 7.8. A
-conflict on a key orders two transactions as their timestamps do, or one
-of them is refused, so the transactions committed are serializable in
-the order of their timestamps. A range never
-validates a write below a timestamp it has already read at, and the push
-is how a transaction meets that rule without being refused.
+A transaction over several ranges is the server's (D3108, D3109). The
+node a session reached coordinates it over every range its statements
+reach, as 14.13 tells, so a client of any language runs SQL on one
+connection and coordinates nothing. The ranges client
+(`client/src/ranges.rs`) is such a client (D3792). It keeps its keys
+and values in the table KV of its schema, reads a key by a SELECT at
+SERIALIZABLE, holds its writes to the commit, and then writes each and
+commits, so a transaction's row locks last one request and transactions
+interleaved on one thread never wait on each other. A serialization
+failure is a conflict to run again, and a connection lost as the commit
+is asked leaves the outcome unknown. Its bound, split, merge and move of
+a boundary run the statements ALTER RANGE (D3793,
+`client/src/ranges/moves.rs`), so it keeps no bounds.
 
 ## 14.7 Failures
 
@@ -333,9 +317,9 @@ chapter 12 says. A page node lost leaves compute nodes serving the pages
 they hold in their caches, and reads of others fail until it is back.
 A compute node lost leaves its range unwritten until another claims it.
 Its commits answered as synced are in the log, and those in
-flight are in doubt to their clients. A transaction whose coordinator
-died after its anchor recorded it holds its intents until a reader
-aborts it past its deadline, or finds it committed and applies them.
+flight are in doubt to their clients. A branch prepared whose
+coordinator is lost learns its decision from its anchor range, as
+14.13 tells.
 
 ## 14.8 How it is tested
 
@@ -345,8 +329,12 @@ the real handler with requests and answers lost. Every record told
 synced must be committed once, none twice, each after its writer's claim
 with no other between (`simulate_service`). The nodes run in one process
 over loopback, and as processes killed outright and started again while
-clients run transactions over ranges, whose histories the checker of
-12.9 reads for every anomaly SERIALIZABLE excludes.
+clients of the ranges run transactions, whose histories the checker of
+12.9 reads for every anomaly SERIALIZABLE excludes. Histories over
+ranges run through the ranges client against a node that coordinates
+them, and a client that speaks the native protocol's frames itself
+commits a transaction over three ranges on a node that writes none of
+them.
 
 A page node and compute nodes run over the simulator's log group too,
 all on one thread. The nodes wait by the simulator's clock
@@ -586,10 +574,10 @@ the kept checkpoint at or before the point, puts the records from it to
 the point as the object `-j`, pins the checkpoint at the directory's
 `-i`, and puts the intent, the object `-i`, last, the order kept in it.
 The intent is the one write that decides, as a shadow page table's
-switch is (D3752). Before it the range stands unchanged. It also
-compares the rows of each BOUNDS table at the branch with those at the
-claim, by the records between, and refuses a restore across a split or
-a merge (D3754).
+switch is (D3752). Before it the range stands unchanged. It also reads
+the records between the branch and the claim, and refuses a restore
+past which a record of the range's bounds lies, as of a split, a merge
+or a move of a boundary (D3754, D4190).
 
 The rest is redone by the range's opening (`finish_restore` of
 `cluster/pages/restored.rs`), whether the node runs on or started again
@@ -844,16 +832,16 @@ reading. Both are seen as the cluster's views are (D3553).
 
 - Decisions D25, D1621, D3100 to D3116, D3590, D3600 to D3609, D3642,
   D3670, D3730 to D3739, D3740 to D3745, D3750 to D3755, D3760 to D3763,
-  D3772 to D3775, D3777, D3780, D3784 to D3788, D3880, D3881, D4070,
-  D4100 to D4102, D4120 to D4128, D4240 to D4242, D4250 to D4254 and
-  D4260 to D4262 in RULES.md.
+  D3772 to D3775, D3777, D3780, D3784 to D3788, D3792, D3880, D3881,
+  D4070, D4100 to D4102, D4120 to D4128, D4240 to D4242, D4250 to D4254
+  and D4260 to D4262 in RULES.md.
 - The contracts `Standby` and `Log`.
 - The modules `replication/src/service` for the member, its relay and
   its wire, `server/src/cluster` for the nodes, `src/db/backup/restore.rs`
   for the restore a seed runs, `src/db/backup/copies.rs` for the
   copy a page node makes, `src/db/backup/in_place.rs` for a range
-  restored in place, `client/src/ranges` for
-  transactions over ranges, and `support/` for the simulator.
+  restored in place, `client/src/ranges` for the ranges client, and
+  `support/` for the simulator.
 - The Cluster in the Operator's Guide, for the topology, the settings
   and the failures as an operator meets them.
 - Chapter 8 for the log contract, 9.9 for stores, chapter 12 for the

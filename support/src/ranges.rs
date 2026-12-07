@@ -1,7 +1,10 @@
 //! A history store over a cluster's ranges, for the history checker
-//! (RULES.md D3109). With the feature `client`. A register's value is
-//! written as the value and its amount, a list's as its elements, each
-//! followed by a comma. Keys `r<k>` are registers, `l<k>` lists.
+//! (RULES.md D3792, D3109). With the feature `client`. Each session's
+//! transaction is a transaction of the ranges client, SQL on a connection
+//! of its own to a node that coordinates it over every range its keys
+//! reach. A register's value is written as the value and its amount, a
+//! list's as its elements, each followed by a comma. Keys `r<k>` are
+//! registers, `l<k>` lists.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -21,8 +24,8 @@ pub struct RangesStore {
 }
 
 impl RangesStore {
-    /// A store over `ranges`, whose spaces are made, holding `workload`'s
-    /// keys before any write. Under faults unless `strict`.
+    /// A store over `ranges`, whose KV is made, holding `workload`'s keys
+    /// before any write. Under faults unless `strict`.
     ///
     /// # Panics
     ///
@@ -95,6 +98,8 @@ impl Store for RangesStore {
     }
 
     fn abort(&mut self, session: u64) {
-        self.txns.remove(&session);
+        if let Some(txn) = self.txns.remove(&session) {
+            txn.rollback();
+        }
     }
 }

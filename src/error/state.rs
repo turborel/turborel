@@ -83,9 +83,6 @@ impl SqlState {
     /// \[EXTENSION\] Connection exception: the range of a cluster the connection names is written by another node, whose
     /// address the detail gives, or no range holds a key after as many hops as a client takes (RULES.md D3610, D3613).
     pub const RANGE_ELSEWHERE: SqlState = SqlState(*b"08T03");
-    /// \[EXTENSION\] Connection exception: a range of a cluster that keeps bounds refuses a client that does not read them,
-    /// as it would write keys the range no longer holds; not to be retried (RULES.md D3619).
-    pub const RANGE_UNREAD: SqlState = SqlState(*b"08T04");
     /// \[EXTENSION\] Connection exception: a node of a cluster serving several ranges, none its default, refuses a connection
     /// that names no range and no database, its message naming the ranges it serves (RULES.md D4261).
     pub const RANGE_NOT_NAMED: SqlState = SqlState(*b"08T05");

@@ -25,9 +25,7 @@ pub(crate) fn reopening(failure: &Failure) -> bool {
 pub(crate) const LEAST_PAUSE: Duration = Duration::from_millis(1);
 
 /// The wait before the next round, after one that took `round` and the
-/// wait `before`. It is at least `LEAST_PAUSE`. A wait for anything but
-/// a round, as a transaction over ranges makes (`ranges/patience.rs`),
-/// takes a round of no time, so its waits double from `LEAST_PAUSE`.
+/// wait `before`. It is at least `LEAST_PAUSE`.
 pub(crate) fn pause(before: Duration, round: Duration) -> Duration {
     before.saturating_mul(2).max(round).max(LEAST_PAUSE)
 }

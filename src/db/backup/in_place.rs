@@ -43,16 +43,14 @@ use super::{CopyReport, KeptRecords};
 use crate::backup::seed::{RecoveryTarget, Seed, SeedPart};
 use crate::backup::seeded::SeededLogs;
 use crate::backup::timeline::Lineage;
-use crate::catalog::QualifiedName;
 use crate::db::files::Mode;
 use crate::db::{Database, MEMBER, OpenOptions, api, record_member_file};
 use crate::disk::io::FileSystem;
 use crate::disk::store::Descriptor;
 use crate::error::{Code, Result, SqlError, SqlState};
-use crate::log::record::{Change, Ranged, Record};
+use crate::log::record::{Change, Ranged};
 use crate::log::{Log, Lsn, MemoryLog, sealed};
 use crate::settings::ARCHIVE_TIMELINE;
-use crate::storage::Row;
 use crate::sync::{read, write};
 
 /// \[EXTENSION\] What restores a cluster's range in place, an extension
@@ -303,34 +301,6 @@ impl Database {
         versions.let_go_restore(&files.dir.1)
     }
 
-    /// \[EXTENSION\] The last commit, past `after` in its log, of a
-    /// transaction whose changes left the rows of a table named `table`, of
-    /// any schema, other than they were at `after`, and that table, if
-    /// one did (RULES.md D3754). Each row is compared as it was at `after`
-    /// with how the log's committed changes left it, so a row changed and
-    /// changed back is no change.
-    ///
-    /// # Errors
-    ///
-    /// As its log cannot be read or a record decoded.
-    pub fn rows_changed_since(&self, after: Lsn, table: &str) -> Result<Option<(Lsn, QualifiedName)>> {
-        let Some(log) = self.snapshot()?.log.clone() else { return Ok(None) };
-        let (encodings, types) = self.openers()?;
-        let mut changes = Changes::default();
-        let end = log.end();
-        for read in log.read_from(Lsn(after.0.saturating_add(1))) {
-            let (at, bytes) = read?;
-            if at >= end {
-                break;
-            }
-            if at <= after {
-                continue;
-            }
-            changes.take(at, sealed::open(&bytes, &encodings, &types)?, table);
-        }
-        Ok(changes.last_differing())
-    }
-
     /// \[EXTENSION\] The position of the last record, past `after` in its
     /// log, that changed this range's own bounds, if one did (RULES.md
     /// D3754, D4190). A hand-off logs each change of them as a record of
@@ -356,179 +326,10 @@ impl Database {
     }
 }
 
-/// A row's change, by the table and row id it is of.
-type RowKey = (QualifiedName, u64);
-
-/// A change of a row by an open transaction, at its position: the row,
-/// as it was and as it became.
-type Held = (Lsn, RowKey, Option<Row>, Option<Row>);
-
-/// The changes of rows `rows_changed_since` follows.
-#[derive(Default)]
-struct Changes {
-    /// Each open transaction's changes, at their positions: the row, as it
-    /// was and as it became.
-    open: std::collections::BTreeMap<u64, Vec<Held>>,
-    /// Each row changed by a commit: as it was first, as it is now, and the
-    /// last commit that changed it.
-    rows: std::collections::BTreeMap<RowKey, (Option<Row>, Option<Row>, Lsn)>,
-}
-
-impl Changes {
-    /// Takes `record`, at `at`, of a table named `table` or another.
-    fn take(&mut self, at: Lsn, record: Record, table: &str) {
-        let tx = record.tx;
-        if let Change::StatementUndone { from } = record.change {
-            if let Some(held) = self.open.get_mut(&tx) {
-                held.retain(|(by, ..)| *by < from);
-            }
-        } else if let Change::Abort { .. } = record.change {
-            self.open.remove(&tx);
-        } else if let Change::Commit { .. } = record.change {
-            for (_, key, before, after) in self.open.remove(&tx).unwrap_or_default() {
-                let entry = self.rows.entry(key).or_insert((before, None, at));
-                (entry.1, entry.2) = (after, at);
-            }
-        } else {
-            let changed = rows_of(record.change, table);
-            if !changed.is_empty() {
-                let held = self.open.entry(tx).or_default();
-                held.extend(changed.into_iter().map(|(key, before, after)| (at, key, before, after)));
-            }
-        }
-    }
-
-    /// The last commit that left a row other than it was, and its table.
-    fn last_differing(self) -> Option<(Lsn, QualifiedName)> {
-        self.rows
-            .into_iter()
-            .filter(|(_, (first, now, _))| !same(first.as_ref(), now.as_ref()))
-            .map(|((t, _), (_, _, at))| (at, t))
-            .max_by_key(|(at, _)| *at)
-    }
-}
-
-/// The rows `change` changes of a table named `table`, each as it was and
-/// as it became, none if it is of another table or of no row.
-fn rows_of(change: Change, table: &str) -> Vec<(RowKey, Option<Row>, Option<Row>)> {
-    let named = |t: &QualifiedName| t.ident == table;
-    match change {
-        Change::Insert { table: t, row, after, .. } if named(&t) => vec![((t, row), None, Some(after))],
-        Change::InsertRows { table: t, rows, .. } if named(&t) => {
-            rows.into_iter().map(|(row, after)| ((t.clone(), row), None, Some(after))).collect()
-        }
-        Change::Update { table: t, row, before, after, .. } if named(&t) => vec![((t, row), Some(before), Some(after))],
-        Change::Delete { table: t, row, before, .. } if named(&t) => vec![((t, row), Some(before), None)],
-        // A change of another table's rows, or of no row.
-        Change::Insert { .. }
-        | Change::InsertRows { .. }
-        | Change::GroupLoaded(_)
-        | Change::Update { .. }
-        | Change::Delete { .. }
-        | Change::Commit { .. }
-        | Change::Abort { .. }
-        | Change::Prepared { .. }
-        | Change::Forgotten { .. }
-        | Change::StatementUndone { .. }
-        | Change::RestorePoint { .. }
-        | Change::RangeRestored { .. }
-        | Change::Checkpoint
-        | Change::Stale { .. }
-        | Change::LobPut { .. }
-        | Change::LobStale { .. }
-        | Change::Schema { .. }
-        | Change::CreateIndex { .. }
-        | Change::AlterIndex { .. }
-        | Change::DropIndex { .. }
-        | Change::AlterTable { .. }
-        | Change::Drop { .. }
-        | Change::Defined { .. }
-        | Change::Sequence { .. }
-        | Change::Setting { .. }
-        | Change::User { .. }
-        | Change::Owner { .. }
-        | Change::RoleCreator { .. }
-        | Change::UserLimits { .. }
-        | Change::UserRole { .. }
-        | Change::UserSignIn { .. }
-        | Change::UserProtected { .. }
-        | Change::UserStatementLog { .. }
-        | Change::StatementLogged(_)
-        | Change::Reconfiguration { .. }
-        | Change::Spatial(_)
-        | Change::Trained { .. }
-        | Change::Linked { .. }
-        | Change::Ranged(_) => Vec::new(),
-    }
-}
-
-/// Whether rows `a` and `b` hold the same values, each as the sort order
-/// sees it, so a null is a null's same and nothing else's.
-fn same(a: Option<&Row>, b: Option<&Row>) -> bool {
-    match (a, b) {
-        (None, None) => true,
-        (Some(a), Some(b)) => a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| crate::value::sort_cmp(x, y).is_eq()),
-        _ => false,
-    }
-}
-
-// Unit tests of the changes of rows a restore compares (RULES.md R-TEST-1).
+// Unit tests of the bounds a restore compares (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::value::Value;
-
-    /// The table `name` of schema S.
-    fn table(name: &str) -> QualifiedName {
-        QualifiedName { auth: "S".into(), ident: name.into() }
-    }
-
-    /// The record of `change` by transaction `tx`.
-    fn rec(tx: u64, change: Change) -> Record {
-        Record { tx, change }
-    }
-
-    /// Verifies: [EXTENSION] RULES.md D3754. A committed change of a row of
-    /// a table of the name gives its commit. A row changed and changed back,
-    /// a change rolled back, a statement undone, and a change of a table of
-    /// another name give none.
-    #[test]
-    fn only_a_committed_difference_is_a_change() {
-        let row = |v: i64| vec![Value::Exact(crate::value::Decimal::new(i128::from(v), 0))];
-        let commit = Change::Commit { at: 1, wall: 0, floor: 0, global: 0 };
-        let mut back = Changes::default();
-        back.take(
-            Lsn(1),
-            rec(1, Change::Update { table: table("BOUNDS"), generation: 0, row: 7, before: row(1), after: row(2) }),
-            "BOUNDS",
-        );
-        back.take(Lsn(2), rec(1, commit.clone()), "BOUNDS");
-        back.take(
-            Lsn(3),
-            rec(2, Change::Update { table: table("BOUNDS"), generation: 0, row: 7, before: row(2), after: row(1) }),
-            "BOUNDS",
-        );
-        back.take(Lsn(4), rec(2, commit.clone()), "BOUNDS");
-        assert_eq!(back.last_differing(), None, "changed back");
-        let mut undone = Changes::default();
-        undone.take(Lsn(1), rec(1, Change::Delete { table: table("BOUNDS"), generation: 0, row: 7, before: row(1) }), "BOUNDS");
-        undone.take(Lsn(2), rec(1, Change::Abort { at: 0 }), "BOUNDS");
-        undone.take(Lsn(3), rec(2, Change::Insert { table: table("BOUNDS"), generation: 0, row: 8, after: row(3) }), "BOUNDS");
-        undone.take(Lsn(4), rec(2, Change::StatementUndone { from: Lsn(3) }), "BOUNDS");
-        undone.take(Lsn(5), rec(2, Change::Insert { table: table("T"), generation: 0, row: 8, after: row(3) }), "BOUNDS");
-        undone.take(Lsn(6), rec(2, commit.clone()), "BOUNDS");
-        assert_eq!(undone.last_differing(), None, "rolled back, undone, or of another table");
-        let mut split = Changes::default();
-        split.take(Lsn(1), rec(1, Change::InsertRows { table: table("BOUNDS"), generation: 0, rows: vec![(9, row(5))] }), "BOUNDS");
-        split.take(Lsn(2), rec(1, commit.clone()), "BOUNDS");
-        split.take(
-            Lsn(3),
-            rec(3, Change::Update { table: table("BOUNDS"), generation: 0, row: 7, before: row(1), after: row(4) }),
-            "BOUNDS",
-        );
-        split.take(Lsn(4), rec(3, commit), "BOUNDS");
-        assert_eq!(split.last_differing(), Some((Lsn(4), table("BOUNDS"))), "the last commit that changed one");
-    }
 
     /// Verifies: [EXTENSION] RULES.md D3754, D4190. A range's bounds
     /// logged past a point are a change of them since it, the last one's

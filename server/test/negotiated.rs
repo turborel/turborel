@@ -31,7 +31,7 @@ pub fn offering(server: &Running, offer: Offer) -> Connection<TcpStream> {
     Connection::open_offering(stream, ("X", &mut Trust), offer).unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D185, D3610, D3619. A server grants what it
+/// Verifies: [DESIGN] RULES.md D185, D3610, D3611. A server grants what it
 /// serves of what a client asks, and nothing it does not. It grants every
 /// capability but compression by default, `range` among them, as a client
 /// asks compression only if told, and compression too if asked, but not if SERVER.COMPRESSION_MIN_BYTES is 0. A client that asks none

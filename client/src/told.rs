@@ -44,9 +44,8 @@ pub struct Offer {
 
 impl Default for Offer {
     /// Every capability but compression, which costs time where the
-    /// network is fast, and no attributes. `range` among them says the
-    /// client reads the bounds of a cluster's ranges, so a range that
-    /// keeps bounds serves it (RULES.md D3619).
+    /// network is fast, and no attributes. `range` among them lets a
+    /// connection name its range (RULES.md D3611).
     fn default() -> Offer {
         let capabilities = ALL.iter().filter(|&&name| name != COMPRESSION).map(|&name| name.to_owned()).collect();
         Offer { capabilities, attributes: Vec::new(), compress_from: DEFAULT_THRESHOLD, database: None, role: None }
@@ -188,7 +187,7 @@ impl Told {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D185, D187, D396, D3610, D3619. A
+    /// Verifies: [DESIGN] RULES.md D185, D187, D396, D3610, D3611. A
     /// connection asks for every capability but compression unless told,
     /// `declared-types` and `range` among them, and a range named asks
     /// `range` once and names it once in its attribute. A notice with no handler is kept, the oldest dropped
