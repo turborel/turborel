@@ -663,7 +663,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	tree	src/disk/shadow	0b508c136bcbab20	
 09-storage	tree	src/files	94aa289a52c5b41d	a service opens its files through a view that makes none of the database own files once the service ended, which the log chapter tells; the account of the file manager stays true
 09-storage	tree	src/hash	3e4c3bbc1dafa1ec	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-10-runtime	chapter	-	f60f628ca22e9134	
+10-runtime	chapter	-	11847f64fe36722d	
 10-runtime	decision	D1159	f300b252b1473303	
 10-runtime	decision	D1246	5c90a414a00969e1	
 10-runtime	decision	D1472	1dd0b5bd2666755a	D1472 now runs each stack case in a process of its own; one builder still gives every thread one measured stack
@@ -688,11 +688,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D29	aba464feceebeae1	
 10-runtime	decision	D290	2fb0af2eee26e4f5	
 10-runtime	decision	D2901	51a0194fd0a8bca4	
-10-runtime	decision	D2960	9097e32b4a65704a	
-10-runtime	decision	D2961	a8a05a779dabb733	
+10-runtime	decision	D2960	75b8623246d97a8a	
+10-runtime	decision	D2961	377c275086de364a	
 10-runtime	decision	D2962	a9beebc095120cc4	
-10-runtime	decision	D2963	0a645acc2f56a486	
-10-runtime	decision	D2964	e45197dd020a4760	
+10-runtime	decision	D2963	a2179dc1395577ae	
+10-runtime	decision	D2964	29dbc56bfb0fa08d	
 10-runtime	decision	D2965	a86d6817a41e90a3	
 10-runtime	decision	D298	8cb84ed07db9a6fb	
 10-runtime	decision	D3	5b745a14e38fb413	D3 and D26 now name rcgen in turboreld for tls init (D3215), which this chapter does not describe
@@ -702,8 +702,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D3480	93796526dcb67f76	D3480, which the chapter already tells, is now mapped, and nothing it says changed
 10-runtime	decision	D3570	1d951ea18a236e6a	
 10-runtime	decision	D3579	af54891748f2259a	D3579 gains only the test of work run apart, and the CPU the chapter tells is unchanged
+10-runtime	decision	D3700	06eba730bedda154	
+10-runtime	decision	D3701	259ff5cae3e8b7ce	D3701 now tells that a database opened again in place gives its ending pool's share back, a step of the opening this chapter does not tell
 10-runtime	decision	D38	2274628ff1bacfe1	
 10-runtime	decision	D3858	e95538547f62fc20	D3858 now names the module its test is in, which the chapter does not tell
+10-runtime	decision	D3910	05a5bc7131f2d314	D3700, D3701 and D3910, which the chapter already tells, are now mapped
 10-runtime	decision	D40	073ebb54372ea65e	D40 says a setting change is told once, a fact of the events the chapter does not state
 10-runtime	decision	D405	e3f01a47c7bf4bba	
 10-runtime	decision	D44	b9b90085ec7f7425	
@@ -714,11 +717,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D682	810cb625c20c2ff4	
 10-runtime	decision	D683	2e4a04c49c8a1791	
 10-runtime	decision	D746	736b5d3aa68a2e6a	
-10-runtime	decision	D765	047a7c07ecff1be7	
+10-runtime	decision	D765	11c8fae8cbbb5958	
 10-runtime	decision	D972	9abeb448cc6d092e	
 10-runtime	item	src/clock.rs#Clock	1ee6edb3df401361	
 10-runtime	item	src/diagnostics.rs#Diagnostics	7d40cec688cf776e	
-10-runtime	item	src/memory.rs#MemoryBudget	538e3b289c198608	
+10-runtime	item	src/memory.rs#MemoryBudget	a983ae1145dc894f	
 10-runtime	item	src/memory/limit.rs#LimitSource	32dd012cba70b8ff	
 10-runtime	item	src/spill.rs#Spill	a3908218fac64924	
 10-runtime	item	src/threads.rs#BackgroundJob	f9e61de344590bbb	
@@ -801,6 +804,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D3830	42fbf692f43fba08	
 11-server	decision	D3832	d22b8110374dcd16	D3832 now tells its server tests, of row and table lock waiters and of a worker held by a client taking no rows; what this chapter says of the permit given up stays true
 11-server	decision	D39	3f7a3ce993de1b04	
+11-server	decision	D3910	05a5bc7131f2d314	D3910, which the chapter already tells, is now mapped
 11-server	decision	D393	10ca12141daa4bbe	
 11-server	decision	D4103	3a97e8f892781e2b	D4103 lists TRUST_LOCAL and SCRAM_WITHOUT_TLS among the database's settings, which the chapter does not name
 11-server	decision	D4104	1a648afc9b3f2222	

@@ -228,7 +228,7 @@ impl Server {
     pub async fn serve_until(self, endpoints: Vec<Endpoint>, stop: impl Future<Output = ()>, hurry: impl Future<Output = ()>) {
         let (announce, heard) = stage::channel();
         let limits = (Arc::new(Limit::default()), Arc::new(Limit::default()));
-        let throttles = (Throttle::default(), Throttle::default());
+        let throttles = (Throttle::default(), Throttle::default(), Throttle::default());
         let databases = self.databases.clone();
         let shared = Arc::new(Shared { hot: Arc::default(), stop: heard, cancels: Arc::default(), throttles, databases });
         let home = Served::default_of(self.db, self.authenticators, (self.shown, self.logins));
