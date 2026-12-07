@@ -45,6 +45,7 @@ use turborel::error::{Code, Result, SqlError, SqlState};
 use crate::auth::Authenticator;
 
 pub(crate) use entered::{Entered, entered};
+pub(crate) use listed::folded as folded_name;
 pub use listed::{DATABASES, declare};
 pub(crate) use served::{Served, serving};
 

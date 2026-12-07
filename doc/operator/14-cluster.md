@@ -11,15 +11,18 @@ A cluster spreads a database's work over three kinds of node, each a
 |---|---|---|
 | Log node | every range's log, each a replica group of the log nodes | three or five, an odd number |
 | Page node | the pages of the ranges it is given, in a store | one for each range, one keeping many |
-| Compute node | nothing of its own; it writes one range and serves its clients | one writing each range |
-| Follower | nothing of its own; it serves one range's reads | any number for each range, or none |
+| Compute node | nothing of its own; it writes the ranges it is given and serves their clients | one writing each range, one writing many |
+| Follower | nothing of its own; it serves the reads of the ranges it is given | any number for each range, or none |
 
 A range is a database of its own. A cluster of one range is one
 database whose log is on the log nodes and whose pages are on a page
 node, written by one compute node. A cluster of many ranges is many such
-databases, each written by its own compute node, so writes to different
-ranges go to different machines. A transaction over several ranges is
-run by its client ([Transactions over ranges](#transactions-over-ranges)).
+databases, each written by a compute node, so writes to different
+ranges may go to different machines. A compute node may write several
+ranges, each kept apart as databases served together are
+([Several ranges on one node](#several-ranges-on-one-node)). A
+transaction over several ranges is run by its client
+([Transactions over ranges](#transactions-over-ranges)).
 
 A compute node keeps no file. Started, it reads its range's newest
 checkpoint from the page node a page at a time, as the database needs
@@ -40,7 +43,7 @@ configuration file ([Running the Server](02-turboreld.md)).
 | CLUSTER.PAGE_NODES | compute nodes and followers | the page nodes' hosts and ports, by commas |
 | CLUSTER.NODE | log nodes | its number in CLUSTER.LOG_NODES |
 | CLUSTER.LISTEN | log and page nodes and followers | the host and port it takes links at, at every address a name gives; empty, a log node's own in CLUSTER.LOG_NODES, and a follower takes no part of its writer's queries |
-| CLUSTER.RANGES | page and compute nodes and followers | the ranges a page node keeps, by commas, taken while it runs; or the one range a compute node writes or a follower serves |
+| CLUSTER.RANGES | page and compute nodes and followers | the ranges a page node keeps, a compute node writes or a follower serves, by commas, taken while it runs |
 | CLUSTER.DROP_RANGES | page nodes | the ranges a page node drops, by commas, taken while it runs |
 | CLUSTER.SEED_BACKUP | page nodes | the backup target whose newest backup a range made new is restored from; empty, the default, a range is made empty |
 | CLUSTER.SEED_ARCHIVE | page nodes | the archive a range made new is recovered through past its backup, to its end; empty, the backup alone |
@@ -227,13 +230,14 @@ SELECT SETTING_NAME, SETTING_VALUE FROM INFORMATION_SCHEMA.SETTINGS
 ```
 
 A range has no owner until a compute node writing it starts with
-`--owner NAME`, which makes NAME the range's first user and its owner.
-The owner is then in the range itself, in its log and its pages, so
-every later compute node and follower of the range has it, wherever it
-starts. `--owner` on a later compute node changes nothing, as on any
-database that has an owner, and the event log says so, `owner_kept`.
-Until a compute node has started with `--owner`, no one can sign in to
-the range.
+`--owner NAME`, which makes NAME the range's first user and its owner
+once the node writes the range, and the owner of the node's own
+database too. The owner is then in the range itself, in its log and its
+pages, so every later compute node and follower of the range has it,
+wherever it starts. `--owner` on a later compute node changes nothing
+of a range that has an owner, as on any database that has one, and the
+event log says so, `owner_kept`. Until a compute node has started with
+`--owner`, no one can sign in to the range.
 
 A compute node reads its pages as of the checkpoint it started from,
 which its page node keeps for CLUSTER.KEEP_SECONDS after a newer one,
@@ -242,13 +246,86 @@ started again within CLUSTER.KEEP_SECONDS of its start. One that runs
 longer fails to read a page its checkpoint held once that checkpoint is
 gone.
 
-A compute node listens for clients only once its range takes writes,
-and then writes its listening line to standard error. The cluster is
+A compute node listens for clients only once each of its ranges takes
+writes, and then writes its listening line to standard error. The cluster is
 ready when every compute node has written that line. A compute node
 that cannot reach its log or page nodes within its wait exits with the
 cause and never listens.
 
+## Several ranges on one node
+
+A compute node writes every range its CLUSTER.RANGES names, and a
+follower serves every one. Each range is a database of its own on the
+node, named `RANGE_` and its number, served beside the node's own
+database as the databases of one server are
+([Several databases in one server](03-databases.md#several-databases-in-one-server)). Its tables, users,
+owner and settings are its own, and so are its memory budget
+(MEMORY.BUDGET_BYTES), its workers (SERVER.WORKERS) and the time its
+statements may take (SERVER.CPU_MICROS). So a range whose budget is
+spent refuses its own statements alone, and one whose workers are all
+busy holds back no other. The node's memory limit is shared equally
+among the node's database and its ranges.
+
+```sh
+turboreld --dir /srv/compute1 \
+  --set CLUSTER.ROLE=COMPUTE --set CLUSTER.RANGES=1,2 --set CLUSTER.ADDRESS=compute1:7422 \
+  --set CLUSTER.LOG_NODES=1=log1:7430,2=log2:7430,3=log3:7430 \
+  --set CLUSTER.PAGE_NODES=pages:7431 --owner ann ...
+```
+
+The node's own database holds no range. It is kept in memory, and holds
+the node's settings, those its `--set` and configuration file give, and
+its owner. A session that names no range and no database enters it, as
+an operator's does, and reads there the cluster's views of every range
+the node writes ([What a node shows](#what-a-node-shows)). A setting of
+the database given at start, by `--set` or the file, is the node's own
+database's, and never a range's. Each range's settings are held by its
+log, set in SQL in a session of the range by a user allowed to, so every
+node of the range has the same. Each range is given the node's own
+settings, those marked *node* in
+[Appendix C](../appendix/c-settings.md), and the settings that secure
+its links. A node that trusts the clients of its machine
+(SERVER.TRUST_LOCAL) trusts them in each range too.
+
+A client reaches a range by naming it, as
+[Sending clients to their range](#sending-clients-to-their-range)
+shows, and enters the range's database while the node writes it. A
+client may name the range's database instead, as
+`turborel://app@follower1:7422/RANGE_1`, which is how a follower's
+range is read. A connection naming a range and a database both is
+refused with SQLSTATE 08004.
+
+Each range is claimed and fenced alone. A standby that takes one range
+from a node fences that range's writer alone, and the node goes on
+writing its other ranges. The node lets the range go, ends its
+connections and shows it FENCED, and sends a client naming it on to the
+standby. It does not take the range again while CLUSTER.RANGES names
+it, as that would fence the standby. Take the range out of the setting
+and name it again to have the node claim it back.
+
+Under CLUSTER.CERTIFICATES CLOSED the node's certificate binds every
+range it writes or serves. A range it does not bind is refused with
+SQLSTATE 28T02 as the node starts, or as the range is added while it
+runs.
+
 ## Adding and dropping ranges
+
+A compute node and a follower take CLUSTER.RANGES while they run, from
+their configuration file when sent SIGHUP or from `SET DATABASE` on the
+node's own database, and act within a tick. A range named that the node
+does not write is opened and served, as at the start. A range no longer
+named is let go, its connections ended and its database closed, and its
+log and pages stay for the node that writes it next. The other ranges
+are served throughout. A range that cannot be opened is told in the
+event log and tried again each tick.
+
+```sql
+SET DATABASE CLUSTER.RANGES = '1,2,3';
+```
+
+```
+OK
+```
 
 A page node takes CLUSTER.RANGES, CLUSTER.DROP_RANGES and the seed
 settings while it runs, from its configuration file when it is sent
@@ -394,8 +471,8 @@ command line and file once its ranges are seeded.
 
 ## Followers
 
-A follower serves one range's reads, so reads spread over more machines
-than the one writing the range. It may also run parts of the writer's
+A follower serves the reads of the ranges it is given, so reads spread
+over more machines than the one writing each range. It may also run parts of the writer's
 queries, and stand by to take the range when the writer fails. It is
 started as a compute node is, with CLUSTER.ROLE FOLLOWER, and keeps no
 file. It needs CLUSTER.ADDRESS only if it stands by, as the address it
@@ -408,12 +485,14 @@ turboreld --dir /srv/follower1 \
   --set CLUSTER.PAGE_NODES=pages:7431 ...
 ```
 
-A follower opens its range from the page node's newest checkpoint, as a
-compute node does, and replays the range's log through every commit the
+A follower opens each range from the page node's newest checkpoint, as
+a compute node does, and replays the range's log through every commit the
 log nodes hold before it listens, so a client that connects reads every
 commit answered before the follower started. Then it replays each
 tick what the range commits, so its reads trail the writer's commits by
-about a tick. It never claims the range, so it never fences the writer.
+about a tick. A client reads a follower's range by naming the range's
+database, `RANGE_1` for range 1, as a client naming the range is sent to
+its writer. It never claims the range, so it never fences the writer.
 A change on a follower is refused with SQLSTATE 25000, as on a replica
 that follows its primary. A follower reads its pages as of the
 checkpoint it started from, as a compute node does, so one that runs
@@ -434,7 +513,9 @@ otherwise declines it, so the writer reads it itself and the rows are
 the same either way. A part's link is secured by REPLICATION.TLS as the
 node's other links are, and a follower takes it only of a certificate
 naming the role `compute` and the range. A follower that stops taking
-parts is left out within the log's view timeout, ten ticks.
+parts is left out within the log's view timeout, ten ticks. A follower
+of several ranges takes the parts of every range at its one
+CLUSTER.LISTEN, each read in its own range's database.
 
 A follower whose CLUSTER.STANDBY is ON is a warm standby. The writer
 tells the log nodes it lives each tick, and once they have not heard it
@@ -461,17 +542,17 @@ turboreld --dir /srv/standby1 \
 ```
 
 A follower and a standby are started with the settings their writer
-runs with, as a replica backup is. Each sets the node's settings its
-`--set` and configuration file give as it starts, those marked *node* in
-[Appendix C](../appendix/c-settings.md), and INFORMATION_SCHEMA.SETTINGS
-shows each with VALUE_SOURCE NODE. A database's setting given at its
-start is not set there, as the range's log holds the database's value,
-so it holds the value the writer committed. SIGHUP leaves such a setting
-as the log holds it too, and tells no failure. A standby logs the
-database's settings given at its start once it takes the range, as a
-backup logs them once it serves as primary
-([Replication](09-replication.md)). A follower that does not stand by
-never writes the range, so it never logs them.
+runs with. Each sets the node's settings its `--set` and configuration
+file give as it starts, those marked *node* in
+[Appendix C](../appendix/c-settings.md), on its own database and on each
+range's, and INFORMATION_SCHEMA.SETTINGS shows each with VALUE_SOURCE
+NODE. A database's setting given at its start is its own database's
+([Several ranges on one node](#several-ranges-on-one-node)), and a
+range's database holds the value the range's log holds, the one its
+writer committed. SIGHUP changes the node's own database alone. A
+standby logs nothing of what it was given once it takes the range, and
+the range keeps its settings. A standby started with `--owner` makes
+the range's owner once it takes the range, if it has none.
 
 ## Ranges of different owners
 
@@ -531,8 +612,9 @@ The Client Reference has the calls.
 A client need not know which compute node writes which range. A
 connection that names its range, by the connection setting `range` or
 through the ranges client, may be made to any compute node. A compute
-node that writes that range serves it, and so does a standby follower
-once it has taken the range. A node serves the range by what it does
+node that writes that range serves it, entering the connection into the
+range's database, and so does a standby follower once it has taken the
+range. A node serves the range by what it does
 now, not by the role it was started in, so a compute node fenced by
 another or restoring its range sends the client on as any other node
 does. Any other, or a follower, asks the log nodes
@@ -549,7 +631,10 @@ connection URI names the range so, `turborel://app@compute1:7422/?range=2`
 
 A server that is no node of a cluster refuses a connection naming a
 range with SQLSTATE 08004. A connection that does not name a range is
-served by any server as before.
+served by any server as before, on a compute node or a follower in the
+node's own database or the database it names. A client that does not
+ask for ranges and names a range's database that keeps bounds is
+refused with SQLSTATE 08T04, as it would read rows outside them.
 
 ## Splitting and merging ranges
 
@@ -610,9 +695,9 @@ range 2 forwarded low "m" high none below 1 above 0 peer 1
 
 Every client of ranges that keep bounds must be of a release that reads
 them. A compute node or a follower whose range keeps bounds refuses a
-client of an earlier release before sign-in with SQLSTATE 08T04, as it
-would write keys the range no longer holds. A range that keeps none
-serves it as before.
+client of an earlier release that enters the range's database before
+sign-in with SQLSTATE 08T04, as it would write keys the range no longer
+holds. A range that keeps none serves it as before.
 
 ## When a node fails
 
@@ -621,7 +706,7 @@ serves it as before.
 | A log node | its ranges go on while most log nodes stand; a log node started again catches up from the others |
 | Most log nodes | commits wait for CLUSTER.LOG_WAIT_MS, and then fail as the database's log fails, in doubt and never answered as committed, refusing changes until the log nodes are back |
 | The page node | compute nodes go on with the pages they hold, and a read of another page fails until it is back; started again it opens every range from its store and follows the logs from there |
-| A compute node | its range takes no writes until a compute node is started for it, anywhere, or a standby follower takes it within twice the log's view timeout; either claims the range, which fences the one before, and serves every commit that was answered |
+| A compute node | its ranges take no writes until a compute node is started for them, anywhere, or a standby follower takes each within twice the log's view timeout; either claims the range, which fences the one before, and serves every commit that was answered |
 | The links of a compute node | as a compute node lost, for its range, while they stay cut; joined again, it serves on if no other claimed its range, and stops if one did |
 | A follower | its clients connect to another follower or to the compute node; nothing else changes |
 | A client during a transaction over ranges | its transaction holds its rows until another client meets them after the deadline and aborts it, unless it had committed |
@@ -664,9 +749,12 @@ or frame went through. LAST_HEARD_MS is how long ago an answer or a
 frame came from it, NULL of this node and of a node never heard. RANGES
 names, by commas, the ranges it holds as far as this node knows, every
 range of a log node's on a log node, a page node's own ranges on a page
-node, and on a compute node the range it writes.
+node, and on a compute node the ranges it writes. A compute node shows
+each other node once, with every range its ranges know it holds.
 
 CLUSTER_RANGES has a row for each range this node logs, keeps or writes.
+A compute node or a follower shows its views in its own database, a row
+of each of its ranges, and each range's database shows its own range's.
 WRITER_ADDRESS is where the writer of the claim in force takes clients,
 and CLAIM_EPOCH that claim. LOG_PRIMARY is the log node last seen
 serving as primary of the range's group, and LOG_VIEW_NUMBER that
@@ -714,7 +802,8 @@ compute node from ALTER RANGE until it writes the restored range, and
 on the page node from the restore's decision until the restored range
 is open again. It is FENCED when a compute node finds another
 writer's later claim, and then CLAIM_EPOCH and WRITER_ADDRESS are that
-writer's. A compute node so fenced stops.
+writer's. A compute node so fenced lets that range go, and goes on
+writing its others.
 
 On a log node CLUSTER_LOG_GROUPS has a row for each member of each
 range's group, as REPLICAS has for a replica group

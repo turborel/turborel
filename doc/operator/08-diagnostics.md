@@ -58,6 +58,8 @@ the field `database`, after its level
 | `listening` | info | `addresses`, an array of each address and socket | the server takes connections |
 | `stopping` | info | `connections`, those it has | the server is told to stop |
 | `stop_hurried` | warning | `sessions`, those whose statements were canceled | the server, stopping, went past SERVER.SHUTDOWN_TIMEOUT_MS or was told to stop again ([Signals](02-turboreld.md#signals)) |
+| `archived_at_stop` | info | `through`, the last record's position archived, or null | a database stopping cleanly with ARCHIVE.MODE ON archived every durable record ([The archive of the log](10-backups.md#the-archive-of-the-log)) |
+| `archive_behind` | warning | `through`, the last record's position archived, or null, `message` | a database stopping cleanly could not archive every durable record within its bound, and stopped with the archive behind |
 | `accept_failed` | error | `failures`, since last told, `message` | the server could not take a connection, as when it has no file descriptor left; told at most once a minute |
 | `tls_failed` | warning | `peer`, `message` | a client's TLS handshake failed, or did not end within SERVER.LOGIN_TIMEOUT_MS |
 | `tls_reloaded` | info | `certificate`, the chain's file; `ca_digest`, the SHA-256 of the file of client authorities taken, or of the members' authorities for a replica's links, in hexadecimal, empty if none | the server, or a replica's links to the other members, took the TLS files again, on SIGHUP or a change of their settings ([TLS](06-network.md#tls), [Certificates of the members](09-replication.md#certificates-of-the-members)) |

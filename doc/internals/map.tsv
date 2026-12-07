@@ -37,7 +37,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	replication/src	a3df365d013e8854	the client's range commands and the log service's member add parts chapters 12 and 14 describe, and the outline here stays true
 01-system	tree	server/src	945204e2529a9c1b	the server tree gained the permit a commit gives up while it waits for the log sync, which this outline of the system does not describe
 01-system	tree	src/db	bec02297b478648c	src/db and turboreld/src gain owner recovery, a member taken out, schema object set grants, the grants a new object takes, the directory kind record and a module of remarks; the chapter names no module of the database it would have to add
-01-system	tree	turboreld/src	0bd06750a48857fd	src/db, server/src and turboreld/src add the store journal, its job, its event and the command that gives a journal up, which chapter 9 describes, beside what main merged, and the system is as it was
+01-system	tree	turboreld/src	4741c0b37d174f9c	the server and program trees gain a node of several ranges, each a database of its own which chapter 14 describes, and this chapter stays true
 02-invariants	chapter	-	104b9e28b9bb2e34	
 02-invariants	decision	D15	8de599b9a4a0325a	
 02-invariants	decision	D1640	380352dcafd3a842	D1640 now names the one known bit; the chapter already says readers are safe by feature sets
@@ -468,7 +468,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	057d70e9b0612890	src/txn gains a commit wait that gives its worker up, the hints its index entries carry, a service end kept with its transactions that its files watch, and a session that makes each transaction in the object of its last; the log, storage, index and session texts tell each, and the transaction rules this chapter tells are unchanged
-08-log	chapter	-	5b4543244501b226	
+08-log	chapter	-	e165dc867798b2a2	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -546,6 +546,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D3830	42fbf692f43fba08	D3830 now names the wait seam that also tells lock waits (LongWait, threads/waits.rs); what this chapter says of the group's sync and the worker given up for it stays true
 08-log	decision	D3831	93a8206dd2801337	
 08-log	decision	D4040	dac9d7938b93ca1f	the capture order is the storage chapter's matter; what this chapter says of the prepare and the image stays true
+08-log	decision	D4150	ca683460128302d9	D4150 gains that a restore or a copy closes the database it made with no archive, which this chapter does not describe
+08-log	decision	D4151	bc73f2fa9a8f7b0e	
+08-log	decision	D4152	4448d4355b6b7b61	
 08-log	decision	D441	3b308dd343859def	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D470	7d0c387cd246d57f	
 08-log	decision	D475	f72aea03d174303e	
@@ -565,7 +568,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	item	src/storage/table.rs#TableStorage::durable_through	d4e00e3da775e2ca	
 08-log	item	src/txn/capabilities.rs#Persistence	c0441cf8bbb737a8	
 08-log	tree	src/backup	201d502fff4d6702	src/backup and src/db/backup add the check of a target against BACKUP.TARGETS before it is opened, and the log, its archive and its backups are as they were
-08-log	tree	src/db/backup	f76f27cc4df7cacf	src/db/backup and src/db/checkpoint add the store journal kept beside the database and ended as it closes or as a restore in place is decided, which chapter 9 describes, and the log, its archive and its backups are as they were
+08-log	tree	src/db/backup	1839ddf562b6cf99	
 08-log	tree	src/db/checkpoint	7e46a1c88e2bc64e	checkpoint/due.rs added, when a checkpoint comes due moved there with the period of CHECKPOINT.AFTER_MS (D3960); nothing this chapter says changes
 08-log	tree	src/db/recovery	01fa9a63d5b1aa50	
 08-log	tree	src/log	09c217566312adfc	
@@ -1043,9 +1046,12 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-14-cluster	chapter	-	0b8d8616d01d05b0	
+14-cluster	chapter	-	f4556c8f12edb2f7	
+14-cluster	decision	D1550	b31008321c8e36b4	
+14-cluster	decision	D1551	8200dc6887d10a6f	
 14-cluster	decision	D1621	6217a09a0a92a91a	
 14-cluster	decision	D25	fb05accf539590b7	
+14-cluster	decision	D2965	a86d6817a41e90a3	
 14-cluster	decision	D3100	02fcb24980f0bc6d	
 14-cluster	decision	D3101	976553cb5468f2dd	
 14-cluster	decision	D3102	fb8a5832a0d01297	
@@ -1117,15 +1123,24 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3922	be5852bb49764619	
 14-cluster	decision	D3980	4686123800432b70	
 14-cluster	decision	D3981	87306eb9005b8e60	
-14-cluster	decision	D4070	2fdf1585e53b6be0	
+14-cluster	decision	D4070	60c29e7067d65675	
 14-cluster	decision	D4080	eee04b1f799df76e	
 14-cluster	decision	D4081	13a2a96ec1e19673	
 14-cluster	decision	D4082	d250bc354435dc8d	
 14-cluster	decision	D4100	f38441642a0a962f	
 14-cluster	decision	D4101	9a7cbd135c81d545	
 14-cluster	decision	D4102	75dda0425e70d6fb	
+14-cluster	decision	D4120	675f4739c6a04985	
+14-cluster	decision	D4121	5d28e88739bccea5	
+14-cluster	decision	D4122	7a82645239a1ccaa	
+14-cluster	decision	D4123	cf4f2092555a54eb	
+14-cluster	decision	D4124	f39906e0ac6d82e9	
+14-cluster	decision	D4125	22db8f0f22cb289f	
+14-cluster	decision	D4126	468fe914472e244e	
+14-cluster	decision	D4127	376874988a3a8635	
+14-cluster	decision	D4128	65c25ac9fbda1e7c	
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	
 14-cluster	tree	client/src/ranges	d64f285c47d3aa9e	the client waits on held steps and hops back until its wait limit, which this chapter states only as asking again, so it stays true
 14-cluster	tree	replication/src/service	7a132df295a6e95c	
-14-cluster	tree	server/src/cluster	602de1264bd2d46e	
+14-cluster	tree	server/src/cluster	02ea4174311acd20	
