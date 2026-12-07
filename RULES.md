@@ -42851,9 +42851,10 @@ changes, so recovery and a promoted standby keep a branch left prepared
 again with its definitions staged anew from those records. A branch
 changes definitions or rows, not both, as one kept again makes its rows
 again before its definitions would be published, and they could not
-refer to each other. The rows a definition carries into a table it made
-or altered are its own, and only rows written to a table as published
-count. A branch that wrote rows is refused a definition,
+refer to each other. The rows its own statements change, as an ALTER
+TABLE copies a table's rows, are carried by its definitions, and kept
+again after a crash they are made again with them as they are
+published. A branch that wrote rows is refused a definition,
 and one that changed definitions is refused rows, with SQLSTATE 25007,
 which ISO/IEC 9075-2:2023 §9.17 GR11 gives a transaction that mixes
 schema and data statements where an implementation does not support it

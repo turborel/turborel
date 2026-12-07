@@ -115,7 +115,11 @@ impl Database {
             }
             let tx = Arc::new(st.begin());
             let mut ids = HashMap::new();
-            for redo in &branch.changes {
+            // One that changed definitions changed only the rows they
+            // carried, made again with them as they are published (RULES.md
+            // D3780).
+            let rows = if branch.defined.is_empty() { branch.changes.as_slice() } else { &[] };
+            for redo in rows {
                 match redo {
                     Redo::Insert(table, id, row) => {
                         ids.insert(*id, st.insert_row(&tx, table, row)?);

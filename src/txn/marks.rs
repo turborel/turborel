@@ -40,6 +40,12 @@ pub(crate) struct Mark {
 }
 
 impl Txn {
+    /// \[EXTENSION\] How many undo entries it holds, one for each row it
+    /// changed and not undone (RULES.md D3780).
+    pub(crate) fn changes_held(&self) -> usize {
+        self.state().map_or(0, |mut st| st.undo.mark())
+    }
+
     /// A mark here, within the current statement.
     ///
     /// # Errors

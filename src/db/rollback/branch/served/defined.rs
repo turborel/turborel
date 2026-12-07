@@ -4,10 +4,13 @@
 //! tables taking the span tags they took there, so every range holds the
 //! same catalog. It answers with the ranges next to its own.
 
-use super::super::wrote_into;
+use std::sync::Arc;
+
+use super::super::mixing;
 use crate::db::Session;
 use crate::error::Result;
 use crate::span::wire::{Define, Message};
+use crate::txn::Txn;
 
 impl Session {
     /// Runs `define` in the branch, and gives its answer, DEFINED with the
@@ -21,9 +24,10 @@ impl Session {
         let ranging = {
             let call = self.enter()?;
             let st = call.state();
-            let tx = self.inner.borrow().tx.clone();
-            if let Some(table) = tx.and_then(|tx| self.wrote_rows(st, &tx)) {
-                return Err(wrote_into(&table));
+            let inner = self.inner.borrow();
+            let wrote = |tx: &Arc<Txn>| inner.staged.as_ref().map_or(tx.changes_held() > 0, |s| s.mixed(tx));
+            if inner.tx.as_ref().is_some_and(wrote) {
+                return Err(mixing());
             }
             st.jobs.ranging().give(define.tags.clone());
             st.jobs.ranging().bounds()

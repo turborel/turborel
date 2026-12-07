@@ -66,6 +66,9 @@ pub(crate) struct Staged {
     /// What each change made, the storage and indexes an ALTER TABLE gave
     /// its table, published as they are.
     made: Vec<Option<Made>>,
+    /// How many of its transaction's changes of rows its statements made,
+    /// as an ALTER TABLE copies rows, made again as they are published.
+    carried: usize,
 }
 
 impl Staged {
@@ -79,10 +82,16 @@ impl Staged {
         self.changes.len()
     }
 
-    /// Whether one of its changes alters `table`, whose rows it may then
-    /// carry into new storage or new columns.
-    pub(super) fn alters(&self, table: &QualifiedName) -> bool {
-        self.changes.iter().any(|c| matches!(c, Change::AlterTable { table: t, .. } if t == table))
+    /// Counts `rows` changes of rows a statement of its made as it changed
+    /// definitions, as an ALTER TABLE copies rows (RULES.md D3780).
+    pub(super) fn carry(&mut self, rows: usize) {
+        self.carried = self.carried.saturating_add(rows);
+    }
+
+    /// Whether its transaction `tx` changed rows other than those its
+    /// statements carried, as a data statement does (RULES.md D3780).
+    pub(super) fn mixed(&self, tx: &Txn) -> bool {
+        tx.changes_held() > self.carried
     }
 
     /// \[EXTENSION\] The definitions `changes` make on `published`, as
@@ -91,7 +100,7 @@ impl Staged {
     /// anew as they are published.
     pub(super) fn logged(published: &Arc<State>, changes: Vec<Change>) -> Staged {
         let made = changes.iter().map(|_| None).collect();
-        Staged { state: Arc::clone(published), base: published.generation, changes, made }
+        Staged { state: Arc::clone(published), base: published.generation, changes, made, carried: 0 }
     }
 
     /// [ISO/IEC 9075-2:2023 §17.8 GR3d] Cancels its changes from the
@@ -496,8 +505,13 @@ impl Session {
         }
         let mut inner = self.inner.borrow_mut();
         let base = inner.staged.as_ref().map_or(st.generation, |s| s.base);
-        let mut staged =
-            inner.staged.take().unwrap_or_else(|| Staged { state: Arc::clone(st), base, changes: Vec::new(), made: Vec::new() });
+        let mut staged = inner.staged.take().unwrap_or_else(|| Staged {
+            state: Arc::clone(st),
+            base,
+            changes: Vec::new(),
+            made: Vec::new(),
+            carried: 0,
+        });
         staged.changes.push(logged);
         staged.made.push(made);
         staged.state = next;
