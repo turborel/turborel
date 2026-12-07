@@ -266,7 +266,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	tree	src/spill	e9014e051e39935d	
 04-execution	tree	src/storage	ad2f3702b76011d5	
 04-execution	tree	src/threads	885f7c9812b60586	src/threads gains the clocks that sum the CPU of a database's threads, which chapter 10 tells, and the telling of lock waits and of waits for another transaction's sync to the host, the outermost of nested waits alone, so a server gives its worker up (D3830, D3832); nothing this chapter says changes
-05-catalog	chapter	-	f71a499755ade733	
+05-catalog	chapter	-	a46205640d96706b	
 05-catalog	decision	D25	fb05accf539590b7	
 05-catalog	decision	D27	aab6135718f39d8d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	decision	D33	6821cc69cec538d2	
@@ -283,6 +283,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	decision	D3775	21d1dcaf14cfa12a	
 05-catalog	decision	D39	3f7a3ce993de1b04	
 05-catalog	decision	D41	bdc5b861300a643d	
+05-catalog	decision	D4253	424237eee2407d14	
+05-catalog	decision	D4254	71b6f2fd448ccdbc	
 05-catalog	decision	D47	fa678de7cafbcff0	
 05-catalog	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	decision	D57	87f1e2e2a0d31475	a database whose log was lost now keeps its files and awaits its group state, and Standby gained a checkpoint asked and a test of that wait (D3805, D3806), which this chapter does not describe
@@ -302,7 +304,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/catalog	e36a418bfbc06f9e	
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
 05-catalog	tree	src/settings	bc42f7c498362ae6	settings/checkpoint.rs added for CHECKPOINT.AFTER_MS and settings/cluster.rs for the settings of a range's batches, each list in the order of its keys; nothing this chapter says changes
-05-catalog	tree	src/system	5b04d1877af7d990	the tree gained INFORMATION_SCHEMA.STATEMENT_LOG and a USERS column, system tables made from state as the chapter describes
+05-catalog	tree	src/system	a8669f21634f42c2	
 06-tables	chapter	-	834a6b999fb58774	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	578b3b62b53f7fca	D106 now says the XML stored form grows only compatibly at version 1, which the chapter does not describe
@@ -409,7 +411,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	tree	src/engine/tree	21035bcdb0d80eb8	a B-link tree may now hold back the taking out of leaves its deletes leave sparse until one thread takes them out, which the tables chapter does not describe, so it stays true
 06-tables	tree	src/index	edebb08417905864	Rank's statistics moved to a capability an index hands out, in a module of its own, and what the chapter says of indexes and Rank stays true
 06-tables	tree	src/storage	ad2f3702b76011d5	A table storage now gives its history through a trait of its own, which chapter 12 covers, and no table layout changed
-07-transactions	chapter	-	69e4dccfd3de0d70	
+07-transactions	chapter	-	a6debf4c3be57a83	
 07-transactions	decision	D1236	7604e29620c090f5	
 07-transactions	decision	D1259	e3568c0d929a50d5	
 07-transactions	decision	D1505	cda210a8e974e931	
@@ -433,6 +435,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	decision	D3777	4f15471f7fbbdc78	
 07-transactions	decision	D3780	310d00dc6283b9c5	
 07-transactions	decision	D38	2274628ff1bacfe1	
+07-transactions	decision	D4250	21a2067ce1ec42f2	
+07-transactions	decision	D4251	af70e14e00e42bb5	
+07-transactions	decision	D4252	d3b2af4b8cfaa7d8	
 07-transactions	decision	D44	b9b90085ec7f7425	
 07-transactions	decision	D440	7a57da8141f71faa	
 07-transactions	decision	D441	3b308dd343859def	
@@ -475,7 +480,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	7be6e8f101ee9aba	src/txn gains, beside main's commit wait and hints, the end of a transaction over ranges and the decisions its anchor keeps (D3777)
-08-log	chapter	-	02d26fc95fed4c5a	
+08-log	chapter	-	39dbff784b5a8676	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -555,6 +560,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D3830	42fbf692f43fba08	D3830 now names the wait seam that also tells lock waits (LongWait, threads/waits.rs); what this chapter says of the group's sync and the worker given up for it stays true
 08-log	decision	D3831	93a8206dd2801337	
 08-log	decision	D4040	dac9d7938b93ca1f	the capture order is the storage chapter's matter; what this chapter says of the prepare and the image stays true
+08-log	decision	D4250	21a2067ce1ec42f2	
 08-log	decision	D441	3b308dd343859def	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D470	7d0c387cd246d57f	
 08-log	decision	D475	f72aea03d174303e	
@@ -569,7 +575,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 08-log	item	src/db/stores.rs#LogStorage	6d7b16bf3e069bff	
 08-log	item	src/log.rs#Log	c4c0f054503450a3	
-08-log	item	src/log/record.rs#Change	18e59349c184787d	
+08-log	item	src/log/record.rs#Change	2354a0af71698bd8	
 08-log	item	src/storage/table.rs#TableStorage::apply	80f5658502b11b5d	
 08-log	item	src/storage/table.rs#TableStorage::durable_through	d4e00e3da775e2ca	
 08-log	item	src/txn/capabilities.rs#Persistence	c0441cf8bbb737a8	
@@ -1051,7 +1057,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-14-cluster	chapter	-	6192c325250015af	
+14-cluster	chapter	-	7af9b8c9545bab84	
 14-cluster	decision	D1621	6217a09a0a92a91a	
 14-cluster	decision	D25	fb05accf539590b7	
 14-cluster	decision	D3100	02fcb24980f0bc6d	
@@ -1070,6 +1076,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3116	f57450619d653984	
 14-cluster	decision	D3425	01d7d41b4b39ef3c	D3425 now names the room the limit leaves in place of the retained share, which this chapter does not state
 14-cluster	decision	D3552	97a2268323ceb071	the chapter already cites D3552 and D3591, whose rows are now mapped
+14-cluster	decision	D3553	0e88a7fb6ab9605d	
 14-cluster	decision	D3590	df1f63de181d8d91	a range a certificate does not bind is now refused with SQLCODE -104 (D3720), which the chapter does not name, so what it says stays true
 14-cluster	decision	D3591	c6da4fd154372007	the chapter already cites D3552 and D3591, whose rows are now mapped
 14-cluster	decision	D3600	39a71ee70bee9f39	
@@ -1127,7 +1134,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3777	4f15471f7fbbdc78	
 14-cluster	decision	D3780	310d00dc6283b9c5	
 14-cluster	decision	D3786	eae93d041a396a0d	
-14-cluster	decision	D3788	d7eb2dfa389719f9	
+14-cluster	decision	D3788	f7a9980070dc65d2	
 14-cluster	decision	D3880	4e623b0074d3142d	
 14-cluster	decision	D3881	3b92b151e9d89413	
 14-cluster	decision	D3920	2307de2480c1d6c2	
@@ -1140,20 +1147,13 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D4100	f38441642a0a962f	
 14-cluster	decision	D4101	9a7cbd135c81d545	
 14-cluster	decision	D4102	75dda0425e70d6fb	
+14-cluster	decision	D4250	21a2067ce1ec42f2	
+14-cluster	decision	D4251	af70e14e00e42bb5	
+14-cluster	decision	D4252	d3b2af4b8cfaa7d8	
+14-cluster	decision	D4253	424237eee2407d14	
+14-cluster	decision	D4254	71b6f2fd448ccdbc	
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	
 14-cluster	tree	client/src/ranges	d64f285c47d3aa9e	the client waits on held steps and hops back until its wait limit, which this chapter states only as asking again, so it stays true
 14-cluster	tree	replication/src/service	7a132df295a6e95c	
 14-cluster	tree	server/src/cluster	602de1264bd2d46e	
-07-transactions	decision	D4250		
-07-transactions	decision	D4251		
-07-transactions	decision	D4252		
-08-log	decision	D4250		
-14-cluster	decision	D3553		
-14-cluster	decision	D4250		
-14-cluster	decision	D4251		
-14-cluster	decision	D4252		
-14-cluster	decision	D4253		
-14-cluster	decision	D4254		
-05-catalog	decision	D4253		
-05-catalog	decision	D4254		

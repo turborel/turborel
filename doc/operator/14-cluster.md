@@ -634,11 +634,19 @@ committed, and keeps no record of it.
 ```sql
 SELECT ROLE, STATE, GLOBAL_TIMESTAMP IS NOT NULL AS DECIDED
     FROM INFORMATION_SCHEMA.CLUSTER_TRANSACTIONS;
-SELECT COUNT(*) FROM RANGES.TXNS;
+SELECT COUNT(*) AS KEPT FROM RANGES.TXNS;
 ```
 
 ```
-PLACEHOLDER-3
+ ROLE   | STATE       | DECIDED
+--------+-------------+---------
+ BRANCH | COMMITTED   | TRUE
+(1 row)
+
+                 KEPT
+----------------------
+                    0
+(1 row)
 ```
 
 ## Sending clients to their range
