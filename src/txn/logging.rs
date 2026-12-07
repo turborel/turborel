@@ -532,7 +532,7 @@ impl State {
         }
         let record = Record { tx: tx.map_or(NO_TRANSACTION, |t| t.id), change };
         record.sized()?;
-        let lsn = self.tx.appended(log.append(&record.encode()))?;
+        let lsn = self.tx.appended(self.tx.defining(tx.is_none(), || log.append(&record.encode())))?;
         self.tx.sync(&**log, lsn)
     }
 }

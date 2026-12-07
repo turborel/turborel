@@ -191,6 +191,10 @@ impl turborel_replication::Journal for SimJournal {
         disk.journal.delivered(through);
         disk.write()
     }
+
+    fn delivered_durable(&self) -> Option<Lsn> {
+        Some(self.disk.lock().unwrap().journal.delivered_durable())
+    }
 }
 
 /// The ticks due to a replica's driver, counted by the world.

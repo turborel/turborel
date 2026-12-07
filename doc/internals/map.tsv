@@ -408,7 +408,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	tree	src/engine/tree	21035bcdb0d80eb8	a B-link tree may now hold back the taking out of leaves its deletes leave sparse until one thread takes them out, which the tables chapter does not describe, so it stays true
 06-tables	tree	src/index	edebb08417905864	Rank's statistics moved to a capability an index hands out, in a module of its own, and what the chapter says of indexes and Rank stays true
 06-tables	tree	src/storage	ad2f3702b76011d5	A table storage now gives its history through a trait of its own, which chapter 12 covers, and no table layout changed
-07-transactions	chapter	-	46f7db10959012c4	
+07-transactions	chapter	-	df92531fdb432c25	
 07-transactions	decision	D1236	7604e29620c090f5	
 07-transactions	decision	D1259	e3568c0d929a50d5	
 07-transactions	decision	D1505	cda210a8e974e931	
@@ -428,6 +428,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	decision	D3401	41cfcfad777a8ab1	
 07-transactions	decision	D3711	7b8fe21a3d85a72c	
 07-transactions	decision	D38	2274628ff1bacfe1	
+07-transactions	decision	D4147	0786199eda8196e1	
 07-transactions	decision	D44	b9b90085ec7f7425	
 07-transactions	decision	D440	7a57da8141f71faa	
 07-transactions	decision	D441	3b308dd343859def	
@@ -469,7 +470,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	item	src/txn/capabilities.rs#Undo	f7ea969ccc0a99d8	
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
-07-transactions	tree	src/txn	057d70e9b0612890	src/txn gains a commit wait that gives its worker up, the hints its index entries carry, a service end kept with its transactions that its files watch, and a session that makes each transaction in the object of its last; the log, storage, index and session texts tell each, and the transaction rules this chapter tells are unchanged
+07-transactions	tree	src/txn	2777d06dd35d31f2	src/txn gains the note of a definition in flight, which the commit section already tells (D4147), and the tree merged with what main added
 08-log	chapter	-	e165dc867798b2a2	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
@@ -737,7 +738,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
-11-server	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
+11-server	decision	D1413	f3e01645d1d291e4	
 11-server	decision	D1415	ea2eff7874d0202a	
 11-server	decision	D1417	1ca900e4b9713e98	
 11-server	decision	D1427	ed29674c4f48e354	
@@ -809,6 +810,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D4103	3a97e8f892781e2b	D4103 lists TRUST_LOCAL and SCRAM_WITHOUT_TLS among the database's settings, which the chapter does not name
 11-server	decision	D4104	1a648afc9b3f2222	
 11-server	decision	D4105	a739464068c95f18	
+11-server	decision	D4144	ed7bb3daed412bc4	
 11-server	decision	D42	cc8e00fdc785667a	
 11-server	decision	D43	f433c9d056d11390	D43 now names the ALTER USER record and the drop that takes the leave to create roles, facts of the log chapter, and what this chapter says of users and the owner stays true
 11-server	decision	D44	b9b90085ec7f7425	
@@ -828,10 +830,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	945204e2529a9c1b	
 11-server	tree	server/src/native	0a22c7b215cc4c4d	
-12-replication	chapter	-	cffd8fef0a235afc	
+12-replication	chapter	-	845662a062084b37	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
-12-replication	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
+12-replication	decision	D1413	f3e01645d1d291e4	
 12-replication	decision	D1417	1ca900e4b9713e98	
 12-replication	decision	D1421	1886db26d69c0a6d	
 12-replication	decision	D1423	3a6da16065830b69	
@@ -973,6 +975,14 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D4040	dac9d7938b93ca1f	the capture order is the storage chapter's matter; a follower records its images as any database does
 12-replication	decision	D4060	d8839e7d7dcff2a4	
 12-replication	decision	D4061	becedf1f718a10be	
+12-replication	decision	D4140	d5e5f7bff043c6e9	
+12-replication	decision	D4141	0c0df42267ed11d5	
+12-replication	decision	D4142	cc247a46beb1f492	D4142 now syncs only when an entry written is not yet durable, which the chapter does not state; it says a deposed primary makes its journal durable before it is opened again, still true
+12-replication	decision	D4143	deef08d3eb4db232	
+12-replication	decision	D4144	ed7bb3daed412bc4	
+12-replication	decision	D4145	686c0ddaa5ce6441	
+12-replication	decision	D4146	d614cd0a97f4dc71	
+12-replication	decision	D4147	0786199eda8196e1	
 12-replication	decision	D4182	3b5ee3db07e2a840	
 12-replication	decision	D4183	5c69bc6cdf3094d9	
 12-replication	decision	D4184	785b0011f33419f9	
@@ -990,8 +1000,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	item	src/storage/table.rs#TableStorage::kept_elsewhere	a3bcb862847b1d2c	
 12-replication	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	tree	replication/src	a3df365d013e8854	
-12-replication	tree	replication/src/driver	e1f2ad7acc6cd801	
-12-replication	tree	replication/src/vr	a5fb36b86375587c	
+12-replication	tree	replication/src/driver	9b0d0acdf781ee20	
+12-replication	tree	replication/src/vr	d4d6c17e607aaf50	
 12-replication	tree	src/db/standby	f640ed3f1785db83	
 12-replication	tree	src/parts	c941f5511cb2cc35	
 12-replication	tree	src/spread	18603e9d526c8590	
@@ -1065,7 +1075,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D25	fb05accf539590b7	
 14-cluster	decision	D2965	a86d6817a41e90a3	
 14-cluster	decision	D3100	02fcb24980f0bc6d	
-14-cluster	decision	D3101	976553cb5468f2dd	
+14-cluster	decision	D3101	c110caa2733aff3d	D3101 now says the relay writes its file as the claim or the floor changes and a backup tells no less than its journal holds durably, which the chapter does not describe
 14-cluster	decision	D3102	fb8a5832a0d01297	
 14-cluster	decision	D3103	b37502aaf2b8bb11	
 14-cluster	decision	D3104	86e6183f2fb10d40	

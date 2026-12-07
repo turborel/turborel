@@ -25,6 +25,7 @@ use turborel_replication::{Driver, DriverJob, ReplicaId, Transport, WholeFiles};
 use turborel_test_support::full::FullDisk;
 use turborel_test_support::replication::configuration;
 use turborel_test_support::replication::sim::{ServiceReport, plans, simulate_service};
+use turborel_test_support::volatile::VolatileFileSystem;
 
 /// A transport of a group of one. It sends nothing.
 struct Alone;
@@ -142,6 +143,42 @@ fn a_member_serves_the_writer_of_its_claim() {
     assert_eq!((status.epoch, status.leader.as_str()), (epoch, "c1:7400"));
     let store = member.handle(&Request::List { group: 1, prefix: String::new() }, false);
     assert!(matches!(store, Answer::Refused(Refusal::Failed(_))));
+}
+
+/// Verifies: [DESIGN] RULES.md D4143, D3101. A member alone, on a disk
+/// that loses what was not synced, takes a writer's claim and two records
+/// committed. It crashes, and opened again from what the disk kept, before
+/// any turn and before it serves, it tells no less committed than it told
+/// before the crash. Regression test (R-TEST-7). Its relay's file, written
+/// as it took the claim alone, named the claim's position, so the member
+/// told less committed than it had told.
+#[test]
+fn a_member_opened_again_after_a_crash_tells_no_less_committed() {
+    let volatile = Arc::new(VolatileFileSystem::new());
+    let fs: Arc<dyn FileSystem> = Arc::<VolatileFileSystem>::clone(&volatile);
+    let member = member(&fs, true);
+    let (_, epoch) = claimed(&member);
+    // Its relay takes the claim alone, and writes its file then.
+    assert_eq!(member.status().committed, Lsn(epoch));
+    let records = vec![b"one".to_vec(), b"two".to_vec()];
+    let appended = member.handle(&Request::Append { group: 1, epoch, nonce: 7, records }, false);
+    assert!(matches!(appended, Answer::Appended { .. }), "{appended:?}");
+    turns(&member, 3);
+    let told = member.status().committed;
+    assert!(told >= Lsn(epoch + 2), "{told:?}");
+    drop(member);
+    volatile.crash().unwrap();
+    let files = MemberFiles {
+        fs: Arc::clone(&fs),
+        dir: PathBuf::from("/log/g1"),
+        members: (configuration(&[ReplicaId(1)]), ReplicaId(1)),
+        new: false,
+        base: Lsn(0),
+        retain_bytes: 0,
+    };
+    let again = LogMember::open(1, &files, joined(&fs)).unwrap();
+    assert!(!again.status().serving, "not serving before a turn");
+    assert!(again.committed() >= told, "{:?} < {told:?}", again.committed());
 }
 
 /// Verifies: [EXTENSION] RULES.md D3101. A floor lets the records below it

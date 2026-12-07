@@ -250,10 +250,12 @@ impl Log for GroupLog {
 
     /// \[EXTENSION\] Through where the records its database was given, or
     /// it committed serving, are committed (RULES.md D1413), as no view
-    /// change replaces them.
+    /// change replaces them. \[DESIGN\] It is where the journal holds that
+    /// durably, so a database opened through it is never opened again
+    /// after a crash behind what it served (RULES.md D4141).
     fn committed(&self) -> Lsn {
         let core = self.driver.core.lock().unwrap_or_else(PoisonError::into_inner);
-        core.delivered
+        core.lasting
     }
 
     fn bytes_between(&self, from: Lsn, to: Lsn) -> u64 {
@@ -262,9 +264,17 @@ impl Log for GroupLog {
 
     /// \[DESIGN\] As its driver confirms them, waiting a while for a
     /// confirmation running late (`driver/reads.rs`, RULES.md D1417,
-    /// D1623).
+    /// D1623). None is served while its replica, made again, rejoins its
+    /// group (`driver/rejoin.rs`, D4144).
     fn confirm_reads(&self) -> Result<()> {
+        self.refuse_logins()?;
         if self.driver.confirms_reads_within() { Ok(()) } else { Err(super::reads::unconfirmed(self.driver.slow_links())) }
+    }
+
+    /// \[DESIGN\] Refused while its replica, made again, rejoins its group
+    /// (`driver/rejoin.rs`, RULES.md D4144).
+    fn refuse_logins(&self) -> Result<()> {
+        if self.driver.rejoining() { Err(super::rejoin::not_rejoined()) } else { Ok(()) }
     }
 }
 

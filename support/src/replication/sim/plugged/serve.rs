@@ -12,10 +12,10 @@ use turborel::error::{Code, Result, SqlError};
 use turborel::plugin::payload::reader;
 use turborel::plugin::payload::replication::consensus::{CONSENSUS_DESCRIBE, CONSENSUS_OPEN, CONSENSUS_STEP, input, open, put_outputs};
 use turborel::plugin::payload::replication::{
-    JOURNAL_FLUSH, JOURNAL_MARK, JOURNAL_OPEN, JOURNAL_PERSIST, JOURNAL_RETAIN, JOURNAL_STATE, JOURNAL_SYNC, JOURNAL_TRUNCATE, Manifest,
-    Served, TRANSFER_BEGIN, TRANSFER_CHUNK, TRANSFER_EXPORT, TRANSFER_FETCHED, TRANSFER_SERVE, TRANSFER_TAKE, TRANSPORT_OPEN,
-    TRANSPORT_RECEIVE, TRANSPORT_RECONFIGURE, TRANSPORT_SEND, chunk_digest, configuration, file_owner_name, file_owner_of, given, manifest,
-    mark, put_arrived, put_held, put_manifest, put_members, put_optional, put_positions, put_served,
+    JOURNAL_DELIVERED, JOURNAL_FLUSH, JOURNAL_MARK, JOURNAL_OPEN, JOURNAL_PERSIST, JOURNAL_RETAIN, JOURNAL_STATE, JOURNAL_SYNC,
+    JOURNAL_TRUNCATE, Manifest, Served, TRANSFER_BEGIN, TRANSFER_CHUNK, TRANSFER_EXPORT, TRANSFER_FETCHED, TRANSFER_SERVE, TRANSFER_TAKE,
+    TRANSPORT_OPEN, TRANSPORT_RECEIVE, TRANSPORT_RECONFIGURE, TRANSPORT_SEND, chunk_digest, configuration, file_owner_name, file_owner_of,
+    given, manifest, mark, put_arrived, put_held, put_manifest, put_members, put_optional, put_positions, put_served,
 };
 use turborel_replication::driver::Inbox;
 use turborel_replication::plugin::convert::{configuration_from, input_from, output_to, recovered_from, recovered_to};
@@ -74,6 +74,7 @@ impl Serve for JournalServe {
             JOURNAL_STATE => self.journal.persist_state(r.bytes()?)?,
             JOURNAL_SYNC => put_positions(&mut out, &self.journal.sync()?.into_iter().map(|l| l.0).collect::<Vec<_>>()),
             JOURNAL_FLUSH => put_positions(&mut out, &self.journal.flush()?.into_iter().map(|l| l.0).collect::<Vec<_>>()),
+            JOURNAL_DELIVERED => self.journal.delivered(Lsn(r.u64()?))?,
             other => return Err(no_op(other)),
         }
         Ok(out)

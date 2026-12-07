@@ -303,6 +303,7 @@ impl Driver {
             let mut core = self.core()?;
             core.holds = after;
             core.watch.installed(after);
+            core.check_rejoined();
             core.serve_owed();
             return Ok(());
         }

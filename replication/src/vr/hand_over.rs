@@ -112,5 +112,6 @@ impl Vr {
         self.check_handing(out);
         self.serve(out);
         self.tell_lease(out);
+        self.tell_rejoined(out);
     }
 }
