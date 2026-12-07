@@ -10,7 +10,6 @@ use std::sync::Arc;
 use crate::catalog::QualifiedName;
 use crate::db::{Database, Session, State};
 use crate::error::{Code, Result, SqlError};
-use crate::span::Bounds;
 use crate::span::branches::{Answered, Batch, Spanned};
 use crate::span::wire::{Message, Open};
 use crate::txn::Txn;
@@ -89,23 +88,6 @@ impl Session {
 }
 
 impl Database {
-    /// \[EXTENSION\] Tells this database the bounds of its own range, so
-    /// a row whose key they do not hold is written on the range that does
-    /// (RULES.md D3612, D3775). Told none, it holds every key it is sent.
-    ///
-    /// # Errors
-    ///
-    /// SQLCODE -910 if the database is closed.
-    pub fn set_span_bounds(&self, bounds: Bounds) -> Result<()> {
-        self.snapshot()?.jobs.ranging().set_bounds(bounds);
-        Ok(())
-    }
-
-    /// \[EXTENSION\] The bounds of its own range, if it was told them.
-    pub fn span_bounds(&self) -> Option<Bounds> {
-        self.snapshot().ok().and_then(|st| st.jobs.ranging().bounds()).map(|b| (*b).clone())
-    }
-
     /// \[EXTENSION\] The key in the keyspace of its ranges of the row of
     /// the base table `table` whose primary key's columns hold `primary`,
     /// as a range's bounds are given (RULES.md D3771).
@@ -132,5 +114,16 @@ impl Database {
     /// SQLCODE -910 if the database is closed.
     pub fn span_tag(&self, table: &QualifiedName) -> Result<Option<u64>> {
         Ok(self.snapshot()?.catalog.table(table).map(|t| t.span))
+    }
+
+    /// \[EXTENSION\] The span tag of every base table spanning ranges, by
+    /// name, its hidden tables among them, as another range given them
+    /// makes them alike (`Session::set_span_tags`, RULES.md D3771, D3784).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the database is closed.
+    pub fn span_tags(&self) -> Result<Vec<(QualifiedName, u64)>> {
+        Ok(self.snapshot()?.catalog.tables().into_iter().filter(|t| t.span != 0).map(|t| (t.name.clone(), t.span)).collect())
     }
 }

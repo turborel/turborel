@@ -147,6 +147,7 @@ impl Branch {
                 | Message::Away(..)
                 | Message::Decided(_)
                 | Message::Refused
+                | Message::Handed(_)
                 | Message::Defined(..)) => {
                     return Ok(Answered { rows, last });
                 }
@@ -164,7 +165,10 @@ impl Branch {
                 | Message::RollbackTo(_)
                 | Message::Outcome(..)
                 | Message::AskPrepared(..)
-                | Message::Define(_)) => return Err(lost(&format!("a branch answered with {other:?}"))),
+                | Message::Hand(_)
+                | Message::Define(_)
+                | Message::Match(_)
+                | Message::Next(..)) => return Err(lost(&format!("a branch answered with {other:?}"))),
             }
         }
     }
@@ -201,6 +205,9 @@ pub struct Spanned {
     pub(crate) batch: Batch,
     /// The transaction's savepoints, oldest first (`saved.rs`).
     pub(crate) savepoints: Vec<super::saved::Point>,
+    /// Whether it is a hand-off's, whose branches write the keys handed
+    /// whatever their ranges' bounds (RULES.md D3789).
+    pub(crate) handing: bool,
 }
 
 impl Spanned {
@@ -220,6 +227,7 @@ impl Spanned {
             moved: std::collections::HashMap::new(),
             batch,
             savepoints: Vec::new(),
+            handing: false,
         }
     }
 
@@ -240,7 +248,8 @@ impl Spanned {
             let (queued, wire, known) = (Vec::new(), Vec::new(), Vec::new());
             let branch = Branch { link, wrote: false, index: self.order.len(), marked: false, queued, wire, inserts: 0, known, told };
             let open = Open { seen: self.ranger.now(), ..self.open.clone() };
-            branch.ask(&Message::Open(open), &self.types)?;
+            let first = if self.handing { Message::Hand(super::wire::Hand::Begin(open)) } else { Message::Open(open) };
+            branch.ask(&first, &self.types)?;
             self.branches.insert(range, branch);
             self.order.push(range);
         }

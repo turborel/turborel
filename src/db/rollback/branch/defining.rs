@@ -5,7 +5,8 @@
 //! other range of the chain, with the session's default schema and the
 //! span tags its tables took here. Each branch answers with the ranges
 //! next to its own, so the node reaches every range of the chain from its
-//! own bounds. The transaction's end commits the definitions on every
+//! own bounds, and with its peer, so a range made new that a hand-off
+//! moves keys to is reached as it joins the chain (RULES.md D4242). The transaction's end commits the definitions on every
 //! range at once, or on none (RULES.md D3776, D3780). A branch changes
 //! definitions or rows, not both, as one kept again after a crash makes
 //! its rows before its definitions are published.
@@ -106,7 +107,7 @@ impl Session {
     pub(in crate::db) fn spread_definition(&self, st: &Arc<State>, sql: &str) -> Result<()> {
         let ranging = st.jobs.ranging();
         let Some(own) = ranging.bounds().filter(|_| ranging.spans()) else { return Ok(()) };
-        let chain = (own.range, own.below, own.above);
+        let chain = (own.range, [own.below, own.above, own.peer]);
         let tx = self.inner.borrow().tx.clone();
         let Some(tx) = tx else { return self.spread_alone(st, sql, chain) };
         let seen = self.definitions(Arc::clone(st))?;
@@ -125,7 +126,7 @@ impl Session {
     /// transaction, as an index's or a user's does: each range runs it in
     /// a branch opened for it alone, which then ends. It is done on each
     /// range as it runs there, so one refused leaves it on those before.
-    fn spread_alone(&self, st: &Arc<State>, sql: &str, chain: (u64, u64, u64)) -> Result<()> {
+    fn spread_alone(&self, st: &Arc<State>, sql: &str, chain: (u64, [u64; 3])) -> Result<()> {
         let Some(ranger) = st.jobs.ranging().get() else { return Ok(()) };
         let mut spanned = Spanned::new(ranger, self.open_template(), (st.types.clone(), Batch::of(&st.settings)));
         let define = Message::Define(Define { sql: sql.to_owned(), schema: self.schema.borrow().clone(), tags: Vec::new(), alone: true });
@@ -137,23 +138,23 @@ impl Session {
 }
 
 /// Sends `define` to the branch of `spanned` on each range of the chain
-/// but `own`, found from `own`'s neighbours `below` and `above` and then
-/// from those each branch answers with.
-fn defined_on_chain(spanned: &mut Spanned, (own, below, above): (u64, u64, u64), define: &Message) -> Result<()> {
+/// but `own`, found from `own`'s neighbours and peer `first` and then from
+/// those each branch answers with.
+fn defined_on_chain(spanned: &mut Spanned, (own, first): (u64, [u64; 3]), define: &Message) -> Result<()> {
     if spanned.branches.values().any(|b| b.wrote) {
         return Err(mixing());
     }
     let types = spanned.types.clone();
     let mut seen = BTreeSet::from([0, own]);
-    let mut next = vec![below, above];
+    let mut next = first.to_vec();
     while let Some(range) = next.pop() {
         if !seen.insert(range) {
             continue;
         }
         let branch = spanned.branch(range)?;
         branch.mark()?;
-        if let Message::Defined(lower, higher) = branch.ask(define, &types)?.last {
-            next.extend([lower, higher]);
+        if let Message::Defined(lower, higher, peer) = branch.ask(define, &types)?.last {
+            next.extend([lower, higher, peer]);
         }
     }
     Ok(())

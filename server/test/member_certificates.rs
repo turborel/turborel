@@ -11,7 +11,7 @@ use turborel_server::settings::{REPLICATION_TLS_CERTIFICATE, REPLICATION_TLS_KEY
 use turborel_test_support::tls::{Identity, Pki, Usages, issued};
 
 use crate::common::{Scratch, over_tls, pki, start, state};
-use crate::replication::{Node, eventually, on_primary, ports, start_with};
+use crate::replication::{Node, eventually, holds_key, on_primary, ports, schema_once, start_with};
 
 /// The path `path` as the text a setting takes.
 fn at(path: &std::path::Path) -> String {
@@ -38,8 +38,11 @@ fn node(scratch: &Scratch, (me, ports): (u32, &[u16]), (members, runtime): (&Pki
 /// Makes Y.T on the node of `nodes` serving, holding row `k`.
 fn committed(nodes: &[Node], k: u32) -> &Node {
     on_primary(nodes, |db| {
-        db.schema("CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER)").map_err(|e| e.code)?;
+        schema_once(db, "Y", "CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER)")?;
         let s = db.session("Y");
+        if holds_key(&s, "T", k)? {
+            return Ok(());
+        }
         s.run(&format!("INSERT INTO T VALUES ({k})")).map_err(|e| e.code)?;
         s.commit().map_err(|e| e.code)
     })
@@ -170,8 +173,11 @@ fn a_backups_owner_renews_its_member_certificate() {
     let set = |me: u32| presenting(&served, Some(&issued(&private, &format!("member{me}"), Usages::Both)));
     let mut nodes: Vec<Node> = (1..=2).map(|me| node(&scratch, (me, &ports), (&private, &runtime), &set(me))).collect();
     on_primary(&nodes, |db| {
-        db.create_user("OWNER", b"x").map_err(|e| e.code)?;
-        db.set_owner("OWNER").map_err(|e| e.code)
+        if db.owner().map_err(|e| e.code)?.is_none() {
+            db.create_user("OWNER", b"x").map_err(|e| e.code)?;
+            db.set_owner("OWNER").map_err(|e| e.code)?;
+        }
+        Ok(())
     });
     committed(&nodes, 1);
     assert!(held(&nodes, 1));

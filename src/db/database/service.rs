@@ -70,16 +70,50 @@ impl Database {
     }
 
     /// \[DESIGN\] The service a login begins in, refused while the database
-    /// is being opened again (`refuse_while_reopening`). Its exchange reads
-    /// the users as they are then (RULES.md D1427).
+    /// is being opened again (`refuse_while_reopening`), or while it holds
+    /// none of its group's state (`refuse_awaiting_state`). Its exchange
+    /// reads the users as they are then (RULES.md D1427).
     ///
     /// # Errors
     ///
-    /// SQLCODE -919 (SQLSTATE 08T02) while it is being opened again.
+    /// SQLCODE -919 (SQLSTATE 08T02) while it is being opened again, or
+    /// awaits its group's state.
     pub fn login_service(&self) -> Result<u64> {
         let service = self.service();
         self.refuse_while_reopening()?;
+        self.refuse_awaiting_state()?;
+        self.refuse_while_rejoining()?;
         Ok(service)
+    }
+
+    /// \[DESIGN\] Refuses a login while the database holds none of its
+    /// group's state and awaits it, made anew in a directory marked made
+    /// again or its log lost (RULES.md D4200). Its users are then none of
+    /// its group's, so a refusal of a password would be false. The login is
+    /// refused as one to make again, as while it is opened again in place
+    /// (RULES.md D2918), and no failed login is counted.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -919 (SQLSTATE 08T02) while it awaits its group's state.
+    fn refuse_awaiting_state(&self) -> Result<()> {
+        if self.holds_no_group_state()? {
+            let msg = "[DESIGN] RULES.md D4200: the member awaits its group's state, so connect again once it is installed";
+            return Err(SqlError::new(Code::Connection, msg).with_state(SqlState::REOPENING));
+        }
+        Ok(())
+    }
+
+    /// \[DESIGN\] Refuses a login while its log, a group's, holds it as its
+    /// replica, made again after a crash, rejoins the group (RULES.md
+    /// D4144). Its users and rows may then be older than those it served.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -919 (SQLSTATE 08T02) while the replica rejoins.
+    fn refuse_while_rejoining(&self) -> Result<()> {
+        let log = self.snapshot().ok().and_then(|st| st.log.clone());
+        log.map_or(Ok(()), |log| log.refuse_logins())
     }
 
     /// \[DESIGN\] Refuses a login begun in service `of` that the database was
@@ -96,7 +130,8 @@ impl Database {
             let msg = "[DESIGN] RULES.md D1427: the database was opened again while the login was checked, so connect again";
             return Err(SqlError::new(Code::Connection, msg).with_state(SqlState::REOPENING));
         }
-        self.refuse_while_reopening()
+        self.refuse_while_reopening()?;
+        self.refuse_while_rejoining()
     }
 
     /// The service begun by `restart_service` opened, so logins are taken

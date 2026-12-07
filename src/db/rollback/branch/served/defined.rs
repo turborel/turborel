@@ -2,7 +2,11 @@
 //! transaction ran it on its own range (RULES.md D3786). The branch runs
 //! the statement's text with the default schema it ran with, its base
 //! tables taking the span tags they took there, so every range holds the
-//! same catalog. It answers with the ranges next to its own.
+//! same catalog. It answers with the ranges next to its own and its peer
+//! (RULES.md D4242). A range never given bounds that holds no table is
+//! one a hand-off named its peer and has yet to send a catalog, so it
+//! runs nothing, as the catalog it takes holds the definition (RULES.md
+//! D4240).
 
 use std::sync::Arc;
 
@@ -14,7 +18,7 @@ use crate::txn::Txn;
 
 impl Session {
     /// Runs `define` in the branch, and gives its answer, DEFINED with the
-    /// ranges next below and above this one, 0 for none.
+    /// ranges next below and above this one and its peer, 0 for none.
     ///
     /// # Errors
     ///
@@ -29,8 +33,12 @@ impl Session {
             if inner.tx.as_ref().is_some_and(wrote) {
                 return Err(mixing());
             }
+            let bounds = st.jobs.ranging().bounds();
+            if bounds.is_none() && st.catalog.tables().is_empty() {
+                return Ok(Message::Defined(0, 0, 0));
+            }
             st.jobs.ranging().give(define.tags.clone());
-            st.jobs.ranging().bounds()
+            bounds
         };
         // One that runs outside a transaction ends the branch's, which did
         // nothing else; the branch's end then finds none.
@@ -44,6 +52,6 @@ impl Session {
         let ran = self.direct(&define.sql);
         self.schema.replace(schema);
         ran?;
-        Ok(ranging.map_or(Message::Defined(0, 0), |own| Message::Defined(own.below, own.above)))
+        Ok(ranging.map_or(Message::Defined(0, 0, 0), |own| Message::Defined(own.below, own.above, own.peer)))
     }
 }

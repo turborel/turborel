@@ -170,8 +170,7 @@ impl State {
         match change {
             Change::Drop { object, cascade } => self.drop_object(object, *cascade),
             Change::AlterTable { table, action, schema, zone, epochs, typed } => {
-                let _typed = making_typed(*typed);
-                let action = Parser::for_stored(action)?.alter_table_action()?;
+                let (_typed, action) = (making_typed(*typed), Parser::for_stored(action)?.alter_table_action()?);
                 // An ALTER TABLE makes no routine, so its record numbers none.
                 Ok(self.alter_table((table, schema, *zone), &action, (made, None, &mut Epochs::logged(epochs, false)))?.0)
             }
@@ -216,7 +215,8 @@ impl State {
             | Change::Sequence { .. }
             | Change::Reconfiguration { .. }
             | Change::Trained { .. }
-            | Change::Linked { .. } => Err(api(format!("[DESIGN] {change:?} is not a change a transaction makes"))),
+            | Change::Linked { .. }
+            | Change::Ranged(_) => Err(api(format!("[DESIGN] {change:?} is not a change a transaction makes"))),
         }
     }
 
@@ -297,6 +297,7 @@ fn renewed_by(change: &Change) -> Vec<QualifiedName> {
         | Change::Spatial(_)
         | Change::Trained { .. }
         | Change::Linked { .. }
+        | Change::Ranged(_)
         | Change::Reconfiguration { .. } => Vec::new(),
     }
 }

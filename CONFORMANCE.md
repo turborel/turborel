@@ -4554,6 +4554,32 @@ RESCAN BACKUP TARGET 'target'
 BACKUP, INCREMENTAL, LABEL, RESTORE, POINT, RESCAN and TARGET are no key
 words. A backup is canceled as a statement is.
 
+### Database scripts
+
+No standard defines this (RULES.md D4160 to D4180). SCRIPT DATABASE gives
+the SQL that makes the database again as the rows of a direct statement,
+read in one snapshot while the database serves.
+
+```
+SCRIPT DATABASE [SCHEMA name [, name]...] [WITH DATA [FILES]]
+```
+
+| What | Behavior |
+|---|---|
+| Rows (D4160) | PHASE, OBJECT_KIND, OBJECT_SCHEMA, OBJECT_NAME and STATEMENT, one statement each, phase 1 before the rows, 2 the rows, 3 after them. Command code -47. |
+| Snapshot (D4161) | One statement, so the definitions and every table's rows are of one snapshot, while writers go on. Each sequence goes on in the copy with no value given twice. |
+| Who (D4162) | The database's owner, or a holder of BACKUP, else SQLSTATE 42000. |
+| Order (D4163) | Kahn's topological sort within each phase, ties by the order added. A statement needing what a later phase makes goes to that phase. |
+| Schemas (D4164) | SCHEMA writes the objects of the schemas named, and nothing of the database's own. |
+| Owners (D4165, D4180) | Another's object is made after SET SESSION AUTHORIZATION or SET ROLE, with a COMMIT before each change, and a grant as its grantor, before what its grantee makes. |
+| Foreign keys (D4166) | Added by ALTER TABLE after every table and its rows. |
+| Rows (D4167, D4179) | WITH DATA an INSERT of each row, WITH DATA FILES the query of each table's rows. Identities, a node's or edge's identity and a self-referencing column's keep their values by OVERRIDING SYSTEM VALUE, and each generator is restarted where it stood. |
+| Users (D4168) | Made with no password. |
+| Objects (D4170 to D4178) | Schemas, tables of every kind, constraints, collations, domains, types, casts, orderings, transforms, sequences, views, routines, modules, triggers, assertions, XML Schemas, XQuery modules, indexes of every method, property graphs, graph types, GQL graphs, embedding models, vector pipelines, settings, extensions, users, roles, spatial definitions, grants and comments. A grant of SELECT on a table/method pair, a role no identifier holds by the system's grant and a domain constraint that is no CHECK are refused, SQLSTATE 0A000. A temporary table's rows and a system-versioned table's past rows are not written. |
+| Client (D4169) | `\dump FILE [inserts \| csv \| text] [schema NAME...]` in a REPEATABLE READ READ ONLY transaction, its rows as INSERTs or files beside the script. |
+
+SCRIPT is no key word.
+
 ### Files in a store, and copies as of a point
 
 No standard defines these (RULES.md D1530 to D1545). The statements run
@@ -4675,7 +4701,7 @@ PARTITIONS and PARTITION_INDEXES are extensions
 |---|---|
 | CONNECTIONS, SERVER, REPLICAS | A server's connections, each with the statement it runs, its transaction's start and what it waits on (RULES.md D520), its counts with the database's transactions committed and rolled back (RULES.md D334), the memory limit it follows with its source, budget, reserved bytes and pool (RULES.md D2963), the CPU its own threads spent, with what its spread parts took on the members (RULES.md D3570, D3579), and its replicas, each node's own row with the log position it applied and the one it knows committed (RULES.md D3577), SERVER and REPLICAS to a holder of MONITOR too, REPLICAS.ADDRESS NULL to it (RULES.md D2482) |
 | OWNER_RECOVERY | The outcome of the latest owner recovery staged on a member, STAGED, ASKED, RECOVERED or SUPERSEDED, with when it was staged and ended and the log position by which its database held the new password, kept across restarts, shown on that member alone to the owner, a holder of REPLICATION_ADMIN and a holder of MONITOR (RULES.md D3270 to D3276) |
-| CLUSTER_NODES, CLUSTER_RANGES, CLUSTER_LOG_GROUPS | On a node of a cluster alone, the nodes it knows with their links (RULES.md D3551), each range it logs, keeps or writes with its writer, claim, log primary and view, page node, checkpoint, log position and state SERVING, CLAIMING, WAITING or FENCED (RULES.md D3552), and on a log node each member of each range's group as REPLICAS shows one, all shown as REPLICAS is, their addresses NULL to a holder of MONITOR or OPERATOR (RULES.md D3553) |
+| CLUSTER_NODES, CLUSTER_RANGES, CLUSTER_LOG_GROUPS | On a node of a cluster alone, the nodes it knows with their links (RULES.md D3551), each range it logs, keeps or writes, those of a compute node or follower of several ranges on its own database (RULES.md D4128), with its writer, claim, log primary and view, page node, checkpoint, log position and state SERVING, CLAIMING, WAITING or FENCED (RULES.md D3552), and on a log node each member of each range's group as REPLICAS shows one, all shown as REPLICAS is, their addresses NULL to a holder of MONITOR or OPERATOR (RULES.md D3553) |
 | CLUSTER_TRANSACTIONS, RANGES.TXNS | On a compute node taking range links alone, each transaction over ranges in flight on its range or recently decided there, with its anchor, role, state, ranges, the ranges yet to learn a decision kept, and its prepare time and global timestamp with their wall clock times (RULES.md D4252, D4254), and the records the range keeps of them, a branch prepared, a decision kept and a branch refused (RULES.md D4253), both shown to those who see the cluster's views |
 | STATEMENT_STATISTICS, STATEMENT_LATENCY | The statements run since the database opened, by normalized text and user, with their calls, times, rows, rows read and bytes spilled (RULES.md D521), their estimated CPU time, bytes, pool hits and misses, waits by kind and plan identifier (RULES.md D2540 to D2547), and their calls in fixed buckets of latency (RULES.md D2544) |
 | STATEMENT_PLANS | The text of each plan a statement noted, by its PLAN_ID, each literal written `?`, with the user whose statement noted it first, its text null to another user that may not monitor, bounded by STATEMENTS.KEPT, every PLAN_ID STATEMENT_STATISTICS shows listed, a kept plan described as EXPLAIN describes it (RULES.md D3573, D3578) |
@@ -5541,7 +5567,7 @@ names defaults that Turborel tunes (RULES.md D93 to D104).
 | vector R13.2 filter strategy thresholds | Pre-filter below 1% estimated selectivity, post-filter above 50%, in-filter between | `physical/nearest/approx.rs` |
 | vector R9.4, R10.2 TARGET ACCURACY | 90 by default. Accuracy a asks a list of k × 100 / (101 − a), capped, and the least probes whose mean recall at 10 over 87 of IVF's entries, less 1.96 standard errors, reaches a, measured as it trained, times all its entries over the live ones while deleted entries stay in its lists, every list if it measured none | `index/vector/ask.rs`, `index/vector/options.rs`, `engine/ivf/calibrate.rs` |
 | vector §10.4 HNSW | M 16, EF_CONSTRUCTION 200, EF_SEARCH 64, codes trained at 10,000 nodes | `index/hnsw/options.rs` |
-| vector §10.4 IVF | LISTS the square root of the rows, at least 16, PROBES an eighth of the lists, and 256 vectors sampled per list | `index/ivf/options.rs` |
+| vector §10.4 IVF | LISTS the square root of the rows, at least 16, PROBES the fewest lists it measured to meet TARGET ACCURACY, within a radius every list its covering radius leaves open, or by DOT at least an eighth of the lists, and 256 vectors sampled per list | `index/ivf/options.rs`, `index/ivf.rs`, `engine/ivf/covered.rs` |
 | vector §10.4 DiskANN | MAX_DEGREE 64, BUILD_LIST 100, ALPHA 1.2, 2 passes, SEARCH_LIST 100, BEAM_WIDTH 4, the nodes within 3 hops of the medoid cached, at most 1% of them, past BUILD_MEMORY (256 MiB) a build of 40 clusters, each point in its nearest 2, consolidation past 20% dead, codes trained at 4,096 nodes, PQ codes of half the dimensions | `engine/diskann.rs`, `index/diskann.rs` |
 | vector §10.4 INVERTED | Blocks of 128 postings, weights FLOAT32 | `index/sparse/options.rs` |
 | vector R7.1 RERANK_FACTOR | 4 of HNSW and IVF, and DiskANN's whole search list | `engine/hnsw/query.rs`, `index/ivf/options.rs`, `index/diskann.rs` |

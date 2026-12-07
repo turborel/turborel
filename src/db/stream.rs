@@ -30,7 +30,7 @@ use super::{Completion, Database, State};
 use crate::binder::OutColumn;
 use crate::catalog::QualifiedName;
 use crate::error::{Code, Result, SqlError, fail};
-use crate::exec::progress::Watched;
+use crate::exec::progress::Held;
 use crate::exec::{Db, HeldIter, HeldRows, RowIter, Slots, execute};
 use crate::logical::LogicalPlan;
 use crate::physical::Plan;
@@ -58,7 +58,7 @@ pub(super) struct Stream {
     space: ListSpace,
     /// \[EXTENSION\] Its statement's progress, listed by its session while
     /// it is held (RULES.md D2641).
-    _watched: Option<Arc<Watched>>,
+    _watched: Option<Held>,
 }
 
 impl Stream {
@@ -180,6 +180,17 @@ impl Stream {
             held.push(row)?;
         }
         Ok(Stream { ready: Some(held.into_iter()), failure: None, rest: None, reads: Arc::from([]), space, _watched: None })
+    }
+
+    /// \[EXTENSION\] The rows `rest` gives, which read `reads` through the
+    /// streams it holds, as of SCRIPT DATABASE (`db/direct/script.rs`).
+    pub(super) fn of_rows(st: &Arc<State>, rest: RowIter, reads: Arc<[QualifiedName]>) -> Stream {
+        Stream { ready: None, failure: None, rest: Some(rest), reads, space: st.list_space(), _watched: None }
+    }
+
+    /// Its rows, fetched in turn as they are asked for.
+    pub(super) fn into_rows(mut self) -> RowIter {
+        Box::new(std::iter::from_fn(move || self.next().transpose()))
     }
 
     /// Itself with every row read now, of a query of a delta table, so

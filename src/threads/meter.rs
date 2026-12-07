@@ -180,8 +180,29 @@ pub(crate) fn wait_ended() -> Option<Duration> {
 /// Elsewhere there is none.
 pub(crate) fn cpu_nanos() -> Option<u64> {
     #[cfg(test)]
-    CPU_READS.with(|r| r.set(r.get().saturating_add(1)));
+    {
+        CPU_READS.with(|r| r.set(r.get().saturating_add(1)));
+        if let Some((now, cost)) = FAKE.with(Cell::get) {
+            FAKE.with(|f| f.set(Some((now.saturating_add(cost), cost))));
+            return Some(now);
+        }
+    }
     cpu::nanos()
+}
+
+/// \[DESIGN\] (RULES.md D4220) The CPU time a read of this thread's CPU
+/// clock costs it, in nanoseconds, 0 where there is no clock. A span read
+/// at both ends counts about one read's cost beside its work, as each read
+/// takes its count partway through, and a span of a statement that reads
+/// the clock leaves it out. It is learnt as the thread opens its clock,
+/// the median of a few reads timed by the monotonic clock, so a read the
+/// scheduler preempted does not count.
+pub(crate) fn cpu_read_cost() -> u64 {
+    #[cfg(test)]
+    if let Some((_, cost)) = FAKE.with(Cell::get) {
+        return cost;
+    }
+    cpu::cost()
 }
 
 #[cfg(test)]
@@ -189,6 +210,9 @@ std::thread_local! {
     /// The times this thread asked for its CPU time, for a test that a run
     /// not sampled asks for none.
     static CPU_READS: Cell<u64> = const { Cell::new(0) };
+    /// A clock a test gives this thread in place of the system's, what it
+    /// reads next and what each read costs, so each read moves it by that.
+    static FAKE: Cell<Option<(u64, u64)>> = const { Cell::new(None) };
 }
 
 /// The times this thread asked for its CPU time.
@@ -197,11 +221,25 @@ pub(crate) fn cpu_reads() -> u64 {
     CPU_READS.with(Cell::get)
 }
 
+/// This thread reads a clock of the test's from now, at `now`, each read
+/// costing `cost`, or the system's again if `None`.
+#[cfg(test)]
+pub(crate) fn fake_cpu(clock: Option<(u64, u64)>) {
+    FAKE.with(|f| f.set(clock));
+}
+
+/// The test's clock moves by `nanos` of work.
+#[cfg(test)]
+pub(crate) fn fake_work(nanos: u64) {
+    FAKE.with(|f| f.set(f.get().map(|(now, cost)| (now.saturating_add(nanos), cost))));
+}
+
 #[cfg(target_os = "linux")]
 mod cpu {
     use std::cell::RefCell;
     use std::fs::File;
     use std::os::unix::fs::FileExt;
+    use std::time::Instant;
 
     /// The file of this thread's scheduling counts.
     const SCHEDSTAT: &str = "/proc/thread-self/schedstat";
@@ -209,13 +247,21 @@ mod cpu {
     const LINE_BYTES: usize = 64;
     /// The radix of its numbers.
     const DECIMAL: u64 = 10;
+    /// \[DESIGN\] (RULES.md D4220) The reads timed as a thread opens its
+    /// clock, to learn what one costs. Their median is that of the warm
+    /// reads, the first of a cold file and a read the scheduler preempted
+    /// being at most a few of the nine, and nine reads of about 5
+    /// microseconds cost a thread under 50 once.
+    const LEARNT_OF: usize = 9;
+    /// The fifth of the `LEARNT_OF` reads' times, sorted, their median.
+    const MEDIAN: usize = 4;
 
     /// The file, once opened, or why it is not.
     enum Clock {
         /// Not asked for yet.
         Unopened,
-        /// Opened.
-        Open(File),
+        /// Opened, and what a read of it costs, in nanoseconds.
+        Open(File, u64),
         /// It could not be opened, so it is not asked for again.
         Absent,
     }
@@ -230,12 +276,36 @@ mod cpu {
         CLOCK.try_with(|c| c.try_borrow_mut().ok().and_then(|mut c| read(&mut c))).ok().flatten()
     }
 
+    /// As `cpu_read_cost`.
+    pub(super) fn cost() -> u64 {
+        let of = |c: &Clock| if let Clock::Open(_, cost) = c { *cost } else { 0 };
+        CLOCK.try_with(|c| c.try_borrow().map_or(0, |c| of(&c))).unwrap_or(0)
+    }
+
+    /// The clock of `file`, the cost of a read learnt of `LEARNT_OF` reads.
+    fn opened(file: File) -> Clock {
+        let mut took = [0_u64; LEARNT_OF];
+        for t in &mut took {
+            let began = Instant::now();
+            let _read = line(&file);
+            *t = u64::try_from(began.elapsed().as_nanos()).unwrap_or(u64::MAX);
+        }
+        took.sort_unstable();
+        let cost = took.get(MEDIAN).copied().unwrap_or(0);
+        Clock::Open(file, cost)
+    }
+
     /// The nanoseconds `clock` reads, opening it first if it is not.
     fn read(clock: &mut Clock) -> Option<u64> {
         if matches!(clock, Clock::Unopened) {
-            *clock = File::open(SCHEDSTAT).map_or(Clock::Absent, Clock::Open);
+            *clock = File::open(SCHEDSTAT).map_or(Clock::Absent, opened);
         }
-        let Clock::Open(file) = clock else { return None };
+        let Clock::Open(file, _) = clock else { return None };
+        line(file)
+    }
+
+    /// The first number of a read of `file`.
+    fn line(file: &File) -> Option<u64> {
         let mut line = [0_u8; LINE_BYTES];
         let n = file.read_at(&mut line, 0).ok()?;
         first_number(line.get(..n)?)
@@ -262,6 +332,11 @@ mod cpu {
     /// As `cpu_nanos`. No clock is read here.
     pub(super) fn nanos() -> Option<u64> {
         None
+    }
+
+    /// As `cpu_read_cost`. No clock is read here, so none costs anything.
+    pub(super) fn cost() -> u64 {
+        0
     }
 }
 

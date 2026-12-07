@@ -71,6 +71,18 @@ impl Spanned {
         (tag, keys): (u64, &Interval),
         (fragment, told): (&[u8], &[u8]),
     ) -> Result<Vec<Read>> {
+        let scan =
+            |piece: &Interval| Message::Scan(Scan { tag, keys: piece.clone(), fragment: fragment.to_vec(), told: told.to_vec() }).encode();
+        self.pieced(ranging, keys, &scan)
+    }
+
+    /// \[EXTENSION\] As `scanned`, each range sent the message `ask`
+    /// makes of its piece, which it answers as a scan.
+    ///
+    /// # Errors
+    ///
+    /// As `scanned`.
+    pub(crate) fn pieced(&mut self, ranging: &Ranging, keys: &Interval, ask: &dyn Fn(&Interval) -> Vec<u8>) -> Result<Vec<Read>> {
         self.flush(ranging)?;
         let own = ranging.bounds().ok_or_else(nowhere)?;
         let mut todo = outside(keys, &own.keys);
@@ -88,7 +100,7 @@ impl Spanned {
             let mut sent = Vec::new();
             let mut failed = None;
             for (range, piece) in asked {
-                let scan = Message::Scan(Scan { tag, keys: piece.clone(), fragment: fragment.to_vec(), told: told.to_vec() }).encode();
+                let scan = ask(&piece);
                 let sending = self.branch(range).and_then(|branch| branch.mark().and_then(|()| branch.link.send(scan)));
                 match sending {
                     Ok(()) => sent.push((range, piece)),

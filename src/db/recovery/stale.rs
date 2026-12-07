@@ -74,7 +74,8 @@ impl Database {
             | Change::Reconfiguration { .. }
             | Change::Trained { .. }
             | Change::LobStale { .. }
-            | Change::Linked { .. } => Ok(()),
+            | Change::Linked { .. }
+            | Change::Ranged(_) => Ok(()),
         }
     }
 

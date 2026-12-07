@@ -38,8 +38,9 @@ fn table() -> QualifiedName {
 /// savepoints and a rollback to one, rows, counts, a prepare time, a
 /// failure whose code, SQLSTATE and message survive, a fetch of row ids,
 /// an away with and without an end to the keys it names, an outcome asked
-/// and each decision, and (RULES.md D4250, D4251) a prepare naming the
-/// transaction's ranges, a fellow's question and a refusal.
+/// and each decision, a definition and its answer, and (RULES.md D4250,
+/// D4251) a prepare naming the transaction's ranges, a fellow's question
+/// and a refusal.
 #[test]
 fn every_message_of_a_branch_reads_back_as_written() {
     let key = vec![int(7)];
@@ -69,7 +70,7 @@ fn every_message_of_a_branch_reads_back_as_written() {
         Message::Commit(u64::MAX),
         Message::Abort,
         Message::Opened,
-        Message::Rows(vec![row, vec![int(1)]]),
+        Message::Rows(vec![row.clone(), vec![int(1)]]),
         Message::Done(3),
         Message::Prepared(17),
         Message::Failed(refused),
@@ -93,6 +94,24 @@ fn every_message_of_a_branch_reads_back_as_written() {
     );
 }
 
+/// Verifies: [EXTENSION] RULES.md D3785, D3787. A match of columns'
+/// values in keys, a match of no column, and the values of a sequence
+/// generator asked read back as they were written.
+#[test]
+fn a_match_and_a_next_read_back_as_written() {
+    let keys = Interval { low: vec![2], high: Some(vec![3]) };
+    let values = vec![int(7), Value::Null];
+    let all = [
+        Message::Match(Matched { table: table(), keys, columns: vec![1, 0], values }),
+        Message::Match(Matched { table: table(), keys: Interval::every(), columns: Vec::new(), values: Vec::new() }),
+        Message::Next(table(), 32),
+    ];
+    for message in &all {
+        let (bytes, back) = again(message);
+        assert_eq!(back.encode(), bytes, "{message:?}");
+    }
+}
+
 /// Verifies: [EXTENSION] RULES.md D3786. A definition sent to a branch,
 /// with its span tags or none, in a transaction or alone, and its answer
 /// read back as written; a definition marked 2 is refused as malformed,
@@ -103,7 +122,7 @@ fn a_definition_and_its_answer_read_back_as_written() {
     let all = [
         Message::Define(Define { sql: "CREATE TABLE T (K INTEGER)".into(), schema: "APP".into(), tags, alone: false }),
         Message::Define(Define { sql: String::new(), schema: String::new(), tags: Vec::new(), alone: true }),
-        Message::Defined(0, 3),
+        Message::Defined(0, 3, 4),
     ];
     for message in &all {
         let (bytes, back) = again(message);
@@ -135,6 +154,41 @@ fn a_malformed_message_is_refused() {
         let malformed = Message::decode(&bad, &TypeRegistry::builtin()).unwrap_err();
         assert_eq!(malformed.code, Code::Connection, "{bad:?}: {malformed}");
     }
+}
+
+/// Verifies: [EXTENSION] RULES.md D3789. Every message of a hand-off
+/// reads back as it was written: a branch begun, the bounds asked and
+/// set, a catalog given, the bounds lock closed and opened, a neighbour
+/// renamed, keys given, and a handed answer with bytes and with none. A
+/// hand-off marked past its last is refused as malformed, SQLCODE -919.
+#[test]
+fn every_message_of_a_hand_off_reads_back_as_written() {
+    let open = Open { name: vec![1, 2], auth: "OPS".into(), role: None, level: IsolationLevel::ReadCommitted, seen: 9 };
+    let bounds = crate::span::Bounds::serving(2, Interval { low: vec![5], high: Some(vec![9]) }, (1, 3));
+    let handing = crate::span::Bounds { handing: Some(Interval { low: vec![7], high: None }), ..bounds.clone() };
+    let all = [
+        Hand::Begin(open),
+        Hand::Bounds,
+        Hand::Set(bounds),
+        Hand::Set(handing),
+        Hand::Adopt(vec![0, 1, 2]),
+        Hand::Close(u64::MAX),
+        Hand::Open,
+        Hand::Neighbour(1, 4),
+        Hand::Give(3, Interval::every()),
+        Hand::Catalog,
+    ];
+    for hand in all {
+        let (bytes, back) = again(&Message::Hand(hand.clone()));
+        let Message::Hand(read) = back else { panic!("not a hand-off: {bytes:?}") };
+        assert_eq!(read, hand);
+    }
+    for bytes in [Vec::new(), vec![3, 4]] {
+        let Message::Handed(read) = again(&Message::Handed(bytes.clone())).1 else { panic!("not handed") };
+        assert_eq!(read, bytes);
+    }
+    let malformed = Message::decode(&[HAND, 10], &TypeRegistry::builtin()).unwrap_err();
+    assert_eq!(malformed.code, Code::Connection);
 }
 
 /// Verifies: [EXTENSION] RULES.md D3788. A rows message a branch builds a

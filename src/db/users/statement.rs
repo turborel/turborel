@@ -95,16 +95,7 @@ impl Session {
                 let proof = verified(name, password)?;
                 self.db.user((name, Some(&proof)), (Act::Change, asker), Default::default()).or_at(*at)
             }
-            UserStatement::RoleCreator { name: (name, at), allowed } => {
-                let given = Given { creator: Some(*allowed), role: None };
-                self.db
-                    .change(|st| {
-                        st.may_manage(asker, name, Act::Change)?;
-                        st.may_give(asker, name, given)?;
-                        st.define_creator(name, *allowed)
-                    })
-                    .or_at(*at)
-            }
+            UserStatement::RoleCreator { name: (name, at), allowed } => self.role_creator(asker, name, *allowed).or_at(*at),
             UserStatement::Cutoff { name: (name, at), cutoff } => self.cutoff_statement(asker, name, cutoff.as_ref()).or_at(*at),
             UserStatement::Protected { name: (name, at), protected } => self.protect_user((name, *at), *protected),
             UserStatement::StatementLog { name: (name, at), on } => self.db.statement_log_by(asker, name, *on).or_at(*at),
@@ -117,8 +108,20 @@ impl Session {
             | UserStatement::Rescan { .. }
             | UserStatement::CreateCopy { .. }
             | UserStatement::DropCopy { .. }
-            | UserStatement::RestoreRange { .. } => Ok(()),
+            | UserStatement::RestoreRange { .. }
+            | UserStatement::HandRange { .. } => Ok(()),
         }
+    }
+
+    /// ALTER USER `name` CREATE ROLE, or NO CREATE ROLE unless `allowed`,
+    /// asked by `asker`.
+    fn role_creator(&self, asker: Asker<'_>, name: &str, allowed: bool) -> Result<()> {
+        let given = Given { creator: Some(allowed), role: None };
+        self.db.change(|st| {
+            st.may_manage(asker, name, Act::Change)?;
+            st.may_give(asker, name, given)?;
+            st.define_creator(name, allowed)
+        })
     }
 
     /// ALTER DATABASE `stmt`, by the owner, or of REPLICATION by a holder of
@@ -143,7 +146,8 @@ impl Session {
             | UserStatement::Rescan { .. }
             | UserStatement::CreateCopy { .. }
             | UserStatement::DropCopy { .. }
-            | UserStatement::RestoreRange { .. } => {}
+            | UserStatement::RestoreRange { .. }
+            | UserStatement::HandRange { .. } => {}
         }
         Ok(Completion::Success)
     }
@@ -170,6 +174,7 @@ fn target(stmt: &UserStatement) -> Option<(&(String, usize), Act)> {
         | UserStatement::Rescan { .. }
         | UserStatement::CreateCopy { .. }
         | UserStatement::DropCopy { .. }
-        | UserStatement::RestoreRange { .. } => None,
+        | UserStatement::RestoreRange { .. }
+        | UserStatement::HandRange { .. } => None,
     }
 }

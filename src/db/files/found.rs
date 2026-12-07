@@ -5,6 +5,7 @@
 //! (RULES.md D3620, `files/remade.rs`). It is then made anew over its log,
 //! which is kept.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use super::super::image::Image;
@@ -12,6 +13,7 @@ use super::super::snapshot::Snapshot;
 use super::super::stores::{CatalogStore, OpenedLog, StorePlace};
 use super::super::{Database, api};
 use super::{Mode, Opened, Pagers, Place, remade};
+use crate::disk::io::FileSystem;
 use crate::error::Result;
 use crate::log::{FileLogOptions, Log, Lsn};
 use crate::value::Value;
@@ -36,8 +38,8 @@ impl Database {
     }
 
     /// The catalog store at `place`, of the database's catalog storage, if
-    /// it finds one. A directory marked made again is marked no more once
-    /// one is found there (RULES.md D3620).
+    /// it finds one. Whether a directory marked made again stays so is
+    /// settled once the database is open (`settle_mark`, RULES.md D4201).
     ///
     /// # Errors
     ///
@@ -50,7 +52,6 @@ impl Database {
         let storage = self.catalog_storage()?;
         let found = storage.open(place)?;
         if found.is_some() {
-            remade::unmark(&**place.fs, place.dir)?;
             return Ok(found);
         }
         if remade::marked(&**place.fs, place.dir)? {
@@ -79,9 +80,10 @@ impl Database {
     }
 
     /// New files for a database at `place`. Its first image records its
-    /// settings, those fixed at its creation among them. A directory marked
-    /// made again is marked no more once its catalog holds that image, and
-    /// the database takes the id its mark names, if it names one.
+    /// settings, those fixed at its creation among them. In a directory
+    /// marked made again the database takes the id its mark names, if it
+    /// names one, and the mark stays or goes as the opening ends
+    /// (`settle_mark`, RULES.md D4201).
     pub(super) fn create_files(&self, place: Place<'_>, given: &[(String, Value)], mode: Mode) -> Result<Opened> {
         let id = remade::named(&**place.fs, place.dir)?;
         let place = &place.remade(id);
@@ -95,13 +97,32 @@ impl Database {
         catalog.record(&named.encode()?, compact)?;
         let log = self.made_log(place)?;
         catalog.record(&Image { through: mode.end(&*log), start: mode.end(&*log), ..named }.encode()?, compact)?;
-        remade::unmark(&**place.fs, place.dir)?;
         let first = mode.end(&*log);
         self.set_log(log)?;
         self.attach_files(place.files(catalog))?;
         self.opened(given, mode)?;
         self.follow_if(mode, (first, first), &crate::txn::Covered::default())?;
         Ok(Opened::Created)
+    }
+
+    /// \[DESIGN\] Settles the mark of `dir` of `fs`, made again, as an
+    /// opening `mode` ends (RULES.md D4201). A database opened to follow
+    /// there that holds no record of its group's log is one made anew, and
+    /// awaits its group's state, whether made now or found as made before
+    /// a restart. The mark stays, so a restart finds it so again, and the
+    /// database is noted so, refusing logins (RULES.md D4200). Otherwise
+    /// the mark goes, as a catalog is there.
+    ///
+    /// # Errors
+    ///
+    /// The file system's.
+    pub(super) fn settle_mark(&self, fs: &dyn FileSystem, dir: &Path, mode: Mode) -> Result<()> {
+        let anew = mode == Mode::Follow && remade::marked(fs, dir)?;
+        let holds_none = anew && self.holds_through()? == Lsn(0);
+        if !holds_none {
+            remade::unmark(fs, dir)?;
+        }
+        self.note_made_anew(holds_none)
     }
 
     /// The log of a database made at `place`, new, but in a directory

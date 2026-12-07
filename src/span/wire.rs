@@ -31,6 +31,10 @@
 //!   define (14):  text | default schema | u8 1 if it runs outside a
 //!                 transaction, else 0 | span tags (count u32, each a
 //!                 table and its tag u64)
+//!   hand (15):    what a hand-off asks (`wire/hand.rs`)
+//!   match (18):   table | keys | columns (count u32, each u32) | values
+//!                 a row
+//!   next (19):    sequence generator (schema, name) | values u64
 //!   prepared? (33): name bytes | the asking range u64
 //! from the branch:
 //!   opened (20)
@@ -41,7 +45,8 @@
 //!   away (25):    below u64 | above u64 | the keys it holds
 //!   decided (26): u8 1 then the global timestamp u64 for committed, 2
 //!                 for rolled back, 3 for not yet decided
-//!   defined (27): below u64 | above u64
+//!   defined (27): below u64 | above u64 | peer u64 (RULES.md D4242)
+//!   handed (28):  bytes a hand-off asked for
 //!   refused (34)
 //! keys:           the least, bytes | the one past the last, u8 1 then its
 //!                 bytes, or 0 for none
@@ -63,17 +68,27 @@
 //! An outcome opens a link of its own, with no open before it. A branch
 //! prepared whose link was lost sends it to its transaction's anchor
 //! range, the one its name begins with, which answers decided (RULES.md
-//! D3777). A prepared? opens one too, sent to a fellow branch's range
-//! while the anchor cannot be reached, answered prepared, decided or
-//! refused (`wire/fellows.rs`, RULES.md D4251).
+//! D3777). A next opens a link of its own too, and is answered with a
+//! rows message of one row, the values given, then done (RULES.md D3787).
+//! A prepared? opens one as well, sent to a fellow branch's range while
+//! the anchor cannot be reached, answered prepared, decided or refused
+//! (`wire/fellows.rs`, RULES.md D4251).
 
+mod constrained;
 mod define;
 mod fellows;
+mod hand;
+mod rows;
 #[cfg(test)]
 mod tests;
 
+pub use constrained::Matched;
 pub use define::Define;
+pub use hand::Hand;
+pub use rows::RowsOut;
+use rows::{put_rows, rows};
 
+use super::bounds::{keys, put_keys};
 use super::keys::Interval;
 use crate::ast::IsolationLevel;
 use crate::bytes::{Put, Reader, count_of};
@@ -115,6 +130,12 @@ pub const ROLLBACK_TO: u8 = 12;
 pub const OUTCOME: u8 = 13;
 /// \[EXTENSION\] DEFINE.
 pub const DEFINE: u8 = 14;
+/// \[EXTENSION\] HAND (`wire/hand.rs`, RULES.md D3789).
+pub const HAND: u8 = 15;
+/// \[EXTENSION\] MATCH.
+pub const MATCH: u8 = 18;
+/// \[EXTENSION\] NEXT.
+pub const NEXT: u8 = 19;
 /// \[EXTENSION\] OPENED.
 pub const OPENED: u8 = 20;
 /// \[EXTENSION\] ROWS.
@@ -131,6 +152,8 @@ pub const AWAY: u8 = 25;
 pub const DECIDED: u8 = 26;
 /// \[EXTENSION\] DEFINED.
 pub const DEFINED: u8 = 27;
+/// \[EXTENSION\] HANDED (`wire/hand.rs`, RULES.md D3789).
+pub const HANDED: u8 = 28;
 /// \[EXTENSION\] PREPARED?.
 pub const ASK_PREPARED: u8 = 33;
 /// \[EXTENSION\] REFUSED.
@@ -238,6 +261,12 @@ pub enum Message {
     Outcome(Vec<u8>, u64),
     /// Runs a definition on the branch (RULES.md D3786).
     Define(Define),
+    /// The rows of a table among the keys of an interval whose columns
+    /// equal values, as a constraint's check reads them (RULES.md D3785).
+    Match(Matched),
+    /// The next values of a sequence generator, this many, which the
+    /// range its tag's key lies on gives (RULES.md D3787).
+    Next(QualifiedName, u64),
     /// The branch began.
     Opened,
     /// Rows of a scan or a get, in order.
@@ -253,8 +282,14 @@ pub enum Message {
     Away(u64, u64, Interval),
     /// The decision an outcome asked.
     Decided(Decision),
-    /// A definition ran: the ranges next below and above the branch's.
-    Defined(u64, u64),
+    /// A definition ran, and these are the ranges next below and above the
+    /// branch's and the range keys move to or from as it hands them, its
+    /// peer (RULES.md D4242).
+    Defined(u64, u64, u64),
+    /// What a hand-off asks (RULES.md D3789).
+    Hand(Hand),
+    /// What a hand-off asked for, as bytes.
+    Handed(Vec<u8>),
     /// Asks whether the branch of the transaction of this name is
     /// prepared, for a fellow branch on this range.
     AskPrepared(Vec<u8>, u64),
@@ -295,13 +330,12 @@ impl Message {
                 put_ids(&mut out, ids);
             }
             Message::RollbackTo(id) => put_number(&mut out, ROLLBACK_TO, *id),
-            Message::Outcome(name, range) => {
-                out.put_u8(OUTCOME);
-                out.put_bytes(name);
-                out.put_u64(*range);
-            }
+            Message::Outcome(name, range) => put_outcome(&mut out, name, *range),
             Message::Decided(decision) => put_decision(&mut out, decision),
             defining @ (Message::Define(_) | Message::Defined(..)) => define::put(&mut out, defining),
+            Message::Hand(asked) => hand::put_hand(&mut out, asked),
+            Message::Handed(bytes) => hand::put_handed(&mut out, bytes),
+            asked @ (Message::Match(_) | Message::Next(..)) => constrained::put(&mut out, asked),
             Message::Fetch(table, ids) => {
                 out.put_u8(FETCH);
                 put_table(&mut out, table);
@@ -318,11 +352,7 @@ impl Message {
                 out.put_u8(FAILED);
                 put_failure(&mut out, Some(e));
             }
-            Message::Away(below, above, keys) => {
-                put_number(&mut out, AWAY, *below);
-                out.put_u64(*above);
-                put_keys(&mut out, keys);
-            }
+            Message::Away(below, above, keys) => put_away(&mut out, (*below, *above), keys),
         }
         out
     }
@@ -359,13 +389,11 @@ impl Message {
             }
             ROLLBACK_TO => Message::RollbackTo(r.u64()?),
             OUTCOME => Message::Outcome(r.bytes()?.to_vec(), r.u64()?),
+            HAND => Message::Hand(hand::hand(&mut r)?),
+            HANDED => Message::Handed(r.bytes()?.to_vec()),
             kind @ (DEFINE | DEFINED) => define::message(kind, &mut r)?,
-            DECIDED => Message::Decided(match r.u8()? {
-                1 => Decision::Committed(r.u64()?),
-                2 => Decision::Aborted,
-                3 => Decision::Undecided,
-                other => return Err(r.corrupt(&format!("no decision is marked {other}"))),
-            }),
+            kind @ (MATCH | NEXT) => constrained::message(kind, &mut r)?,
+            DECIDED => Message::Decided(decision(&mut r)?),
             FETCH => {
                 let table = table(&mut r)?;
                 let count = r.u32()?;
@@ -410,32 +438,14 @@ pub fn write_encoded(table: &QualifiedName, count: usize, changes: &[u8]) -> Vec
     out
 }
 
-/// Writes the interval `keys`.
-fn put_keys(out: &mut Vec<u8>, keys: &Interval) {
-    out.put_bytes(&keys.low);
-    match &keys.high {
-        Some(high) => {
-            out.put_u8(1);
-            out.put_bytes(high);
-        }
-        None => out.put_u8(0),
-    }
-}
-
-/// The interval `put_keys` wrote.
-fn keys(r: &mut Reader<'_>) -> Result<Interval> {
-    let low = r.bytes()?.to_vec();
-    let high = match r.u8()? {
-        0 => None,
-        1 => Some(r.bytes()?.to_vec()),
-        other => return Err(r.corrupt(&format!("a key past the last is marked {other}"))),
-    };
-    Ok(Interval { low, high })
-}
-
 /// Writes an open message.
 fn put_open(out: &mut Vec<u8>, open: &Open) {
     out.put_u8(OPEN);
+    put_open_body(out, open);
+}
+
+/// Writes an open message's body.
+fn put_open_body(out: &mut Vec<u8>, open: &Open) {
     out.put_bytes(&open.name);
     out.put_str(&open.auth);
     put_optional(out, open.role.as_deref());
@@ -462,12 +472,37 @@ fn put_decision(out: &mut Vec<u8>, decision: &Decision) {
     }
 }
 
+/// The decision `put_decision` wrote, after its kind.
+fn decision(r: &mut Reader<'_>) -> Result<Decision> {
+    Ok(match r.u8()? {
+        1 => Decision::Committed(r.u64()?),
+        2 => Decision::Aborted,
+        3 => Decision::Undecided,
+        other => return Err(r.corrupt(&format!("no decision is marked {other}"))),
+    })
+}
+
+/// Writes an outcome asked of the transaction `name` by range `range`.
+fn put_outcome(out: &mut Vec<u8>, name: &[u8], range: u64) {
+    out.put_u8(OUTCOME);
+    out.put_bytes(name);
+    out.put_u64(range);
+}
+
 /// Writes `ids`, savepoints' or rows', after their count.
 fn put_ids(out: &mut Vec<u8>, ids: &[u64]) {
     out.put_u32(count_of(ids.len()));
     for id in ids {
         out.put_u64(*id);
     }
+}
+
+/// Writes an away message, of the ranges below and above and the keys
+/// the range holds.
+fn put_away(out: &mut Vec<u8>, (below, above): (u64, u64), keys: &Interval) {
+    put_number(out, AWAY, below);
+    out.put_u64(above);
+    put_keys(out, keys);
 }
 
 /// Writes `kind`, then `n`.
@@ -485,56 +520,6 @@ fn put_table(out: &mut Vec<u8>, table: &QualifiedName) {
 /// The table `put_table` wrote.
 fn table(r: &mut Reader<'_>) -> Result<QualifiedName> {
     Ok(QualifiedName { auth: r.str()?, ident: r.str()? })
-}
-
-/// \[EXTENSION\] A rows message written a row at a time, so its sender
-/// knows its octets as it grows and ends it where its batch says.
-pub struct RowsOut {
-    out: Vec<u8>,
-    count: usize,
-}
-
-impl Default for RowsOut {
-    fn default() -> RowsOut {
-        let mut out = vec![ROWS];
-        out.put_u32(0);
-        RowsOut { out, count: 0 }
-    }
-}
-
-impl RowsOut {
-    /// Adds `row`.
-    pub fn push(&mut self, row: &Row) {
-        put_row(&mut self.out, row);
-        self.count = self.count.saturating_add(1);
-    }
-
-    /// Its octets and its rows so far.
-    pub fn size(&self) -> (usize, usize) {
-        (self.out.len(), self.count)
-    }
-
-    /// Its bytes, its count in its place.
-    pub fn finished(mut self) -> Vec<u8> {
-        if let Some(at) = self.out.get_mut(1..5) {
-            at.copy_from_slice(&count_of(self.count).to_le_bytes());
-        }
-        self.out
-    }
-}
-
-/// Writes `rows`, their count first.
-fn put_rows(out: &mut Vec<u8>, rows: &[Row]) {
-    out.put_u32(count_of(rows.len()));
-    for r in rows {
-        put_row(out, r);
-    }
-}
-
-/// The rows `put_rows` wrote.
-fn rows(r: &mut Reader<'_>) -> Result<Vec<Row>> {
-    let count = r.u32()?;
-    (0..count).map(|_| row(r)).collect()
 }
 
 /// \[EXTENSION\] Writes `change` as a write carries it.

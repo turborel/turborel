@@ -108,7 +108,7 @@ impl Transactions {
     /// # Errors
     ///
     /// SQLCODE -922 if a failed sync halted the durable timestamp first.
-    pub(super) fn wait_durable(&self, at: Timestamp) -> Result<()> {
+    pub(crate) fn wait_durable(&self, at: Timestamp) -> Result<()> {
         let durable = self.clock.durable() >= at || threads::waiting(WaitKind::Sync, || self.clock.wait_durable(at));
         if durable { Ok(()) } else { Err(in_doubt()) }
     }
@@ -140,5 +140,14 @@ impl Txn {
         let durable = self.origin.shared.wait_durable(at);
         self.stop.activity().woke();
         durable.and(result)
+    }
+}
+
+/// \[DESIGN\] A page written back takes the latest commit timestamp as its
+/// version, so it is no older than any commit whose change it may hold
+/// (`disk/pager/version.rs`, RULES.md D1642).
+impl crate::disk::pager::PageClock for Transactions {
+    fn page_version(&self) -> u64 {
+        self.clock.latest_commit()
     }
 }

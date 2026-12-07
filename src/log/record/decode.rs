@@ -6,7 +6,7 @@ use std::sync::Arc;
 use super::definitions::{self, create_index, defined, dropped, options, schema, sequence};
 use super::kinds::{
     ABORT, ALTER_INDEX, ALTER_TABLE, CHECKPOINT, COMMIT, CREATE_INDEX, DEFINED, DELETE, DROP, DROP_INDEX, FORGOTTEN, GROUP_LOADED, INSERT,
-    INSERT_ROWS, LINKED, LOB_PUT, LOB_STALE, OWNER, PREPARED, RANGE_RESTORED, RECONFIGURATION, RESTORE_POINT, ROLE_CREATOR, SCHEMA,
+    INSERT_ROWS, LINKED, LOB_PUT, LOB_STALE, OWNER, PREPARED, RANGE_RESTORED, RANGED, RECONFIGURATION, RESTORE_POINT, ROLE_CREATOR, SCHEMA,
     SEQUENCE, SETTING, SPATIAL, STALE, STATEMENT_LOGGED, STATEMENT_UNDONE, TRAINED, UPDATE, USER, USER_LIMITS, USER_PROTECTED, USER_ROLE,
     USER_SIGN_IN, USER_STATEMENT_LOG,
 };
@@ -71,6 +71,7 @@ impl Record {
             RECONFIGURATION => Change::Reconfiguration { members: r.str()? },
             SPATIAL => Change::Spatial(crate::catalog::codec::spatial_change(&mut r)?),
             TRAINED => Change::Trained { index: r.str()?, state: r.bytes()?.to_vec() },
+            RANGED => Change::Ranged(super::ranged::ranged(&mut r)?),
             LINKED => Change::Linked { index: r.str()?, first: r.u64()?, deltas: r.bytes()?.to_vec() },
             other => return Err(r.corrupt(&format!("no kind of record has tag {other}"))),
         };

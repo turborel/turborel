@@ -78,8 +78,12 @@ pub struct Tally {
 /// what many spent, summed (RULES.md D2540).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Spent {
-    /// Its CPU time in nanoseconds, of a run that read the CPU clock.
-    pub cpu: Option<u64>,
+    /// Its CPU time in nanoseconds, of a run that read the CPU clock. It
+    /// leaves out what the reads cost, so a run's may be below 0 where the
+    /// clock counted none of a part that took less than a tick, and a sum
+    /// of many runs' is as near their own as it is to the scheduler's
+    /// (RULES.md D4220).
+    pub cpu: Option<i64>,
     /// The bytes it read from files, and wrote.
     pub bytes: (u64, u64),
     /// The pages a buffer pool held as it asked for them, and those it
@@ -97,7 +101,7 @@ impl Spent {
     fn plus(self, other: &Spent, later: bool) -> Spent {
         let add = |a: u64, b: u64| a.saturating_add(b);
         let cpu = match (self.cpu, other.cpu) {
-            (Some(a), Some(b)) => Some(add(a, b)),
+            (Some(a), Some(b)) => Some(a.saturating_add(b)),
             (a, None) => a,
             (None, b) => b,
         };

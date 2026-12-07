@@ -12,7 +12,7 @@ One reference page for each statement, in alphabetical order.
 - [ALTER EXTENSION](alter-extension.md): update an extension to another version *(extension)*
 - [ALTER INDEX](alter-index.md): change an index's options *(extension)*
 - [ALTER PROPERTY GRAPH](alter-property-graph.md): add or drop a graph's element tables, labels and properties, or compile it
-- [ALTER RANGE](alter-range.md): restore a cluster's range in place as of a point *(extension)*
+- [ALTER RANGE](alter-range.md): restore a cluster's range in place as of a point, or hand a range's keys to another *(extension)*
 - [ALTER SEQUENCE](alter-sequence.md): change a sequence generator
 - [ALTER TABLE](alter-table.md): change a base table
 - [ALTER TRANSFORM](alter-transform.md): add or drop the functions of a transform group
@@ -132,6 +132,7 @@ One reference page for each statement, in alphabetical order.
 - [REVOKE](revoke.md): take privileges, or roles, away
 - [ROLLBACK](rollback.md): end a transaction, undoing its changes, or undo them back to a savepoint
 - [SAVEPOINT](savepoint.md): mark a place in a transaction to roll back to
+- [SCRIPT DATABASE](script-database.md): write the SQL that makes the database again *(extension)*
 - [SELECT](select.md): read rows
 - [SET](set-setting.md): change a session setting *(extension)*
 - [SET (assignment)](set-variable.md): assign a value to an SQL variable or parameter *(in a compound statement)*

@@ -52,9 +52,14 @@ impl Database {
         let shut = loop {
             current.tx.wait_for_builds();
             let shut = current.tx.gate.shut();
-            if !current.tx.building() {
+            if !current.tx.building() && !current.tx.is_defining() {
                 break shut;
             }
+            // [DESIGN] RULES.md D4147. Nor while a definition is logged and
+            // not yet published, so the image never passes a record its
+            // catalog lacks.
+            drop(shut);
+            self.wait_defined(&current.tx)?;
         };
         // Taken with the gate shut, so no definition is half published.
         let st = self.snapshot()?;

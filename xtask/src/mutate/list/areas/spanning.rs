@@ -34,6 +34,7 @@ const FORMAT: &str = "log::record::tests::the_format_is_fixed";
 const SERVED: &str = "replicated_state::branches::served::a_branch_writes_reads_undoes_and_commits_over_its_link";
 const OWN_USER: &str = "replicated_state::branches::served::a_branch_reads_and_writes_only_as_its_user_may";
 const LINKED: &str = "cluster::tests::spanned::a_writer_opens_branches_on_another_over_range_links";
+const SEVERAL: &str = "cluster::tests::ranged_linked::a_node_of_several_ranges_takes_each_ranges_links_at_one_hub";
 const TAGGED: &str = "replicated_state::branches::spanned::a_base_table_takes_a_span_tag_of_its_anchor";
 const COORDINATED: &str = "replicated_state::branches::spanned::a_transaction_commits_and_rolls_back_with_its_branches";
 /// An index join's test.
@@ -46,7 +47,7 @@ const ANCHORED: &str = "replicated_state::branches::prepared::an_anchor_keeps_it
 
 /// Each mechanism of the keyspace, the map and the clock taken away, which
 /// its tests must then fail.
-pub const SPANNING: [Mutation; 23] = [
+pub const SPANNING: [Mutation; 24] = [
     Mutation {
         name: "span-key-tag",
         package: Package::Core,
@@ -186,6 +187,16 @@ pub const SPANNING: [Mutation; 23] = [
         replacement: "        if false {\n            return Err(not_allowed(\"SELECT\", table));\n        }\n        if let (Some(bounds), Some(keyed))",
         integration: &[OWN_USER],
         unit: &[],
+    },
+    Mutation {
+        name: "span-hub-range",
+        package: Package::Server,
+        breaks: "a node of several ranges serves a range link by its first range, not the one it asks",
+        file: "server/src/replication/net/hub.rs",
+        original: ".get(&asked).cloned();",
+        replacement: ".values().next().cloned();",
+        integration: &[],
+        unit: &[SEVERAL],
     },
     Mutation {
         name: "span-claim-link",

@@ -37,8 +37,8 @@ pub const TLS_ROOTS_VARIABLE: &str = "TURBOREL_TLS_ROOTS";
 
 /// The word that begins the administrative commands (RULES.md D218).
 const ADMIN: &str = "admin";
-/// The word that begins the commands that move a cluster's keys between
-/// its ranges (RULES.md D3618).
+/// The word that begins the commands that hand a spanning database's
+/// keys between its ranges (RULES.md D3618).
 const RANGE: &str = "range";
 
 /// Where the server is.
@@ -210,8 +210,8 @@ pub enum Command {
     Admin(Box<crate::admin::Invocation>),
     /// The usage text of `turborel admin`.
     AdminHelp,
-    /// \[EXTENSION\] A command that moves a cluster's keys between its
-    /// ranges, `turborel range ...` (RULES.md D3618).
+    /// \[EXTENSION\] A command that hands a spanning database's keys
+    /// between its ranges, `turborel range ...` (RULES.md D3618).
     Range(Box<crate::range::Invocation>),
     /// The usage text of `turborel range`.
     RangeHelp,
@@ -288,12 +288,11 @@ pub fn parse(args: &[String], env: &dyn Fn(&str) -> Option<String>) -> Result<Co
         return Ok(crate::extension::parse(after, env)?.map_or(Command::ExtensionHelp, |inv| Command::Extension(Box::new(inv))));
     }
     if first == RANGE {
-        let (own, after) = crate::range::own(after)?;
-        let (named, words) = named(&after, true)?;
+        let (named, words) = named(after, true)?;
         if named.asked.is_some() || words.is_empty() {
             return Ok(Command::RangeHelp);
         }
-        return Ok(Command::Range(Box::new(crate::range::Invocation::new(options(named, env)?, own, &words)?)));
+        return Ok(Command::Range(Box::new(crate::range::Invocation::new(options(named, env)?, &words)?)));
     }
     if first == ADMIN {
         let (named, words) = named(after, true)?;

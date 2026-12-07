@@ -2,6 +2,8 @@
 //! transport LOOP gives back each frame sent as arrived from the
 //! replica it was sent to. The journal KEPT writes its records to
 //! `journal.log` in the working directory and makes them durable at SYNC.
+//! It keeps the last DELIVERED in `journal.delivered`, written and synced
+//! at the next SYNC, FLUSH or STATE, so OPEN answers only one made durable.
 //! A frame HALF makes LOOP write part of a message and end, as a process
 //! killed mid-message; a record CRASH makes KEPT write part of an entry
 //! and end, as a process killed mid-append, its record never named.
@@ -54,14 +56,19 @@ impl ReplicaTransport for Loop {
     }
 }
 
-/// KEPT, with the records persisted and not yet synced.
+/// KEPT, with the records persisted and not yet synced, and the last
+/// delivered position told and not yet made durable.
 #[derive(Default)]
 struct Kept {
     pending: Vec<(u64, Vec<u8>)>,
+    delivered: Option<u64>,
 }
 
 /// Where KEPT keeps its records.
 const LOG: &str = "journal.log";
+
+/// Where KEPT keeps its delivered position, eight bytes big-endian.
+const DELIVERED: &str = "journal.delivered";
 
 /// An I/O failure, as an ERROR.
 fn failed(e: &std::io::Error) -> PluginError {
@@ -95,7 +102,12 @@ impl Journal for Kept {
         if let Ok(mut file) = File::open(LOG) {
             file.read_to_end(&mut bytes).map_err(|e| failed(&e))?;
         }
-        Ok(Held { durable: true, records: entries(&bytes), ..Held::default() })
+        let mut kept = Vec::new();
+        if let Ok(mut file) = File::open(DELIVERED) {
+            file.read_to_end(&mut kept).map_err(|e| failed(&e))?;
+        }
+        let delivered = <[u8; 8]>::try_from(kept.as_slice()).map_or(0, u64::from_be_bytes);
+        Ok(Held { durable: true, records: entries(&bytes), delivered, ..Held::default() })
     }
     fn persist(&mut self, at: u64, record: &[u8]) -> Answer<()> {
         if record == b"CRASH" {
@@ -117,7 +129,7 @@ impl Journal for Kept {
         Ok(())
     }
     fn persist_state(&mut self, _state: &[u8]) -> Answer<()> {
-        Ok(())
+        self.keep_delivered()
     }
     fn sync(&mut self) -> Answer<Vec<u64>> {
         let mut file = OpenOptions::new().create(true).append(true).open(LOG).map_err(|e| failed(&e))?;
@@ -126,9 +138,26 @@ impl Journal for Kept {
             file.write_all(&entry(*at, record)).map_err(|e| failed(&e))?;
         }
         file.sync_all().map_err(|e| failed(&e))?;
+        self.keep_delivered()?;
         Ok(pending.into_iter().map(|(at, _)| at).collect())
     }
     fn flush(&mut self) -> Answer<Vec<u64>> {
         self.sync()
+    }
+    fn delivered(&mut self, through: u64) -> Answer<()> {
+        self.delivered = Some(through);
+        Ok(())
+    }
+}
+
+impl Kept {
+    /// The delivered position told, written whole to a new file synced and
+    /// renamed over the last, so a crash keeps the old or the new.
+    fn keep_delivered(&mut self) -> Answer<()> {
+        let Some(through) = self.delivered.take() else { return Ok(()) };
+        let next = format!("{DELIVERED}.new");
+        let mut file = File::create(&next).map_err(|e| failed(&e))?;
+        file.write_all(&through.to_be_bytes()).and_then(|()| file.sync_all()).map_err(|e| failed(&e))?;
+        std::fs::rename(&next, DELIVERED).map_err(|e| failed(&e))
     }
 }

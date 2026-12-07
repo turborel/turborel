@@ -10,7 +10,7 @@
 //! opened again confirms none.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Instant;
 
 use turborel::error::{Code, SqlError, SqlState};
@@ -34,12 +34,16 @@ pub(super) struct Reads {
     until: AtomicU64,
     /// The ticks taken from the ticker.
     taken: AtomicU64,
+    /// \[DESIGN\] Whether its replica, made again, has yet to rejoin its
+    /// group, so no read or login is served (`driver/rejoin.rs`, RULES.md
+    /// D4144).
+    pub(super) held: AtomicBool,
 }
 
 impl Reads {
     /// Reads confirmed for ever, no tick taken.
     pub(super) fn new() -> Reads {
-        Reads { until: AtomicU64::new(u64::MAX), taken: AtomicU64::new(0) }
+        Reads { until: AtomicU64::new(u64::MAX), taken: AtomicU64::new(0), held: AtomicBool::new(false) }
     }
 
     /// `ticks` more taken from the ticker.
@@ -69,6 +73,12 @@ impl Gate {
         if matches!(input, Input::Tick | Input::LateTick) {
             self.stepped = self.stepped.saturating_add(1);
         }
+    }
+
+    /// \[DESIGN\] Reads and logins held, or let go, as the replica rejoins
+    /// (RULES.md D4144).
+    pub(super) fn hold(&self, held: bool) {
+        self.reads.held.store(held, Ordering::Release);
     }
 
     /// The ticks stepped brought to those taken from the ticker, as a

@@ -12,7 +12,7 @@
 
 mod transfer;
 
-use turborel::bytes::Put;
+use turborel::bytes::{Put, Reader};
 use turborel::plugin::payload::replication::consensus::{self as c, Input, Output};
 use turborel::plugin::payload::replication::{self as p, Held, Member};
 
@@ -111,6 +111,16 @@ pub trait Journal: Send {
     ///
     /// The journal's, and the node stops.
     fn flush(&mut self) -> Answer<Vec<u64>>;
+    /// \[DESIGN\] Notes that the replica's database may be given the
+    /// records through `through`, durable once the next `sync`, `flush` or
+    /// `persist_state` answers. `open` answers the last made so as
+    /// `Held::delivered`, so the database, opened again after a crash,
+    /// serves no less than it served (RULES.md D4146).
+    ///
+    /// # Errors
+    ///
+    /// The journal's, and the node stops.
+    fn delivered(&mut self, through: u64) -> Answer<()>;
 }
 
 /// \[EXTENSION\] A consensus (kind 35, RULES.md D273), the replication
@@ -219,22 +229,35 @@ impl<J: Journal> HostObject for Journaling<J> {
                 p::put_held(&mut out, &j.open()?);
                 return Ok(out);
             }
-            p::JOURNAL_PERSIST => {
-                let (at, record) = read(r, |r| Ok((r.u64()?, r.bytes()?.to_vec())))?;
-                j.persist(at, &record)?;
-            }
-            p::JOURNAL_TRUNCATE => j.truncate(read(r, u64_of)?)?,
-            p::JOURNAL_RETAIN => j.retain(read(r, u64_of)?)?,
-            p::JOURNAL_MARK => {
-                let (at, (epoch, members)) = read(r, |r| Ok((r.u64()?, p::mark(r)?)))?;
-                j.mark(at, epoch, &members)?;
-            }
-            p::JOURNAL_STATE => j.persist_state(&read(r, |r| Ok(r.bytes()?.to_vec()))?)?,
             p::JOURNAL_SYNC => return Ok(positions(&j.sync()?)),
             p::JOURNAL_FLUSH => return Ok(positions(&j.flush()?)),
-            _ => return Err(unknown("journal", op)),
+            _ => written(j, op, r)?,
         }
         Ok(Vec::new())
+    }
+}
+
+/// A journal's write, operation `op` of what `r` reads, answered by
+/// nothing.
+///
+/// # Errors
+///
+/// The journal's, or an operation no journal has.
+fn written(j: &mut impl Journal, op: u8, r: &mut Reader<'_>) -> Answer<()> {
+    match op {
+        p::JOURNAL_PERSIST => {
+            let (at, record) = read(r, |r| Ok((r.u64()?, r.bytes()?.to_vec())))?;
+            j.persist(at, &record)
+        }
+        p::JOURNAL_TRUNCATE => j.truncate(read(r, u64_of)?),
+        p::JOURNAL_RETAIN => j.retain(read(r, u64_of)?),
+        p::JOURNAL_MARK => {
+            let (at, (epoch, members)) = read(r, |r| Ok((r.u64()?, p::mark(r)?)))?;
+            j.mark(at, epoch, &members)
+        }
+        p::JOURNAL_STATE => j.persist_state(&read(r, |r| Ok(r.bytes()?.to_vec()))?),
+        p::JOURNAL_DELIVERED => j.delivered(read(r, u64_of)?),
+        _ => Err(unknown("journal", op)),
     }
 }
 

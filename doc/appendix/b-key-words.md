@@ -86,7 +86,7 @@ statements.
 | REFUSE | none | in ALTER USER, after the user's name |
 | CERTIFICATES | none | in ALTER USER, after REFUSE or REFUSE NO |
 | ISSUED | none | in ALTER USER, after REFUSE CERTIFICATES |
-| DATABASE | none | in ALTER DATABASE, in SET DATABASE where a setting's name follows it, in CREATE and DROP DATABASE COPY, and in COMMENT ON |
+| DATABASE | none | in ALTER DATABASE, in SET DATABASE where a setting's name follows it, in CREATE and DROP DATABASE COPY, in SCRIPT DATABASE, and in COMMENT ON |
 | OWNER | none | in ALTER DATABASE |
 | CANCEL | none | at the start of a statement, where CONNECTION follows it |
 | RESEAL | none | in ALTER TABLE |
@@ -96,9 +96,15 @@ statements.
 | RESCAN | none | at the start of RESCAN BACKUP |
 | RESTORE | none | after CREATE, in CREATE RESTORE POINT, and after AS OF in CREATE DATABASE COPY |
 | POINT | none | after CREATE, in CREATE RESTORE POINT, and after AS OF in CREATE DATABASE COPY |
+| BOUND | none | in ALTER RANGE, after the range's number |
+| SPLIT | none | in ALTER RANGE, after the range's number |
+| MOVE | none | in ALTER RANGE, after the range's number |
+| BOUNDARY | none | in ALTER RANGE, after MOVE |
 | INCREMENTAL | none | in BACKUP DATABASE and the statements of backups |
 | LABEL | none | in BACKUP DATABASE and the statements of backups |
 | TARGET | none | in BACKUP DATABASE and the statements of backups |
+| SCRIPT | none | at the start of SCRIPT DATABASE |
+| FILES | none | in SCRIPT DATABASE, after WITH DATA |
 | EXPLAIN | none | at the start of a statement |
 | DEBUG | none | as an action of GRANT and REVOKE |
 | COMMENT | none | at the start of a statement, where ON follows it |
@@ -110,7 +116,7 @@ In `SET DATABASE = 1`, DATABASE is the name of the setting SET sets.
 SQL:2023 reserves these words, which SQL-92 does not. They stay
 identifiers here, and key words only where they are read.
 
-ABSENT · ANY_VALUE · BEGIN_FRAME · BEGIN_PARTITION · BIGINT · BINARY · BOOLEAN · BTRIM · CONDITION · CUBE · CUME_DIST · CURRENT_ROW · CYCLE · DECFLOAT · DENSE_RANK · END_FRAME · END_PARTITION · EVERY · FILTER · FIRST_VALUE · FRAME_ROW · GREATEST · GROUPING · GROUPS · JSON_ARRAY · JSON_ARRAYAGG · JSON_EXISTS · JSON_OBJECT · JSON_OBJECTAGG · JSON_QUERY · JSON_VALUE · LAG · LAST_VALUE · LEAD · LEAST · LIKE_REGEX · LISTAGG · LPAD · LTRIM · NTH_VALUE · NTILE · OCCURRENCES_REGEX · OVER · PARTITION · PERCENTILE_CONT · PERCENTILE_DISC · PERCENT_RANK · POSITION_REGEX · RANGE · RANK · ROLLUP · ROW_NUMBER · RPAD · RTRIM · START · SUBSTRING_REGEX · TRANSLATE_REGEX · VALUE_OF · VARBINARY · WIDTH_BUCKET · WINDOW · WITHIN
+ABSENT · ANY_VALUE · BEGIN_FRAME · BEGIN_PARTITION · BIGINT · BINARY · BOOLEAN · BTRIM · CONDITION · CUBE · CUME_DIST · CURRENT_ROW · CYCLE · DECFLOAT · DENSE_RANK · END_FRAME · END_PARTITION · EVERY · FILTER · FIRST_VALUE · FRAME_ROW · GREATEST · GROUPING · GROUPS · JSON_ARRAY · JSON_ARRAYAGG · JSON_EXISTS · JSON_OBJECT · JSON_OBJECTAGG · JSON_QUERY · JSON_VALUE · LAG · LAST_VALUE · LEAD · LEAST · LIKE_REGEX · LISTAGG · LPAD · LTRIM · NTH_VALUE · NTILE · OCCURRENCES_REGEX · OVER · PARTITION · PERCENTILE_CONT · PERCENTILE_DISC · PERCENT_RANK · POSITION_REGEX · RANGE · RANK · ROLLUP · ROW_NUMBER · RPAD · RTRIM · START · SUBSTRING_REGEX · TRANSLATE_REGEX · UESCAPE · VALUE_OF · VARBINARY · WIDTH_BUCKET · WINDOW · WITHIN
 
 Those of data types and functions are read as this table gives.
 
@@ -289,7 +295,7 @@ which SQL-92 reserves, begins NEXT VALUE FOR.
 | SYSTEM | SQL:2023 | in the override clause of an INSERT, or of a MERGE's insert |
 | TRUNCATE | SQL:2023 | at the start of a statement, where TABLE follows it |
 | RESTART | none | after the table of TRUNCATE TABLE, before IDENTITY |
-| MERGE | SQL:2023 | at the start of a statement, where INTO follows it |
+| MERGE | SQL:2023 | at the start of a statement, where INTO follows it, and in ALTER RANGE, after the range's number |
 | MATCHED | none | after WHEN or WHEN NOT, in a MERGE |
 | SAVEPOINT | SQL:2023 | at the start of a statement before a savepoint's name, after RELEASE and ROLLBACK TO, and in NEW SAVEPOINT LEVEL and OLD SAVEPOINT LEVEL |
 | RELEASE | SQL:2023 | at the start of a statement, where SAVEPOINT follows it |
@@ -297,7 +303,7 @@ which SQL-92 reserves, begins NEXT VALUE FOR.
 | INCLUDING | none | in a LIKE clause of CREATE TABLE, and in its WITH DATA and WITH NO DATA |
 | EXCLUDING | none | in a LIKE clause of CREATE TABLE, and in its WITH DATA and WITH NO DATA |
 | DEFAULTS | none | in a LIKE clause of CREATE TABLE, and in its WITH DATA and WITH NO DATA |
-| DATA | none | in a LIKE clause of CREATE TABLE, and in its WITH DATA and WITH NO DATA |
+| DATA | none | in a LIKE clause of CREATE TABLE, in its WITH DATA and WITH NO DATA, and in SCRIPT DATABASE's WITH DATA |
 | NULLS | none | after UNIQUE before DISTINCT or NOT DISTINCT, in a table constraint and the UNIQUE predicate, and after a sort key before FIRST or LAST |
 | RECURSIVE | SQL:2023 | after WITH, unless AS or a column list follows it |
 | SEARCH | SQL:2023 | in a WITH, after a query of the list |

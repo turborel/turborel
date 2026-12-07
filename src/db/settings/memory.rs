@@ -3,8 +3,9 @@
 //! settings are applied, and again each second by the job
 //! `turborel-memory` while one is followed, so a container's limit raised
 //! or lowered is taken within seconds. A change sets the defaults of
-//! MEMORY.BUDGET_BYTES, STORAGE.POOL_BYTES and STORAGE.CACHE_BYTES anew,
-//! and the settings are applied, the budget, the pools and the cache held
+//! MEMORY.BUDGET_BYTES, STORAGE.POOL_BYTES, STORAGE.CACHE_BYTES,
+//! MEMORY.WORK_BYTES and STORAGE.SYSTEM_CACHE_BYTES anew (RULES.md
+//! D3701), and the settings are applied, the budget, the pools and the cache held
 //! to the limit, grown or shrunk in place (`live.rs`).
 //!
 //! A limit that falls keeps the budget's limit before as a grace, under
@@ -29,48 +30,71 @@ use super::super::background::WATCH;
 use super::super::{Database, State};
 use crate::diagnostics::Event;
 use crate::error::Result;
-use crate::memory::{Claim, Followed, LimitSource, MemoryShown, SOURCE_NONE, SOURCE_SETTING, Sizes, applied, defaults_of};
-use crate::settings::{self, MEMORY_BUDGET_BYTES, MEMORY_LIMIT_BYTES, POOL_BYTES, STORAGE_CACHE_BYTES};
+use crate::memory::{
+    CONNECTION_CHARGE, COPIES_CHARGE, Claim, Followed, LimitSource, MemoryShown, Reservation, SOURCE_NONE, SOURCE_SETTING, Sizes, applied,
+    defaults_of, pool_beside,
+};
+use crate::settings::{
+    self, MEMORY_BUDGET_BYTES, MEMORY_LIMIT_BYTES, MEMORY_WORK_BYTES, POOL_BYTES, STORAGE_CACHE_BYTES, SYSTEM_CACHE_BYTES, Settings,
+};
 use crate::sync::lock_builtin;
 use crate::value::{Decimal, Value};
 
 impl State {
     /// MEMORY.BUDGET_BYTES, STORAGE.POOL_BYTES and STORAGE.CACHE_BYTES as
     /// held to the limit followed (`memory::applied`).
+    /// The pool is held beside the connections' floors too (RULES.md
+    /// D3910).
     pub(crate) fn memory_sizes(&self) -> Sizes {
         let bytes = |key| settings::pool_bytes(self.settings.get(key));
         let budget = settings::budget_bytes(self.settings.get(MEMORY_BUDGET_BYTES));
-        applied(self.memory.followed().limit, Sizes { budget, pool: bytes(POOL_BYTES), cache: bytes(STORAGE_CACHE_BYTES) })
+        let limit = self.memory.followed().limit;
+        let held = applied(limit, Sizes { budget, pool: bytes(POOL_BYTES), cache: bytes(STORAGE_CACHE_BYTES) });
+        Sizes { pool: pool_beside(limit, held.budget, held.pool, self.connections_counted()), ..held }
     }
 
     /// The pool's or cache's bytes, `before` and `after`, as held to the
-    /// limit followed under the budget's limit now.
+    /// limit followed under the budget's limit now, the pool beside the
+    /// connections' charges.
     pub(super) fn held_sizes(&self, before: usize, after: usize) -> (usize, usize) {
-        let held = applied(self.memory.followed().limit, Sizes { budget: self.memory.limit(), pool: before, cache: after });
-        (held.pool, held.cache)
+        let limit = self.memory.followed().limit;
+        let held = applied(limit, Sizes { budget: self.memory.limit(), pool: before, cache: after });
+        (pool_beside(limit, held.budget, held.pool, self.connections_counted()), held.cache)
+    }
+
+    /// The connections of a server counted in, whose floors the pool is
+    /// held beside (RULES.md D3910).
+    fn connections_counted(&self) -> usize {
+        self.memory.connections()
     }
 
     /// The limit followed and what is sized of it now (RULES.md D2963).
     pub(crate) fn memory_shown(&self) -> MemoryShown {
         let memory = &self.memory;
         let (budget, reserved, grace) = (memory.limit(), memory.reserved(), memory.grace());
-        MemoryShown { followed: memory.followed(), budget, reserved, grace, pool: self.memory_sizes().pool }
+        let connections = memory.reserved_for(CONNECTION_CHARGE).saturating_add(memory.reserved_for(COPIES_CHARGE));
+        let (pool, copies) = (self.memory_sizes().pool, memory.copies());
+        MemoryShown { followed: memory.followed(), budget, reserved, grace, pool, connections, copies }
     }
 
-    /// \[DESIGN\] Sets the defaults of MEMORY.BUDGET_BYTES, STORAGE.POOL_BYTES
-    /// and STORAGE.CACHE_BYTES to their shares of the limit its budget
+    /// \[DESIGN\] Sets the defaults of MEMORY.BUDGET_BYTES,
+    /// STORAGE.POOL_BYTES, STORAGE.CACHE_BYTES, MEMORY.WORK_BYTES and
+    /// STORAGE.SYSTEM_CACHE_BYTES to their shares of the limit its budget
     /// follows now, or to the built-in defaults under none (RULES.md D2961,
-    /// D3460). They are in no image nor log, so a state made again from the
-    /// first opening takes them here, as the budget still follows its limit.
+    /// D3460, D3701). They are in no image nor log, so a state made again
+    /// from the first opening takes them here, as the budget still follows
+    /// its limit.
     ///
     /// # Errors
     ///
     /// As `Settings::set_default`.
     pub(in crate::db) fn follow_defaults(&mut self) -> Result<()> {
-        let (budget, pool) = defaults_of(self.memory.followed().limit);
-        self.settings.set_default(MEMORY_BUDGET_BYTES, &whole(budget))?;
-        self.settings.set_default(POOL_BYTES, &whole(pool))?;
-        self.settings.set_default(STORAGE_CACHE_BYTES, &whole(pool))
+        let defaults = defaults_of(self.memory.followed().limit);
+        self.settings.set_default(MEMORY_BUDGET_BYTES, &whole(defaults.budget))?;
+        self.settings.set_default(POOL_BYTES, &whole(defaults.pool))?;
+        self.settings.set_default(STORAGE_CACHE_BYTES, &whole(defaults.cache))?;
+        self.settings.set_default(MEMORY_WORK_BYTES, &whole(defaults.work))?;
+        self.settings.set_default(SYSTEM_CACHE_BYTES, &whole(defaults.system_cache))
     }
 
     /// Whether a buffer pool still lets frames past its bound go.
@@ -114,6 +138,60 @@ impl Database {
         self.snapshot()?;
         self.background().follow.set_source(source);
         self.apply_settings()
+    }
+
+    /// \[DESIGN\] Gives `source` to a database before it opens, so it
+    /// sizes its budget and its data file's pool of the limit `source`
+    /// gives as it opens, and follows it once open, as the settings are
+    /// applied (RULES.md D3913). A pool set past the built-in budget, but
+    /// within half the budget of that limit, then opens.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the database is closed.
+    pub fn follow_memory_on_opening(&self, source: Arc<dyn LimitSource>) -> Result<()> {
+        self.snapshot()?;
+        self.background().follow.set_source(source);
+        Ok(())
+    }
+
+    /// \[DESIGN\] Admits a server's connection, its floor reserved of the
+    /// budget, the copies of every connection's thread and then the pool
+    /// giving way to it first (RULES.md D3910). Memory is given back once
+    /// the copies fell.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the database is closed; -918 if the floor does not
+    /// fit after the copies and the pool gave way.
+    pub fn admit_connection(&self) -> Result<ConnectionCharge> {
+        let budget = Arc::clone(&self.snapshot()?.memory);
+        let pool_gives = || {
+            // A failure leaves the floor refused.
+            let _held = self.hold_pool();
+        };
+        let (floor, fell) = self.background().follow.admission.admit(&budget, &pool_gives)?;
+        if fell {
+            self.give_back();
+        }
+        Ok(ConnectionCharge { floor: Some(floor), db: self.clone() })
+    }
+
+    /// \[DESIGN\] Sizes the buffer pools as the settings and the
+    /// connections counted in now hold them (RULES.md D2521, D3910).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the database is closed; -918 if the budget refuses
+    /// a growth, which leaves the pools as they were.
+    fn hold_pool(&self) -> Result<()> {
+        let st = self.snapshot()?;
+        let pool = st.memory_sizes().pool;
+        st.pages.resize(pool)?;
+        if let Some((data, _)) = st.rekey.data() {
+            data.resize(pool)?;
+        }
+        Ok(())
     }
 
     /// \[DESIGN\] The memory limit followed and what is sized of it now
@@ -168,18 +246,51 @@ impl Database {
     }
 
     /// The limit as read now. It is MEMORY.LIMIT_BYTES where that is set,
-    /// else the source's, else none. The source is asked with no lock
-    /// held, as it is a plug-in (RULES.md R-ERR-4).
+    /// else the source's, shown as what bounds it (`LimitSource::bound`),
+    /// else none. The source is asked with no lock held, as it is a
+    /// plug-in (RULES.md R-ERR-4).
     fn limit_read(&self, st: &State) -> Followed {
-        let set = usize::try_from(st.settings.integer(MEMORY_LIMIT_BYTES)).unwrap_or(0);
+        self.limit_of(&st.settings)
+    }
+
+    /// The limit as `limit_read` reads it, of the settings `values`.
+    fn limit_of(&self, values: &Settings) -> Followed {
+        let set = usize::try_from(values.integer(MEMORY_LIMIT_BYTES)).unwrap_or(0);
         if set > 0 {
             return Followed { limit: Some(set), source: SOURCE_SETTING, refused: None };
         }
         let Some(source) = self.background().follow.source() else { return Followed::default() };
-        match source.limit() {
-            Ok(limit) => Followed { limit, source: source.kind(), refused: None },
+        match source.bound() {
+            Ok((limit, kind)) => Followed { limit, source: kind, refused: None },
             Err(e) => Followed { limit: None, source: source.kind(), refused: Some(e.msg) },
         }
+    }
+
+    /// \[DESIGN\] Sets the budget of `st` a database opening is sized at,
+    /// and gives its data file's pool, before the pool is reserved and the
+    /// limit followed. It is the limit `values` and the source give now,
+    /// and the defaults that follow it for what `values` leave unset, each
+    /// held to the limit, as the settings applied once it is open size them
+    /// (RULES.md D2961, D3913). Sized of the built-in budget instead, a
+    /// pool set of the limit could not open.
+    ///
+    /// # Errors
+    ///
+    /// As a default cannot be set.
+    pub(in crate::db) fn opening_sizes(&self, st: &State, values: &Settings) -> Result<usize> {
+        let limit = self.limit_of(values).limit;
+        let defaults = defaults_of(limit);
+        let mut sized = values.clone();
+        sized.set_default(MEMORY_BUDGET_BYTES, &whole(defaults.budget))?;
+        sized.set_default(POOL_BYTES, &whole(defaults.pool))?;
+        let set = Sizes {
+            budget: settings::budget_bytes(sized.get(MEMORY_BUDGET_BYTES)),
+            pool: settings::pool_bytes(sized.get(POOL_BYTES)),
+            cache: 0,
+        };
+        let held = applied(limit, set);
+        st.memory.set_limit(held.budget);
+        Ok(held.pool)
     }
 
     /// Follows the limit read now, as the settings are applied. If it
@@ -227,11 +338,14 @@ impl Database {
     /// SQLCODE -910 if the database is closed.
     pub(super) fn limit_moved(&self, moved: Option<bool>) -> Result<()> {
         let Some(fell) = moved else { return Ok(()) };
-        let shown = self.snapshot()?.memory_shown();
+        let st = self.snapshot()?;
+        let shown = st.memory_shown();
         let bytes = |n: usize| u64::try_from(n).unwrap_or(u64::MAX);
         let (followed, budget, pool) = (shown.followed, bytes(shown.budget), bytes(shown.pool));
         let (limit, source) = (followed.limit.map(bytes), followed.source.to_owned());
-        self.emit(&Event::MemoryLimit { limit, source, budget, pool, refused: followed.refused });
+        let work = bytes(settings::work_bytes(st.settings.get(MEMORY_WORK_BYTES)));
+        let system_cache = u64::try_from(st.settings.integer(SYSTEM_CACHE_BYTES)).unwrap_or(0);
+        self.emit(&Event::MemoryLimit { limit, source, budget, pool, work, system_cache, refused: followed.refused });
         self.request_memory_watch();
         if fell {
             self.request_checkpoint();
@@ -365,4 +479,31 @@ pub mod hook {
 /// The value of the whole number `n`.
 fn whole(n: usize) -> Value {
     Value::Exact(Decimal::new(i128::try_from(n).unwrap_or(i128::MAX), 0))
+}
+
+/// \[DESIGN\] A connection admitted, its floor held until it is dropped
+/// (`Database::admit_connection`, RULES.md D3910). The copies of the connections left
+/// are sized again as it is.
+pub struct ConnectionCharge {
+    floor: Option<Reservation>,
+    db: Database,
+}
+
+impl ConnectionCharge {
+    /// The bytes of its floor.
+    pub fn bytes(&self) -> usize {
+        self.floor.as_ref().map_or(0, Reservation::bytes)
+    }
+}
+
+impl Drop for ConnectionCharge {
+    fn drop(&mut self) {
+        drop(self.floor.take());
+        let Ok(st) = self.db.snapshot() else { return };
+        let pool_grows = || {
+            // A growth refused now is tried again as the next one leaves.
+            let _held = self.db.hold_pool();
+        };
+        self.db.background().follow.admission.leave(&st.memory, &pool_grows);
+    }
 }

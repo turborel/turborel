@@ -105,6 +105,7 @@ pub(crate) fn begins_word_statement(first: Option<&Tok>, second: Option<&Tok>) -
         || super::locators::begins_locator_statement(first, second)
         || super::savepoints::begins_savepoint_statement(first, second)
         || super::backup::begins_backup_statement(first, second)
+        || super::script::begins_script_statement(first, second)
         || super::comment::begins_comment(first, second)
 }
 
@@ -163,7 +164,8 @@ impl Parser {
     /// The statement a word, not a key word, begins, if one does, read to
     /// its end. The words are those of GQL (`parser/gql.rs`), backups
     /// (`parser/backup.rs`), copies (`parser/copies.rs`), \[EXTENSION\] CANCEL CONNECTION
-    /// (`parser/served.rs`), TRUNCATE TABLE, COMMENT ON (`parser/comment.rs`), MERGE (`parser/merge.rs`),
+    /// (`parser/served.rs`), SCRIPT DATABASE, refused (`parser/script.rs`),
+    /// TRUNCATE TABLE, COMMENT ON (`parser/comment.rs`), MERGE (`parser/merge.rs`),
     /// CALL, INTO PROPERTY (`parser/graph_algo.rs`), RETURN, COPY and PIPE
     /// ROW of a descriptor (`parser/ptf.rs`), locators
     /// (`parser/locators.rs`), and savepoints (`parser/savepoints.rs`).
@@ -173,6 +175,9 @@ impl Parser {
             gql
         } else if self.at_backup_statement() {
             self.backup_statement()?
+        } else if super::script::begins_script_statement(Some(self.peek()), Some(self.peek_at(1))) {
+            // [EXTENSION] It gives rows, as a query does (RULES.md D4160).
+            return Err(self.rule("[EXTENSION] SCRIPT DATABASE gives rows, so it runs as a direct statement or a cursor's, not alone"));
         } else if self.at_copy_statement() {
             self.copy_statement()?
         } else if self.at_restore_range() {

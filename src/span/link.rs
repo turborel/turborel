@@ -90,6 +90,14 @@ pub(crate) struct Ranging {
     /// The transactions keeping branches, by id, so a scan run by a
     /// transaction's id reaches its branches.
     keeping: Mutex<Keeping>,
+    /// \[EXTENSION\] The range's bounds lock (RULES.md D3789).
+    gate: Arc<super::gate::Gate>,
+    /// \[EXTENSION\] How many times its bounds changed, which a kept plan
+    /// is of (RULES.md D3789).
+    epoch: AtomicU64,
+    /// \[EXTENSION\] Held by the hand-off this range runs, so one runs at
+    /// a time and none is ended as cut short while it runs (RULES.md D3789).
+    handing: Mutex<()>,
 }
 
 /// \[EXTENSION\] The transactions keeping branches, and the count at
@@ -156,8 +164,34 @@ impl Ranging {
     /// and notes them in its map.
     pub(crate) fn set_bounds(&self, bounds: Bounds) {
         self.learn(bounds.range, bounds.keys.clone());
+        // [EXTENSION] RULES.md D3789. The keys it handed are its peer's
+        // now, or soon, and a range that gave every key forwards to it.
+        if let Some(handed) = bounds.handing.as_ref().filter(|_| bounds.peer != 0) {
+            self.learn(bounds.peer, handed.clone());
+        }
+        if bounds.state == super::bounds::State::Forwarded && bounds.peer != 0 {
+            let mut map = self.map.write().unwrap_or_else(PoisonError::into_inner);
+            Arc::make_mut(&mut map).forward(bounds.range, bounds.peer);
+        }
         *self.bounds.write().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(bounds));
+        self.epoch.fetch_add(1, Ordering::AcqRel);
         self.spans.store(true, Ordering::Release);
+    }
+
+    /// \[EXTENSION\] The range's bounds lock (RULES.md D3789).
+    pub(crate) fn gate(&self) -> &Arc<super::gate::Gate> {
+        &self.gate
+    }
+
+    /// \[EXTENSION\] The lock a hand-off of this range holds while it
+    /// runs (RULES.md D3789).
+    pub(crate) fn handing(&self) -> &Mutex<()> {
+        &self.handing
+    }
+
+    /// \[EXTENSION\] How many times its bounds changed since it opened.
+    pub(crate) fn epoch(&self) -> u64 {
+        self.epoch.load(Ordering::Acquire)
     }
 
     /// \[EXTENSION\] Whether the node was told its range's bounds, so rows

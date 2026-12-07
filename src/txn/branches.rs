@@ -366,8 +366,11 @@ impl State {
             }
         };
         let appended = tx.append_prepared((name, time), names, (ranges, &fellows));
-        drop(gate);
+        // [EXTENSION] RULES.md D3789. Kept before the gate is left, so one
+        // who shuts it finds listed each branch whose prepare is written,
+        // as a hand-off reading the log on needs (`handing/moved.rs`).
         let held = self.tx.branches.hold(name, (Arc::clone(tx), staged), (time, ranges, fellows));
+        drop(gate);
         self.tx.branches.prepared_now(name);
         held?;
         appended

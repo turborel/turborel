@@ -146,6 +146,9 @@ pub(super) struct Image {
     /// here, kept for branches yet to learn them: each one's name, global
     /// timestamp and those branches' ranges (RULES.md D3777).
     pub(super) decided: Decisions,
+    /// \[EXTENSION\] The bounds of the range it is of, none for a
+    /// database that is no range's or was not told them (RULES.md D4190).
+    pub(super) bounds: Option<crate::span::Bounds>,
 }
 
 impl Image {
@@ -191,17 +194,13 @@ impl Image {
             out.put_u32(*generation);
             out.put_bytes(locator);
         }
-        crate::db::users::put_sign_ins(&mut out, &self.snapshot.sign_ins);
-        crate::db::users::put_default_roles(&mut out, &self.snapshot.default_roles);
-        crate::catalog::future::put_future_grants(&mut out, &self.snapshot.future);
-        crate::db::users::put_cutoffs(&mut out, &self.snapshot.cutoffs);
-        crate::db::users::put_protected_users(&mut out, &self.snapshot.protected);
-        let (logs, entries) = &self.snapshot.statement_logs;
-        crate::db::users::put_kept(&mut out, logs, entries);
-        crate::catalog::future::put_wide_future_grants(&mut out, &self.snapshot.future);
-        crate::catalog::comments::put_comments(&mut out, &self.snapshot.comments);
+        self.snapshot.put_later(&mut out);
         out.put_u64(self.global);
         put_decisions(&mut out, &self.decided);
+        // [EXTENSION] RULES.md D4190. Last, and only a range's.
+        if let Some(bounds) = &self.bounds {
+            bounds.put(&mut out);
+        }
         Ok(out)
     }
 
@@ -281,15 +280,9 @@ impl Image {
             .map(|_| Ok((QualifiedName { auth: r.str()?, ident: r.str()? }, r.u32()?, r.bytes()?.to_vec())))
             .collect::<Result<_>>()?;
         let indexes = (0..r.u32()?).map(|_| Ok((r.str()?, r.u32()?, r.bytes()?.to_vec()))).collect::<Result<_>>()?;
-        snapshot.sign_ins = crate::db::users::sign_ins(&mut r)?;
-        snapshot.default_roles = crate::db::users::default_roles(&mut r)?;
-        snapshot.future = crate::catalog::future::future_grants(&mut r)?;
-        snapshot.cutoffs = crate::db::users::cutoffs(&mut r)?;
-        snapshot.protected = crate::db::users::protected_users(&mut r)?;
-        snapshot.statement_logs = crate::db::users::statement_logs(&mut r)?;
-        snapshot.future.extend(crate::catalog::future::wide_future_grants(&mut r)?);
-        snapshot.comments = crate::catalog::comments::comments(&mut r)?;
+        snapshot.get_later(&mut r)?;
         let (global, decided) = over_ranges(&mut r)?;
+        let bounds = if r.at_end() { None } else { Some(crate::span::Bounds::get(&mut r)?) };
         r.finish()?;
         Ok(Image {
             features,
@@ -308,6 +301,7 @@ impl Image {
             indexes,
             global,
             decided,
+            bounds,
         })
     }
 }
@@ -372,6 +366,7 @@ mod tests {
             indexes: vec![("I".into(), 2, vec![4]), ("J".into(), 0, Vec::new())],
             global: 13,
             decided: vec![(vec![0, 1, 9], 12, vec![2, 3]), (Vec::new(), 0, Vec::new())],
+            bounds: (!clean).then(|| crate::span::Bounds::serving(2, crate::span::Interval::every(), (1, 3))),
         }
     }
 
@@ -380,8 +375,9 @@ mod tests {
     /// stream, highest id and highest commit timestamp apart, last
     /// commit's wall time, covered timestamp and the abort records past
     /// it, the highest commit timestamp a version may carry, definitions,
-    /// locators, the greatest global timestamp and the decisions kept
-    /// (D3777) read back as written.
+    /// locators, the greatest global timestamp, the decisions kept
+    /// (D3777) and a range's bounds, or none (D4190), read back as
+    /// written.
     #[test]
     fn an_image_reads_back_as_written() {
         let written = Image { features: Features { requires: 0, optional: 1 << 4 }, ..image(true) };
@@ -395,6 +391,9 @@ mod tests {
         assert_eq!((read.global, read.decided), (13, image(true).decided));
         assert_eq!(Image::clean_through(&written.encode().unwrap()), Some(Lsn(77)));
         assert_eq!(Image::clean_through(&image(false).encode().unwrap()), None);
+        assert_eq!(read.bounds, None);
+        let bounded = Image::decode(&image(false).encode().unwrap(), &TypeRegistry::default()).unwrap();
+        assert_eq!(bounded.bounds, image(false).bounds);
     }
 
     /// The sections at an image's end, sign-ins, default roles, future

@@ -187,6 +187,7 @@ pub use rekey::FormatsBehind;
 pub use roles::{OPERATOR_SETTINGS, operator_setting};
 use scroll::{Kept, Updatable};
 pub use served::{ConnectionUser, ServedConnections, ServedDatabases};
+pub use settings::memory::ConnectionCharge;
 pub use state::State;
 use stream::Stream;
 pub use stream::{Cursor, Direct, Orientation, Scrolled};

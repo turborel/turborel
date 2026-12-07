@@ -123,18 +123,28 @@ pub trait Journal: Send {
         Vec::new()
     }
     /// \[EXTENSION\] Records that the records through `through`, which it
-    /// holds, are committed and its database was given them (RULES.md
+    /// holds, are committed and its database may be given them (RULES.md
     /// D1413). Opened again, its `Recovered::delivered` has it, as long as
     /// it holds them, and the database recovers through it. Made durable
-    /// with the writes after it, as a crash that loses it loses only what
-    /// the database recovers at once. By default nothing is kept, and the
-    /// database then recovers from its last checkpoint alone.
+    /// with the writes after it, by the next sync. \[DESIGN\] A backup's
+    /// database is given the records through it only once that sync has
+    /// returned (`delivered_durable`, RULES.md D4140). By default nothing is
+    /// kept, and the database then recovers from its last checkpoint alone.
     ///
     /// # Errors
     ///
     /// As `persist`.
     fn delivered(&mut self, _through: Lsn) -> Result<()> {
         Ok(())
+    }
+    /// \[DESIGN\] Through where the delivered entries made durable reach,
+    /// as of the last `sync`, `end_sync`, `flush` or `persist_state` that
+    /// returned (RULES.md D4140). A crash keeps at least that much, so a
+    /// backup's database is given the records through it alone. None, by
+    /// default, for a journal that keeps no delivered entry, whose
+    /// database recovers from its checkpoint alone, so no delivery waits.
+    fn delivered_durable(&self) -> Option<Lsn> {
+        None
     }
 }
 
@@ -242,6 +252,9 @@ pub struct LogJournal {
     /// retention that would let its entry go writes it again (RULES.md
     /// D3500).
     state: Option<(Lsn, Vec<u8>)>,
+    /// \[DESIGN\] Through where the delivered entries reach, as written,
+    /// as the sync in flight began, and as made durable (RULES.md D4140).
+    delivered: (Lsn, Lsn, Lsn),
 }
 
 impl LogJournal {
@@ -273,6 +286,7 @@ impl LogJournal {
             written: places.written,
             marking: None,
             state: places.state.zip(recovered.state.clone()),
+            delivered: (recovered.delivered, recovered.delivered, recovered.delivered),
         };
         Ok((journal, recovered))
     }
@@ -297,6 +311,7 @@ impl LogJournal {
         self.owed.append(&mut self.flight.0);
         self.owed.append(&mut self.waiting);
         self.cut_in_flight = false;
+        self.delivered.2 = self.delivered.0;
         Ok(())
     }
 
@@ -403,6 +418,7 @@ impl Journal for LogJournal {
         let through = self.unsynced.take();
         self.flight.1 = through.or(self.flight.1);
         let cut = self.cut.take();
+        self.delivered.1 = self.delivered.0;
         let log = Arc::clone(&self.log);
         Ok(Some(Box::new(move || {
             if let Some(through) = through {
@@ -415,6 +431,7 @@ impl Journal for LogJournal {
     fn end_sync(&mut self) -> Vec<Lsn> {
         let mut flown = std::mem::take(&mut self.flight.0);
         self.flight.1 = None;
+        self.delivered.2 = self.delivered.2.max(self.delivered.1);
         if std::mem::take(&mut self.cut_in_flight) {
             flown.append(&mut self.waiting);
             self.waiting = flown;
@@ -427,7 +444,13 @@ impl Journal for LogJournal {
     fn delivered(&mut self, through: Lsn) -> Result<()> {
         let mut entry = vec![DELIVERED];
         entry.put_u64(through.0);
-        self.write(&entry)
+        self.write(&entry)?;
+        self.delivered.0 = self.delivered.0.max(through);
+        Ok(())
+    }
+
+    fn delivered_durable(&self) -> Option<Lsn> {
+        Some(self.delivered.2)
     }
 }
 

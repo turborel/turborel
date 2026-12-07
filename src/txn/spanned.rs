@@ -14,6 +14,18 @@ use crate::error::Result;
 use crate::span::branches::Spanned;
 
 impl Txn {
+    /// \[EXTENSION\] Keeps `entered`, its place in its range's bounds
+    /// lock, until it ends (RULES.md D3789).
+    pub(crate) fn bound(&self, entered: Option<crate::span::gate::Entered>) {
+        if let Some(entered) = entered {
+            // A transaction whose bookkeeping a panic poisoned lets its
+            // place go at once, and fails at its next use of it.
+            if let Ok(mut st) = self.state() {
+                st.bounded = Some(entered);
+            }
+        }
+    }
+
     /// \[EXTENSION\] Runs `f` on its branches on other ranges, none until
     /// a statement opens one.
     ///

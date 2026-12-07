@@ -178,6 +178,44 @@ fn an_index_search_cancelled_as_it_reads_stops_reading() {
     assert!(read.load(Ordering::SeqCst) <= 3, "{} entries read", read.load(Ordering::SeqCst));
 }
 
+/// Verifies: [DESIGN] RULES.md D44, D3963. An index join looks for a
+/// cancel as each probe begins and once every batch's rows of the entries
+/// a probe reads, as a stream read by batch does. A join whose one probe
+/// finds 3,000 entries, canceled as the second is read, fails (SQLCODE
+/// -920) having read no more than a batch's rows and the two past it,
+/// never the whole probe.
+#[test]
+fn an_index_join_cancelled_as_it_reads_stops_within_a_batch() {
+    let (read, stop) = (Arc::new(AtomicUsize::new(0)), Arc::new(Mutex::new(None)));
+    let db = Database::new();
+    let method = Halting { inner: BTreeMethod::in_memory(), read: Arc::clone(&read), stop: Arc::clone(&stop) };
+    db.register_index_method(Box::new(method)).unwrap();
+    db.schema("CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER NOT NULL, V INTEGER) CREATE TABLE L (K INTEGER NOT NULL)").unwrap();
+    let s = db.session("X");
+    let many = |from: u32, to: u32, key: &dyn Fn(u32) -> u32| {
+        let values: Vec<String> = (from..to).map(|v| format!("({}, {v})", key(v))).collect();
+        s.run(&format!("INSERT INTO T VALUES {}", values.join(", "))).unwrap();
+    };
+    for chunk in 0..20 {
+        many(chunk * 1000, chunk * 1000 + 1000, &|v| v + 10);
+    }
+    for chunk in 0..3 {
+        many(chunk * 1000, chunk * 1000 + 1000, &|_| 7);
+    }
+    s.run("INSERT INTO L VALUES (7)").unwrap();
+    s.commit().unwrap();
+    s.run("CREATE INDEX T_K ON T (K) USING HALTING").unwrap();
+    db.maintain().unwrap();
+    let sql = "SELECT COUNT(*) FROM L, T WHERE T.K = L.K";
+    let plan = s.explain(sql, &turborel::params::Params::new()).unwrap();
+    assert!(plan.contains("IndexNestedLoop") && plan.contains("T_K"), "{plan}");
+    read.store(0, Ordering::SeqCst);
+    *stop.lock().unwrap() = Some(s.canceller());
+    assert_eq!(rows(&s, sql), Err(Code::Cancelled));
+    let entries = read.load(Ordering::SeqCst);
+    assert!(entries <= turborel::storage::BATCH_ROWS + 2, "{entries} entries read");
+}
+
 /// Verifies: [DESIGN] RULES.md D28, D44. A statement waiting for a lock
 /// another transaction holds, canceled, stops waiting and fails (SQLCODE
 /// -920). The lock's holder is unaffected.

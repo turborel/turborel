@@ -427,16 +427,22 @@ VALUES 1; //
 
 `\import TABLE FILE` inserts a file's rows into a table, as `--import`
 does ([Importing](01-turborel.md#importing)). Its options are words
-after the file, which are `csv` or `tsv`, `header`, `delimiter C`,
-`null TEXT`, `batch N` and `skip`. Where the server takes a bulk copy,
+after the file, which are `csv` or `tsv`, `header`, `escape`,
+`delimiter C`, `null TEXT`, `batch N` and `skip`. Where the server takes a bulk copy,
 the rows go a batch to a copy, each committed as it ends. With `skip`
 they go through one prepared INSERT, so a bad row is passed over.
 
 `\export TABLE FILE`, or `\export (QUERY) FILE`, writes a table's or a
 query's rows to a file as they come. It writes CSV, or tab-separated
-text with `text`, and takes the options `header`, `delimiter C` and
-`null TEXT`. In CSV a value that would read back as a null, as an empty
-string does, is quoted, so `\import` reads back what `\export` wrote.
+text with `text`, and takes the options `header`, `escape`,
+`delimiter C` and `null TEXT`. In CSV a value that would read back as a
+null, as an empty string does, is quoted, so `\import` reads back what
+`\export` wrote. Text has no quotes, and refuses a value that holds a
+tab or a line break or is the null text, unless it is written with
+`escape`. Then a backslash is written `\\`, a tab `\t`, a line feed `\n`
+and a carriage return `\r`, and a null `\N` unless `null` says
+otherwise, so it holds every value, and `\import` with `escape` reads it
+back.
 With `native` it writes the protocol's own frames, which keep each
 value's type, for a program to read back with the client library.
 
@@ -452,6 +458,33 @@ turborel> \export (SELECT ID, NAME FROM STAFF WHERE ID < 3) two.csv header
 OK, 2 rows exported
 turborel> \import STAFF_COPY two.csv header
 OK, 2 rows imported
+```
+
+`\dump FILE` writes the script of the database to FILE, the statements
+[SCRIPT DATABASE](../sql/statements/script-database.md) gives, each
+ended so the client runs it back. One that holds a semicolon, as a
+routine's body does, is set between `\delimiter` lines. After the file,
+`inserts` writes each table's rows as INSERTs in the script, and `csv`
+or `text` each table's rows to a file of its own beside it, as
+`\export` writes them with a header, the script importing each by
+`\import`. Each such file is named after the script, a number and the
+table, as `shop.sql.3.SHOP.ITEMS.csv`. A text file is written with
+`escape`, so it holds every value, an empty string apart from a null. `schema` and names after it
+write those schemas alone. The script and every file are read in one
+transaction, REPEATABLE READ and READ ONLY, so they are of one moment of
+the database while it goes on serving, and `\dump` is refused in a
+transaction already open. It takes the database's owner, or a holder
+of BACKUP.
+
+The script is run back by the owner of an empty database, as
+`turborel -d copy -f shop.sql` does, or by `\i`, and makes the database
+again. It writes no password. A user who signed in by one is given one
+again by `ALTER USER ... SIGN IN BY PASSWORD`. Of the two tables of the
+schema SHOP of [Database Scripts](../sql/27-scripts.md), it writes
+
+```
+turborel> \dump shop.sql csv schema SHOP
+OK, 7 statements written
 ```
 
 ## Prompts
@@ -580,33 +613,24 @@ in place are taken again when `turboreld` is sent SIGHUP
 
 ## Ranges
 
-`turborel range COMMAND` moves the keys of a cluster's ranges between
-them, with the calls of the ranges client
-([Library Connections](04-library-connections.md)). The connection
-options name any node of the cluster, and each range is reached at the
-node that writes it, over TLS and proved by the password or certificate
-given, as any session is, each node verified for its own host.
-`--schema NAME` names the schema of the ranges'
-tables, RANGES unless given. *(extension)*
+`turborel range COMMAND` hands the keys of a spanning database's ranges
+between them, running the statement ALTER RANGE of its kind
+([ALTER RANGE](../sql/statements/alter-range.md)) in a session the
+connection options open at any compute node of the database, as the
+database's owner or a holder of OPERATOR. *(extension)*
 
 | Command | Does |
 |---|---|
-| `bounds RANGE...` | the bounds each range keeps, its state, its lowest key, the key past its last and the ranges next to it |
-| `bound RANGE` | gives the range, keeping no bounds, every key |
-| `split SOURCE KEY TARGET` | moves the keys SOURCE holds from KEY up to TARGET, which holds nothing |
-| `merge LEFT RIGHT` | moves every key RIGHT holds to LEFT, the range next below it |
+| `bound RANGE` | gives the range, never given bounds, every key |
+| `split RANGE TARGET TABLE VALUE...` | gives the keys of RANGE from the key of TABLE's row whose primary key holds the values up to TARGET, a range made new |
+| `merge RANGE TARGET` | gives every key of RANGE to TARGET, the range next to it or one made new |
+| `move RANGE TABLE VALUE...` | moves the boundary of RANGE nearer that key to it |
 
-After a move, the bounds of the ranges it moved keys between are
-written, one line each. A split or a merge cut off is finished by
-running it again.
-
-A move copies rows in batches of `--batch-bytes N` bytes, 262144 unless
-given, from 1 to 4194304, a quarter of the longest message a server
-takes by default. A larger batch moves the keys in fewer statements, and
-a smaller one holds back steps on the keys being moved for less time.
-A step held back by another, as a transaction that read the bounds a
-move changes, is tried again after waits that double from a millisecond,
-for as long as `--connect-timeout` says, or 30 seconds.
+Each VALUE is an SQL literal of the primary key's columns in order, as
+`100` or `'m'`. Once the statement succeeds the command says what it
+did. A hand-off refused while a range's bounds lock was held past
+LOCKS.TIMEOUT_MS fails with SQLCODE -911 and is run again by running
+the command again.
 [Splitting and merging ranges](../operator/14-cluster.md#splitting-and-merging-ranges)
 shows a run.
 

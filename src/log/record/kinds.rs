@@ -64,13 +64,16 @@ pub(super) const PREPARED: u8 = 37;
 /// \[EXTENSION\] A transaction over ranges whose every branch learned its
 /// decision, forgotten by its anchor range (RULES.md D3777).
 pub(super) const FORGOTTEN: u8 = 38;
+/// \[EXTENSION\] A range's bounds, or the catalog it took of its source
+/// (RULES.md D4190, D3791).
+pub(super) const RANGED: u8 = 39;
 
 /// \[DESIGN\] The tag of every kind of record, in tag order (RULES.md
 /// D57). A kind added gets its tag in `Change::kind`, whose match has no
 /// wildcard, so it does not compile until it has one. A test fails until
 /// its tag is listed here, because `Record::decode` then reads a tag this
 /// does not list.
-pub const KINDS: [u8; 38] = [
+pub const KINDS: [u8; 39] = [
     INSERT,
     UPDATE,
     DELETE,
@@ -109,6 +112,7 @@ pub const KINDS: [u8; 38] = [
     RANGE_RESTORED,
     PREPARED,
     FORGOTTEN,
+    RANGED,
 ];
 
 /// \[DESIGN\] The kinds written only through a replicated log (RULES.md
@@ -160,6 +164,7 @@ impl Change {
             Change::RangeRestored { .. } => RANGE_RESTORED,
             Change::Trained { .. } => TRAINED,
             Change::Linked { .. } => LINKED,
+            Change::Ranged(_) => RANGED,
         }
     }
 }

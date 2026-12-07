@@ -101,7 +101,10 @@ knows to run again. The second cannot fail. The decision is the commit
 record and nothing else (D25). Validation refuses a conflict, and only
 an engine keeping its own durability may refuse for another reason, as
 it promises there that its commit will succeed. Inside the gate a checkpoint sees all of a commit or
-none of it. A commit whose sync fails is in doubt, never durable and
+none of it. A definition made outside a transaction appends its record
+inside the gate too, and is noted in flight until its change is
+published. A checkpoint waits for it, so no image passes a record its
+catalog lacks (D4147). A commit whose sync fails is in doubt, never durable and
 counted by no snapshot, until reopening decides it from the log (D25,
 D441, 8.7). So is one whose commit record the log answers in doubt,
 whose changes are undone in memory while the log decides it (D3401). A transaction dropped with no end is rolled back by the drop
@@ -363,7 +366,7 @@ as undone, with the record a failed statement writes. So a savepoint has
 no record or undo entry of its own, and recovery and replicas skip what
 it canceled. A transaction with branches on other ranges tells each
 branch its savepoints before it next sends the branch work, and going
-back undoes on each branch what it did since (D3775, 14.13). Staged definitions are canceled too (D33, D88).
+back undoes on each branch what it did since (D3775, 14.14). Staged definitions are canceled too (D33, D88).
 
 An undo that fails damages its table rather than leave a state no
 transaction made (D19). The table refuses statements, and no checkpoint
@@ -455,7 +458,7 @@ to show them (`txn/branches/shown.rs`, D4252).
   D224, D296, D440, D441, D442, D443, D445, D448, D450, D451,
   D452, D453, D454, D455, D456, D470, D533, D743, D746, D747, D844,
   D851, D920, D925, D1236, D1259, D1886, D1889, D3775, D3776, D3777,
-  D3780, D4250, D4251 and D4252 in RULES.md.
+  D3780, D4147, D4250, D4251 and D4252 in RULES.md.
 - The contracts `TableStorage`, `StorageEngine`, `Index` and `Log`.
 - The modules `src/txn`, `src/storage`, `src/engine/rows`,
   `src/engine/columns`, `src/db` and `test/integration`.

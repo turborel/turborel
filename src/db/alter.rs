@@ -27,6 +27,7 @@
 mod columns;
 mod constraints;
 mod depending;
+pub(super) mod entries;
 mod identity;
 mod nullability;
 mod periods;
@@ -37,6 +38,8 @@ mod scope;
 mod storage;
 mod truncate;
 mod versioning;
+
+pub(in crate::db) use identity::restart_alone;
 
 pub(super) use depending::{Cause, Dependent, depends};
 pub(super) use renamed::{logged_rename, renamed_by, renamed_to};

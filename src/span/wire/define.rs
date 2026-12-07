@@ -2,8 +2,9 @@
 //! every range of its spanning database, and its answer DEFINED (RULES.md
 //! D3786). The branch runs the statement's text with the session's
 //! default schema, its base tables taking the span tags given, and
-//! answers with the ranges next to its own, so the asking node reaches
-//! every range of the chain.
+//! answers with the ranges next to its own and its peer, so the asking
+//! node reaches every range of the chain and a range joining it (RULES.md
+//! D4242).
 
 use super::{DEFINE, DEFINED, Message, put_table, table};
 use crate::bytes::{Put, Reader};
@@ -29,16 +30,17 @@ pub struct Define {
 pub(super) fn put(out: &mut Vec<u8>, message: &Message) {
     if let Message::Define(define) = message {
         put_define(out, define);
-    } else if let Message::Defined(below, above) = message {
+    } else if let Message::Defined(below, above, peer) = message {
         out.put_u8(DEFINED);
         out.put_u64(*below);
         out.put_u64(*above);
+        out.put_u64(*peer);
     }
 }
 
 /// The message of `kind`, DEFINE or DEFINED, whose body `r` reads.
 pub(super) fn message(kind: u8, r: &mut Reader<'_>) -> Result<Message> {
-    if kind == DEFINE { define(r).map(Message::Define) } else { Ok(Message::Defined(r.u64()?, r.u64()?)) }
+    if kind == DEFINE { define(r).map(Message::Define) } else { Ok(Message::Defined(r.u64()?, r.u64()?, r.u64()?)) }
 }
 
 /// Writes `define` as DEFINE.

@@ -30,7 +30,7 @@
 //! D3881).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite};
@@ -105,8 +105,9 @@ pub struct Hub {
     /// alive, if it takes them (`with_parts`).
     parts: Option<(Arc<Serving>, Timing)>,
     /// \[EXTENSION\] The ranges of the compute node whose range links it
-    /// takes, if it takes any (RULES.md D3788).
-    spans: OnceLock<Arc<Spanning>>,
+    /// takes, by the range each writes, a node of several ranges taking
+    /// those of each at one hub (RULES.md D3788, D4127).
+    spans: Mutex<BTreeMap<u64, Arc<Spanning>>>,
 }
 
 /// \[DESIGN\] What MEMORY_RESERVATIONS calls the bytes held of requests
@@ -130,7 +131,21 @@ impl Hub {
         let (tasks, taken, unheld, unbound, pieces) =
             (Mutex::default(), Mutex::default(), Mutex::default(), Mutex::default(), Counter::default());
         let seeds = Arc::default();
-        Ok(Hub { listen, security, closed, tick, serve, tasks, taken, unheld, unbound, seeds, pieces, parts: None, spans: OnceLock::new() })
+        Ok(Hub {
+            listen,
+            security,
+            closed,
+            tick,
+            serve,
+            tasks,
+            taken,
+            unheld,
+            unbound,
+            seeds,
+            pieces,
+            parts: None,
+            spans: Mutex::default(),
+        })
     }
 
     /// \[EXTENSION\] It, taking a part's links too, each served by the
@@ -142,9 +157,14 @@ impl Hub {
     }
 
     /// \[EXTENSION\] Takes the range links of `spanning`'s range from now
-    /// on (RULES.md D3788). A hub takes those of one node.
+    /// on (RULES.md D3788), beside those of the node's other ranges.
     pub fn take_spans(&self, spanning: Arc<Spanning>) {
-        drop(self.spans.set(spanning));
+        self.spans.lock().unwrap_or_else(PoisonError::into_inner).insert(spanning.range(), spanning);
+    }
+
+    /// \[EXTENSION\] Takes no more range links of range `range`.
+    pub fn let_spans(&self, range: u64) {
+        self.spans.lock().unwrap_or_else(PoisonError::into_inner).remove(&range);
     }
 
     /// \[EXTENSION\] Listens on `runtime` at every address its name gives,
@@ -262,7 +282,11 @@ impl Hub {
             return self.part(stream, from, admission).await;
         }
         if name == super::super::spans::HELLO.as_slice() {
-            let spanning = self.spans.get().cloned().ok_or_else(|| "this node takes no range links".to_owned())?;
+            let mut asked = [0_u8; 8];
+            stream.read_exact(&mut asked).await.map_err(|e| format!("a range link names no range: {e}"))?;
+            let asked = u64::from_le_bytes(asked);
+            let spanning = self.spans.lock().unwrap_or_else(PoisonError::into_inner).get(&asked).cloned();
+            let spanning = spanning.ok_or_else(|| format!("a range link asked range {asked}, which this node does not write"))?;
             return spanning.taken(stream, admission).await;
         }
         if name != HELLO.as_slice() {

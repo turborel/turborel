@@ -186,7 +186,15 @@ the connection tells the session before it runs the request, so the
 statement counts its wait for a worker (D2543).
 
 The server's limits are the database's settings, read as they are
-needed, so a change takes effect without a restart (D36). The program's
+needed, so a change takes effect without a restart (D36). Where and how
+the server takes its connections is the node's instead, its address,
+port and socket, its TLS and the files TLS reads, its keepalive and its
+compression. A database's log is shared by every node that follows it,
+and none of these may reach another node by it, so they are never
+logged, and a node takes none from a log or an image an older build
+wrote (D4103, D4104). The files `tls init` writes in the database's
+directory give the defaults of the certificate and key, so they last
+from one start to the next as nothing logged does (D4105). The program's
 command line says where the database, the log and the keys are, never
 how the database behaves. A configuration file is only another source of
 settings, with no meanings of its own (D42). This rules out a server
@@ -225,7 +233,7 @@ server, while each member's serves both ends of a link and is refused at
 once when it cannot (D1625, D1626). It is taken again as the server's is
 (D1627).
 
-What TLS offers is the database's to set, as its files are. A client's
+What TLS offers is the node's to set, as its files are. A client's
 connection takes TLS 1.3 alone unless the operator lets an older client
 take TLS 1.2 too (D2756). The links between members take TLS 1.3 alone
 whatever that says, since both ends are always Turborel (D2755). Keys
@@ -253,10 +261,13 @@ rules out a server that a client can make allocate by lying.
 A client may vanish while its statement runs, its locks still held. A
 watch looks at a copy of the connection's socket while a worker has the
 stream, and a client gone has its statement canceled and its session
-rolled back (D335). TCP keepalive finds a machine that is gone without
-closing anything (D42). A client that closes its side after its requests
-still hears every reply (D234). The server ends its own side the same
-way. Every connection it closes is shut down first and then read a
+rolled back (D335). Memory bounds the connections too. A login is
+charged its connection's floor of the budget of the database it enters,
+and is refused only if the floor does not fit once the threads' copies
+of pages and the pool have given way (D3910). TCP keepalive finds a
+machine that is gone without closing anything (D42). A client that
+closes its side after its requests still hears every reply (D234). The
+server ends its own side the same way. Every connection it closes is shut down first and then read a
 bounded while, until its client closes, so the close resets nothing and
 the client reads the last reply, a refusal among them, on every platform
 (D3090).
@@ -313,7 +324,10 @@ A replica's database may be opened again in place, the same database
 handle recovered from its files, when its group changes view. Each such
 opening begins another service of the database. A session of an earlier
 service is refused as a connection lost, which clients and pools take as
-a reason to connect again (D1413). A sign-in is refused while the
+a reason to connect again (D1413). A replica made again from its
+journal after a crash refuses sign-ins the same way, 08T02, until it
+has rejoined its group (D4144). One that stopped cleanly, its journal
+durable through all it served, is not held. A sign-in is refused while the
 database is being opened again, and a sign-in whose check began before
 an opening and ended after it is rejected as a connection, never refused
 as a wrong password. The users it read may have been the empty set an
@@ -474,7 +488,7 @@ the shared listener for nothing a database needs.
   D190, D194, D195, D196, D230, D231, D233, D234, D235, D254, D255,
   D335, D393, D450, D533, D767, D768, D1147, D1148, D1235, D1413,
   D1415, D1417, D1427, D1550, D1551, D1552, D1619, D2755 to D2759,
-  D3021, D3023, D3215, D3450, D3830 and D3832 in RULES.md.
+  D3021, D3023, D3215, D3450, D3830, D3832, D3910 and D4144 in RULES.md.
 - The contracts `ServedConnections`, `ServedDatabases`, `Opener`,
   `Protocol`, `Listener` and `Authenticator`.
 - The modules `server/`, `protocol/`, `turboreld/`, `client/` as the

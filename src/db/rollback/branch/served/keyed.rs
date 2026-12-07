@@ -22,7 +22,7 @@ use crate::span::bounds::{Bounds, State as RangeState};
 use crate::span::branches::Batch;
 use crate::span::keys::{Interval, Keyed};
 use crate::span::remote::INSERTED;
-use crate::span::wire::{Change, Message, Open, RowsOut, Scan};
+use crate::span::wire::{Change, Matched, Message, Open, RowsOut, Scan};
 use crate::storage::{Row, RowId, row_id_of};
 use crate::txn::Txn;
 use crate::value::Value;
@@ -40,12 +40,14 @@ fn not_allowed(what: &str, table: &QualifiedName) -> SqlError {
 
 impl Session {
     /// Makes its next transaction's isolation level `level`, as SET
-    /// TRANSACTION does.
-    pub(super) fn branch_level(&self, level: crate::ast::IsolationLevel) -> Result<()> {
+    /// TRANSACTION does, and begins it, its place in its range's bounds
+    /// lock taken as `bounded` says (RULES.md D3789).
+    pub(super) fn branch_level(&self, level: crate::ast::IsolationLevel, bounded: crate::span::gate::Bounded) -> Result<()> {
         if self.transaction().is_some() {
             return Err(refused("a branch begins with no transaction"));
         }
         self.next.set(Some(TransactionMode::of(level)));
+        self.inner.borrow_mut().origin.bounded = bounded;
         // A branch writes the rows it is sent here, never on to another
         // range, so its transaction keeps no branches of its own.
         let call = self.enter()?;
@@ -99,6 +101,32 @@ impl Session {
         sent(st, rows, link)
     }
 
+    /// \[EXTENSION\] Sends the rows a constraint's check asks, `asked`,
+    /// each followed by its id, over `link`, then their count, or away if
+    /// its range does not hold every key it reads (RULES.md D3785). Its
+    /// reads are checked at commit at every isolation level, and need no
+    /// privilege of the branch's user, as a check's do not.
+    pub(super) fn branch_match(&self, asked: &Matched, link: &dyn BranchLink) -> Result<()> {
+        let call = self.enter()?;
+        let st = call.state();
+        if let Some(bounds) = st.jobs.ranging().bounds()
+            && (bounds.state != RangeState::Serving || !bounds.keys.contains(&asked.keys))
+        {
+            return link.send(away_of(&bounds).encode());
+        }
+        let tx = self.ensure_transaction(st);
+        tx.check_reads(true)?;
+        let mut found = Vec::new();
+        let read = st.each_row_matching(&tx, &asked.table, (&asked.columns, &asked.values), &mut |id, mut row| {
+            row.push(crate::storage::located(id));
+            found.push(row);
+            Ok(std::ops::ControlFlow::Continue(()))
+        });
+        let unchecked = tx.check_reads(false);
+        read.and(unchecked)?;
+        sent(st, Box::new(found.into_iter().map(Ok)), link)
+    }
+
     /// Sends the rows of `table` of each of `keys`, its primary key's
     /// values, each followed by its id, over `link`, then their count. Of
     /// a key its range does not hold it answers away and sends no row
@@ -139,10 +167,14 @@ impl Session {
             return Err(super::super::mixing());
         }
         let tx = self.ensure_transaction(st);
+        // [EXTENSION] RULES.md D3789. A hand-off's branch writes the keys
+        // handed, which its range does not hold yet, as the database's own.
+        let handing = matches!(self.inner.borrow().origin.bounded, crate::span::gate::Bounded::Exempt);
         let (allowed, _) = privileges(st, open, table);
-        if let Some(away) = away(st, table, changes)? {
+        if let Some(away) = away(st, table, changes)?.filter(|_| !handing) {
             return Ok(away);
         }
+        let allowed = (!handing).then_some(&allowed);
         // Its changes find their rows by reading the table, which the
         // transaction joins first, as a get does, whatever change comes
         // first.
@@ -153,7 +185,7 @@ impl Session {
         let mut count = 0_u64;
         let mut written = Vec::new();
         let made = changes.iter().try_for_each(|change| {
-            let (done, wrote) = make_change(st, (tx.as_ref(), table), (change, &allowed), named)?;
+            let (done, wrote) = make_change(st, (tx.as_ref(), table), (change, allowed), named)?;
             written.extend(wrote);
             count = count.saturating_add(u64::from(done));
             Ok(())
@@ -259,19 +291,19 @@ fn away(st: &State, table: &QualifiedName, changes: &[Change]) -> Result<Option<
 }
 
 /// Makes `change` to `table` in `tx`, refused if `allowed` does not let
-/// it. A row it inserts named by the asking node is noted in `named`. It
+/// it, none letting a hand-off's branch make any. A row it inserts named by the asking node is noted in `named`. It
 /// gives whether it changed a row, and the row it wrote, if it wrote one.
 fn make_change<'c>(
     st: &Arc<State>,
     (tx, table): (&Txn, &QualifiedName),
-    (change, allowed): (&'c Change, &crate::catalog::Actions),
+    (change, allowed): (&'c Change, Option<&crate::catalog::Actions>),
     named: &mut Named,
 ) -> Result<(bool, Option<&'c Row>)> {
-    let needs = match change {
+    let needs = allowed.and_then(|allowed| match change {
         Change::Insert(_) | Change::InsertId(..) => allowed.insert.is_empty().then_some("INSERT"),
         Change::Update(..) | Change::UpdateId(..) => allowed.update.is_empty().then_some("UPDATE"),
         Change::Delete(_) | Change::DeleteId(_) => (!allowed.delete).then_some("DELETE"),
-    };
+    });
     if let Some(what) = needs {
         return Err(not_allowed(what, table));
     }
@@ -308,6 +340,11 @@ fn make_change<'c>(
 /// What the branch `open`'s authorization identifier and role may do on
 /// `table`, never the writer's own.
 fn privileges(st: &State, open: &Open, table: &QualifiedName) -> (crate::catalog::Actions, crate::catalog::Actions) {
+    // The entries of a UNIQUE constraint are written for the constraint,
+    // as an index is, whatever the user may do (RULES.md D3784).
+    if let Some(entries) = st.catalog.table(table).filter(|_| crate::db::alter::entries::is_entries(table)) {
+        return (crate::catalog::Actions::all(entries.columns.len()), crate::catalog::Actions::default());
+    }
     let who = Who { auth: &open.auth, role: open.role.as_deref(), roles: st.catalog.roles() };
     applicable(st.catalog.as_ref(), who, table)
 }
@@ -340,7 +377,7 @@ fn sent(st: &State, rows: RowIter, link: &dyn BranchLink) -> Result<()> {
 /// # Errors
 ///
 /// SQLCODE -910 if the table is gone, or its key's index; the read's.
-pub(super) fn located(st: &Arc<State>, tx: &Txn, table: &QualifiedName, key: &Row) -> Result<Option<(RowId, Row)>> {
+pub(in crate::db) fn located(st: &Arc<State>, tx: &Txn, table: &QualifiedName, key: &Row) -> Result<Option<(RowId, Row)>> {
     let desc = st.catalog.table(table).ok_or_else(|| refused(&format!("no table {}.{}", table.auth, table.ident)))?;
     let degree = desc.columns.len();
     let mut rows: RowIter = if let Some(primary) = desc.primary_key() {

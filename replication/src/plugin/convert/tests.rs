@@ -79,6 +79,8 @@ fn each_output_crosses_and_comes_back() {
         Output::HandOver(HandOver::NoMember),
         Output::HandOver(HandOver::Primary),
         Output::HandOver(HandOver::Behind),
+        Output::Rejoining,
+        Output::Rejoined { through: Lsn(15) },
     ];
     outputs.extend(events.into_iter().map(Output::Event));
     for o in outputs {
@@ -86,13 +88,14 @@ fn each_output_crosses_and_comes_back() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D272. What a journal recovered, its
-/// state, records and marks, is taken to a held state and back as it was.
+/// Verifies: [EXTENSION] RULES.md D272, D4146. What a journal recovered,
+/// its state, records, marks and delivered position, is taken to a held
+/// state and back as it was.
 #[test]
 fn what_a_journal_recovered_crosses_and_comes_back() {
     let marks = BTreeMap::from([(Lsn(5), Mark { epoch: 2, configuration: members() })]);
     let recovered =
-        Recovered { state: Some(vec![1]), first: Lsn(3), records: vec![vec![4].into(), vec![5].into()], marks, delivered: Lsn(0) };
+        Recovered { state: Some(vec![1]), first: Lsn(3), records: vec![vec![4].into(), vec![5].into()], marks, delivered: Lsn(4) };
     let held = recovered_to(&recovered, true);
     assert!(held.durable);
     assert_eq!(recovered_from(held), recovered);

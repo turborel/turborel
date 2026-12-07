@@ -6,7 +6,9 @@
 mod cooperative;
 mod coordinated;
 mod defining;
+mod handing;
 mod outcome;
+mod ranged;
 mod served;
 
 use std::sync::Arc;

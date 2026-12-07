@@ -434,7 +434,20 @@ serves again. A backup replica that still hears its primary takes no
 part in choosing another, and a primary a majority answers is willing to
 give way to none, so one node cut off alone does not move the group. It
 asks again at each heartbeat it misses, and goes on once its links are
-made again.
+made again. A primary that no majority has answered for two view
+timeouts falls silent, the first as long as a link may stay silent and
+the second for the link to be made again. It sends the others nothing until a majority answers it
+again or the group has chosen another. So a backup
+replica that still reaches it, but is cut off from the rest, stops
+hearing it and takes part in choosing another, and a group in which
+some member reaches a majority chooses a primary within a few view
+timeouts, even when the links are cut in part and no side holds a
+majority whole. The old primary serves nothing meanwhile, and
+follows the new primary as a backup replica once its links are made
+again. A node left asking for a later view than the group's, as one
+restarted during a view change that never formed, is heard by the
+primary once its links are made, and the group moves to its view, so it
+rejoins.
 
 A backup replica applies the log a little after the primary commits, so
 a client that wrote on the primary and reads on a backup replica may not see its
@@ -1040,7 +1053,14 @@ during an install begins no other fetch until the install ends. A node
 stopped part way through an install, by a crash or a failure, keeps a
 file named `remade` in its directory. As it starts again, or as its
 replica starts again in place, it makes its database anew there,
-holding nothing, and fetches the state again.
+holding nothing, and fetches the state again. The file `remade` stays
+beside the new catalog until the database holds a record of its group's
+log, so a node stopped and started again meanwhile knows its database
+was made anew. Until the state is installed, or the group's log from
+its first record replayed, the node refuses every login with SQLSTATE 08T02, saying it awaits its group's
+state, never as a wrong password, and counts no failed login. A client
+connects again on its own within its connect timeout, as it does while
+a database is opened again, and tries its other hosts meanwhile.
 
 A node never makes its database anew over its files otherwise. Where
 its log was lost and holds less than the last checkpoint of its files
@@ -1048,7 +1068,8 @@ needs, as when `log/` was removed by hand, its files cannot be opened.
 It keeps them as they are, opens none of them, and tells a replica
 event, `log_lost`, an error, with where its log ends and what the
 checkpoint needs.
-It then serves nothing, not even reads, and fetches the group's state,
+It then serves nothing, not even reads, refuses every login with
+SQLSTATE 08T02 as a node made anew does, and fetches the group's state,
 which it installs whole as a new member does. Given the group's whole
 log from its first record instead, it makes its database anew then and
 takes the log. If no member holds the state, as when every member lost

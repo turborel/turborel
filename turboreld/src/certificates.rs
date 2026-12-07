@@ -3,8 +3,8 @@
 //! a certificate that authority signs for the server, of this machine's
 //! loopback by name and address and of each name given. It writes the
 //! authority's certificate, the server's and the server's key into the
-//! directory `tls` of the database's own, and turns SERVER.TLS ON with
-//! them. So a client that trusts the authority's file verifies the server
+//! directory `tls` of the database's own, and the server takes them as it
+//! starts, SERVER.TLS ON with them (`taken`). So a client that trusts the authority's file verifies the server
 //! as `verify-full`, the client's default, asks (D3210), from its first
 //! connection. The certificates hold for `--valid-years`, two by default
 //! (`DEFAULT_VALID_YEARS`).
@@ -25,6 +25,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use rcgen::{BasicConstraints, CertificateParams, CertifiedIssuer, DnType, ExtendedKeyUsagePurpose, IsCa, KeyPair, KeyUsagePurpose};
+use turborel::db::Database;
 use turborel::value::Value;
 use turborel::value::datetime::{Datetime, Field, Moment, utc_of_unix};
 use turborel_server::settings::{TLS, TLS_CERTIFICATE, TLS_KEY};
@@ -156,16 +157,11 @@ pub fn run_tls_init(config: &Config, init: &TlsInit, out: &mut dyn Write) -> Res
         ));
     }
     let made = made(&init.names, today(), init.valid_years)?;
-    within(config, None, |server| {
+    within(config, None, |_| {
         std::fs::create_dir_all(&folder).map_err(|e| format!("cannot make {}: {e}", folder.display()))?;
         written(&authority, &made.authority, false)?;
         written(&chain, &made.chain, false)?;
         written(&key, &made.key, true)?;
-        let db = server.database();
-        let set = |name: &str, value: &str| db.set_setting(name, &Value::Char(value.into())).map_err(|e| format!("cannot set {name}: {e}"));
-        set(TLS_CERTIFICATE, &chain.display().to_string())?;
-        set(TLS_KEY, &key.display().to_string())?;
-        set(TLS, ON)?;
         writeln!(
             out,
             "SERVER.TLS is ON, by a certificate of {}. A client trusts the authority of {}, as by --tls {} or tls_roots.",
@@ -175,6 +171,32 @@ pub fn run_tls_init(config: &Config, init: &TlsInit, out: &mut dyn Write) -> Res
         )
         .map_err(|e| format!("cannot write: {e}"))
     })
+}
+
+/// \[DESIGN\] Gives `db`, kept in the directory `config` names, the files
+/// `tls init` wrote there, if the server's chain and key are both there,
+/// as the defaults of SERVER.TLS_CERTIFICATE and SERVER.TLS_KEY, and
+/// SERVER.TLS ON by default (RULES.md D4105). The three are the node's,
+/// logged nowhere (D4103), so the files themselves carry them from one
+/// start to the next. A value `--set` or the configuration file gives
+/// stands over each, as over any default.
+///
+/// # Errors
+///
+/// What failed, for the operator. The directory may not be found, or a
+/// default refused.
+pub(crate) fn taken(db: &Database, config: &Config) -> Result<(), String> {
+    let Store::Dir(dir) = &config.store else { return Ok(()) };
+    let dir = std::path::absolute(dir).map_err(|e| format!("cannot find {}: {e}", dir.display()))?;
+    let [_, chain, key] = files(&dir);
+    if !(chain.is_file() && key.is_file()) {
+        return Ok(());
+    }
+    let given =
+        |name: &str, value: &str| db.set_setting_default(name, &Value::Char(value.into())).map_err(|e| format!("cannot set {name}: {e}"));
+    given(TLS_CERTIFICATE, &chain.display().to_string())?;
+    given(TLS_KEY, &key.display().to_string())?;
+    given(TLS, ON)
 }
 
 /// The names the server's certificate is of, the loopback's and then

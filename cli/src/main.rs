@@ -119,14 +119,21 @@ fn administer(invocation: &Invocation) -> Result<ExitCode, String> {
     }
 }
 
-/// Runs the command of a cluster's ranges `invocation` names (RULES.md
-/// D3618), and returns its exit status, telling a failure.
+/// Runs the hand-off of a spanning database's keys `invocation` names
+/// (RULES.md D3618), and returns its exit status, telling a failure.
 fn moved(invocation: &turborel_cli::range::Invocation) -> ExitCode {
-    let ran = turborel_cli::range::connect(&invocation.options, || secret(PROMPT)).and_then(|connect| {
-        let wait = turborel_cli::range::wait_of(&invocation.options);
-        let ranges = turborel_cli::range::client(connect, &invocation.schema, (wait, invocation.batch_bytes))?;
-        turborel_cli::range::run(&ranges, &invocation.command, &mut std::io::stdout().lock())
-    });
+    let options = &invocation.options;
+    let password = matches!(options.credentials, Credentials::Ask).then(|| secret(PROMPT));
+    let ran = turborel_cli::connect(options, || password.unwrap_or_else(|| Err(std::io::Error::other("none was typed")))).and_then(
+        |connection| {
+            let dialer = Dialer::new(options.clone(), Box::new(|| secret(PROMPT)));
+            let mut agent = Agent::connected(dialer, connection);
+            let done = turborel_cli::range::run(&mut agent, &invocation.command, &mut std::io::stdout().lock());
+            // The command's outcome is what is told. The session ends either way.
+            drop(agent.terminate());
+            done
+        },
+    );
     ran.map_or_else(
         |e| {
             eprintln!("turborel range: {e}");

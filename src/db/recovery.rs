@@ -310,6 +310,7 @@ impl Database {
             | Change::Reconfiguration { .. }
             | Change::Trained { .. }
             | Change::Linked { .. }
+            | Change::Ranged(_)
             | Change::Drop { .. }
             | Change::AlterTable { .. }
             | Change::Defined { .. }
@@ -353,7 +354,8 @@ impl Database {
             | Change::Sequence { .. }
             | Change::Reconfiguration { .. }
             | Change::Trained { .. }
-            | Change::Linked { .. }) => self.definition_at((lsn, tx), definition, replaying, report)?,
+            | Change::Linked { .. }
+            | Change::Ranged(_)) => self.definition_at((lsn, tx), definition, replaying, report)?,
             // [EXTENSION] RULES.md D2985. Taken in unless the image holds it.
             Change::StatementLogged(entry) => {
                 let st = self.snapshot()?;
@@ -377,13 +379,9 @@ impl Database {
             kept @ (Change::Stale { .. } | Change::LobStale { .. } | Change::LobPut { .. }) => self.kept_at((lsn, tx), kept, replaying)?,
             Change::StatementUndone { from } => replaying.cancel(tx, from),
             // [EXTENSION] RULES.md D3776. Noted by analysis, and kept again once the log is read (`recovery/branches.rs`).
-            Change::Prepared { name, ranges, .. } => {
-                if !ranges.is_empty() {
-                    replaying.anchors.insert(tx, (name, ranges));
-                }
-            }
+            Change::Prepared { name, ranges, .. } if !ranges.is_empty() => drop(replaying.anchors.insert(tx, (name, ranges))),
             Change::Forgotten { name } => self.snapshot()?.tx.branches.forget(&name),
-            Change::Checkpoint | Change::RestorePoint { .. } | Change::RangeRestored { .. } => {}
+            Change::Prepared { .. } | Change::Checkpoint | Change::RestorePoint { .. } | Change::RangeRestored { .. } => {}
             Change::Insert { .. } | Change::InsertRows { .. } | Change::GroupLoaded(_) | Change::Update { .. } | Change::Delete { .. } => {
                 return Err(SqlError::new(Code::Corrupt, "[DESIGN] a row change is replayed as one"));
             }
@@ -448,8 +446,8 @@ impl Database {
                 Change::DropIndex { name } => st.drop_index(name)?,
                 // Set as it was. An engine registered later is found as the
                 // setting is used, and a plug-in's setting is kept until it is
-                // declared.
-                Change::Setting { name, value } => st.settings.set(name, value.as_ref())?,
+                // declared. A node's is left as the node gives it (D4104).
+                Change::Setting { name, value } => st.settings.replayed(name, value.as_ref())?,
                 Change::User { name, verifier, made } => st.user_replayed(name, verifier.clone(), made),
                 Change::Owner { name } => st.owner_replayed(name),
                 Change::RoleCreator { name, allowed } => st.users.replay_creator(name, *allowed),
@@ -471,6 +469,8 @@ impl Database {
                 Change::Drop { .. } | Change::AlterTable { .. } | Change::Defined { .. } | Change::Spatial(_) => {
                     st.apply_change(change, None)?.discard();
                 }
+                // [EXTENSION] RULES.md D4190, D3791.
+                Change::Ranged(ranged) => st.replay_ranged(ranged)?,
                 Change::Insert { .. }
                 | Change::InsertRows { .. }
                 | Change::GroupLoaded(_)

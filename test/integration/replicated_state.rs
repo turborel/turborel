@@ -17,6 +17,7 @@ use turborel::index::BTreeMethod;
 use turborel::log::record::{KINDS, REPLICATED, Record};
 use turborel::log::{FileLog, FileLogOptions, Log, Lsn};
 use turborel::params::Load;
+use turborel::span::{Bounds, Interval};
 use turborel::value::Value;
 use turborel::value::lob::Lob;
 
@@ -75,7 +76,7 @@ struct Writer {
 /// For every kind of record, a statement that writes it. Records that are
 /// not synced as written (an abort record) are followed by a commit, whose
 /// sync makes them durable.
-const WRITERS: [Writer; 36] = [
+const WRITERS: [Writer; 37] = [
     Writer { kind: 1, run: |db| committed(db, &["INSERT INTO T VALUES (100, 'new')"]) },
     Writer { kind: 2, run: |db| committed(db, &["UPDATE T SET V = 'changed' WHERE K = 1"]) },
     Writer { kind: 3, run: |db| committed(db, &["DELETE FROM T WHERE K = 2"]) },
@@ -266,6 +267,8 @@ const WRITERS: [Writer; 36] = [
             committed(db, &["INSERT INTO T (K, V) VALUES (108, 'synced')"]);
         },
     },
+    // [EXTENSION] RULES.md D4190. A range's bounds, as a hand-off sets them.
+    Writer { kind: 39, run: |db| db.set_span_bounds(Bounds::serving(1, Interval::every(), (0, 2))).unwrap() },
 ];
 
 /// An IVF index built of enough rows to train, so what it trained is
@@ -342,6 +345,7 @@ fn state(db: &Database) -> Vec<String> {
         let user_held = (db.user_limits(&user).unwrap(), db.sign_in(&user).unwrap(), db.default_role(&user).unwrap(), logs);
         found.push(format!("user {user}: {user_held:?}"));
     }
+    found.push(format!("bounds: {:?}", db.span_bounds()));
     found
 }
 
@@ -364,8 +368,8 @@ fn kinds_logged(dir: &Path) -> Vec<u8> {
 /// log, holds what it held before the crash, as each table's rows, each
 /// index's entries, and the Information Schema, its definitions, settings
 /// and users, their limits, how they sign in, their default roles and
-/// whether they are protected among them; the statements listed cover
-/// every kind.
+/// whether they are protected among them, and its range's bounds; the
+/// statements listed cover every kind.
 #[test]
 fn every_kind_of_record_is_written_and_replayed() {
     let mut covered: Vec<u8> = WRITERS.iter().map(|w| w.kind).chain(REPLICATED).collect();
