@@ -79,12 +79,19 @@ fn reads(db: &Database, sql: &str, expected: &str) -> bool {
     rows(&db.session("APP"), sql).is_ok_and(|r| r.first().is_some_and(|v| v == expected))
 }
 
-/// Runs `sql` in a transaction of range 1's node, committed.
-fn committed(cluster: &Cluster, sql: &[String]) -> bool {
-    let Some(node) = cluster.node(1) else { return false };
+/// Runs `sql` in a transaction of range 1's node, committed, or tells
+/// why not in `last`.
+fn committed(cluster: &Cluster, sql: &[String], last: &mut String) -> bool {
+    let Some(node) = cluster.node(1) else {
+        "range 1 has no node up".clone_into(last);
+        return false;
+    };
     let s = node.db.session("APP");
     let done = sql.iter().try_for_each(|q| s.run(q).map(drop)).and_then(|()| s.commit());
     drop(s.rollback());
+    if let Err(e) = &done {
+        *last = format!("{e:?}");
+    }
     done.is_ok()
 }
 
@@ -107,7 +114,9 @@ fn made(cluster: &Cluster, workload: &Workload) {
     ];
     for (name, sql) in tables {
         let everywhere = || RANGES.iter().all(|r| cluster.node(*r).is_some_and(|n| n.db.span_tag(&table(name)).is_ok_and(|t| t.is_some())));
-        assert!(cluster.eventually(|| everywhere() || committed(cluster, std::slice::from_ref(&sql))), "{name} is made on every range");
+        let mut last = String::new();
+        let made = cluster.eventually(|| everywhere() || committed(cluster, std::slice::from_ref(&sql), &mut last));
+        assert!(made, "{name} is made on every range, the last refused so: {last}");
     }
     let split = if workload.lists() { "L" } else { "R" };
     let first = cluster.node(1).unwrap();
@@ -120,7 +129,8 @@ fn made(cluster: &Cluster, workload: &Workload) {
         .collect();
     let count = format!("{}", workload.keys().len());
     let all = || reads(&first.db, "SELECT COUNT(*) FROM R", &count) && reads(&first.db, "SELECT COUNT(*) FROM L", &count);
-    assert!(cluster.eventually(|| all() || committed(cluster, &inserts)), "every key's rows are written");
+    let mut last = String::new();
+    assert!(cluster.eventually(|| all() || committed(cluster, &inserts, &mut last)), "every key's rows are written: {last}");
 }
 
 /// The run of `workload` from `seed` through `faults`, its history and
