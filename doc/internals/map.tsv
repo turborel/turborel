@@ -731,7 +731,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
 10-runtime	tree	src/threads	885f7c9812b60586	src/threads gains the clocks that sum the CPU of a database's threads, which chapter 10 tells, and the telling of lock waits and of waits for another transaction's sync to the host, the outermost of nested waits alone, so a server gives its worker up (D3830, D3832); nothing this chapter says changes
-11-server	chapter	-	ec59fdf74061dd24	
+11-server	chapter	-	523e7a2110bb8f96	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
@@ -806,7 +806,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D4103	3a97e8f892781e2b	D4103 lists TRUST_LOCAL and SCRAM_WITHOUT_TLS among the database's settings, which the chapter does not name
 11-server	decision	D4104	1a648afc9b3f2222	
 11-server	decision	D4105	a739464068c95f18	
-11-server	decision	D4144	6bbbc14a96fce103	
+11-server	decision	D4144	1db33df45f6a0c8e	
 11-server	decision	D42	cc8e00fdc785667a	
 11-server	decision	D43	f433c9d056d11390	D43 now names the ALTER USER record and the drop that takes the leave to create roles, facts of the log chapter, and what this chapter says of users and the owner stays true
 11-server	decision	D44	b9b90085ec7f7425	
@@ -826,7 +826,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	945204e2529a9c1b	
 11-server	tree	server/src/native	0a22c7b215cc4c4d	
-12-replication	chapter	-	8c7bfd1b6a300893	
+12-replication	chapter	-	8865e1a15253229b	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	f3e01645d1d291e4	
@@ -975,7 +975,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D4141	0c0df42267ed11d5	
 12-replication	decision	D4142	cc247a46beb1f492	D4142 now syncs only when an entry written is not yet durable, which the chapter does not state; it says a deposed primary makes its journal durable before it is opened again, still true
 12-replication	decision	D4143	deef08d3eb4db232	
-12-replication	decision	D4144	6bbbc14a96fce103	
+12-replication	decision	D4144	1db33df45f6a0c8e	
 12-replication	decision	D4145	686c0ddaa5ce6441	
 12-replication	decision	D4146	d614cd0a97f4dc71	
 12-replication	decision	D4147	0786199eda8196e1	
