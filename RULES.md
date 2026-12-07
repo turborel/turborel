@@ -1662,6 +1662,7 @@ as the core of its verification approach (§8).
 | D4232 | A branch whose prepare record failed to sync waits for its decision as one prepared, and an anchor's rolls back with the rest |
 | D4233 | A branch kept again holds the tables and views its definitions make, alter or drop, as it held them first |
 | D4234 | A definition's record keeps the span tag of each spanning table it made, and a definition made again from the log takes them |
+| D4235 | An anchor whose commit record could not be written keeps no decision, and its coordinator tells every branch to roll back |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -50326,6 +50327,27 @@ know, as a created table's engine and generation are kept (D25). The
 regression tests rebuild a database from its log after a crash and by
 a standby's promotion, and compare each table's tag
 (`replicated_state/branches/tagged.rs`).
+
+#### D4235. An anchor whose commit record could not be written keeps no decision, and its coordinator tells every branch to roll back
+
+The anchor's commit record is its transaction's decision (D3777). A
+commit whose record the log refused to append, as one whose members are
+down does, is refused and rolled back, its record never written. Before
+this rule the anchor's branch was let go as committed all the same, its
+decision kept, so a branch that asked it was answered COMMIT and made
+what the anchor had undone, and the coordinator returned with no word to
+the branches. The simulated sweep (D4231) found it as a table one range
+held and the others never made, after a log member was down as its
+definition committed. Now a branch whose commit was refused before its
+record was written keeps no decision, so the anchor answers a branch
+that asks that the transaction aborted, as presumed abort reads a
+prepare record with no commit record after it (C. Mohan, B. Lindsay and
+R. Obermarck, ACM TODS 11(4), 1986), and the coordinator tells each
+branch to roll back. A commit held in doubt (D3401) may stand in the
+log, so its decision is kept and each branch asks, as before. The
+regression test refuses the anchor's commit record and checks that no
+range keeps the branch or its row
+(`replicated_state/branches/unwritten.rs`).
 
 
 ## 2. Project layout

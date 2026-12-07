@@ -1,0 +1,121 @@
+//! \[EXTENSION\] A coordinator whose commit record could not be written
+//! (RULES.md D4235). Three ranges are databases of this process, range
+//! 1's the coordinator's, as in `unsynced.rs`, range 1 logging to a log
+//! that refuses to append a commit record while it is told to, as a log
+//! whose members are down does. The anchor's commit is then refused and
+//! rolled back, so it keeps no decision, and every branch rolls back.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use turborel::catalog::QualifiedName;
+use turborel::db::Database;
+use turborel::disk::io::Durability;
+use turborel::error::{Code, Result, SqlError};
+use turborel::log::{Log, LogCapabilities, Lsn, MemoryLog, Records};
+use turborel::span::{Bounds, Interval, Ranger};
+use turborel::txn::LockWait;
+use turborel::value::{Decimal, Value};
+use turborel_test_support::spans::LocalRanges;
+
+use crate::common::{exec, rows};
+
+/// The kind byte of a commit record, after the version byte.
+const COMMIT: u8 = 4;
+
+/// A log in memory that refuses to append a commit record while
+/// `refusing` is set.
+#[derive(Default)]
+struct Refusing {
+    log: MemoryLog,
+    refusing: AtomicBool,
+}
+
+impl Log for Refusing {
+    fn capabilities(&self) -> LogCapabilities {
+        LogCapabilities { durable: true }
+    }
+    fn set_durability(&self, durability: Durability) {
+        self.log.set_durability(durability);
+    }
+    fn append(&self, record: &[u8]) -> Result<Lsn> {
+        if self.refusing.load(Ordering::SeqCst) && record.get(1) == Some(&COMMIT) {
+            return Err(SqlError::new(Code::Connection, "injected: the member is down"));
+        }
+        self.log.append(record)
+    }
+    fn sync(&self, through: Lsn) -> Result<()> {
+        self.log.sync(through)
+    }
+    fn read_from(&self, from: Lsn) -> Records<'_> {
+        self.log.read_from(from)
+    }
+    fn truncate_before(&self, before: Lsn) -> Result<()> {
+        self.log.truncate_before(before)
+    }
+    fn end(&self) -> Lsn {
+        self.log.end()
+    }
+    fn bytes_between(&self, from: Lsn, to: Lsn) -> u64 {
+        self.log.bytes_between(from, to)
+    }
+}
+
+/// The schema of T.
+const SCHEMA: &str = "CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V INTEGER)";
+
+/// The three ranges, range 1's database given the ranger and logging to
+/// `log`, T made on each with range 1's tag, range 1 holding the keys
+/// below 1000, range 2 those below 5000 and range 3 the rest.
+fn three(log: &Arc<Refusing>) -> ([Database; 3], Arc<LocalRanges>) {
+    let dbs: [Database; 3] = std::array::from_fn(|i| {
+        let db = Database::new();
+        let own: Arc<dyn Log> = if i == 0 { Arc::clone(log) as Arc<dyn Log> } else { Arc::new(MemoryLog::new()) };
+        db.set_log(own).unwrap();
+        db.set_lock_wait(LockWait::NoWait).unwrap();
+        db
+    });
+    let ranges = LocalRanges::new(1);
+    ranges.hold(2, &dbs[1]);
+    ranges.hold(3, &dbs[2]);
+    dbs[0].set_ranger(Some(Arc::<LocalRanges>::clone(&ranges) as Arc<dyn Ranger>)).unwrap();
+    dbs[0].schema(SCHEMA).unwrap();
+    let t = QualifiedName { auth: "APP".into(), ident: "T".into() };
+    let tag = dbs[0].span_tag(&t).unwrap().unwrap();
+    for db in &dbs[1..] {
+        db.session("APP").set_span_tags(vec![(t.clone(), tag)]).unwrap();
+        db.schema(SCHEMA).unwrap();
+    }
+    let key = |k: i128| dbs[0].span_key(&t, &[Value::Exact(Decimal::new(k, 0))]).unwrap();
+    let (low, high) = (key(1000), key(5000));
+    dbs[0].set_span_bounds(Bounds::serving(1, Interval { low: Vec::new(), high: Some(low.clone()) }, (0, 2))).unwrap();
+    dbs[1].set_span_bounds(Bounds::serving(2, Interval { low, high: Some(high.clone()) }, (1, 3))).unwrap();
+    dbs[2].set_span_bounds(Bounds::serving(3, Interval { low: high, high: None }, (2, 0))).unwrap();
+    (dbs, ranges)
+}
+
+/// Verifies: [EXTENSION] RULES.md D4235, D3777. A coordinator whose commit
+/// record could not be written rolls back, keeps no decision, and tells
+/// each branch, so no range keeps a branch prepared or the row it wrote,
+/// and the key is written again. Regression test (R-TEST-7): the anchor
+/// kept a decision to commit its rolled back transaction, so a branch
+/// asking it committed what the anchor had undone.
+#[test]
+fn a_coordinator_whose_commit_record_was_not_written_keeps_no_decision() {
+    let log = Arc::new(Refusing::default());
+    let (dbs, _ranges) = three(&log);
+    let s = dbs[0].session("APP");
+    exec(&s, "INSERT INTO T VALUES (1, 10), (2000, 20)").unwrap();
+    log.refusing.store(true, Ordering::SeqCst);
+    let refused = s.commit().unwrap_err();
+    log.refusing.store(false, Ordering::SeqCst);
+    assert_ne!(refused.code, Code::InDoubt, "{}", refused.msg);
+    drop(s);
+    assert!(dbs.iter().all(|db| db.prepared_branches().is_empty()), "no branch stays prepared");
+    let read = dbs[1].session("APP");
+    assert_eq!(rows(&read, "SELECT COUNT(*) FROM T").unwrap(), ["0"], "range 2 rolled its row back");
+    drop(read.rollback());
+    let again = dbs[1].session("APP");
+    exec(&again, "INSERT INTO T VALUES (2000, 21)").unwrap();
+    again.commit().unwrap();
+}

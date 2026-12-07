@@ -359,7 +359,14 @@ impl State {
             None => self.commit(ending),
         };
         let ended = tx.set_global(global).and_then(|()| if tx.wrote() || anchor { committed(&tx) } else { self.rollback(&tx) });
-        self.tx.branches.ended(name, Some(global));
+        // A commit refused before its record was written rolled back, so an
+        // anchor keeps no decision of it, and its transaction is presumed
+        // aborted (RULES.md D4235). One in doubt may stand in the log.
+        let decided = match &ended {
+            Err(e) if e.code != Code::InDoubt => None,
+            Ok(()) | Err(_) => Some(global),
+        };
+        self.tx.branches.ended(name, decided);
         Ok((tx, ended))
     }
 

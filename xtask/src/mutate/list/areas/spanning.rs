@@ -13,8 +13,9 @@
 //! branch whose prepare record failed to sync left with no one to decide
 //! it on either side (D4232), a coordinator's prepared point untold
 //! (D4230), a branch kept again holding no table its definitions make
-//! (D4233), and a definition made again drawing its tables' span tags
-//! anew (D4234), each broken.
+//! (D4233), a definition made again drawing its tables' span tags anew
+//! (D4234), and an anchor whose commit record was refused keeping a
+//! decision (D4235), each broken.
 
 use super::super::{Mutation, Package};
 
@@ -47,6 +48,7 @@ const ANCHOR_UNSYNCED: &str = "replicated_state::branches::unsynced::an_anchor_w
 const BRANCH_UNSYNCED: &str = "replicated_state::branches::unsynced::a_branch_whose_prepare_record_failed_to_sync_learns_the_rollback";
 const KEPT_HELD: &str = "replicated_state::branches::republished::a_branch_kept_again_holds_the_table_it_made_through_another_crash";
 const REMADE_TAGS: &str = "replicated_state::branches::tagged::a_table_made_again_after_a_crash_keeps_its_span_tag";
+const UNWRITTEN: &str = "replicated_state::branches::unwritten::a_coordinator_whose_commit_record_was_not_written_keeps_no_decision";
 const POINTS: &str = "cluster::tests::swept::a_coordinator_killed_at_each_point_of_its_commit_leaves_one_decision";
 /// An index join's test.
 const JOINED: &str = "replicated_state::branches::reached::a_join_asks_each_range_its_keys_together";
@@ -58,7 +60,7 @@ const ANCHORED: &str = "replicated_state::branches::prepared::an_anchor_keeps_it
 
 /// Each mechanism of the keyspace, the map and the clock taken away, which
 /// its tests must then fail.
-pub const SPANNING: [Mutation; 29] = [
+pub const SPANNING: [Mutation; 30] = [
     Mutation {
         name: "span-key-tag",
         package: Package::Core,
@@ -337,6 +339,16 @@ pub const SPANNING: [Mutation; 29] = [
         original: "            self.jobs.ranging().give(tags.clone());\n",
         replacement: "",
         integration: &[REMADE_TAGS],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-unwritten-decision-kept",
+        package: Package::Core,
+        breaks: "an anchor whose commit record was refused keeps a decision to commit, so a branch asking it commits what was undone",
+        file: "src/txn/branches.rs",
+        original: "            Err(e) if e.code != Code::InDoubt => None,\n",
+        replacement: "            Err(e) if e.code != Code::InDoubt => Some(global),\n",
+        integration: &[UNWRITTEN],
         unit: &[],
     },
     Mutation {

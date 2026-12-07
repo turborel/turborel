@@ -73,9 +73,16 @@ pub(super) fn committed(
     spanned.ranger.reached(Point::Prepared);
     let global = global.max(time);
     let (_, ended) = st.commit_prepared((&spanned.name, global), publish)?;
-    // A commit held in doubt tells no branch: each asks, and is answered
-    // as this range's state stands (RULES.md D25).
-    ended?;
+    if let Err(e) = ended {
+        // A commit refused before its record was written rolled back, and
+        // so does every branch, told so (RULES.md D4235). One held in doubt
+        // tells no branch, as each asks and is answered as this range's
+        // state stands (RULES.md D25).
+        if e.code != Code::InDoubt {
+            aborted(spanned);
+        }
+        return Err(e);
+    }
     spanned.ranger.reached(Point::Decided);
     let mut all = false;
     for (at, (range, branch)) in spanned.branches.iter().enumerate() {
