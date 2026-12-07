@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use super::mixing;
-use crate::ast::SqlStatement;
+use crate::ast::{SqlStatement, UserStatement};
 use crate::db::{Completion, Session, State};
 use crate::error::Result;
 use crate::span::branches::{Batch, Spanned};
@@ -22,17 +22,33 @@ use crate::span::wire::{Define, Message};
 
 /// \[EXTENSION\] Whether `stmt` changes what every range of a spanning
 /// database holds alike: its definitions, its privileges, its users and
-/// roles, its indexes, or its own settings (RULES.md D3786).
+/// roles, its indexes, or its own settings (RULES.md D3786). A statement
+/// of a range's own or of its node's, such as a backup, a copy or a
+/// change of its ranges or its replica group, runs where it is run.
 pub(in crate::db) fn spreads(stmt: &SqlStatement) -> bool {
-    matches!(
-        stmt,
-        SqlStatement::Schema { .. }
-            | SqlStatement::AlterTable { .. }
-            | SqlStatement::Drop { .. }
-            | SqlStatement::Index(_)
-            | SqlStatement::User(_)
-            | SqlStatement::SetDatabase { .. }
-    )
+    if let SqlStatement::User(user) = stmt {
+        matches!(
+            user,
+            UserStatement::Create { .. }
+                | UserStatement::Alter { .. }
+                | UserStatement::SignIn { .. }
+                | UserStatement::RoleCreator { .. }
+                | UserStatement::Protected { .. }
+                | UserStatement::Properties { .. }
+                | UserStatement::Cutoff { .. }
+                | UserStatement::StatementLog { .. }
+                | UserStatement::Drop { .. }
+        )
+    } else {
+        matches!(
+            stmt,
+            SqlStatement::Schema { .. }
+                | SqlStatement::AlterTable { .. }
+                | SqlStatement::Drop { .. }
+                | SqlStatement::Index(_)
+                | SqlStatement::SetDatabase { .. }
+        )
+    }
 }
 
 impl Session {
