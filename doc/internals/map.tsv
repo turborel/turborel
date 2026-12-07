@@ -543,6 +543,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D3752	60a86e9b97c6ea04	
 08-log	decision	D3776	2ec6bf8018704407	
 08-log	decision	D3777	4f15471f7fbbdc78	
+08-log	decision	D3791		
 08-log	decision	D38	2274628ff1bacfe1	
 08-log	decision	D3820	33b6d6cffc4089b1	
 08-log	decision	D3821	b0eeeddd45b6249f	
@@ -555,6 +556,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D3830	42fbf692f43fba08	D3830 now names the wait seam that also tells lock waits (LongWait, threads/waits.rs); what this chapter says of the group's sync and the worker given up for it stays true
 08-log	decision	D3831	93a8206dd2801337	
 08-log	decision	D4040	dac9d7938b93ca1f	the capture order is the storage chapter's matter; what this chapter says of the prepare and the image stays true
+08-log	decision	D4190		
 08-log	decision	D441	3b308dd343859def	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D470	7d0c387cd246d57f	
 08-log	decision	D475	f72aea03d174303e	
