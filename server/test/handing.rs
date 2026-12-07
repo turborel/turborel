@@ -17,7 +17,7 @@ use turborel_server::settings::seeding::{SEED_ARCHIVE, SEED_BACKUP};
 use turborel_test_support::database::rows;
 
 use crate::common::{Running, Scratch};
-use crate::replication::{Node, eventually, on_primary, ports, primary, start, start_with};
+use crate::replication::{Node, eventually, holds_key, on_primary, ports, primary, schema_once, start, start_with};
 
 /// Node `node`'s member number.
 fn me(node: &Node) -> u32 {
@@ -28,6 +28,9 @@ fn me(node: &Node) -> u32 {
 fn insert(nodes: &[Node], k: u32) {
     on_primary(nodes, |db| {
         let s = db.session("Y");
+        if holds_key(&s, "T", k)? {
+            return Ok(());
+        }
         s.run(&format!("INSERT INTO T VALUES ({k})")).map_err(|e| e.code)?;
         s.commit().map_err(|e| e.code)
     });
@@ -43,9 +46,7 @@ fn owned(nodes: &[Node]) {
     let first = primary(nodes, "X");
     first.db.create_user("OWNER", b"x").unwrap();
     first.db.set_owner("OWNER").unwrap();
-    on_primary(nodes, |db| {
-        db.schema("CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER NOT NULL UNIQUE)").map(drop).map_err(|e| e.code)
-    });
+    on_primary(nodes, |db| schema_once(db, "Y", "CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER NOT NULL UNIQUE)"));
     insert(nodes, 1);
 }
 
@@ -372,6 +373,9 @@ fn a_deposed_primary_whose_catalog_is_gone_refuses_rather_than_creating() {
     owned(&nodes);
     on_primary(&nodes, |db| {
         let s = db.session("Y");
+        if holds_key(&s, "T", 2)? {
+            return Ok(());
+        }
         for k in 2..=500 {
             s.run(&format!("INSERT INTO T VALUES ({k})")).map_err(|e| e.code)?;
         }
