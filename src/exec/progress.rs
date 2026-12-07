@@ -5,7 +5,9 @@
 //! with its node's number and the rows the planner estimated it does.
 //! The session lists the statement's progress while the statement holds
 //! it (`txn/stop/activity.rs`), so a statement ended, or a cursor closed,
-//! leaves no row behind. A server shows it beside CONNECTIONS, in
+//! leaves no row behind. The statement's hold (`Held`) ends the listing
+//! as it is let go, whoever still holds the counts, as a spread part's
+//! feeders may for a moment past the statement (RULES.md D4215). A server shows it beside CONNECTIONS, in
 //! INFORMATION_SCHEMA.STATEMENT_PROGRESS.
 //!
 //! A node's number is its place in the plan's nodes taken in preorder,
@@ -25,6 +27,7 @@ mod spread;
 mod tests;
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::physical::{Count, Form, Plan, Telling, Watch, Watching, parallel_rows, pushed};
 
@@ -126,6 +129,9 @@ pub struct Watched {
     began: i64,
     /// Its nodes that count, in order of number.
     nodes: Vec<Node>,
+    /// Set as its statement lets it go, after which it is never listed
+    /// (RULES.md D4215).
+    ended: AtomicBool,
 }
 
 impl std::fmt::Debug for Watched {
@@ -198,6 +204,34 @@ fn counts(node: &Plan) -> Option<(&'static str, Option<f64>, &Watch)> {
     }
 }
 
+/// \[EXTENSION\] A statement's hold on its progress, which lists it while
+/// held (RULES.md D4215). The nodes' counts are held too by what runs the
+/// plan, by a member's feeder of a spread part among them, which may end
+/// a moment after the statement. So the hold marks the progress ended as
+/// it is let go, before the statement's end is answered, and a reader
+/// never sees the progress of a statement that ended, whatever its
+/// transaction did after.
+#[derive(Debug)]
+pub struct Held(Arc<Watched>);
+
+impl Held {
+    /// The hold on `watched`, listed until it is let go.
+    pub(crate) fn new(watched: Arc<Watched>) -> Held {
+        Held(watched)
+    }
+
+    /// The count of its first node, an index's build's or a load's.
+    pub(crate) fn first(&self) -> Option<Count> {
+        (!self.0.nodes.is_empty()).then(|| Count::new(Arc::clone(&self.0), 0))
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        self.0.ended.store(true, Ordering::Release);
+    }
+}
+
 /// The estimate `est` as rows, none if there is none.
 fn estimated(est: Option<f64>) -> Option<u64> {
     est.filter(|e| e.is_finite()).map(|e| u64::try_from(parallel_rows(e.max(0.0_f64))).unwrap_or(u64::MAX))
@@ -232,7 +266,7 @@ pub(crate) fn watched(plan: &Plan, id: u64, began: impl FnOnce() -> i64, pace: O
     }
     let first = first?;
     let named = form.map_or(id, |f| f.digest());
-    let watched = Arc::new(Watched { plan: Some(named), began: began(), nodes });
+    let watched = Arc::new(Watched { plan: Some(named), began: began(), nodes, ended: AtomicBool::new(false) });
     for (at, watch) in std::iter::once(first).chain(rest).enumerate() {
         watch.give(Count::new(Arc::clone(&watched), at));
     }
@@ -244,20 +278,20 @@ pub(crate) fn watched(plan: &Plan, id: u64, began: impl FnOnce() -> i64, pace: O
 /// once, and its count.
 pub(crate) fn single(kind: &'static str, (estimated, began): (Option<u64>, i64), threads: usize, pace: Option<&Paced>) -> Arc<Watched> {
     let nodes = vec![Node { id: 0, kind, estimated, rows: made(threads, pace) }];
-    Arc::new(Watched { plan: None, began, nodes })
+    Arc::new(Watched { plan: None, began, nodes, ended: AtomicBool::new(false) })
 }
 
 impl Watched {
-    /// The count of its first node, an index's build's or a load's.
-    pub(crate) fn first(self: &Arc<Self>) -> Option<Count> {
-        (!self.nodes.is_empty()).then(|| Count::new(Arc::clone(self), 0))
+    /// Whether its statement has let it go (RULES.md D4215).
+    pub(crate) fn ended(&self) -> bool {
+        self.ended.load(Ordering::Acquire)
     }
 
     /// The counts of one node of no statement, that `stripes` threads may
     /// add to at once, never listed.
     pub(crate) fn alone(stripes: usize) -> Watched {
         let nodes = vec![Node { id: 0, kind: "", estimated: None, rows: Watching::new(stripes) }];
-        Watched { plan: None, began: 0, nodes }
+        Watched { plan: None, began: 0, nodes, ended: AtomicBool::new(false) }
     }
 
     /// The count of its node at place `at`.

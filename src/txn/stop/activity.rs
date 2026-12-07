@@ -37,7 +37,7 @@ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 
 use super::TxId;
-use crate::exec::progress::{self, Paced, Progress, Watched};
+use crate::exec::progress::{self, Held, Paced, Progress, Watched};
 use crate::hash::xxhash::{Xxh3Map, xxh3_64};
 use crate::physical::Plan;
 use crate::sync::lock_builtin;
@@ -334,39 +334,40 @@ impl Activity {
     /// counts, listed while the statement holds it, its plan's identifier
     /// the one the statement noted (RULES.md D2641). None if no node of
     /// the plan counts.
-    pub(crate) fn watch(&self, plan: &Plan, pace: &Paced) -> Option<Arc<Watched>> {
+    pub(crate) fn watch(&self, plan: &Plan, pace: &Paced) -> Option<Held> {
         let began = || lock_builtin(&self.statement).as_ref().map_or(0, |s| s.1);
         // A plan its meter did not hash is hashed in the walk that gives its
         // nodes their counts, as its progress is named by it whether its
         // statement was sampled or not (RULES.md D2641). A plan no node of
         // which counts takes neither lock.
         let watched = progress::watched(plan, self.plan.load(Ordering::Relaxed), began, Some(pace))?;
-        self.watching(&watched);
-        Some(watched)
+        Some(self.watching(watched))
     }
 
     /// \[EXTENSION\] The progress of its statement's index build or load,
     /// `kind`, of rows `estimated` if known, counted by up to `threads`
     /// threads at once, listed while it is held (RULES.md D2643, D2644).
-    pub(crate) fn watch_one(&self, kind: &'static str, (estimated, threads): (Option<u64>, usize), pace: &Paced) -> Arc<Watched> {
+    pub(crate) fn watch_one(&self, kind: &'static str, (estimated, threads): (Option<u64>, usize), pace: &Paced) -> Held {
         let began = lock_builtin(&self.statement).as_ref().map_or(0, |s| s.1);
-        let watched = progress::single(kind, (estimated, began), threads, Some(pace));
-        self.watching(&watched);
-        watched
+        self.watching(progress::single(kind, (estimated, began), threads, Some(pace)))
     }
 
     /// \[EXTENSION\] Lists `watched`, the progress of a statement running,
-    /// while it is held. Those no longer held are forgotten.
-    pub(crate) fn watching(&self, watched: &Arc<Watched>) {
+    /// while the hold it gives is held (RULES.md D4215). Those no longer
+    /// held are forgotten.
+    fn watching(&self, watched: Arc<Watched>) -> Held {
         let mut listed = lock_builtin(&self.watched);
-        listed.retain(|w| w.strong_count() > 0);
-        listed.push(Arc::downgrade(watched));
+        listed.retain(|w| w.upgrade().is_some_and(|w| !w.ended()));
+        listed.push(Arc::downgrade(&watched));
+        Held::new(watched)
     }
 
     /// \[EXTENSION\] The progress of each node of its statements running,
-    /// read without stopping them (RULES.md D2641).
+    /// read without stopping them (RULES.md D2641). A statement that let
+    /// its progress go shows none, though the counts outlive it a moment
+    /// (RULES.md D4215).
     pub fn progress(&self) -> Vec<Progress> {
-        let held: Vec<Arc<Watched>> = lock_builtin(&self.watched).iter().filter_map(Weak::upgrade).collect();
+        let held: Vec<Arc<Watched>> = lock_builtin(&self.watched).iter().filter_map(Weak::upgrade).filter(|w| !w.ended()).collect();
         held.iter().flat_map(|w| w.progress()).collect()
     }
 

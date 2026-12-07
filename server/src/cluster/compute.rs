@@ -68,6 +68,8 @@ use crate::replication::{Ask, RangeParts};
 mod restore;
 mod shown;
 
+#[cfg(test)]
+pub(crate) use restore::held as join_held;
 pub(super) use restore::restorer_of;
 
 /// \[DESIGN\] The ticks between a watch's asking whether the range was

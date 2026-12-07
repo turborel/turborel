@@ -240,3 +240,27 @@ fn a_member_without_asked_changes_is_never_asked_and_counts_as_willing_while_hea
     assert!(asked(&out).is_empty(), "a beat asks none of them");
     assert_eq!(kept.status, Status::ViewChange, "none to ask, so by its own timer, heard or not");
 }
+
+/// Verifies: [DESIGN] RULES.md D4184. An ASKCHANGE for a view past the
+/// next comes from a member in a later view. A primary normal in an
+/// earlier view, holding it, gives its view up to the asker's, starting
+/// that view's change, and answers willing. MC/DC of giving way, the
+/// asker's view later and this a primary normal: an ask for the next view
+/// moves no primary, and a backup holding to its view, asked the same, is
+/// not moved.
+#[test]
+fn a_primary_gives_its_view_up_to_a_member_in_a_later_view() {
+    let mut primary = replica(1);
+    let next = answered(&mut primary, 1, 2);
+    assert_eq!((primary.view, primary.status, next.willing), (0, Status::Normal, false), "an ask for the next view moves it not");
+    let mut out = Vec::new();
+    primary.on_ask_change(AskChange { view: 3, replica: ReplicaId(2) }, &mut out);
+    assert_eq!((primary.view, primary.status), (2, Status::ViewChange), "it changes to the asker's view");
+    let starts = sent(&out).into_iter().filter(|(_, m)| matches!(m, Message::StartViewChange(s) if s.view == 2)).count();
+    assert_eq!(starts, 2, "its STARTVIEWCHANGE goes to both others");
+    let answer = sent(&out).into_iter().find_map(|(_, m)| if let Message::ChangeAnswer(a) = m { Some(a) } else { None }).unwrap();
+    assert!(answer.willing, "and it answers willing");
+    let mut backup = replica(3);
+    assert!(!answered(&mut backup, 3, 2).willing, "a backup hearing its primary holds");
+    assert_eq!((backup.view, backup.status), (0, Status::Normal), "and stays in its view");
+}
