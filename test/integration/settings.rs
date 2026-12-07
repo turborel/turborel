@@ -384,3 +384,56 @@ fn a_node_setting_lasts_while_the_node_runs() {
     assert_eq!(source(&db), [",DEFAULT"], "and after a crash");
     assert_eq!(db.settings().unwrap().iter().find(|l| l.definition.name == "PLUGIN.HOST").map(|l| l.source), Some(Source::Default));
 }
+
+/// Verifies: [EXTENSION] RULES.md D4104. A setting an older build took
+/// for the database's, PLUGIN.HOST here, is set and so logged and kept in
+/// an image. Once it is the node's, the database opened again leaves it
+/// as the node gives it, the value given before it opened standing, NODE,
+/// and its default where none is given, after a clean close, which leaves
+/// it in the image, and after a crash, which leaves it in the log. One
+/// replayed before the setting is declared is dropped as it is declared,
+/// while the database's own setting holds.
+#[test]
+fn a_node_setting_an_older_build_logged_is_the_nodes_own() {
+    let scratch = Scratch::new("settings-node-logged");
+    let dir = scratch.path("db");
+    let open = |definition: Option<Definition>, given: Option<&str>| {
+        let db = Database::new();
+        if let Some(d) = definition {
+            db.declare_setting(d).unwrap();
+        }
+        if let Some(host) = given {
+            db.set_setting("PLUGIN.HOST", &word(host)).unwrap();
+        }
+        db.open_files(&after_crash(), &dir, &OpenOptions::default()).unwrap();
+        db
+    };
+    let older = || Definition { node: false, ..node_setting(false, Effect::Start) };
+    let shown = |db: &Database| {
+        let listed = db.settings().unwrap();
+        let l = listed.iter().find(|l| l.definition.name == "PLUGIN.HOST").unwrap();
+        (l.value.to_string(), l.source)
+    };
+    let db = open(Some(older()), None);
+    db.set_setting("PLUGIN.HOST", &word("writer-image")).unwrap();
+    db.set_setting("LOCKS.WAIT", &word("ON")).unwrap();
+    db.close().unwrap();
+    drop(db);
+    let db = open(Some(older()), None);
+    assert_eq!(shown(&db), ("writer-image".to_owned(), Source::Database), "the older build's value, from the image");
+    db.set_setting("PLUGIN.HOST", &word("writer-log")).unwrap();
+    let crashed = db;
+    let db = open(None, None);
+    drop(crashed);
+    db.declare_setting(node_setting(false, Effect::Start)).unwrap();
+    assert_eq!(shown(&db), (String::new(), Source::Default), "replayed before it was declared");
+    let crashed = db;
+    let db = open(Some(node_setting(false, Effect::Start)), Some("mine"));
+    drop(crashed);
+    assert_eq!(shown(&db), ("mine".to_owned(), Source::Node), "the node's own, over the image and the log");
+    assert_eq!(db.setting("LOCKS.WAIT").unwrap().to_string(), "ON", "the database's own holds");
+    let crashed = db;
+    let db = open(Some(node_setting(false, Effect::Start)), None);
+    drop(crashed);
+    assert_eq!(shown(&db), (String::new(), Source::Default), "its default, none given");
+}

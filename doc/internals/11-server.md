@@ -186,7 +186,15 @@ the connection tells the session before it runs the request, so the
 statement counts its wait for a worker (D2543).
 
 The server's limits are the database's settings, read as they are
-needed, so a change takes effect without a restart (D36). The program's
+needed, so a change takes effect without a restart (D36). Where and how
+the server takes its connections is the node's instead, its address,
+port and socket, its TLS and the files TLS reads, its keepalive and its
+compression. A database's log is shared by every node that follows it,
+and none of these may reach another node by it, so they are never
+logged, and a node takes none from a log or an image an older build
+wrote (D4103, D4104). The files `tls init` writes in the database's
+directory give the defaults of the certificate and key, so they last
+from one start to the next as nothing logged does (D4105). The program's
 command line says where the database, the log and the keys are, never
 how the database behaves. A configuration file is only another source of
 settings, with no meanings of its own (D42). This rules out a server
@@ -225,7 +233,7 @@ server, while each member's serves both ends of a link and is refused at
 once when it cannot (D1625, D1626). It is taken again as the server's is
 (D1627).
 
-What TLS offers is the database's to set, as its files are. A client's
+What TLS offers is the node's to set, as its files are. A client's
 connection takes TLS 1.3 alone unless the operator lets an older client
 take TLS 1.2 too (D2756). The links between members take TLS 1.3 alone
 whatever that says, since both ends are always Turborel (D2755). Keys

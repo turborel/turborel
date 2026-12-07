@@ -42,7 +42,7 @@ use super::links::links;
 use super::{Role, compute_config, follow_config, ranged_fits, ranges, role, tick};
 use crate::auth::Authenticator;
 use crate::databases::{Databases, Opened};
-use crate::replication::{Hub, read_before_open};
+use crate::replication::Hub;
 use crate::settings;
 
 /// \[EXTENSION\] What begins the name of a range's database, served beside
@@ -130,10 +130,12 @@ impl RangeMaker for Plain {
 /// \[EXTENSION\] Gives `db`, a range's database, the node's own settings
 /// `home` holds now (RULES.md D4125). Each of the node's is set as the
 /// node's, as each node's own are kept nowhere (RULES.md D3320), and one
-/// `home` no longer sets is given its default again. Each the member TLS
-/// reads before a database opens is given as a default kept nowhere, so
-/// the range's links are secured as the node's and nothing of the node's
-/// is written into the range's log, unless the range set its own. A value
+/// `home` no longer sets is given its default again. Where and how the
+/// server takes connections, its TLS files among them, is the node's
+/// (D4103), so the member TLS reads the node's certificate in each range
+/// and nothing of the node's is written into the range's log. A node's
+/// setting `home` holds a default of the program's for, as the files `tls
+/// init` wrote give (D4105), is given that default, kept nowhere. A value
 /// `db` holds already is left, so the watch gives them every tick, and a
 /// node's setting set later, as the program's start or SIGHUP sets it,
 /// reaches each range within a tick. A setting `db` does not declare is
@@ -154,14 +156,14 @@ pub fn given(home: &Database, db: &Database) -> Result<()> {
                 }
             }
             (Source::Default, Source::Node) => db.reset_setting(name)?,
-            (Source::Database, Source::Default) => {
-                if read_before_open(name) && !same(&own.value, &listed.value) {
+            (Source::Default, Source::Default) => {
+                if listed.definition.node && !same(&own.value, &listed.value) {
                     db.set_setting_default(name, &listed.value)?;
                 }
             }
-            (Source::Default | Source::Session, Source::Default | Source::Database | Source::Session)
-            | (Source::Session, Source::Node)
-            | (Source::Database, Source::Node | Source::Database | Source::Session) => {}
+            (Source::Default, Source::Database | Source::Session)
+            | (Source::Session, Source::Default | Source::Database | Source::Session | Source::Node)
+            | (Source::Database, Source::Default | Source::Node | Source::Database | Source::Session) => {}
         }
     }
     Ok(())
