@@ -417,11 +417,12 @@ impl Cluster {
         }
     }
 
-    /// Stops the faults and waits until the cluster settles, the log
-    /// groups calm, every range's node alive, and no branch prepared on
-    /// any. Whether it settled within `PATIENCE` turns.
+    /// Stops the faults and the losses of messages, and waits until the
+    /// cluster settles, the log groups calm, every range's node alive, and
+    /// no branch prepared on any. Whether it settled within `PATIENCE` turns.
     pub(super) fn settle(&self) -> bool {
         self.fault(false);
+        self.world.stop_losing();
         self.eventually(|| {
             let nodes: Vec<Option<Arc<Node>>> = RANGES.iter().map(|r| self.node(*r)).collect();
             let up = nodes.iter().all(|n| n.as_ref().is_some_and(|n| n.db.prepared_branches().is_empty()));

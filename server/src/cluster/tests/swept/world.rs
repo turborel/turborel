@@ -47,6 +47,8 @@ pub(super) struct World {
     moments: AtomicU64,
     /// The first violation a group found.
     violation: Mutex<Option<String>>,
+    /// Whether requests and answers are lost, until the run settles.
+    losing: AtomicBool,
 }
 
 /// An error of a request or answer lost, or of a node that is down.
@@ -80,12 +82,29 @@ impl World {
         let mut rng = Rng::new(seed);
         let groups =
             RANGES.iter().map(|_| Mutex::new(Runner::plugged(rng.bits(), plan(), (&make, Relays::default()), None).unwrap())).collect();
-        Arc::new(World { groups, rng: Mutex::new(rng), moments: AtomicU64::new(0), violation: Mutex::default() })
+        Arc::new(World {
+            groups,
+            rng: Mutex::new(rng),
+            moments: AtomicU64::new(0),
+            violation: Mutex::default(),
+            losing: AtomicBool::new(true),
+        })
     }
 
     /// Whether the next event of a chance of `per_mille` comes.
     pub(super) fn chance(&self, per_mille: u32) -> bool {
         self.rng.lock().unwrap_or_else(PoisonError::into_inner).chance(per_mille)
+    }
+
+    /// Whether a request or answer is lost, as the seed draws while the
+    /// run has not settled.
+    pub(super) fn loses(&self) -> bool {
+        self.losing.load(Ordering::Acquire) && self.chance(LOST)
+    }
+
+    /// Loses no request or answer from now, as the run settles.
+    pub(super) fn stop_losing(&self) {
+        self.losing.store(false, Ordering::Release);
     }
 
     /// A number below `bound` the seed draws.
@@ -155,12 +174,12 @@ impl SimMember {
         if !self.alive.load(Ordering::Acquire) {
             return Err(lost("the node is killed"));
         }
-        if self.world.chance(LOST) {
+        if self.world.loses() {
             return Err(lost("the request was lost"));
         }
         let decoded = Request::decode(&request.encode()?)?;
         let answer = self.world.answer(self.range, self.index, &decoded).ok_or_else(|| lost("the member is down"))?;
-        if self.world.chance(LOST) || !self.alive.load(Ordering::Acquire) {
+        if self.world.loses() || !self.alive.load(Ordering::Acquire) {
             return Err(lost("the answer was lost"));
         }
         Answer::decode(&answer.encode()?)
@@ -207,7 +226,7 @@ pub(super) struct Pages {
 
 impl Ask for Pages {
     fn ask(&self, request: &Request) -> Result<Answer> {
-        if !self.alive.load(Ordering::Acquire) || self.world.chance(LOST) {
+        if !self.alive.load(Ordering::Acquire) || self.world.loses() {
             return Err(lost("the request was lost"));
         }
         Ok(self.node.answer(request))
