@@ -143,7 +143,7 @@ fn a_branch_prepared_keeps_what_it_read_and_wrote() {
 fn an_anchor_that_only_read_holds_nothing_once_it_commits() {
     let db = database();
     let s = db.session("APP");
-    exec(&s, "SELECT V FROM T WHERE K = 1").unwrap();
+    assert_eq!(rows(&s, "SELECT V FROM T WHERE K = 1").unwrap(), ["10"]);
     s.prepare_branch(b"anchor", 5, &[2]).unwrap();
     let refused = Err((Code::Conflict, Some(SqlState::SERIALIZATION_FAILURE)));
     assert_eq!(committed(&db, &["UPDATE T SET V = 98 WHERE K = 1"]), refused, "held while prepared");
