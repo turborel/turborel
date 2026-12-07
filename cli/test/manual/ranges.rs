@@ -159,7 +159,7 @@ fn client(port: u16, pki: &Pki) -> Ranges {
 
 /// `step` run again while it fails as a conflict, as the client is told
 /// to run one again, until it succeeds.
-fn again(step: impl Fn() -> Result<(), RangeError>) {
+fn again(what: &str, step: impl Fn() -> Result<(), RangeError>) {
     let last = std::cell::RefCell::new(None);
     let done = || {
         let outcome = step();
@@ -167,23 +167,23 @@ fn again(step: impl Fn() -> Result<(), RangeError>) {
         *last.borrow_mut() = outcome.err();
         !conflict
     };
-    assert!(eventually(done) && last.borrow().is_none(), "{:?}", last.borrow());
+    assert!(eventually(done) && last.borrow().is_none(), "{what}: {:?}", last.borrow());
 }
 
-/// Writes keys `a`, `n` and `z` to RANGES.KV by `ranges`, then moves the
-/// boundary of range 1 to `n` by the client's call, which leaves `a` at
-/// range 1 and `n` and `z` at range 2, whichever end of range 1 the key
-/// lies past.
+/// Moves the boundary of range 1 to key `n` of RANGES.KV by the client's
+/// call, then writes keys `a`, `n` and `z` by `ranges`, which go `a` to
+/// range 1 and `n` and `z` to range 2, whichever end of range 1 the key
+/// lay past.
 fn client_moves(ranges: &Arc<Ranges>, nodes: &[Compute]) {
     ranges.prepare().unwrap();
-    again(|| {
+    again("the move", || ranges.move_boundary(1, "n"));
+    again("the writes", || {
         let mut txn = ranges.begin();
         for key in ["a", "n", "z"] {
             txn.put(key, "1");
         }
         txn.commit()
     });
-    again(|| ranges.move_boundary(1, "n"));
     let kv = |node: &Compute, range| held_of(node, range, ("OPS", "SELECT COUNT(*) FROM RANGES.KV"));
     assert_eq!((kv(&nodes[0], 1), kv(&nodes[1], 2)), (vec!["1".to_owned()], vec!["2".to_owned()]), "moved by the client");
     let mut txn = ranges.begin();
