@@ -68,6 +68,8 @@ impl Control {
                 | Message::Away(..)
                 | Message::Decided(_)
                 | Message::Define(_)
+                | Message::Match(_)
+                | Message::Next(..)
                 | Message::Defined(..)) => Err(lost(&format!("a hand-off was answered with {other:?}"))),
             };
         }

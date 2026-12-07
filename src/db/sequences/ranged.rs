@@ -146,6 +146,8 @@ impl State {
                     | Message::Define(_)
                     | Message::Match(_)
                     | Message::Next(..)
+                    | Message::Hand(_)
+                    | Message::Handed(_)
                     | Message::Opened
                     | Message::Prepared(_)
                     | Message::Decided(_)

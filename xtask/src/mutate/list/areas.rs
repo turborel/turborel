@@ -390,7 +390,14 @@ pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
         &super::xquery_modules::XQUERY_MODULES,
         &super::xml::XML,
     ];
-    json.into_iter().chain(xml).chain(plugins()).chain(last()).chain(lists::closing()).chain(grouping()).chain(lists::newest())
+    json.into_iter()
+        .chain(xml)
+        .chain(plugins())
+        .chain(last())
+        .chain(lists::closing())
+        .chain(grouping())
+        .chain(lists::newest())
+        .chain(lists::latest())
 }
 
 /// The newer areas, in order, in a list of their own as `closing` holds

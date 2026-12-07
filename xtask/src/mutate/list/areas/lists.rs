@@ -1,5 +1,5 @@
-//! The lists of areas `first`, `closing` and `newest`, in a module of
-//! their own as `areas.rs` holds no more.
+//! The lists of areas `first`, `closing`, `newest` and `latest`, in a
+//! module of their own as `areas.rs` holds no more.
 
 use super::Mutation;
 
@@ -100,7 +100,7 @@ pub(super) fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `grouping`
 /// holds no more.
-pub(super) fn newest() -> [&'static [Mutation]; 49] {
+pub(super) fn newest() -> [&'static [Mutation]; 41] {
     [
         &super::member_tls::MEMBER_TLS,
         &super::live_sizes::LIVE_SIZES,
@@ -143,6 +143,13 @@ pub(super) fn newest() -> [&'static [Mutation]; 49] {
         &super::closed_cluster::CLOSED_CLUSTER,
         &super::statement_path::STATEMENT_PATH,
         &super::spanning::SPANNING,
+    ]
+}
+
+/// The latest areas, in order, in a list of their own as `newest` holds
+/// no more.
+pub(super) fn latest() -> [&'static [Mutation]; 8] {
+    [
         &super::handed::HANDED_KEYS,
         &super::spanned_constraints::SPANNED_CONSTRAINTS,
         &super::whole_kill::WHOLE_KILL,

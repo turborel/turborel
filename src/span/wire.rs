@@ -478,16 +478,6 @@ fn put_ids(out: &mut Vec<u8>, ids: &[u64]) {
     }
 }
 
-/// The decision `put_decision` wrote, after its kind.
-fn decision(r: &mut Reader<'_>) -> Result<Decision> {
-    Ok(match r.u8()? {
-        1 => Decision::Committed(r.u64()?),
-        2 => Decision::Aborted,
-        3 => Decision::Undecided,
-        other => return Err(r.corrupt(&format!("no decision is marked {other}"))),
-    })
-}
-
 /// Writes an away message, of the ranges below and above and the keys
 /// the range holds.
 fn put_away(out: &mut Vec<u8>, (below, above): (u64, u64), keys: &Interval) {
