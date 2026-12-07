@@ -176,7 +176,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	tree	src/logical	a5933f5da0f1ee4e	the trees it rests on now compare conjuncts and kept-plan probes part by part, not by text, which leaves what it says of moving filters and kept plans true
 03-statements	tree	src/optimizer	b0f24cc59e6087cc	the trees it rests on now compare conjuncts and kept-plan probes part by part, not by text, which leaves what it says of moving filters and kept plans true
 03-statements	tree	src/params	5161f15e5488996c	the binder gives a compared dynamic parameter the longest string type and the parameters refuse a string past it (D3360 to D3365), and the chapter does not describe the types parameters take
-03-statements	tree	src/parser	cae2f4c9d10d1193	COMMENT ON is one more schema statement parsed and bound the way the chapter describes
+03-statements	tree	src/parser	b3df8b1f5212222c	The range statements parse and bind as every statement does, by the same parser and binder this chapter describes
 03-statements	tree	src/physical	8234aff63e52ef71	What it rests on changed in wording or by a merge alone, and nothing the chapter says changed
 03-statements	tree	src/stats	f80cd331506849b1	
 04-execution	chapter	-	4f6c8df0e3f2f7f9	
