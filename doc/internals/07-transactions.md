@@ -440,13 +440,22 @@ prepared asks the anchor, which answers from the decision kept, not yet
 decided while the transaction is committing there, and else rolled
 back, as it commits nothing it keeps no record of.
 
+Every other branch is told its fellow ranges as it prepares, and its
+prepare record names them (D4250). While the anchor cannot be reached it
+asks them instead (`txn/branches/fellows.rs`, D4251). A fellow prepared
+answers with its prepare time, one that learned the decision tells it,
+and one served and not yet preparing is marked refused, so its own
+prepare fails and the anchor never commits. A range remembers the last
+transactions whose part on it ended, in memory alone, to answer so and
+to show them (`txn/branches/shown.rs`, D4252).
+
 ## See also
 
 - Decisions D19, D25, D28, D29, D31, D33, D38, D44, D49, D79, D88,
   D224, D296, D440, D441, D442, D443, D445, D448, D450, D451,
   D452, D453, D454, D455, D456, D470, D533, D743, D746, D747, D844,
-  D851, D920, D925, D1236, D1259, D1886, D1889, D3775, D3776, D3777 and
-  D3780 in RULES.md.
+  D851, D920, D925, D1236, D1259, D1886, D1889, D3775, D3776, D3777,
+  D3780, D4250, D4251 and D4252 in RULES.md.
 - The contracts `TableStorage`, `StorageEngine`, `Index` and `Log`.
 - The modules `src/txn`, `src/storage`, `src/engine/rows`,
   `src/engine/columns`, `src/db` and `test/integration`.
