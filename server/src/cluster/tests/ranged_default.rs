@@ -90,9 +90,9 @@ fn a_node_of_several_ranges_serves_a_client_naming_nothing_in_its_default() {
         assert_eq!(entered(&at, Offer::default()), Some(range), "the default range {range}");
     }
     home.set_setting(DEFAULT_RANGE, &Value::Exact(Decimal::new(3, 0))).unwrap();
-    let (state, message) = refused(&at, Offer::default());
-    assert_eq!(state, "08004", "a default not served: {message}");
-    assert!(message.contains("default range 3"), "{message}");
+    let (unserved, why) = refused(&at, Offer::default());
+    assert_eq!(unserved, "08004", "a default not served: {why}");
+    assert!(why.contains("default range 3"), "{why}");
     let started = crate::cluster::start(&home, std::path::Path::new(""), cluster.runtime.handle()).err().unwrap();
     assert_eq!(started.code, Code::Api, "{started}");
     assert!(started.msg.contains("DEFAULT_RANGE names range 3"), "{started}");
