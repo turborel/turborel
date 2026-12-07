@@ -3,15 +3,18 @@
 //! the centroids, the directory, and every list once, to count its
 //! entries and map each to its page; a list's last page is the end of its
 //! links, whatever the directory last recorded, so appends a checkpoint
-//! captured after the directory was written are found.
+//! captured after the directory was written are found. It measures each
+//! list's covering radius as it reads it (`covered.rs`).
 
 use std::sync::Arc;
+use std::sync::atomic::AtomicU32;
 
 use super::lists::{self, Layout};
+use super::train::decoded;
 use super::{Config, F32_BYTES, Ivf, LOCATE_BYTES, Parts, Shape, State, place_key, read_centres, read_meta};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
-use crate::engine::hnsw::{ChainReader, Metric, NO_PAGE, Quantizer, free_pages, grow};
+use crate::engine::hnsw::{Ball, ChainReader, Metric, NO_PAGE, Quantizer, free_pages, grow};
 use crate::error::Result;
 use crate::hash::xxhash::{Xxh3Map, Xxh3Set};
 use crate::memory::MemoryBudget;
@@ -46,7 +49,7 @@ impl Ivf {
         let layout = Layout::new(&pool, file, payload)?;
         let (lists, directory) = lists::read_directory(&pool, file, m.directory, m.lists)?;
         let mut shape = Shape::new(centroids, codec, layout);
-        shape.heads = lists.iter().map(|l| l.head).collect();
+        shape.headed(lists.iter().map(|l| l.head).collect());
         shape.probes = probes;
         let mut state = State {
             shape: Arc::new(shape),
@@ -62,7 +65,7 @@ impl Ivf {
             changes: 0,
             generation: 0,
         };
-        mapped(&pool, file, &mut state)?;
+        mapped(&pool, file, &mut state, (&metric, m.dims))?;
         let mut memory = (budget.reserve(0, "an IVF index's centroids and map")?, 0);
         grow(&mut memory, used(&state))?;
         let config = Config { dims: m.dims, seed: m.seed, ..*tuning };
@@ -126,20 +129,28 @@ pub fn free_pages_of(pool: &BufferPool, file: FileId, (heads, directory, centres
 /// The bytes `state` holds in memory, for centroids, directory and map.
 pub fn used(state: &State) -> usize {
     let map = state.locate.len().saturating_add(state.collided.len()).saturating_mul(LOCATE_BYTES);
-    let lists = state.lists.len().saturating_mul(size_of::<lists::List>());
+    let lists = state.lists.len().saturating_mul(size_of::<lists::List>().saturating_add(size_of::<AtomicU32>()));
     map.saturating_add(lists).saturating_add(size_of_val(state.shape.centroids.as_slice()))
 }
 
-/// Reads every list of `state` for its last page, its counts, and each of
-/// its entries' places in the map.
-fn mapped(pool: &BufferPool, file: FileId, state: &mut State) -> Result<()> {
+/// Reads every list of `state` for its last page, its counts, each of
+/// its entries' places in the map, and its covering radius by `metric`,
+/// of vectors of `dims`, where the metric bounds and the state is trained.
+fn mapped(pool: &BufferPool, file: FileId, state: &mut State, (metric, dims): (&Metric, usize)) -> Result<()> {
     let mut buf = Vec::new();
     let width = state.shape.layout.width;
+    let shape = Arc::clone(&state.shape);
+    let bounds = metric.ball() != Ball::Unbounded && !shape.centroids.is_empty();
+    let mut v = vec![0.0_f32; if bounds { dims } else { 0 }];
     for at in 0..state.lists.len() {
         let Some(head) = state.lists.get(at).map(|l| l.head) else { continue };
         let (mut live, mut dead) = (0_u64, 0_u64);
         let last = lists::walk(pool, file, (head, width), &mut buf, &mut |page, _, e| {
             let Some((row, count, hash)) = lists::fields(e) else { return Ok(()) };
+            if !v.is_empty() {
+                decoded(&shape, e.get(lists::ENTRY_HEAD..).unwrap_or_default(), &mut v);
+                shape.cover(at, shape.reach(metric, at, &v));
+            }
             if count > 0 {
                 live = live.saturating_add(1);
             } else {

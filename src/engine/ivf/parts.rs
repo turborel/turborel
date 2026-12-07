@@ -12,14 +12,16 @@
 //! replica group searching a part another cut searches the same lists, and
 //! finds the same rows (RULES.md D1584).
 //!
-//! A search within a radius scans the NPROBE nearest lists and no more,
-//! so it is cut into runs of them whatever its filter refuses, and its
-//! parts' rows together are the serial search's. A search of the k
+//! A search within a radius scans the lists it reaches and no more
+//! (`covered.rs`), so it is cut into runs of them whatever its filter
+//! refuses. A run ends at a list it reaches, and its part reads the lists
+//! of the run whose covering radii leave them open, so its parts' rows
+//! together are the serial search's. A search of the k
 //! nearest widens past those lists while its filter refuses entries, so
 //! it is searched in rounds of one list a part (`rounds.rs`).
 
-use super::Ivf;
 use super::query::Near;
+use super::{Ivf, Reach};
 use crate::engine::hnsw::{Gauge, Search, finish};
 use crate::error::Result;
 
@@ -29,14 +31,14 @@ use crate::error::Result;
 pub enum Wanted {
     /// The k nearest.
     Nearest(usize),
-    /// Every row within the radius.
-    Within(f32),
+    /// Every row within the radius, of the lists reached so.
+    Within(f32, Reach),
 }
 
 impl Ivf {
     /// The cuts of a search for `wanted` near `q` probing `probes` lists,
-    /// or the index's NPROBE. Within a radius, the lists probed cut into up
-    /// to `most` runs. Of the k nearest, the first of its rounds, a list a
+    /// or the index's NPROBE. Within a radius, the lists it reaches cut
+    /// into up to `most` runs. Of the k nearest, the first of its rounds, a list a
     /// part (`rounds.rs`). None if they make fewer than two parts, or
     /// before the index is trained.
     ///
@@ -51,22 +53,30 @@ impl Ivf {
             return Ok(None);
         }
         let probes = inner.probes(probes, state.heads.len());
+        let mut order = Vec::new();
+        inner.order(&state, q, &mut order);
+        let reached = match wanted {
+            Wanted::Within(radius, reach) => inner.reached(&state, &order, (radius, reach), probes),
+            Wanted::Nearest(_) => (0..probes).collect(),
+        };
         let parts = match wanted {
-            Wanted::Within(_) => most.min(probes),
+            Wanted::Within(..) => most.min(reached.len()),
             Wanted::Nearest(_) => probes,
         };
         if parts < 2 {
             return Ok(None);
         }
-        let mut order = Vec::new();
-        inner.order(&state, q, &mut order);
         let print = *state.fingerprint.get_or_init(|| super::logged::fingerprint_of(&state));
+        // Run i ends past the reached list i * reached / parts, rounded up.
+        let past = |k: usize| k.checked_sub(1).and_then(|k| reached.get(k)).map(|n| n.saturating_add(1));
         let ends: Vec<usize> = match wanted {
-            // Run i ends at the probed list i * probes / parts, rounded up.
-            Wanted::Within(_) => (1..parts).filter_map(|i| i.checked_mul(probes).map(|n| n.div_ceil(parts))).collect(),
+            Wanted::Within(..) => {
+                (1..parts).filter_map(|i| i.checked_mul(reached.len()).map(|n| n.div_ceil(parts))).filter_map(past).collect()
+            }
             Wanted::Nearest(_) => (1..=probes).collect(),
         };
-        Ok(Some(cuts_of(&order, (0, probes), &ends, print)))
+        let bound = past(reached.len()).unwrap_or(0);
+        Ok(Some(cuts_of(&order, (0, bound), &ends, print)))
     }
 
     /// Part `n` of a search within `radius` of `q`, cut at `cuts`, of the
@@ -94,7 +104,7 @@ impl Ivf {
         let scorer = state.codec.as_deref().and_then(|c| c.scorer(q, &inner.metric));
         let gauge = Gauge::of(&inner.metric, inner.metric.probe(q), (scorer.as_ref(), true));
         let mut scanned = Ok(());
-        for (_, at) in lists {
+        for (_, at) in lists.iter().filter(|o| inner.open(&state, **o, radius)) {
             let mut sink = |near: Near, _: &[u8]| found.extend((near.distance <= radius).then_some((near.distance, near.row)));
             scanned = inner.scan(&state, (gauge, *at), &mut b, (&mut filter, &mut sink)).map(drop);
             if scanned.is_err() {

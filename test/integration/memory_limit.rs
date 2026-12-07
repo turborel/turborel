@@ -474,6 +474,43 @@ fn a_database_opened_again_in_place_keeps_the_limits_shares() {
     assert_eq!(db.setting("MEMORY.BUDGET_BYTES").unwrap().to_string(), (12 * GIB).to_string(), "the default followed");
 }
 
+/// Verifies: [DESIGN] RULES.md D2961, D3913. A database given
+/// STORAGE.POOL_BYTES and a limit before it opens, MEMORY.LIMIT_BYTES or a
+/// source as a server gives its machine's, and no budget, sizes its
+/// budget of the limit before its data file's pool is reserved, made and
+/// opened again from its files. A pool of half the budget opens whole,
+/// and one past half is held to half, as the limit followed is told.
+/// Regression test (R-TEST-7). The pool was reserved of the built-in
+/// budget of 1 GiB, the limit followed only after, so the pool refused to
+/// open (SQLCODE -918).
+#[test]
+fn a_pool_given_before_opening_is_sized_of_the_limit_given() {
+    const LIMIT: usize = 134_975_025_152;
+    let budget = (LIMIT >> 2_u32) * 3;
+    let half = budget >> 1_u32;
+    let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
+    for (k, pool) in [half, half + GIB].into_iter().enumerate() {
+        for (opening, source) in [SOURCE_SETTING, SOURCE_SETTING, SOURCE_PROGRAM, SOURCE_PROGRAM].into_iter().enumerate() {
+            let dir = format!("/db{k}{}", opening >> 1_u32);
+            let (db, kept) = (Database::new(), Kept::default());
+            db.set_diagnostics(Box::new(kept.clone())).unwrap();
+            db.set_setting("STORAGE.POOL_BYTES", &bytes(pool)).unwrap();
+            if source == SOURCE_SETTING {
+                db.set_setting("MEMORY.LIMIT_BYTES", &bytes(LIMIT)).unwrap();
+            } else {
+                db.follow_memory_on_opening(Arc::new(GivenLimit::new(Some(LIMIT)))).unwrap();
+            }
+            db.open_files(&fs, Path::new(&dir), &OpenOptions::default()).unwrap();
+            let shown = db.memory_followed().unwrap();
+            assert_eq!((shown.followed.source, shown.budget, shown.pool), (source, budget, half), "{pool} {opening}");
+            let pools: Vec<_> =
+                kept.events().into_iter().filter_map(|e| if let Event::MemoryLimit { pool, .. } = e { Some(pool) } else { None }).collect();
+            assert_eq!(pools.last().copied(), Some(u64::try_from(half).unwrap()), "told");
+            db.close().unwrap();
+        }
+    }
+}
+
 /// The memory limits `kept` was told, each with its level, its limit, and
 /// whether it says why it could not be read.
 fn told(kept: &Kept) -> Vec<(Level, Option<u64>, bool)> {

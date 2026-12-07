@@ -33,8 +33,11 @@ fn populate(db: &Database) -> Result<(), Code> {
         db.create_user("OWNER", b"x").map_err(|e| e.code)?;
         db.set_owner("OWNER").map_err(|e| e.code)?;
     }
-    db.schema("CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER)").map_err(|e| e.code)?;
+    replication::schema_once(db, "Y", "CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER)")?;
     let s = db.session("Y");
+    if replication::holds_key(&s, "T", 1)? {
+        return Ok(());
+    }
     s.run("INSERT INTO T VALUES (1)").map_err(|e| e.code)?;
     s.run("GRANT SELECT, INSERT ON T TO OWNER").map_err(|e| e.code)?;
     s.commit().map_err(|e| e.code)

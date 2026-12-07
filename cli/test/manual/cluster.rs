@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use turborel::db::{Database, OpenOptions};
 use turborel::disk::io::{FileSystem, OsFileSystem};
 use turborel::value::{Decimal, Value};
+use turborel_server::cluster::ranged::{Plain, RangeMaker};
 use turborel_server::cluster::{self, Node};
 use turborel_server::settings::cluster::{ADDRESS, CERTIFICATES, COMPUTE, LISTEN, LOG, LOG_NODES, NODE, OPEN, PAGE_NODES, PAGES, ROLE};
 use turborel_server::settings::{self, REPLICATION_TLS, TICK_MS};
@@ -53,12 +54,30 @@ pub(super) fn configured(given: &[(&str, &str)]) -> Database {
 /// first from `dir` if it keeps one, as `turboreld` starts a log or page
 /// node; a compute node keeps none.
 pub(super) fn started(db: Database, dir: Option<&Path>, runtime: &tokio::runtime::Runtime) -> Started {
+    started_making(db, dir, (runtime, Arc::new(Plain::default())))
+}
+
+/// The node `started` makes, each range's database of a compute node made
+/// by `maker`.
+pub(super) fn started_making(
+    db: Database,
+    dir: Option<&Path>,
+    (runtime, maker): (&tokio::runtime::Runtime, Arc<dyn RangeMaker>),
+) -> Started {
     if let Some(dir) = dir {
         let fs: Arc<dyn FileSystem> = Arc::new(OsFileSystem);
         db.open_files(&fs, dir, &OpenOptions::default()).unwrap();
     }
-    let node = cluster::start(&db, dir.unwrap_or(Path::new("")), runtime.handle()).unwrap().unwrap();
+    let node = cluster::start_making(&db, dir.unwrap_or(Path::new("")), (runtime.handle(), maker)).unwrap().unwrap();
     Started { node, db }
+}
+
+impl Started {
+    /// The database of range `range` this compute node writes.
+    pub(super) fn range(&self, range: u64) -> Database {
+        let Node::Ranges(ranges) = &self.node else { panic!("not a compute node") };
+        ranges.database(range).unwrap()
+    }
 }
 
 /// Makes OWNER, of the verifier `x`, the owner of `db`.
@@ -101,11 +120,12 @@ pub(super) fn eventually(done: impl Fn() -> bool) -> bool {
 }
 
 /// Verifies: [EXTENSION] RULES.md R-DOC-8, D3550, D3551, D3552, D3553,
-/// D3730, D3760. The examples of the chapter of the cluster run as
-/// printed, by OWNER, each node's owner, those of CLUSTER_LOG_GROUPS on log
+/// D3730, D3760, D4120. The examples of the chapter of the cluster run as
+/// printed, by OWNER, each node's owner and range 1's, those of CLUSTER_LOG_GROUPS on log
 /// node 1, once it knows range 1's writer and a primary of its group, and
-/// the rest on the compute node, its copy of range 1 as range 2 made by the
-/// page node.
+/// the views and settings on the compute node's own database, and a copy
+/// or a restore in its database of range 1, its copy of range 1 as range 2
+/// made by the page node.
 #[test]
 fn the_cluster_examples_run_as_printed() {
     let scratch = Scratch::new("manual-cluster");
@@ -135,6 +155,8 @@ fn the_cluster_examples_run_as_printed() {
     let given = [(ROLE, COMPUTE), (ADDRESS, COMPUTE_ADDRESS), (LOG_NODES, log_nodes.as_str()), (PAGE_NODES, listen.as_str())];
     let compute = started(configured(&given), None, &runtime);
     owned(&compute.db);
+    let range = compute.range(1);
+    owned(&range);
     for log in &logs {
         owned(&log.db);
     }
@@ -148,12 +170,23 @@ fn the_cluster_examples_run_as_printed() {
     for (n, example) in all.iter().enumerate() {
         let Example::Sql { sql, shown: printed } = example else { continue };
         // A client of its own for each, as CREATE DATABASE COPY runs
-        // outside a transaction a query before it would have begun.
-        let mut client = Client::of(if sql.contains("CLUSTER_LOG_GROUPS") { log_db } else { &compute.db }, "OWNER");
+        // outside a transaction a query before it would have begun. The
+        // views and settings are the node's, set and read in its own
+        // database, and a copy or a restore is of the range, asked in its
+        // database. The node serves no clients here, so the ranges it
+        // is set to write are not taken on.
+        let of = if sql.contains("CLUSTER_LOG_GROUPS") {
+            log_db
+        } else if sql.contains("INFORMATION_SCHEMA") || sql.contains("CLUSTER.RANGES") {
+            &compute.db
+        } else {
+            &range
+        };
+        let mut client = Client::of(of, "OWNER");
         let shown = client.shown(sql);
         assert_eq!(Some(shown.as_str()), printed.as_deref(), "{page}, example {n}:\n{sql}");
     }
-    assert_eq!(all.iter().filter(|e| matches!(e, Example::Sql { .. })).count(), 6, "it shows its examples' output");
+    assert_eq!(all.iter().filter(|e| matches!(e, Example::Sql { .. })).count(), 7, "it shows its examples' output");
     for each in [compute, pages].into_iter().chain(logs) {
         each.node.stop(&each.db).unwrap();
         drop(each.db.close());
