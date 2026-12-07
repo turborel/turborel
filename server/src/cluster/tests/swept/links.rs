@@ -93,8 +93,8 @@ impl Pipe {
             // How the branch ended is what the cluster's checks read after,
             // in its database, not here.
             let _ended = db.serve_branch(&end, &*ranger);
-            let mut flow = served.flow();
-            (flow.ended, flow.far_runs) = (true, false);
+            let mut ended = served.flow();
+            (ended.ended, ended.far_runs) = (true, false);
             served.turned.notify_all();
         });
         *pipe.thread.lock().unwrap_or_else(PoisonError::into_inner) = Some(thread);

@@ -45,6 +45,8 @@ const TXNS: u64 = 80;
 const SESSIONS: u64 = 4;
 /// The keys of each workload, two on each range.
 const KEYS: u64 = 6;
+/// The keys ranges 2 and 3 begin at, so each range holds two.
+const CUTS: [i128; 2] = [2, 4];
 /// The faults of the sweep: per mille of messages and answers cut, of a
 /// coordinator's points it is killed at, and of branches whose node is
 /// killed as they answer PREPARED.
@@ -110,8 +112,7 @@ fn made(cluster: &Cluster, workload: &Workload) {
     let split = if workload.lists() { "L" } else { "R" };
     let first = cluster.node(1).unwrap();
     let key = |k: i128| first.db.span_key(&table(split), &[Value::Exact(Decimal::new(k, 0))]).unwrap();
-    let third = i128::from(KEYS / 3);
-    cluster.bound(chain([key(third), key(third * 2)]));
+    cluster.bound(chain(CUTS.map(key)));
     let inserts: Vec<String> = workload
         .initial()
         .iter()

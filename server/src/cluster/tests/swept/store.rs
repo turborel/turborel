@@ -38,6 +38,11 @@ pub(super) struct Swept<'c> {
     pub(super) settled: bool,
 }
 
+/// The number `text` reads, or a refusal if it reads none.
+fn number<T: std::str::FromStr>(text: Option<&String>) -> Result<T, Refused> {
+    text.and_then(|t| t.parse().ok()).ok_or_else(|| Refused(format!("no number read: {text:?}")))
+}
+
 /// A refusal of `e`.
 fn refused(e: &SqlError) -> Refused {
     Refused(format!("{:?}: {}", e.code, e.msg))
@@ -84,7 +89,7 @@ impl<'c> Swept<'c> {
     fn row(&mut self, session: u64, query: &str) -> Result<Vec<Option<String>>, Refused> {
         self.on(session, |s| {
             let mut cursor = s.open_cursor(query)?;
-            let row = cursor.fetch()?.unwrap_or_else(|| panic!("no row: {query}"));
+            let row = cursor.fetch()?.ok_or_else(|| SqlError::new(Code::Api, format!("[TOOL] no row: {query}")))?;
             Ok(row.iter().map(|v| (!v.is_null()).then(|| v.to_string().trim().to_owned())).collect())
         })
     }
@@ -98,11 +103,11 @@ impl<'c> Swept<'c> {
 impl Store for Swept<'_> {
     fn begin(&mut self, session: u64, level: Level) -> Result<(), Refused> {
         self.end(session);
-        self.begun += 1;
+        self.begun = self.begun.saturating_add(1);
         if self.begun > self.txns && !self.settled {
             self.settled = self.cluster.settle();
         }
-        let range = RANGES[usize::try_from(self.cluster.world.draw(3)).unwrap()];
+        let range = RANGES[usize::try_from(self.cluster.world.draw(3)).unwrap_or(0)];
         let node = self.cluster.node(range).ok_or_else(|| Refused(format!("range {range} has no node up")))?;
         let s = self.cluster.within(node.id, || node.db.session("APP"));
         self.sessions.insert(session, (node.id, s));
@@ -111,8 +116,8 @@ impl Store for Swept<'_> {
 
     fn read(&mut self, session: u64, key: Key) -> Result<(Option<Value>, i64), Refused> {
         let row = self.row(session, &format!("SELECT V, A FROM R WHERE K = {key}"))?;
-        let value = row[0].as_ref().map(|v| v.parse().unwrap());
-        Ok((value, row[1].as_ref().unwrap().parse().unwrap()))
+        let value = row.first().cloned().flatten().map(|v| number(Some(&v))).transpose()?;
+        Ok((value, number(row.get(1).and_then(Option::as_ref))?))
     }
 
     fn write(&mut self, session: u64, key: Key, (value, amount): (Value, i64)) -> Result<(), Refused> {
@@ -121,8 +126,8 @@ impl Store for Swept<'_> {
 
     fn read_list(&mut self, session: u64, key: Key) -> Result<Vec<Value>, Refused> {
         let row = self.row(session, &format!("SELECT V FROM L WHERE K = {key}"))?;
-        let text = row[0].clone().unwrap();
-        Ok(text.split(',').filter(|e| !e.is_empty()).map(|e| e.parse().unwrap()).collect())
+        let text = row.first().cloned().flatten().unwrap_or_default();
+        text.split(',').filter(|e| !e.is_empty()).map(|e| number(Some(&e.to_string()))).collect()
     }
 
     fn append(&mut self, session: u64, key: Key, element: Value) -> Result<(), Refused> {

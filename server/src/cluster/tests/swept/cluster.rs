@@ -106,6 +106,11 @@ pub(super) struct Cluster {
     bounds: Mutex<BTreeMap<u64, Bounds>>,
 }
 
+/// Adds `more` to `counted`.
+fn count(counted: &mut u64, more: u64) {
+    *counted = counted.saturating_add(more);
+}
+
 /// A lock's guard, poisoned or not.
 fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -162,13 +167,13 @@ impl Cluster {
 
     /// Notes a range link that answered nothing.
     pub(super) fn note_stall(&self) {
-        locked(&self.counts).stalls += 1;
+        count(&mut locked(&self.counts).stalls, 1);
     }
 
     /// Whether the next message or answer's link is cut.
     pub(super) fn cuts(&self) -> bool {
         let cut = self.faulting.load(Ordering::Acquire) && self.world.chance(locked(&self.faults).cut);
-        locked(&self.counts).cuts += u64::from(cut);
+        count(&mut locked(&self.counts).cuts, u64::from(cut));
         cut
     }
 
@@ -207,7 +212,7 @@ impl Cluster {
         };
         let chance = locked(&self.faults).coordinator;
         if forced || self.world.chance(chance) {
-            *locked(&self.counts).killed_at.entry(format!("{point:?}")).or_default() += 1;
+            count(locked(&self.counts).killed_at.entry(format!("{point:?}")).or_default(), 1);
             self.kill(id);
         }
     }
@@ -217,7 +222,7 @@ impl Cluster {
     pub(super) fn prepared_on(&self, id: u64) {
         let chance = locked(&self.faults).participant;
         if self.faulting.load(Ordering::Acquire) && self.world.chance(chance) {
-            locked(&self.counts).participants += 1;
+            count(&mut locked(&self.counts).participants, 1);
             self.kill(id);
         }
     }
@@ -282,7 +287,7 @@ impl Cluster {
     fn steps(&self) -> Vec<fn(&Cluster)> {
         let all: [fn(&Cluster); 3] = [|c| c.pages.step(&c.told), |c| drop(c.pages.run_due()), Cluster::step_nodes];
         let first = usize::try_from(self.world.draw(3)).unwrap_or(0);
-        (0..3).map(|at| all[(first + at) % 3]).collect()
+        (0..3).map(|at| all[first.wrapping_add(at).checked_rem(3).unwrap_or(0)]).collect()
     }
 
     /// Each node's step and jobs, but those busy. A node with branches
@@ -341,7 +346,7 @@ impl Cluster {
             node.compute.stop();
             let newest = locked(&self.nodes).get(&node.range).is_some_and(|n| n.id == node.id);
             if newest {
-                locked(&self.counts).restarts += 1;
+                count(&mut locked(&self.counts).restarts, 1);
                 self.start(node.range);
             }
         }
@@ -439,7 +444,9 @@ impl Cluster {
     pub(super) fn stop(&self) {
         let nodes: Vec<Arc<Node>> = locked(&self.nodes).values().cloned().collect();
         let pipes: Vec<Arc<Pipe>> = locked(&self.pipes).iter().filter_map(Weak::upgrade).collect();
-        pipes.iter().for_each(|p| p.close());
+        for pipe in &pipes {
+            pipe.close();
+        }
         for node in nodes {
             node.compute.stop();
         }

@@ -117,11 +117,6 @@ impl World {
         self.violation.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
-    /// The moments passed.
-    pub(super) fn moments(&self) -> u64 {
-        self.moments.load(Ordering::Relaxed)
-    }
-
     /// Member `index` of `range`'s group's answer to `request`, if it is
     /// up.
     fn answer(&self, range: u64, index: usize, request: &Request) -> Option<Answer> {
