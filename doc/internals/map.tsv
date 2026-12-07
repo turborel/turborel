@@ -969,6 +969,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D4040	dac9d7938b93ca1f	the capture order is the storage chapter's matter; a follower records its images as any database does
 12-replication	decision	D4060	d8839e7d7dcff2a4	
 12-replication	decision	D4061	becedf1f718a10be	
+12-replication	decision	D4182	3b5ee3db07e2a840	
+12-replication	decision	D4183	5c69bc6cdf3094d9	
+12-replication	decision	D4184	785b0011f33419f9	
 12-replication	decision	D4200	fcb00e6bfe684479	
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	
@@ -984,7 +987,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	tree	replication/src	a3df365d013e8854	
 12-replication	tree	replication/src/driver	e1f2ad7acc6cd801	
-12-replication	tree	replication/src/vr	3fbde9c68d6b4e2f	
+12-replication	tree	replication/src/vr	a5fb36b86375587c	
 12-replication	tree	src/db/standby	f640ed3f1785db83	
 12-replication	tree	src/parts	c941f5511cb2cc35	
 12-replication	tree	src/spread	18603e9d526c8590	

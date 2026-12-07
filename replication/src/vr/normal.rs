@@ -46,8 +46,14 @@ impl Vr {
         }
         self.persist(op, record.clone(), out);
         self.own.insert(op, record.clone());
-        let prepare = Message::Prepare(Prepare { view: self.view, record, op, commit: self.commit, mark });
-        self.broadcast(&prepare, out);
+        // \[DESIGN\] A primary fallen silent keeps the record and sends no
+        // PREPARE, which a backup would hear as the primary it no longer
+        // is. Its heartbeats send it again once a quorum answers (RULES.md
+        // D4182).
+        if !self.lapsed() {
+            let prepare = Message::Prepare(Prepare { view: self.view, record, op, commit: self.commit, mark });
+            self.broadcast(&prepare, out);
+        }
     }
 
     /// [VRR §4.1 step 4] reads "Backups process PREPARE messages in order: a
@@ -259,8 +265,10 @@ impl Vr {
         }
     }
 
-    /// The timer. A primary sends its heartbeat. A backup counts how long
-    /// it has not heard from its primary, and a replica how long its view
+    /// The timer. A primary sends its heartbeat, unless no quorum answered
+    /// it for two view timeouts (`vr/lease.rs`, RULES.md D4182). A backup
+    /// counts how long it has not heard from its primary, and a replica how
+    /// long its view
     /// change or state transfer has lasted. Past the timeout, it asks the
     /// others to change to the next view, and starts the change once a
     /// quorum is willing (`vr/asking.rs`, RULES.md D1620). "A view change
@@ -293,7 +301,8 @@ impl Vr {
         }
         let leading = self.status == Status::Normal && self.is_primary();
         if leading {
-            if beat {
+            self.count_unanswered(counted);
+            if beat && !self.lapsed() {
                 self.heartbeat(out);
             }
             return;
