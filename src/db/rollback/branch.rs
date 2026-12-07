@@ -78,20 +78,12 @@ const SCHEMA_AND_DATA_MIXING: SqlState = SqlState::of_bytes(*b"25007");
 
 impl Session {
     /// A table as `st` publishes it whose rows `tx` wrote, not one its
-    /// staged definitions made, gave new storage or gave columns, whose
-    /// rows they carry (RULES.md D3780). None if it wrote none.
+    /// staged definitions made or altered, whose rows they carry (RULES.md
+    /// D3780). None if it wrote none.
     pub(in crate::db) fn wrote_rows(&self, st: &Arc<State>, tx: &Txn) -> Option<QualifiedName> {
-        let defining = self.inner.borrow().staged.is_some();
-        let seen = if defining { self.definitions(Arc::clone(st)).ok() } else { None };
-        tx.written_tables().into_iter().find(|t| {
-            match (st.catalog.table(t), seen.as_ref().map_or(st.catalog.table(t), |s| s.catalog.table(t))) {
-                (Some(published), Some(staged)) => {
-                    published.generation == staged.generation && published.columns.len() == staged.columns.len()
-                }
-                (Some(_), None) => true,
-                (None, _) => false,
-            }
-        })
+        let inner = self.inner.borrow();
+        let altered = |t: &QualifiedName| inner.staged.as_ref().is_some_and(|s| s.alters(t));
+        tx.written_tables().into_iter().find(|t| st.catalog.table(t).is_some() && !altered(t))
     }
 }
 
