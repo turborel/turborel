@@ -13,8 +13,7 @@
 //!              the before-image's columns changed (`record/images.rs`)
 //! delete (3):  table | generation u32 | row id u64 | before-image row
 //! commit (4):  commit timestamp u64 | wall time i128 | floor u64
-//! abort (5):   commit timestamp u64 it took and committed nothing at, 0
-//!              for none
+//! abort (5):   commit timestamp u64 it took and committed nothing at, 0 for none
 //! schema (6):  owner | the `<schema>` text | tables (count u32, each:
 //!              identifier, engine) | now | epochs | flags u8, bit 0
 //!              typed statically, bit 1 its epochs numbering its routines
@@ -35,16 +34,14 @@
 //! user (16):   authorization identifier | kept u8 | verifier bytes, if kept
 //! owner (17):  authorization identifier
 //! defined (18): authorization identifier | role u8, 1 for one, then its
-//!              name | default schema | the
-//!              statement's text | placed u8, 1 for a table created, then
-//!              its engine and its storage's generation u32 | now | epochs |
-//!              flags u8, as a schema's
+//!              name | default schema | the statement's text | placed u8,
+//!              1 for a table created, then its engine and its storage's
+//!              generation u32 | now | epochs | flags u8, as a schema's
 //! reconfiguration (19): members
 //! sequence (20): sequence generator, as a table | epoch u64 | resume i128
 //! role creator (21): authorization identifier | allowed u8
 //! large object (22): table | generation u32 | object id u64 | body bytes
-//! stale objects (23): checkpoint's position u64 | table | ids (count
-//!              u32, each u64)
+//! stale objects (23): checkpoint's position u64 | table | ids (count u32, each u64)
 //! spatial (24): a change, as `catalog/codec/spatial.rs` says
 //! restore point (25): name | wall time i128
 //! range restored (36): branch u64 | wall time i128
