@@ -173,6 +173,27 @@ fn next(link: &dyn BranchLink, types: &TypeRegistry) -> Result<Option<Message>> 
     }
 }
 
+/// Prepares the branch `open` began in `session`, at a hybrid time past
+/// `seen`, and answers PREPARED, or FAILED for a prepare that failed but
+/// kept the branch.
+fn prepared(session: &Session, (open, ranger): (&Open, &dyn Ranger), seen: u64, link: &dyn BranchLink) -> Result<Next> {
+    ranger.saw(seen);
+    let time = ranger.now();
+    if let Err(e) = session.prepare_branch(&open.name, time, &[]) {
+        // A prepare whose record's sync failed keeps the branch, as the
+        // record may stand. It then waits for its decision as a branch
+        // prepared does, which the coordinator told FAILED makes a
+        // rollback (RULES.md D4232).
+        let kept = session.db.prepared_branches().iter().any(|b| b.name == open.name);
+        if !kept {
+            return Err(e);
+        }
+        link.send(Message::Failed(e).encode())?;
+        return Ok(Next::Prepared);
+    }
+    link.send(Message::Prepared(time).encode()).map(|()| Next::Prepared)
+}
+
 /// Answers `message` of the branch `open` began in `session`.
 fn answered(
     session: &Session,
@@ -198,23 +219,7 @@ fn answered(
             session.branch_undo(named)?;
             link.send(Message::Done(0).encode()).map(|()| Next::On)
         }
-        Message::Prepare(seen) => {
-            ranger.saw(seen);
-            let time = ranger.now();
-            if let Err(e) = session.prepare_branch(&open.name, time, &[]) {
-                // A prepare whose record's sync failed keeps the branch, as
-                // the record may stand. It then waits for its decision as a
-                // branch prepared does, which the coordinator told FAILED
-                // makes a rollback (RULES.md D4232).
-                let kept = session.db.prepared_branches().iter().any(|b| b.name == open.name);
-                if !kept {
-                    return Err(e);
-                }
-                link.send(Message::Failed(e).encode())?;
-                return Ok(Next::Prepared);
-            }
-            link.send(Message::Prepared(time).encode()).map(|()| Next::Prepared)
-        }
+        Message::Prepare(seen) => prepared(session, (open, ranger), seen, link),
         Message::Commit(_) => {
             session.commit()?;
             link.send(Message::Done(0).encode()).map(|()| Next::Ended)
