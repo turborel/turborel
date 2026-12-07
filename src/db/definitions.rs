@@ -401,11 +401,11 @@ impl State {
         (cell, schema, now): ((&str, Option<&str>), &str, Now),
         sql: &str,
         (placed, made, epochs): (Option<&(String, u32)>, Option<&Made>, &mut Epochs),
-    ) -> Result<Dropped> {
+    ) -> Result<Defined> {
         let SqlStatement::Schema { statement, .. } = Parser::for_stored(sql)?.sql_statement()? else {
             return Err(api(format!("[DESIGN] {sql} is not a schema statement")));
         };
-        Ok(self.define((cell, schema, now), &statement, (placed, made, epochs))?.dropped)
+        self.define((cell, schema, now), &statement, (placed, made, epochs))
     }
 
     /// [ISO/IEC 9075:1992 §11.3] Creates base table `t` in schema `schema`,

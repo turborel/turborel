@@ -24,6 +24,7 @@
 //! effect on an open cursor being implementation-defined too \[§4.28\].
 
 mod copied;
+mod remade;
 
 use std::cell::Cell;
 use std::sync::Arc;
@@ -92,15 +93,6 @@ impl Staged {
     /// statements carried, as a data statement does (RULES.md D3780).
     pub(super) fn mixed(&self, tx: &Txn) -> bool {
         tx.changes_held() > self.carried
-    }
-
-    /// \[EXTENSION\] The definitions `changes` make on `published`, as
-    /// logged, a branch's that a log read left prepared, kept again
-    /// (`db/recovery/branches.rs`, RULES.md D3780). What they make is made
-    /// anew as they are published.
-    pub(super) fn logged(published: &Arc<State>, changes: Vec<Change>) -> Staged {
-        let made = changes.iter().map(|_| None).collect();
-        Staged { state: Arc::clone(published), base: published.generation, changes, made, carried: 0 }
     }
 
     /// [ISO/IEC 9075-2:2023 §17.8 GR3d] Cancels its changes from the
@@ -185,7 +177,8 @@ impl State {
             }
             Change::Defined { auth, role, schema, now, sql, placed, epochs, typed, numbered } => {
                 let _typed = making_typed(*typed);
-                self.redefine(((auth, role.as_deref()), schema, *now), sql, (placed.as_ref(), made, &mut Epochs::logged(epochs, *numbered)))
+                let defined = (placed.as_ref(), made, &mut Epochs::logged(epochs, *numbered));
+                self.redefine(((auth, role.as_deref()), schema, *now), sql, defined).map(|d| d.dropped)
             }
             Change::Schema { sql, owner, engines, now, epochs, typed, numbered } => {
                 let _typed = making_typed(*typed);

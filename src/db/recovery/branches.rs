@@ -114,18 +114,22 @@ impl Database {
                 log.append(&Record { tx: branch.tx, change: Change::Abort { at: 0 } }.encode())?;
             }
             let tx = Arc::new(st.begin());
+            // Its definitions first, logged again in its new transaction
+            // and made anew, so its rows are made again in what they made,
+            // as an ALTER TABLE's copy is (RULES.md D3780).
+            for change in &branch.defined {
+                tx.log_change(change.clone()).and_then(|()| tx.wrote_definitions())?;
+            }
+            let staged = if branch.defined.is_empty() { None } else { Some(Staged::logged(&st, branch.defined)?) };
+            let seen = staged.as_ref().map_or(&st, Staged::state);
             let mut ids = HashMap::new();
-            // One that changed definitions changed only the rows they
-            // carried, made again with them as they are published (RULES.md
-            // D3780).
-            let rows = if branch.defined.is_empty() { branch.changes.as_slice() } else { &[] };
-            for redo in rows {
+            for redo in &branch.changes {
                 match redo {
                     Redo::Insert(table, id, row) => {
-                        ids.insert(*id, st.insert_row(&tx, table, row)?);
+                        ids.insert(*id, seen.insert_row(&tx, table, row)?);
                     }
-                    Redo::Update(table, id, row) => st.update_row(&tx, table, *ids.get(id).unwrap_or(id), row)?,
-                    Redo::Delete(table, id) => st.delete_row(&tx, table, *ids.get(id).unwrap_or(id))?,
+                    Redo::Update(table, id, row) => seen.update_row(&tx, table, *ids.get(id).unwrap_or(id), row)?,
+                    Redo::Delete(table, id) => seen.delete_row(&tx, table, *ids.get(id).unwrap_or(id))?,
                 }
             }
             let whole = Condition { columns: Vec::new(), probe: Probe::All };
@@ -137,12 +141,6 @@ impl Database {
                     st.storage_of(table)?.read_by_condition(tx.id, &whole)?;
                 }
             }
-            // Its definitions are logged again in its new transaction, and
-            // made again as it commits.
-            for change in &branch.defined {
-                tx.log_change(change.clone()).and_then(|()| tx.wrote_definitions())?;
-            }
-            let staged = (!branch.defined.is_empty()).then(|| Staged::logged(&st, branch.defined));
             st.prepare_again((&tx, staged), (&branch.name, branch.time))?;
             st.tx.branches.unserve(&branch.name);
         }
