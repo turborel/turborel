@@ -204,7 +204,7 @@ fn each_range_is_a_database_of_its_own_taken_and_let_go_while_the_node_runs() {
     assert_eq!(both.map(|(state, _)| state), Some("08004".to_owned()), "a range and a database both");
 
     budgets_apart((&one, &two), &mut c1);
-    taken_and_let_go(&home, &node, &at);
+    taken_and_let_go(&home, &node, &at, &mut c2);
     server.stop();
     node.stop();
     cluster.stop();
@@ -224,8 +224,10 @@ fn budgets_apart((one, two): (&Database, &Database), c1: &mut Connection<TcpStre
 }
 
 /// `home`'s node, served at `at`, takes range 3 on and lets range 1 go as
-/// CLUSTER.RANGES changes, range 2 serving throughout.
-fn taken_and_let_go(home: &Database, node: &RangesNode, at: &str) {
+/// CLUSTER.RANGES changes, range 2 serving its connection `c2` throughout.
+/// Its budget, made smaller than its pool, holds no new connection's floor
+/// (RULES.md D3910), so the connection it had serves on.
+fn taken_and_let_go(home: &Database, node: &RangesNode, at: &str, c2: &mut Connection<TcpStream>) {
     home.set_setting(RANGES, &Value::Char("1,2,3".into())).unwrap();
     assert!(eventually(|| node.ranges() == [1, 2, 3]), "range 3 is taken on: {:?}", node.ranges());
     // A range is held as it opens, and served a moment after.
@@ -235,7 +237,7 @@ fn taken_and_let_go(home: &Database, node: &RangesNode, at: &str) {
     assert!(eventually(|| node.ranges() == [2, 3]), "range 1 is let go: {:?}", node.ranges());
     let sent = || connected(at, Offer::default().range(1)).err().is_some_and(|(state, _)| state == "08T03");
     assert!(eventually(sent), "a client naming range 1 is sent on");
-    assert_eq!(ran(&mut connected(at, Offer::default().range(2)).unwrap(), "INSERT INTO M VALUES (3)"), None, "range 2 serves on");
+    assert_eq!(ran(c2, "INSERT INTO M VALUES (3)"), None, "range 2 serves on");
     assert_eq!(shown(home), ["2,SERVING", "3,SERVING"]);
 }
 
