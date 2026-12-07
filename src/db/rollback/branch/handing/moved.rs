@@ -7,6 +7,9 @@
 //! range's log is read on from where the oldest transaction open as the
 //! copy began wrote first, each row a record there changed noted, and
 //! each noted row read again and sent again, a row gone sent as deleted.
+//! Each reading after goes on from where the oldest transaction open as
+//! the one before began wrote first, so a change not committed as a row
+//! was read is read again.
 //! Each write deletes its row's key first, so a row sent twice lands
 //! once. A table with no primary key lies whole at one key, so it is
 //! copied once its range's bounds lock is closed, as is every table of
@@ -113,7 +116,10 @@ impl Session {
 
     /// Reads the log on from where `moving` read it last, noting the rows
     /// of its keys each record changed, then reads each again and sends it
-    /// again. It gives how many it sent. A database with no log notes none.
+    /// again. It gives how many it sent. The next reading goes on from the
+    /// first record of the oldest transaction open now, so a change the
+    /// rows read do not show yet is read again. A database with no log
+    /// notes none.
     ///
     /// # Errors
     ///
@@ -122,7 +128,13 @@ impl Session {
         let call = self.enter()?;
         let st = call.state();
         let (Some(log), Some(from)) = (st.log.as_ref(), moving.from) else { return Ok(0) };
-        let end = log.end();
+        // A record of a transaction open now is read again by the next
+        // reading, as the rows read below do not show it yet.
+        let (end, next) = {
+            let _shut = st.tx.gate.shut();
+            let end = log.end();
+            (end, st.tx.oldest_logged().map_or(end, |first| first.min(end)))
+        };
         let tables: HashMap<QualifiedName, Keyed> = spanning(st).into_iter().map(|(d, k)| (d.name, k)).collect();
         for read in log.read_from(from) {
             let (at, bytes) = read?;
@@ -132,7 +144,7 @@ impl Session {
             let record = crate::log::sealed::open(&bytes, &st.encodings, &st.types)?;
             note(moving, &tables, record.change)?;
         }
-        moving.from = Some(end);
+        moving.from = Some(next);
         let tx = self.ensure_transaction(st);
         tx.begin_statement(|| true)?;
         let mut dirty: Vec<_> = std::mem::take(&mut moving.dirty).into_iter().collect();

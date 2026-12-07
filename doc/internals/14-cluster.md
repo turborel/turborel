@@ -261,7 +261,9 @@ The writer notes where the oldest open transaction first wrote, copies
 the rows of the keys in a transaction of its own whose branch on the
 target writes them (`handing/moved.rs`), then reads its log on from the
 place noted, sending again each row a record changed, until a reading
-sends less than a batch. The cutover closes the target's bounds lock
+sends less than a batch. Each reading goes on from where the oldest
+transaction open as the one before began wrote first, so a change not
+yet committed when its row was read is sent again. The cutover closes the target's bounds lock
 and then its own (`span/gate.rs`), each once no transaction holds it
 and no branch is prepared there. A transaction enters its range's lock
 as it begins (`Bounded`, `txn/reuse.rs`) and leaves as it ends, and a

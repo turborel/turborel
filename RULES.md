@@ -42921,7 +42921,9 @@ transaction open wrote first, then copies the rows of the keys handed
 as one transaction of its own reads them, and reads its log on from
 the place noted, each row a record there changed sent again as it reads
 now, until a reading sends fewer than a batch or it has read eight
-times. The rows go to the range taking them in one branch of that
+times. Each reading goes on from where the oldest transaction open as
+the one before began wrote first, so a change that transaction had not
+yet committed as the rows were read is read again. The rows go to the range taking them in one branch of that
 transaction, so the target shows none until it commits, and a range's
 local read never sees a row twice. Each write of a row deletes its key
 first, so a row sent twice lands once. A table with no primary key lies
