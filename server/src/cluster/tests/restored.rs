@@ -334,8 +334,14 @@ fn a_range_opened_again_to_write_takes_no_statement_until_it_writes() {
     std::thread::scope(|scope| {
         let (reached, go) = join_held::hold(36);
         let asked = scope.spawn(|| restore(&one.1, 36, "RESTORE POINT TWO"));
-        let held_there = reached.recv_timeout(JOINING);
-        assert!(held_there.is_ok(), "the join is held once opened again: {:?}, {}", c.failed(), asked.is_finished());
+        // ALTER RANGE answering before its join is held joined nothing
+        // within the call, so the test tells that at once.
+        let mut held_there = false;
+        within(JOINING, || {
+            held_there = held_there || reached.try_recv().is_ok();
+            held_there || asked.is_finished()
+        });
+        assert!(held_there, "the join is held once opened again: {:?}, {}", c.failed(), asked.is_finished());
         assert_eq!(rows(&one.1.session("APP"), "SELECT K FROM T"), Err(Code::Connection), "a read");
         let change = one.1.session("APP").run("INSERT INTO T VALUES (4)").unwrap_err();
         assert_eq!((change.code, change.sqlstate()), (Code::Connection, SqlState::REOPENING), "a change: {change}");
