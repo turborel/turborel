@@ -10,13 +10,14 @@
 //! member is started again the same way (D3642). A state transfer its
 //! limit refused fetches again at once as the limit is raised and says
 //! what it needs (D3660, D3661), told again at once as it is refused after
-//! a raise (D4270), and a failed driver still tells its room (D3662).
+//! a raise (D4270) and counting the files kept alone (D4271), and a
+//! failed driver still tells its room (D3662).
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism of a replica's liveness taken away, which its test must
 /// then fail.
-pub const LIVENESS: [Mutation; 19] = [
+pub const LIVENESS: [Mutation; 20] = [
     Mutation {
         name: "frames-before-every-tick",
         package: Package::Replication,
@@ -192,6 +193,16 @@ pub const LIVENESS: [Mutation; 19] = [
         replacement: "",
         integration: &["transfer_room::a_member_refused_again_after_its_limit_is_raised_is_told_at_once"],
         unit: &[],
+    },
+    Mutation {
+        name: "needs-counts-the-staging",
+        package: Package::Replication,
+        breaks: "the limit a refused transfer tells counts the staging the refused fetch let go, so it is past the least that admits the export (RULES.md D4271)",
+        file: "replication/src/driver/room.rs",
+        original: "Space { used: own.used.saturating_sub(self.staged), ..own }",
+        replacement: "Space { used: own.used, ..own }",
+        integration: &["transfer_room::a_member_refused_again_after_its_limit_is_raised_is_told_at_once"],
+        unit: &["driver::room::tests::the_room_kept_leaves_the_staging_out"],
     },
     Mutation {
         name: "needs-without-the-copy",

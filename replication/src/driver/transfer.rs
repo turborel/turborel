@@ -353,13 +353,14 @@ fn failed_install(e: &SqlError) -> SqlError {
     )
 }
 
-/// \[DESIGN\] The STORAGE.MAX_BYTES that admits a fetch of an export of
-/// `bytes` into a database whose room is `own`: its files with their
-/// reserve, and the export twice, staged and copied into place, as each
-/// staged write is admitted (RULES.md D3423, D3661). With no room known,
-/// the export twice.
-fn needs(own: Option<Space>, bytes: u64) -> u64 {
-    let files = own.map_or(0, |own| own.used.saturating_add(own.reserve));
+/// \[DESIGN\] The least STORAGE.MAX_BYTES that admits a fetch of an
+/// export of `bytes` into a database whose room, its staging left out, is
+/// `kept`. That is the files it keeps with their reserve, and the export
+/// twice, staged and copied into place, as a staged write is admitted
+/// while those stay within the limit (RULES.md D3423, D3661, D4271). With
+/// no room known, the export twice.
+fn needs(kept: Option<Space>, bytes: u64) -> u64 {
+    let files = kept.map_or(0, |kept| kept.used.saturating_add(kept.reserve));
     files.saturating_add(bytes.saturating_mul(INSTALL_COPIES))
 }
 
@@ -451,10 +452,11 @@ impl Core {
     }
 
     /// \[DESIGN\] Tells that the fetch from `from`, of an export of
-    /// `bytes`, was refused room by STORAGE.MAX_BYTES, with the limit that
-    /// would admit it as the files last stood: those of its database with
-    /// the reserve, and the export twice, staged and copied into place
-    /// (RULES.md D3661). It is told as a fetch is first refused, and at
+    /// `bytes`, was refused room by STORAGE.MAX_BYTES, with the least limit
+    /// that admits it. That counts the files its database keeps, as looked
+    /// at as this turn of the driver began and without the staging the
+    /// fetch let go, with the reserve, and the export twice, staged and
+    /// copied into place (RULES.md D3661, D4271). It is told as a fetch is first refused, and at
     /// most once a minute after, but at once after its limit was raised
     /// (RULES.md D4270).
     fn tell_refused(&mut self, from: ReplicaId, bytes: u64) {
@@ -463,7 +465,7 @@ impl Core {
             return;
         }
         self.refusal_told = Some(now);
-        self.watch.transfer_refused(from, bytes, needs(self.rooms.own(), bytes));
+        self.watch.transfer_refused(from, bytes, needs(self.rooms.kept(), bytes));
     }
 
     /// \[EXTENSION\] A tick of a state transfer. A request waited on is asked

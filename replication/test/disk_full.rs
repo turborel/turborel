@@ -26,7 +26,7 @@ use turborel_test_support::full::FullDisk;
 use turborel_test_support::logs::Watched;
 use turborel_test_support::replication::configuration;
 
-use crate::common::{ids, nonce, options};
+use crate::common::{Settles, ids, nonce, options};
 
 /// The interval of a tick, long enough that a backup of a group on a
 /// loaded machine still hears its primary, so a view change is rare. The
@@ -64,6 +64,8 @@ impl Transport for Within {
 /// files on a disk that fills.
 struct Member {
     driver: Arc<Driver>,
+    /// Settles its driver before its database closes.
+    _settles: Settles,
     db: Database,
     journal: Arc<Watched>,
     disk: Arc<FullDisk>,
@@ -138,7 +140,7 @@ fn member(me: ReplicaId, links: &Links, given: &[(&str, Value)]) -> Member {
     let job = DriverJob::restarting(&db, &driver, TICK, remaking(me, &journal)).unwrap();
     db.request_job(job, Duration::ZERO);
     let link = (inbox, db.job_asker(job));
-    Member { driver, db, journal, disk, link }
+    Member { _settles: Settles(Arc::clone(&driver)), driver, db, journal, disk, link }
 }
 
 /// A group of three, each member's database created in its directory
@@ -212,9 +214,6 @@ fn a_member_whose_disk_filled_serves_again_once_it_has_room() {
     until("caught up", &|| full.shown().is_some_and(|k| k == ["1", "2", "3"]));
     committed(&group, 4);
     until("following", &|| full.shown().is_some_and(|k| k == ["1", "2", "3", "4"]));
-    for m in &group {
-        m.driver.settle(SqlError::new(Code::Api, "[TOOL] the test ends"));
-    }
 }
 
 /// The rows the test first commits to W, each of `WIDTH` characters.
@@ -318,8 +317,5 @@ fn backups_refused_a_spill_resume_once_their_limit_is_raised() {
     loaded(&group, LOADED, 200);
     for m in &backups {
         until("following", &|| counted(m).is_some_and(|n| n == (LOADED + 200).to_string()));
-    }
-    for m in &group {
-        m.driver.settle(SqlError::new(Code::Api, "[TOOL] the test ends"));
     }
 }

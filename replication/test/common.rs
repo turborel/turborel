@@ -4,8 +4,10 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use turborel::error::SqlError;
-use turborel_replication::{Configuration, Consensus, Input, Lsn, Member, Output, Recovered, ReplicaEvent, ReplicaId, Vr, VrOptions};
+use turborel::error::{Code, SqlError};
+use turborel_replication::{
+    Configuration, Consensus, Driver, Input, Lsn, Member, Output, Recovered, ReplicaEvent, ReplicaId, Vr, VrOptions,
+};
 use turborel_test_support::replication::{Group, configuration};
 
 /// Replicas 1 to `count`.
@@ -156,5 +158,20 @@ pub fn run_parted(group: &mut Group, times: u32, cut: &[(u32, u32)]) {
                 break;
             }
         }
+    }
+}
+
+/// A member's driver, settled as the member goes, at a test's end or as a
+/// failing test unwinds. The member's database then closes as a node's
+/// does, its driver's export let go and the syncs of its log failed
+/// (RULES.md D2936). Unsettled, the driver keeps the export it serves and
+/// no job of the closing database turns it again, so the close waits on
+/// the checkpoint the export holds off for good, and a failing test hangs
+/// rather than failing.
+pub struct Settles(pub Arc<Driver>);
+
+impl Drop for Settles {
+    fn drop(&mut self) {
+        self.0.settle(SqlError::new(Code::Api, "[TOOL] the test ends"));
     }
 }

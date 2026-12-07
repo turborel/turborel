@@ -60,6 +60,9 @@ pub(super) struct Rooms {
     start: u64,
     /// Its database's room, as last looked at, if it has one.
     own: Option<Space>,
+    /// The bytes of that room a state transfer's staging held, as looked
+    /// at with it (RULES.md D4271).
+    staged: u64,
     /// The room it told last, and the ticks since.
     told: Option<(Space, u64)>,
     /// The last room each member told.
@@ -72,7 +75,7 @@ pub(super) struct Rooms {
 impl Rooms {
     /// None heard yet, for a driver whose start is numbered `start`.
     pub(super) fn new(start: u64) -> Rooms {
-        Rooms { start, own: None, told: None, heard: BTreeMap::new(), retained: (None, None) }
+        Rooms { start, own: None, staged: 0, told: None, heard: BTreeMap::new(), retained: (None, None) }
     }
 
     /// \[DESIGN\] The bytes of the log before the last checkpoint that
@@ -89,9 +92,12 @@ impl Rooms {
         kept
     }
 
-    /// Its database's room, as last looked at, if it has one.
-    pub(super) fn own(&self) -> Option<Space> {
-        self.own
+    /// \[DESIGN\] Its database's room as last looked at, less what a
+    /// state transfer's staging held then, if it has one. A fetch refused
+    /// room lets its staging go, so the limit it tells counts the files
+    /// kept alone (RULES.md D4271).
+    pub(super) fn kept(&self) -> Option<Space> {
+        self.own.map(|own| Space { used: own.used.saturating_sub(self.staged), ..own })
     }
 
     /// The report of `own`, as a frame.
@@ -162,10 +168,11 @@ impl Driver {
     /// stands, raised or lowered since it failed, not by the room it told
     /// before.
     pub fn share_room(&self, db: &dyn Standby) {
-        let own = db.space();
+        let (own, staged) = (db.space(), db.staged());
         let (least, bound) = {
             let mut core = self.core.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             core.rooms.own = own;
+            core.rooms.staged = staged;
             if core.failed.is_some() {
                 // A report the transport fails to send is lost as a frame
                 // is, and told again `REPORT_TICKS` later. The driver's

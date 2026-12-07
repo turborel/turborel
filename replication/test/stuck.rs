@@ -30,7 +30,7 @@ use turborel_test_support::database::rows;
 use turborel_test_support::logs::Watched;
 use turborel_test_support::replication::configuration;
 
-use crate::common::{ids, nonce};
+use crate::common::{Settles, ids, nonce};
 use crate::processes::program;
 
 /// The interval of a tick, long enough that a backup of a group on a
@@ -87,6 +87,8 @@ impl Transport for Within {
 struct Member {
     id: ReplicaId,
     driver: Arc<Driver>,
+    /// Settles its driver before its database closes.
+    _settles: Settles,
     db: Database,
     link: Link,
 }
@@ -180,7 +182,7 @@ fn member(me: ReplicaId, (links, muted): (&Links, &Muted), plugin: Option<&Scrat
     };
     db.request_job(job, Duration::ZERO);
     let link = (inbox, db.job_asker(job));
-    Member { id: me, driver, db, link }
+    Member { id: me, _settles: Settles(Arc::clone(&driver)), driver, db, link }
 }
 
 /// A group of three, its frames muted as `muted` says, of host plug-ins
@@ -282,9 +284,8 @@ fn stopped_as_a_hand_over_failed(plugin: Option<&Scratch>) -> (Vec<Member>, Repl
 }
 
 /// Waits until each of `members` holds row 1, 5 and, if told committed,
-/// 2, and neither row of a change refused, 3 or 4. Then settles every
-/// driver of `group`.
-fn hold_what_was_committed(group: &[Member], members: &[&Member], two: bool) {
+/// 2, and neither row of a change refused, 3 or 4.
+fn hold_what_was_committed(members: &[&Member], two: bool) {
     for m in members {
         until(&format!("member {} holds what was committed", m.id.0), PATIENCE, &|| {
             m.shown().is_some_and(|keys| {
@@ -292,9 +293,6 @@ fn hold_what_was_committed(group: &[Member], members: &[&Member], two: bool) {
                 holds("1") && holds("5") && (!two || holds("2")) && !holds("3") && !holds("4")
             })
         });
-    }
-    for m in group {
-        m.driver.settle(SqlError::new(Code::Api, "[TOOL] the test ends"));
     }
 }
 
@@ -310,7 +308,7 @@ fn hold_what_was_committed(group: &[Member], members: &[&Member], two: bool) {
 fn a_primary_whose_changes_stopped_as_a_hand_over_failed_is_started_again() {
     let (group, _, two) = stopped_as_a_hand_over_failed(None);
     committed(&group, 5, WRITERLESS);
-    hold_what_was_committed(&group, &group.iter().collect::<Vec<_>>(), two);
+    hold_what_was_committed(&group.iter().collect::<Vec<_>>(), two);
 }
 
 /// Verifies: [DESIGN] RULES.md D1618, D270. As the test before, the
@@ -330,7 +328,7 @@ fn a_primary_of_host_plugins_whose_changes_stopped_stops_its_node() {
     until("the node stopped", WRITERLESS, &|| stopped.db.host_stopped().ok().flatten().is_some_and(told));
     committed(&group, 5, WRITERLESS);
     let others: Vec<&Member> = group.iter().filter(|m| m.id != primary).collect();
-    hold_what_was_committed(&group, &others, two);
+    hold_what_was_committed(&others, two);
 }
 
 /// A group of three whose primary's database stopped taking changes as a
@@ -390,7 +388,4 @@ fn a_primary_whose_changes_stopped_as_it_reconfigures_is_not_halted() {
     assert_eq!(primary.db.login_service().ok(), Some(service + 1), "opened again once, as it entered the epoch");
     let keys = primary.shown().unwrap();
     assert!(keys == ["1", "5"], "{keys:?}");
-    for m in &group {
-        m.driver.settle(SqlError::new(Code::Api, "[TOOL] the test ends"));
-    }
 }

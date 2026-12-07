@@ -474,7 +474,9 @@ the export and a limit that would admit it, its files with their reserve
 and the export twice, staged and copied (D3661). A refusal after a raise
 of the limit is told at once, as the member served a fresh export
 meanwhile, which a group that wrote may have grown past the limit told
-(D4270). A
+(D4270). The files counted leave out what the refused fetch had
+staged, which the database's count keeps apart, so the limit told is
+the least that admits the export as the files then stood (D4271). A
 staging a killed process left is removed as the database first opens
 (D3424).
 
@@ -931,7 +933,7 @@ it replaces, so only it decides and shows the outcome (D3276).
   D926, D1146, D1225, D1413, D1417, D1421, D1423, D1425, D1429, D1431,
   D1490, D1491, D1492, D1493, D1500 to D1519, D1570, D1571, D1579,
   D1580, D1618, D1680 to D1683, D1880 to D1889, D2755, D2757, D2792, D3640
-  to D3642, D3660 to D3662, D4060, D4061, D4140 to D4147 and D4270 in
+  to D3642, D3660 to D3662, D4060, D4061, D4140 to D4147, D4270 and D4271 in
   RULES.md, and R-ERR-4.
 - The contracts `Consensus`, `Journal`, `Transport`, `StateTransfer`,
   `Standby` and `Log`.

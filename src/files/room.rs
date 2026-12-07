@@ -263,6 +263,13 @@ impl Registry {
         Some(Space { used, reserve: self.reserve(), max: self.room.max.load(Ordering::Acquire) })
     }
 
+    /// \[DESIGN\] The bytes a state transfer's staging holds in the count,
+    /// so the limit a refused fetch tells leaves its own staging out
+    /// (RULES.md D4271).
+    pub(crate) fn staged(&self) -> u64 {
+        self.meter.of(Part::Transfer)
+    }
+
     /// \[DESIGN\] Takes `allows`, of `Space::allows`, as the least room the
     /// group's other members leave, which its changes must fit too
     /// (RULES.md D1483).

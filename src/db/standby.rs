@@ -176,6 +176,13 @@ pub trait Standby: Send + Sync {
     fn space(&self) -> Option<Space> {
         None
     }
+    /// \[DESIGN\] The bytes of `space`'s files that a state transfer's
+    /// staging holds, so the limit its driver tells a fetch refused room
+    /// counts the files it keeps and not what the refused fetch staged
+    /// (RULES.md D4271). None by default.
+    fn staged(&self) -> u64 {
+        0
+    }
     /// \[DESIGN\] Takes `allows` as the least room the group's other
     /// members leave, the least of their `Space::allows`, which a change
     /// it takes must fit as it fits its own (RULES.md D1483). By default it
@@ -261,6 +268,10 @@ fn scope(record: &Record) -> Scope {
 impl Standby for Database {
     fn space(&self) -> Option<Space> {
         self.snapshot().ok().and_then(|st| st.files.space())
+    }
+
+    fn staged(&self) -> u64 {
+        self.snapshot().ok().map_or(0, |st| st.files.staged())
     }
 
     fn hold_group(&self, allows: u64) {

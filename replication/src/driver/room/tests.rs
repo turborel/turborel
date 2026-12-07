@@ -65,3 +65,20 @@ fn a_room_is_told_as_it_changes_and_again_unchanged() {
     rooms.own = Some(room(6, 100));
     assert!(rooms.due().is_some(), "told and changed");
 }
+
+/// Verifies: [DESIGN] RULES.md D4271. The room a refused fetch's limit
+/// counts is the room looked at less the bytes a state transfer's staging
+/// held then, the reserve and the limit as they were, and none with no
+/// room looked at. Regression test (R-TEST-7). The limit told counted the
+/// staging the refused fetch let go, so it was past the least that admits
+/// the export by as much as was staged.
+#[test]
+fn the_room_kept_leaves_the_staging_out() {
+    let mut rooms = Rooms::new(7);
+    assert_eq!(rooms.kept(), None, "none looked at");
+    rooms.own = Some(room(1000, 5000));
+    rooms.staged = 400;
+    assert_eq!(rooms.kept(), Some(room(600, 5000)));
+    rooms.staged = 2000;
+    assert_eq!(rooms.kept(), Some(room(0, 5000)), "saturating");
+}

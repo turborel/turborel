@@ -1660,6 +1660,7 @@ as the core of its verification approach (§8).
 | D4261 | A node of several ranges and no default refuses a session naming nothing with SQLSTATE 08T05, naming its ranges, and its own database is entered by naming NODE |
 | D4262 | The database settings given a node at start reach its default range, those read as it opens before it opens and the others once the node writes it |
 | D4270 | A state transfer refused room again after its limit was raised is told at once, as the export it is served may have grown past the limit told |
+| D4271 | The limit a fetch refused room tells counts the files its database keeps, its own staging left out, so it is the least that admits the export |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -44588,7 +44589,7 @@ margin, and the refusal is told so the operator can act. A fetch now gives the b
 refused for once (`Fetching::refused`, a provided method, none by
 default), and the driver tells its watch the member it fetches from, the
 bytes, and `needs`, its database's files with their reserve as last
-looked at and the export twice, staged and copied into place, the limit
+looked at, its staging left out (D4271), and the export twice, staged and copied into place, the limit
 that admits the fetch (`Watch::transfer_refused`). It is told as a fetch
 is first refused and at most once a minute after, as a fetch waiting for
 room is refused again at each try, and at once after a raise of the
@@ -50276,6 +50277,38 @@ larger export, and the member install once the limit is raised to that
 (`turborel-replication`'s `test/transfer_room.rs`). The test of D3660
 raises its limit to each limit told in turn, as a refusal of an export
 taken before the primary's checkpoint of its last rows is told again.
+
+#### D4271. The limit a fetch refused room tells counts the files its database keeps, its own staging left out, so it is the least that admits the export
+
+The limit told with a refused fetch counted its database's files with
+their reserve as its replica's job last looked at them, and the export
+twice (D3661). The job looks at the room each run before the fetch takes
+the answers that run brings, and the fetch stages what it takes in
+`transfer/`, which the count holds. So the look could hold part of the
+export already staged by the fetch that was then refused and let it go.
+The limit told was then past the least that admits the export by as
+much as had been staged, and which it was depended on when the job last
+looked. The admission is exact. A staged write is admitted while the
+files with the reserve, less the data file's free pages, with the staging
+and its copy, stay within the limit (D3423), so a whole export of a given
+size is admitted while the files kept besides the staging, with the
+reserve and twice the export, are. The count already keeps the staging
+apart (`Part::Transfer`). So the database now gives its staged bytes
+(`Standby::staged`, none by default, so a modelled database or another
+host is told as before), the job looks at them with the room, and the
+limit told counts the room less the staging (`Rooms::kept`). The look
+and the staging it subtracts are made on the job's thread, the one the
+fetch stages on, before the answers of that run, so no staging moves
+between them. What the limit cannot hold is what the database's own
+files do after the look, as a checkpoint or the log grows them, which is
+no more exact on any look, and a member waiting for a transfer writes
+nothing of its own. The unit test subtracts the staging and keeps the
+reserve and the limit (`driver/room/tests.rs`). The integration test
+raises the refused member's limit to one byte short of the limit told
+and sees it refused again with the same export and limit, then to the
+limit told and sees it install (`turborel-replication`'s
+`test/transfer_room.rs`). The test of D4270 no longer needs its group to
+outgrow the margin a stale look left, only to grow.
 
 ## 2. Project layout
 
