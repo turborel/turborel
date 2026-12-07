@@ -25,7 +25,7 @@ use turborel_test_support::database::rows;
 use turborel_test_support::server::Raw;
 
 use crate::common::{Kept, Scratch, state};
-use crate::replication::{Node, at_one_epoch, eventually, on_primary, ports, primary, release, start};
+use crate::replication::{Node, at_one_epoch, eventually, holds_key, on_primary, ports, primary, release, start};
 
 /// A writer at the databases of a group on a thread of its own, told to
 /// stop as it is dropped. It is not joined then, so a test that fails
@@ -311,6 +311,9 @@ fn a_single_database_grows_to_three_while_written() {
     nodes.insert(0, first);
     on_primary(&nodes, |db| {
         let s = db.session("Y");
+        if holds_key(&s, "T", 99_999)? {
+            return Ok(());
+        }
         s.run("INSERT INTO T VALUES (99999)").map_err(|e| e.code)?;
         s.commit().map_err(|e| e.code)
     });
@@ -341,6 +344,9 @@ fn a_member_failing_as_it_joins_holds_nothing_back() {
     let insert = |k: i64| {
         move |db: &Database| {
             let s = db.session("Y");
+            if holds_key(&s, "T", k)? {
+                return Ok(());
+            }
             s.run(&format!("INSERT INTO T VALUES ({k})")).map_err(|e| e.code)?;
             s.commit().map_err(|e| e.code)
         }
