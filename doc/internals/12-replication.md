@@ -646,8 +646,8 @@ a quorum's DOVIEWCHANGEs, which is what carries every committed record
 into it.
 
 A member may be left in a view later than the group's, its change never
-formed, as when its STARTVIEWCHANGE reached no one before the others
-heard their primary again, or when it was made again in the view it
+formed, as when its STARTVIEWCHANGE reaches no one before the others
+hear their primary again, or when it is made again in the view it
 wrote first. It then asks for the view after its own, which no member of
 the earlier view is willing to give. As a replica asks only for the view
 after its own, an ask for a view past the next comes from a member in a
