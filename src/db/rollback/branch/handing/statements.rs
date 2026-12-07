@@ -101,7 +101,7 @@ struct Ranges<'a> {
 impl Ranges<'_> {
     /// The bounds of `range`.
     fn bounds(&self, range: u64) -> Result<Bounds> {
-        let bounds = if range == self.ranger.own() { self.db.span_bounds() } else { self.control(range)?.bounds()? };
+        let bounds = if range == self.ranger.own() { self.db.resumed_bounds()? } else { self.control(range)?.bounds()? };
         bounds.ok_or_else(|| refused(&format!("range {range} was given no bounds")))
     }
 

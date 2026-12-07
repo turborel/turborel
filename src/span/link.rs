@@ -95,6 +95,9 @@ pub(crate) struct Ranging {
     /// \[EXTENSION\] How many times its bounds changed, which a kept plan
     /// is of (RULES.md D3789).
     epoch: AtomicU64,
+    /// \[EXTENSION\] Held by the hand-off this range runs, so one runs at
+    /// a time and none is ended as cut short while it runs (RULES.md D3789).
+    handing: Mutex<()>,
 }
 
 /// \[EXTENSION\] The transactions keeping branches, and the count at
@@ -178,6 +181,12 @@ impl Ranging {
     /// \[EXTENSION\] The range's bounds lock (RULES.md D3789).
     pub(crate) fn gate(&self) -> &Arc<super::gate::Gate> {
         &self.gate
+    }
+
+    /// \[EXTENSION\] The lock a hand-off of this range holds while it
+    /// runs (RULES.md D3789).
+    pub(crate) fn handing(&self) -> &Mutex<()> {
+        &self.handing
     }
 
     /// \[EXTENSION\] How many times its bounds changed since it opened.

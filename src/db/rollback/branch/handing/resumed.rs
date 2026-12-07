@@ -17,6 +17,23 @@ use crate::span::bounds::State as RangeState;
 use crate::span::{Bounds, Interval, Ranger};
 
 impl Database {
+    /// The range's bounds once the hand-off they still name, if any, is
+    /// ended, so a statement or another range reads them as they stand. A
+    /// hand-off running here is none cut short, so its bounds are read as
+    /// they are.
+    ///
+    /// # Errors
+    ///
+    /// As `resume_handing`.
+    pub(super) fn resumed_bounds(&self) -> Result<Option<Bounds>> {
+        let st = self.snapshot()?;
+        let ranging = st.jobs.ranging();
+        if let (Some(ranger), Ok(_idle)) = (ranging.get(), ranging.handing().try_lock()) {
+            self.resume_handing(&*ranger)?;
+        }
+        Ok(self.span_bounds())
+    }
+
     /// Ends the hand-off this range's bounds still name, if they name one.
     ///
     /// # Errors

@@ -85,6 +85,7 @@ impl Database {
     pub fn give_keys(&self, to: u64, keys: Interval) -> Result<()> {
         let st = self.snapshot()?;
         let ranger = st.jobs.ranging().get().ok_or_else(|| refused("the database spans no ranges"))?;
+        let _one = st.jobs.ranging().handing().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         self.resume_handing(&*ranger)?;
         let own = self.span_bounds().ok_or_else(|| refused("the range was given no bounds"))?;
         let control = Control::open(&*ranger, to, st.types.clone())?;
