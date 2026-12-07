@@ -127,22 +127,27 @@ fn a_coordinator_whose_commit_record_was_not_written_keeps_no_decision() {
 }
 
 /// Verifies: [EXTENSION] RULES.md D4235, D25. A coordinator whose commit
-/// record was appended but failed to sync may have committed, so it tells
-/// no branch to roll back, and each other range keeps its branch prepared
-/// to ask. Regression test (R-TEST-7): a sync failure was taken for a
-/// refused commit, so the branches rolled back while the anchor's commit
-/// record stood and its definitions were published, a table left on one
-/// range and not the others.
+/// record was appended but failed to sync may have committed, so it keeps
+/// its decision and tells no branch to roll back. Each other range's
+/// branch, its link lost, asks the anchor and commits its row. Regression
+/// test (R-TEST-7): a sync failure was taken for a refused commit, so the
+/// branches rolled back while the anchor's commit record stood and its
+/// definitions were published, a table left on one range and not the
+/// others.
 #[test]
 fn a_coordinator_whose_commit_record_failed_to_sync_tells_no_branch_to_roll_back() {
     let log = Arc::new(Faulty::default());
-    let (dbs, _ranges) = three(&log);
+    let (dbs, ranges) = three(&log);
     let s = dbs[0].session("APP");
     exec(&s, "INSERT INTO T VALUES (1, 10), (2000, 20), (6000, 30)").unwrap();
     log.unsyncing.store(true, Ordering::SeqCst);
     assert!(s.commit().is_err(), "the commit's sync failed");
     drop(s);
+    ranges.lose_links();
     for db in &dbs[1..] {
-        assert_eq!(db.prepared_branches().len(), 1, "the branch stays prepared, to ask the anchor");
+        assert!(db.prepared_branches().is_empty(), "the branch asked the anchor");
+        let read = db.session("APP");
+        assert_eq!(rows(&read, "SELECT COUNT(*) FROM T").unwrap(), ["1"], "the branch committed its row");
+        drop(read.rollback());
     }
 }
