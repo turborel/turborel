@@ -214,11 +214,12 @@ const READ_TICKS: i64 = 1_024;
 /// about a third of the calls are read.
 const ESTIMATE_EVERY: u32 = 3;
 
-/// The rounds of the workload run beside the one read, between the rounds
-/// of the one read, and the rounds of that.
-const ROUNDS: (u32, u32) = (64, 192);
+/// The rounds of the workload run beside the one read, between the turns
+/// of the one read, and the rounds of each of those turns, a few tens of
+/// milliseconds each.
+const ROUNDS: (u32, u32) = (16, 48);
 
-/// A database of a table T of 512 rows, its sessions reading the CPU
+/// A database of a table T of 4,096 rows, its sessions reading the CPU
 /// clock once in each `every`, on average, and a session of it.
 fn metered(every: Duration) -> (Database, Session) {
     let db = Database::new();
@@ -226,7 +227,7 @@ fn metered(every: Duration) -> (Database, Session) {
     db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V INTEGER)").unwrap();
     let s = db.session("APP");
     s.run("INSERT INTO T VALUES (1, 1)").unwrap();
-    for n in [1, 2, 4, 8, 16, 32, 64, 128] {
+    for n in [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1_024, 2_048] {
         s.run(&format!("INSERT INTO T SELECT K + {n}, V + 1 FROM T")).unwrap();
     }
     s.commit().unwrap();
@@ -267,11 +268,13 @@ fn estimated(s: &Session) -> [i64; 3] {
 /// leaves out. The two run in turns, so each meets the load the other
 /// does. Before each turn of the session read, the clock is set to be
 /// read about once in `ESTIMATE_EVERY` statements, by the time a statement
-/// took in the turn beside it, so a machine loaded unevenly reads a share
-/// of it near that however fast the build is. The run lasts until the
-/// time read spans `READ_TICKS` of the scheduler's ticks, so the estimate
-/// is as close on a loaded machine as on an idle one, the thread's CPU and
-/// not the wall's time being what it counts.
+/// took in its turn before, so a machine loaded unevenly reads a share of
+/// it near that however fast the build is. The run lasts until the time
+/// read spans `READ_TICKS` of the scheduler's ticks, so the estimate is as
+/// close on a loaded machine as on an idle one, the thread's CPU and not
+/// the wall's time being what it counts. The table is large enough that
+/// a call's work outweighs what the test and the session do around it,
+/// which no span counts.
 /// Regression test (R-TEST-7). A call read counted what its reads of the
 /// clock cost, and the test compared the estimate with the thread's CPU
 /// of a run of a fixed time, so it failed where load moved its share.
@@ -283,14 +286,16 @@ fn the_cpu_estimate_tracks_the_threads_cpu() {
     let tick = tick();
     let (read_db, read) = metered(Duration::from_millis(1));
     let (_beside_db, beside) = metered(Duration::from_secs(3_600));
-    let (mut ran, mut statements) = (0_i64, 0_i64);
+    let (mut ran, mut statements, mut every) = (0_i64, 0_i64, None);
     let [estimate, sampled, calls] = loop {
         let (began, before) = (Instant::now(), thread_cpu());
         let n = workload(&beside, ROUNDS.0);
         ran += thread_cpu() - before;
         statements += i64::from(n);
-        read_db.set_cpu_every(began.elapsed() * ESTIMATE_EVERY / n).unwrap();
-        workload(&read, ROUNDS.1);
+        read_db.set_cpu_every(every.unwrap_or(began.elapsed() * ESTIMATE_EVERY / n)).unwrap();
+        let began = Instant::now();
+        let n = workload(&read, ROUNDS.1);
+        every = Some(began.elapsed() * ESTIMATE_EVERY / n);
         let [estimate, sampled, calls] = estimated(&read);
         if sampled >= ESTIMATE_READ && estimate * sampled * 1_000 >= READ_TICKS * tick * calls {
             break [estimate, sampled, calls];
