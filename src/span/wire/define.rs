@@ -19,6 +19,10 @@ pub struct Define {
     pub schema: String,
     /// The span tags the base tables it makes take, by name.
     pub tags: Vec<(QualifiedName, u64)>,
+    /// Whether it runs outside a transaction, as an index's or a user's
+    /// statement does, so the branch ends its own, which did nothing,
+    /// first.
+    pub alone: bool,
 }
 
 /// Writes `message`, a DEFINE or a DEFINED.
@@ -42,6 +46,7 @@ fn put_define(out: &mut Vec<u8>, define: &Define) {
     out.put_u8(DEFINE);
     out.put_str(&define.sql);
     out.put_str(&define.schema);
+    out.put_u8(u8::from(define.alone));
     out.put_u32(u32::try_from(define.tags.len()).unwrap_or(u32::MAX));
     for (name, tag) in &define.tags {
         put_table(out, name);
@@ -52,7 +57,12 @@ fn put_define(out: &mut Vec<u8>, define: &Define) {
 /// The body of a DEFINE `put_define` wrote.
 fn define(r: &mut Reader<'_>) -> Result<Define> {
     let (sql, schema) = (r.str()?, r.str()?);
+    let alone = match r.u8()? {
+        0 => false,
+        1 => true,
+        other => return Err(r.corrupt(&format!("no definition is marked {other}"))),
+    };
     let count = r.u32()?;
     let tags = (0..count).map(|_| Ok((table(r)?, r.u64()?))).collect::<Result<_>>()?;
-    Ok(Define { sql, schema, tags })
+    Ok(Define { sql, schema, tags, alone })
 }

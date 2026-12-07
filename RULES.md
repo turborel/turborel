@@ -42874,9 +42874,11 @@ node's map does not know yet is still reached. A range that refuses the
 definition fails the statement, which is undone on every range, and the
 transaction's end commits the definitions on every range at once or on
 none (D3777, D3780). A branch's own session sends nothing on. A
-definition's CURRENT_TIMESTAMP is read on each range, and statements
-that take effect outside a transaction, such as CREATE INDEX, a user's
-change and SET DATABASE, apply on each range as they run there. A
+definition's CURRENT_TIMESTAMP is read on each range. An index's or a
+user's statement runs outside a transaction, so each range runs it in a
+branch opened for it alone, and it holds there as it runs, a range that
+refuses it leaving it on those before. SET DATABASE likewise applies on
+each range as it runs there. A
 catalog held by one range alone was ruled out, as every statement would
 then wait on that range. `src/db/rollback/branch/defining.rs`,
 `src/db/rollback/branch/served/defined.rs`, `src/span/wire/define.rs`.
