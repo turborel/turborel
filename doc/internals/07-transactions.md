@@ -451,8 +451,9 @@ keeps no decision, and its coordinator tells each branch to roll back
 (D4235). The commit says whether its record was appended, and one that
 was keeps its decision though its sync failed, since the record may
 stand. A prepared branch whose own commit record was refused never
-rolls back alone. Its database takes no change until it is opened
-again, and recovery keeps the branch to ask the anchor (D4236).
+rolls back alone. It keeps its changes and locks, its database takes no
+change until it is opened again, and recovery keeps the branch to ask
+the anchor (D4236).
 
 A branch kept again after a crash or a promotion is a new transaction
 standing for the old (D3776). It holds again the tables and views the
