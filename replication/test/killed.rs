@@ -222,7 +222,7 @@ fn a_primary_killed_holds_what_its_group_committed_as_backup_and_as_primary_agai
     assert_eq!(served(&group, 0, "U1385"), held, "the primary killed, a backup now");
 
     // The primaries after are killed in turn until it is primary again.
-    for _ in 0..6 {
+    for _ in 0_u32..6 {
         if group.primary() == Some(0) {
             break;
         }
