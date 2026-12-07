@@ -705,7 +705,7 @@ the table is empty. A foreign key reads its parent, and a parent's
 delete or update its children, wherever they lie, at every isolation
 level, and a deferred constraint is checked before any range prepares
 to commit. With P's rows keyed below 1000 on range 1 and the rest on
-range 2, a session on range 1 runs
+range 2, a session of APP's on range 1 runs
 
 ```sql
 CREATE TABLE P (K INTEGER NOT NULL PRIMARY KEY, U INTEGER UNIQUE);
