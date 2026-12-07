@@ -35,6 +35,13 @@ pub(crate) fn entries_name(tag: u64, constraint: &QualifiedName) -> QualifiedNam
     QualifiedName { auth: DEFINITION_SCHEMA.to_owned(), ident }
 }
 
+/// \[EXTENSION\] Whether `table` is the entries of a UNIQUE constraint,
+/// which a statement writes for its constraint whatever its user may do,
+/// as it writes an index.
+pub(crate) fn is_entries(table: &QualifiedName) -> bool {
+    table.auth == DEFINITION_SCHEMA && table.ident.starts_with(ENTRIES) && table.ident.as_bytes().get(ENTRIES.len()) == Some(&b' ')
+}
+
 /// \[EXTENSION\] The UNIQUE constraints of `desc` its entries hold, each
 /// with its columns: those whose columns lack one of its primary key's, of
 /// a persistent table spanning ranges with a primary key. A table with

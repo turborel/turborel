@@ -42885,7 +42885,9 @@ interleaves an index as a table of its own]. Checking every range at
 each write was ruled out, as it would ask every range for each row.
 
 The statement writes the entries in its own transaction, as routed
-rows (D3775). As it ends, the entry of each key its rows left is
+rows (D3775), for the constraint whatever its user may do, as it
+writes an index, so a branch takes writes of entries with no privilege
+of its user. As it ends, the entry of each key its rows left is
 deleted if it names the row, and the check of each row it wrote, at the
 statement's end or, of a deferred constraint, as its transaction
 commits, enters the row's key. An entry naming the row is kept, one

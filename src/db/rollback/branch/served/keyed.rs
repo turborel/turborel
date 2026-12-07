@@ -334,6 +334,11 @@ fn make_change<'c>(
 /// What the branch `open`'s authorization identifier and role may do on
 /// `table`, never the writer's own.
 fn privileges(st: &State, open: &Open, table: &QualifiedName) -> (crate::catalog::Actions, crate::catalog::Actions) {
+    // The entries of a UNIQUE constraint are written for the constraint,
+    // as an index is, whatever the user may do (RULES.md D3784).
+    if let Some(entries) = st.catalog.table(table).filter(|_| crate::db::alter::entries::is_entries(table)) {
+        return (crate::catalog::Actions::all(entries.columns.len()), crate::catalog::Actions::default());
+    }
     let who = Who { auth: &open.auth, role: open.role.as_deref(), roles: st.catalog.roles() };
     applicable(st.catalog.as_ref(), who, table)
 }
