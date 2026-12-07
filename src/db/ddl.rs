@@ -495,7 +495,7 @@ impl Session {
     pub(super) fn stage(&self, st: &Arc<State>, tx: &Txn, changed: Changed) -> Result<()> {
         let Changed { next, change, made } = changed;
         // [EXTENSION] With the tags of the tables it made (RULES.md D4234).
-        let logged = tagged::with_made(change, &*st.catalog, &*next.catalog);
+        let logged = with_made(change, &*st.catalog, &*next.catalog);
         // What was made is never published if the change is not logged.
         if let Err(e) = tx.log_change(logged.clone()).and_then(|()| tx.wrote_definitions()) {
             made.iter().for_each(Made::discard);
