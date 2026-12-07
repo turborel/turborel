@@ -4,10 +4,11 @@
 //! keeps, and itself. Its ranges are those it keeps, each with the newest
 //! checkpoint its store keeps and the position it replayed the log
 //! through, SEEDING while it is seeded from a backup (RULES.md D3607),
-//! RESTORING while it is restored in place (RULES.md D3750), and serving
-//! once opened. It shows no log primary or view, as it reads
-//! the log from whichever log node answers, and the primary it last met
-//! may be long gone (RULES.md D3745). Of each range open it shows its
+//! RESTORING while it is restored in place, from the restore's decision
+//! until it opens again (RULES.md D3750, D4101), and serving once opened.
+//! It shows no log primary or view, as it reads the log from whichever log
+//! node answers, and the primary it last met may be long gone (RULES.md
+//! D3745). Of each range open it shows its
 //! keep, the bytes of its files as they stand and the bytes of its history
 //! its store keeps, as its last checkpoint counted them (RULES.md D3735).
 

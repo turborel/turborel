@@ -8,9 +8,11 @@
 //! page node and joined again. The history checker finds nothing
 //! SERIALIZABLE excludes, and the bank's total holds. A client sent to its
 //! range's writer by any node, and ranges split and merged as clients
-//! write, are in `cluster/routed.rs`. A follower and a standby given the
-//! database's settings at start are in `cluster/followed.rs`.
+//! write, are in `cluster/routed.rs`, and a range dropped and named again
+//! in `cluster/dropped.rs`. A follower and a standby given the database's
+//! settings at start are in `cluster/followed.rs`.
 
+mod dropped;
 mod followed;
 mod links;
 mod routed;
@@ -23,7 +25,9 @@ use std::time::{Duration, Instant};
 
 use turborel_client::connection::Trust;
 use turborel_client::ranges::{Connect, RangeError, Ranges, Route, SCHEMA_DEFAULT};
-use turborel_client::target::{Target, connect_to};
+use turborel_client::target::{Target, connect_offering};
+use turborel_client::timeouts::Timeouts;
+use turborel_client::told::Offer;
 use turborel_test_support::Scratch;
 use turborel_test_support::history::workloads::{Spec, Workload};
 use turborel_test_support::history::{Level, check, run};
@@ -119,7 +123,8 @@ impl Cluster {
         let ports = self.nodes.ports.compute;
         let connect: Connect = Arc::new(move |range| {
             let port = ports[usize::try_from(range - 1).unwrap()];
-            let mut connection = connect_to(&Target::Tcp(std::net::SocketAddr::from(([127, 0, 0, 1], port))), "X", &mut Trust)?;
+            let at = Target::Tcp(std::net::SocketAddr::from(([127, 0, 0, 1], port)));
+            let mut connection = connect_offering(&at, ("X", &mut Trust), (Timeouts::default(), Offer::default().range(range)))?;
             connection.set_read_timeout(Some(Duration::from_secs(10)))?;
             Ok(connection)
         });

@@ -22,10 +22,22 @@
 //! A copy that fails is undone: its group dropped from every log node, its
 //! space removed and its pin let go. A copy cut short by a crash leaves its
 //! space marked, which no opener takes, and is undone the same way when a
-//! copy as its range is asked again. Copies are made one at a time, and
+//! copy as its range is asked again of the node that owns it. A copy is
+//! made only while its node owns it, so no node undoes another's copy as
+//! it is made in a store they share (`owned.rs`, RULES.md D4082). Copies are made one at a time, and
 //! only as a range CLUSTER.RANGE_STORES keeps in the parent's store, as
 //! the copy's files are the parent's objects (RULES.md D3739).
+//!
+//! A copy makes a new range, so it is made only as a range no node keeps
+//! or makes, checked under the lock every copy takes (`free`), and a node
+//! whose certificate binds the range copied alone may ask it (RULES.md
+//! D4080). The copy's group is made only if no log node holds it, and its
+//! claim must be the group's first. A copy that fails drops the group only
+//! if it took that first claim, so a copy that lost a race to another, on
+//! this node or another, leaves the other's range as it is (RULES.md
+//! D4081).
 
+use std::cell::Cell;
 use std::sync::PoisonError;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
@@ -43,7 +55,7 @@ use turborel_replication::Lsn;
 use turborel_replication::service::{Answer, Copied, CopyPoint, Refusal};
 
 use super::super::client::LogClient;
-use super::seeded::logged_from;
+use super::seeded::{appended, claimed_first};
 use super::{MICROS, Open, PageNode, Range, Ranges, range_path};
 use crate::settings::cluster::RANGES;
 
@@ -83,17 +95,7 @@ impl Ranges {
         let _one = self.copying.lock().unwrap_or_else(PoisonError::into_inner);
         let parent = self.range(group).ok_or_else(|| refused(&format!("this page node keeps no range {group}")))?;
         let open = parent.open.get().ok_or_else(|| refused(&format!("range {group} is not open yet")))?;
-        if to == group || self.range(to).is_some() {
-            return Err(refused(&format!("range {to} is kept by this page node already")));
-        }
-        if let Some(db) = self.node.get()
-            && super::super::dropped_ranges(db)?.contains(&to)
-        {
-            return Err(refused(&format!("range {to} is named by CLUSTER.DROP_RANGES")));
-        }
-        if self.drops_unfinished()?.contains(&to) {
-            return Err(refused(&format!("range {to} is being dropped (RULES.md D3981)")));
-        }
+        self.free(group, to)?;
         if let Some(placing) = &self.placing
             && !placing.together(group, to)?
         {
@@ -104,12 +106,31 @@ impl Ranges {
                 ),
             ));
         }
+        // [EXTENSION] RULES.md D4082. The copy is made only while this
+        // node owns it, so what it undoes as cut short is its own.
+        self.own_copy(to)?;
+        let made = self.copy_owned(&parent, open, to, point);
+        #[cfg(test)]
+        if made.as_ref().is_err_and(cut::is_cut) {
+            return made;
+        }
+        // A copy made or given up lets its ownership go. One not let go
+        // stays this node's, taken again as the copy is asked again.
+        let _ = self.disown_copy(to);
+        made
+    }
+
+    /// Makes range `to` a copy of `parent`, open as `open`, as of `point`,
+    /// the node owning it, undoing a copy as `to` cut short first, as the
+    /// module says.
+    fn copy_owned(&self, parent: &Range, open: &Open, to: u64, point: &CopyPoint) -> Result<CopyReport> {
         let clients = self.clients.get().ok_or_else(|| refused("the page node makes no client of a range"))?;
         let client = clients(to);
         let fs = self.store_fs()?;
         self.ready(open, (&client, to), &fs)?;
-        self.replayed_through(&parent, open)?;
-        match self.copy_into(open, (&client, to), &fs, &target_of(point)) {
+        self.replayed_through(parent, open)?;
+        let first = Cell::new(false);
+        match self.copy_into(open, (&client, to, &first), &fs, &target_of(point)) {
             Ok(made) => {
                 self.name_range(to)?;
                 Ok(made)
@@ -120,11 +141,40 @@ impl Ranges {
                     return Err(e);
                 }
                 // The failure is what is told; the copy goes, or is undone
-                // when asked again.
-                let _ = self.undo(open, (&client, to), &fs);
+                // when asked again. Its group goes only if its claim was
+                // the group's first, as another's is not its to drop.
+                let _ = if first.get() { self.undo(open, (&client, to), &fs) } else { self.remove_copy(open, to, &fs) };
                 Err(e)
             }
         }
+    }
+
+    /// Refuses a copy of range `group` as range `to` unless `to` is a new
+    /// range, so not range 0, `group` itself, a range this node keeps or
+    /// its CLUSTER.RANGES names, one CLUSTER.DROP_RANGES names or one being
+    /// dropped. It is called under the lock every copy takes, which a copy
+    /// holds until it names its range, so of two copies as one range the
+    /// second finds the first's (RULES.md D4080).
+    fn free(&self, group: u64, to: u64) -> Result<()> {
+        if to == 0 {
+            return Err(refused("range 0 is no range, as ranges are numbered from 1"));
+        }
+        if to == group || self.range(to).is_some() {
+            return Err(refused(&format!("range {to} is kept by this page node already")));
+        }
+        let named = self.node.get().map(super::super::kept_ranges).transpose()?.unwrap_or_default();
+        if named.contains(&to) {
+            return Err(refused(&format!("range {to} is named by CLUSTER.RANGES, so this page node makes it")));
+        }
+        if let Some(db) = self.node.get()
+            && super::super::dropped_ranges(db)?.contains(&to)
+        {
+            return Err(refused(&format!("range {to} is named by CLUSTER.DROP_RANGES")));
+        }
+        if self.drops_unfinished()?.contains(&to) {
+            return Err(refused(&format!("range {to} is being dropped (RULES.md D3981)")));
+        }
+        Ok(())
     }
 
     /// Waits for `parent`'s database, `open`, to replay every record its
@@ -177,11 +227,13 @@ impl Ranges {
     }
 
     /// Makes range `to` a copy of `open`'s range in `fs` as of `target`,
-    /// through `client`, as the module says.
+    /// through `client`, as the module says. `first_claim` is set once the
+    /// copy's claim is its group's first, so a failure after drops the
+    /// group it made.
     fn copy_into(
         &self,
         open: &Open,
-        (client, to): (&LogClient, u64),
+        (client, to, first_claim): (&LogClient, u64, &Cell<bool>),
         fs: &std::sync::Arc<dyn FileSystem>,
         target: &RecoveryTarget,
     ) -> Result<CopyReport> {
@@ -199,7 +251,16 @@ impl Ranges {
         #[cfg(test)]
         cut::point(to, cut::Step::Settled)?;
         let first = records.first().map_or(end.0, |(at, _)| at.0);
-        logged_from(client, to, first, &records)?;
+        #[cfg(test)]
+        cut::meanwhile(to);
+        // A group a log node holds now was made by another copy since the
+        // copy was readied, and is left to it.
+        if client.statuses().values().any(|s| s.as_ref().is_ok_and(|s| s.known)) {
+            return Err(refused(&format!("range {to} was made by another copy meanwhile, so no copy is made as it")));
+        }
+        let claim = claimed_first(client, to, first, &records)?;
+        first_claim.set(true);
+        appended(client, claim, first, &records)?;
         #[cfg(test)]
         cut::point(to, cut::Step::Logged)?;
         versions.end_restore(&path)?;
@@ -213,6 +274,13 @@ impl Ranges {
         if !client.drop_group()? {
             return Err(refused(&format!("the log nodes do not all answer, so a copy as range {to} cut short is not undone yet")));
         }
+        self.remove_copy(open, to, fs)
+    }
+
+    /// Removes the space of a copy as range `to`, made or cut short, its
+    /// pin let go if its parent is `open`'s range or another this node
+    /// keeps open, and leaves its group as it is.
+    fn remove_copy(&self, open: &Open, to: u64, fs: &std::sync::Arc<dyn FileSystem>) -> Result<()> {
         let path = range_path(to);
         let versions = fs.versions().ok_or_else(|| refused("the store keeps no versions"))?;
         let parent = versions.copy_of(&path)?.map(|of| of.descriptor.parent);
@@ -259,6 +327,12 @@ pub(crate) fn floor_of(held: &[KeptCheckpoint], keep: u64) -> u64 {
     held.iter().filter(|k| k.taken >= since).map(|k| k.start).min().unwrap_or(0)
 }
 
+/// The checkpoints of range `range` its store keeps, as `open` holds it.
+pub(super) fn kept(open: &Open, range: u64) -> Result<Vec<KeptCheckpoint>> {
+    let versions = open.fs.versions().ok_or_else(|| super::refused("the range's file system keeps no versions"))?;
+    versions.checkpoints(&range_path(range))
+}
+
 #[cfg(test)]
 pub(crate) mod cut {
     use std::collections::BTreeMap;
@@ -282,6 +356,27 @@ pub(crate) mod cut {
 
     /// What a copy cut short says.
     const CUT: &str = "cut short as a crash would";
+
+    /// What is done of each copy, by the range it is made as, once it is
+    /// settled and before its group is made.
+    type Meanwhile = Box<dyn FnOnce() + Send>;
+    /// The copies another node races, by the range each is made as.
+    static MEANWHILE: Mutex<BTreeMap<u64, Meanwhile>> = Mutex::new(BTreeMap::new());
+
+    /// Has `done` run once the next copy as range `range` is settled and
+    /// before its group is made, as another node making the range in that
+    /// moment does.
+    pub(crate) fn racing(range: u64, done: impl FnOnce() + Send + 'static) {
+        MEANWHILE.lock().unwrap().insert(range, Box::new(done));
+    }
+
+    /// Runs what `racing` gave of the copy as range `range`, once.
+    pub(super) fn meanwhile(range: u64) {
+        let done = MEANWHILE.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&range);
+        if let Some(done) = done {
+            done();
+        }
+    }
 
     /// Cuts the next copy as range `range` short at `step`.
     pub(crate) fn at(range: u64, step: Step) {

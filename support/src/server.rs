@@ -66,12 +66,9 @@ fn started(db: &Database, settings: &[(&str, i128)], more: Vec<Arc<dyn Authentic
     if let Some(opener) = opener {
         server.set_opener(opener);
     }
-    let any = Value::Exact(Decimal::new(0, 0));
-    if db.set_setting(PORT, &any).is_err() {
-        // A database following a group's log takes no change (RULES.md
-        // D57), so its server is given the port as a default kept nowhere.
-        db.set_setting_default(PORT, &any).unwrap();
-    }
+    // The port is the node's, so a database following a group's or a
+    // range's log takes it too and never logs it (RULES.md D4103).
+    set(db, PORT, 0);
     for (name, n) in settings {
         set(db, name, *n);
     }

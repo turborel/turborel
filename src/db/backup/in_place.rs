@@ -79,6 +79,12 @@ pub trait RangeRestorer: Send + Sync {
     /// SQLCODE -919 (SQLSTATE 40003) if the page node's answer was lost,
     /// so whether it was restored is not known; else why it failed.
     fn restore(&self, range: u64, target: &RecoveryTarget) -> Result<CopyReport>;
+    /// \[EXTENSION\] The range its node writes now, none while it writes
+    /// none (RULES.md D4100). That is its range from the node's claim on,
+    /// as a compute node claims as it starts and a standby follower once
+    /// it took the range, and none while the node restores the range, once
+    /// another writer fenced it, or once it stopped.
+    fn written(&self) -> Option<u64>;
 }
 
 /// The refusal of a database with no restorer of ranges.
@@ -115,8 +121,18 @@ impl Database {
         Ok(())
     }
 
+    /// \[EXTENSION\] The cluster range this database's node writes now, as
+    /// its restorer tells, none if none is set (RULES.md D4100). A server
+    /// serves a connection naming that range, whatever role its node
+    /// started in, so a standby that took its range serves it.
+    pub fn written_range(&self) -> Option<u64> {
+        read(self.restorer_slot()).ok()?.as_ref()?.written()
+    }
+
     /// \[EXTENSION\] Restores range `range` in place as of `target` through
-    /// the restorer set (RULES.md D3750), as ALTER RANGE does.
+    /// the restorer set (RULES.md D3750), as ALTER RANGE does. The node's
+    /// joining of the restored range is the database's own work, not the
+    /// calling session's (RULES.md D4211).
     ///
     /// # Errors
     ///
@@ -124,6 +140,11 @@ impl Database {
     /// `RangeRestorer::restore`.
     pub fn restore_range(&self, range: u64, target: &RecoveryTarget) -> Result<CopyReport> {
         let restorer = read(self.restorer_slot())?.clone().ok_or_else(|| no_restorer(range))?;
+        // [EXTENSION] RULES.md D4211. The node joins the restored range
+        // within the call, opening the database again, which ends the
+        // service the call was admitted under, so the joining is the
+        // database's own work and refused by nothing.
+        let _own = Database::unadmitted();
         restorer.restore(range, target)
     }
 
@@ -238,11 +259,11 @@ impl Database {
             // that keeps the record.
             record_member_file(&**fs, dir, MEMBER)?;
             self.checkpoint()?;
-            self.close()
+            self.close_made()
         })();
         if finished.is_err() {
             // The failure is what is told; the restore stays decided.
-            let _ = self.close();
+            let _ = self.close_made();
         }
         finished?;
         Ok((kept.end(), kept.read_from(Lsn(0)).collect::<Result<KeptRecords>>()?, intent))

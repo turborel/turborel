@@ -8,11 +8,12 @@
 //! - `let_go` stops keeping a range. Its thread ends and its database is
 //!   closed. Its pages stay in the store and its log on the log nodes, so
 //!   this node or another keeps it again later from where it was.
-//! - `drop_range` lets a range go and then removes it: its space and any
-//!   seed of it cut short from the store, then its group from every log
-//!   node. Every step is done again harmlessly, so a drop not answered by
-//!   every log node is asked again, and once whole it is asked no more
-//!   while the node runs.
+//! - `drop_range` lets a range go and then removes it, its space and any
+//!   seed of it cut short from the store with the directories a `dir:`
+//!   store kept them in, then its group from every log node. Every step
+//!   is done again harmlessly, so a drop not answered by every log node
+//!   is asked again, and once whole it is asked no more while the node
+//!   runs.
 //!
 //! `reconcile` brings the ranges kept to what the node's settings say,
 //! CLUSTER.RANGES kept and CLUSTER.DROP_RANGES dropped. The node's watch
@@ -114,14 +115,46 @@ impl PageNode {
         self.thread_for(db, &taken)
     }
 
+    /// \[EXTENSION\] Takes `range` on again in place of the one kept, its
+    /// seed kept, as a restore in place decided has its opening finish it
+    /// (RULES.md D3752). The new one stands in the old one's place at once
+    /// and is RESTORING until it opens, so the restore is shown whole
+    /// (RULES.md D4101). The old one is let go as `let_go` does, before the
+    /// new one's thread starts. One not kept is taken on as `keep` does.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if no clients were given; as a thread cannot be made.
+    pub(super) fn renew(&self, db: &Database, range: u64) -> Result<()> {
+        let clients = self.ranges.clients.get().ok_or_else(|| refused("the page node makes no client of a range"))?;
+        let (old, fresh) = {
+            let mut kept = self.ranges.kept.lock().unwrap_or_else(PoisonError::into_inner);
+            let old = kept.get(&range).cloned();
+            let fresh = Arc::new(Range::new(range, clients(range), old.as_ref().and_then(|o| o.seed.clone())));
+            fresh.restoring.store(old.is_some(), Ordering::Release);
+            kept.insert(range, Arc::clone(&fresh));
+            (old, fresh)
+        };
+        if let Some(old) = old {
+            self.ended(&old);
+        }
+        self.thread_for(db, &fresh)
+    }
+
     /// \[EXTENSION\] Lets `range` go, as the module says. One not kept is
     /// let go already.
     pub fn let_go(&self, range: u64) {
         let Some(gone) = self.ranges.kept.lock().unwrap_or_else(PoisonError::into_inner).remove(&range) else { return };
+        self.ended(&gone);
+    }
+
+    /// Ends `gone`, taken out of the ranges kept: its thread ends and its
+    /// database is closed.
+    fn ended(&self, gone: &Range) {
         gone.gone.store(true, Ordering::Release);
         let thread = {
             let mut threads = self.ranges.threads.lock().unwrap_or_else(PoisonError::into_inner);
-            threads.iter().position(|(of, _)| *of == Some(range)).map(|at| threads.swap_remove(at))
+            threads.iter().position(|(of, _)| *of == Some(gone.number)).map(|at| threads.swap_remove(at))
         };
         if let Some((_, thread)) = thread {
             // A thread that panicked has nothing more to stop.
@@ -177,7 +210,13 @@ impl PageNode {
             if fs.exists(&path)? {
                 fs.remove_tree(&path)?;
             }
+            // A `dir:` store keeps the directories its objects were in,
+            // which the drop removes too (RULES.md D4090).
+            self.ranges.store.remove_emptied(&space_name(&path))?;
         }
+        // A copy as the range left by a node gone for good is cleared with
+        // it (RULES.md D4082).
+        self.ranges.disown_copy(range)?;
         #[cfg(test)]
         super::drops::cut::here(range);
         let whole = client.drop_group()?;
@@ -242,8 +281,14 @@ impl PageNode {
         for range in held.difference(&kept) {
             self.let_go(*range);
         }
-        for range in kept.difference(&held) {
-            self.keep(db, *range, seed.clone())?;
+        {
+            // A range is taken on under the lock a copy makes its range
+            // under, so neither makes a range the other does (RULES.md
+            // D4080).
+            let _ordered = self.ranges.copying.lock().unwrap_or_else(PoisonError::into_inner);
+            for range in kept.difference(&held) {
+                self.keep(db, *range, seed.clone())?;
+            }
         }
         let mut whole = true;
         for range in &dropped {

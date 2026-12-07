@@ -49,7 +49,7 @@ impl Database {
         drop(claim);
         if restored.is_err() {
             // The failure is what is reported; what was made goes.
-            let _ = self.close();
+            let _ = self.close_made();
             let _ = fs.remove_tree(&options.dir);
         }
         let done = restored?;

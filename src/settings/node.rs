@@ -3,9 +3,13 @@
 //! deposed, takes a state transfer or is made a group of one, begins from
 //! the state it had before it was first opened from its files. Its
 //! database's values come back from its image and its log, but a node's are
-//! in neither, so they are taken from the state that ends.
+//! in neither, so they are taken from the state that ends. Nor does a
+//! node take one from a log or an image that holds it, as one written by a
+//! build that took the setting for the database's would (D4104).
 
 use super::Settings;
+use crate::error::Result;
+use crate::value::Value;
 
 impl Settings {
     /// Takes the value of each of the node's settings `from` has, its
@@ -17,5 +21,21 @@ impl Settings {
                 slot.clone_from(value);
             }
         }
+    }
+
+    /// Sets the value of the setting `name` replayed from the log or taken
+    /// from an image, as `set` does, unless it is the node's. A node's
+    /// value is never logged, so one met there was written by a build that
+    /// took the setting for the database's, and it is left as the node
+    /// gives it (RULES.md D4104).
+    ///
+    /// # Errors
+    ///
+    /// As `set`.
+    pub(crate) fn replayed(&mut self, name: &str, value: Option<&Value>) -> Result<()> {
+        if self.key(name).and_then(|key| self.definition(key)).is_some_and(|d| d.node) {
+            return Ok(());
+        }
+        self.set(name, value)
     }
 }

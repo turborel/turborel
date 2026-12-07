@@ -185,7 +185,7 @@ fn nodes() -> [Definition; 8] {
             ROLE,
             Kind::Choice(ROLES),
             Value::Char(NONE.into()),
-            "What this node is of a cluster: NONE, its database its own; LOG, keeping the ranges' logs; PAGES, keeping their pages; COMPUTE, writing one range; FOLLOWER, serving one range's reads.",
+            "What this node is of a cluster: NONE, its database its own; LOG, keeping the ranges' logs; PAGES, keeping their pages; COMPUTE, writing the ranges it is given; FOLLOWER, serving their reads.",
         ),
         addressed(
             LOG_NODES,
@@ -209,7 +209,7 @@ fn nodes() -> [Definition; 8] {
         live_node(
             RANGES,
             Value::Char("1".into()),
-            "The ranges a page node keeps, by commas, each a number from 1, taken while it runs; or the one range a compute node writes or a follower serves, taken as it starts.",
+            "The ranges a page node keeps, a compute node writes or a follower serves, by commas, each a number from 1, taken while it runs; each range of a compute node or follower is a database of its own, RANGE_ and its number.",
         ),
         addressed(
             ADDRESS,
@@ -250,7 +250,7 @@ fn live() -> [Definition; 4] {
         live_node(
             DROP_RANGES,
             empty(),
-            "The ranges a page node drops, by commas, each a number from 1: it stops keeping each, removes its pages from its store and its log from every log node; one CLUSTER.RANGES names too is refused.",
+            "The ranges a page node drops, by commas, each a number from 1. It stops keeping each, removes its pages and their directories from its store and its log from every log node, and then gives the setting its default. A start whose value names only ranges dropped before gives it its default too, and the value --set or the configuration file gave stays there, done. One CLUSTER.RANGES names too is refused.",
         ),
         seed_target(
             SEED_BACKUP,

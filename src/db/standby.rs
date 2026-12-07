@@ -106,7 +106,9 @@ pub trait Standby: Send + Sync {
     /// that is not ended is first rolled back, its abort record appended
     /// to `log` and synced. It begins no timeline, as `log` goes on with
     /// the one it followed, and archives again once it has listed the
-    /// archive and claimed its timeline there (RULES.md D1599).
+    /// archive and claimed its timeline there (RULES.md D1599). One opened
+    /// again in place to write (`Database::reopen_over_to_write`) takes
+    /// logins and statements from then on (RULES.md D4210).
     ///
     /// # Errors
     ///
@@ -367,6 +369,9 @@ impl Standby for Database {
         // Where its archive stood is relisted and claimed (RULES.md D1599).
         self.archive_forgotten()?;
         tx.hold(None);
+        // [EXTENSION] RULES.md D4210. One opened again to write is being
+        // opened until it writes, so no statement met it following.
+        self.service_opened();
         // [DESIGN] RULES.md D1580. Its indexes train again, as maintenance
         // finds them due.
         self.follow_indexes(false)?;
@@ -451,19 +456,6 @@ fn sort_out(
 }
 
 impl Database {
-    /// \[DESIGN\] Whether its group holds its changes, as it follows a log
-    /// another writes, was deposed, was removed or awaits its group's
-    /// state. It then takes no setting of the database's either, as only
-    /// the writer of the log logs one, so a program leaves those it is
-    /// given as the log holds them (RULES.md D3322, D4070).
-    ///
-    /// # Errors
-    ///
-    /// SQLCODE -910 if the database is closed.
-    pub fn held_by_its_group(&self) -> Result<bool> {
-        Ok(self.snapshot()?.tx.held().is_some())
-    }
-
     /// Replays `now` and the records `ended` hold, merged in position
     /// order, by the one replay; then makes the index entries of the rows
     /// it touched, as index entries are not logged, and applies the

@@ -4,6 +4,7 @@
 //! range's bounds changed since the point, and a restore cut short at each
 //! step finished whole.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use turborel::db::Database;
@@ -12,7 +13,7 @@ use turborel::error::{Code, SqlState};
 use turborel_test_support::Scratch;
 use turborel_test_support::database::rows;
 
-use super::super::compute::ComputeNode;
+use super::super::compute::{ComputeNode, join_held};
 use super::super::follower::{FollowConfig, FollowerNode};
 use super::super::logs::LogNode;
 use super::super::pages::PageNode;
@@ -74,9 +75,7 @@ impl Cluster {
     /// A compute node writing the range, its database's owner OWNER.
     fn writer(&self) -> (ComputeNode, Database) {
         let (node, db) = compute(self.range, &self.log_nodes, &self.listen);
-        if db.create_user("OWNER", b"x").is_ok() {
-            db.set_owner("OWNER").unwrap();
-        }
+        owned(&db);
         db.set_diagnostics(Box::new(Failures(Arc::clone(&self.failed)))).unwrap();
         (node, db)
     }
@@ -108,6 +107,21 @@ impl Cluster {
             node.stop();
         }
     }
+}
+
+/// Makes OWNER `db`'s owner, unless it has one already.
+fn owned(db: &Database) {
+    if db.create_user("OWNER", b"x").is_ok() {
+        db.set_owner("OWNER").unwrap();
+    }
+}
+
+/// The state OWNER, `db`'s owner, reads of range `range` in
+/// CLUSTER_RANGES of `db`. No row reads as empty, and a read that fails as
+/// its code.
+fn state_of(db: &Database, range: u64) -> String {
+    let sql = format!("SELECT STATE FROM INFORMATION_SCHEMA.CLUSTER_RANGES WHERE RANGE_ID = {range}");
+    rows(&db.session("OWNER"), &sql).map_or_else(|code| format!("{code:?}"), |states| states.join(","))
 }
 
 /// Commits `values` into APP.T of `db`, made if `make`.
@@ -224,6 +238,123 @@ fn a_range_is_restored_in_place_as_of_each_kind_of_point() {
     c.stop();
 }
 
+/// Each of `read` until `done`, once as it changes, read every two
+/// milliseconds.
+fn changes_until<T: PartialEq>(done: &AtomicBool, mut read: impl FnMut() -> T) -> Vec<T> {
+    let mut seen: Vec<T> = Vec::new();
+    while !done.load(Ordering::Acquire) {
+        let now = read();
+        if seen.last() != Some(&now) {
+            seen.push(now);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    seen
+}
+
+/// Verifies: [EXTENSION] RULES.md D3552, D3752, D4100, D4101, D4102. Read again
+/// and again while ALTER RANGE restores the range in place, CLUSTER_RANGES
+/// on the page node shows it SERVING, then RESTORING from the restore's
+/// decision until the range opens again, with no other state and never
+/// without its row between, and then SERVING. The compute node writes the
+/// range, then none while it is restored, and then the range again, so a
+/// connection naming the range is sent on meanwhile, not served (D4100).
+/// It shows SERVING, RESTORING and SERVING, and its reads are answered,
+/// as it held the range and then as restored, or refused with a
+/// connection's failure while it opens the range again, never held and
+/// never failed otherwise (D4102).
+///
+/// Regression test (R-TEST-7). The view's state column was too short for
+/// RESTORING, so its read failed with SQLSTATE TB910 on either node while
+/// the range was restored, and the page node let the range go and took it
+/// on again to finish the restore, showing it WAITING, or with no row,
+/// while it opened again.
+#[test]
+fn a_page_node_shows_its_range_restoring_until_it_opens_again() {
+    let c = Cluster::new("ranges_restoring", 37);
+    let one = c.writer();
+    committed(&one.1, true, &[1, 2]);
+    let two = one.1.create_restore_point("TWO").unwrap();
+    committed(&one.1, false, &[3]);
+    owned(&c.page_db);
+    assert_eq!(state_of(&c.page_db, 37), "SERVING");
+    let done = AtomicBool::new(false);
+    let (paged, (written, computed, read)) = std::thread::scope(|scope| {
+        let paged = scope.spawn(|| changes_until(&done, || state_of(&c.page_db, 37)));
+        let written = scope.spawn(|| changes_until(&done, || one.1.written_range()));
+        let computed = scope.spawn(|| changes_until(&done, || state_of(&one.1, 37)));
+        let read = scope.spawn(|| {
+            changes_until(&done, || {
+                rows(&one.1.session("APP"), "SELECT COUNT(*) FROM T").map_or_else(|code| format!("{code:?}"), |n| n.join(","))
+            })
+        });
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        restore(&one.1, 37, &format!("POSITION {}", two.0)).unwrap();
+        let restored = eventually(|| held(&one.1) == Some(as_held(&[1, 2])));
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        done.store(true, Ordering::Release);
+        assert!(restored, "as of the position: {}, {:?}", unread(&one.1), c.failed());
+        (paged.join().unwrap(), (written.join().unwrap(), computed.join().unwrap(), read.join().unwrap()))
+    });
+    assert_eq!(paged, ["SERVING", "RESTORING", "SERVING"], "the page node's states");
+    assert_eq!(written, [Some(37), None, Some(37)], "the range the compute node writes");
+    let mut shown: Vec<&String> = computed.iter().filter(|state| *state != "Connection").collect();
+    shown.dedup();
+    assert_eq!(shown, ["SERVING", "RESTORING", "SERVING"], "the compute node's states, each read refused while it opens again");
+    let answered = read.iter().all(|got| ["3", "2", "Connection"].contains(&got.as_str()));
+    assert!(
+        answered && read.first().is_some_and(|n| n == "3") && read.last().is_some_and(|n| n == "2"),
+        "the compute node's reads {read:?}"
+    );
+    one.0.stop();
+    drop(one.1.close());
+    c.stop();
+}
+
+/// Verifies: [EXTENSION] RULES.md D4102, D4210, D4211. ALTER RANGE joins
+/// the compute node to the restored range itself. Held once its database
+/// is opened again over the restored range, before it follows the log and
+/// is promoted, the node refuses a read and a change alike with SQLSTATE
+/// 08T02, as a database being opened again does, and once ALTER RANGE
+/// answers it writes the restored range.
+///
+/// Regression test (R-TEST-7). The join within ALTER RANGE was refused
+/// with SQLSTATE 08006 as a change of the service the restore ended, and
+/// the node's watch joined later with its database taking statements
+/// while it followed the log, so a change meanwhile was refused as by a
+/// database that follows another writer's log, which the test of a
+/// restore cut short met as it wrote on.
+#[test]
+fn a_range_opened_again_to_write_takes_no_statement_until_it_writes() {
+    let c = Cluster::new("ranges_reopened_to_write", 36);
+    let one = c.writer();
+    committed(&one.1, true, &[1, 2]);
+    one.1.create_restore_point("TWO").unwrap();
+    committed(&one.1, false, &[3]);
+    std::thread::scope(|scope| {
+        let (reached, go) = join_held::hold(36);
+        let asked = scope.spawn(|| restore(&one.1, 36, "RESTORE POINT TWO"));
+        // ALTER RANGE answering before its join is held joined nothing
+        // within the call, so the test tells that at once.
+        let mut held_there = false;
+        within(JOINING, || {
+            held_there = held_there || reached.try_recv().is_ok();
+            held_there || asked.is_finished()
+        });
+        assert!(held_there, "the join is held once opened again: {:?}, {}", c.failed(), asked.is_finished());
+        assert_eq!(rows(&one.1.session("APP"), "SELECT K FROM T"), Err(Code::Connection), "a read");
+        let change = one.1.session("APP").run("INSERT INTO T VALUES (4)").unwrap_err();
+        assert_eq!((change.code, change.sqlstate()), (Code::Connection, SqlState::REOPENING), "a change: {change}");
+        go.send(()).unwrap();
+        asked.join().unwrap().unwrap();
+    });
+    committed(&one.1, false, &[4]);
+    assert_eq!(held(&one.1), Some(as_held(&[1, 2, 4])), "it writes the restored range");
+    one.0.stop();
+    drop(one.1.close());
+    c.stop();
+}
+
 /// Verifies: [EXTENSION] RULES.md D3750. ALTER RANGE is refused in a
 /// transaction with SQLSTATE 25000, to a user neither the owner nor a
 /// holder of OPERATOR, of a range the node does not write, and on a
@@ -310,7 +441,8 @@ fn reaches(c: &Cluster, values: &[i64], what: &str) {
 /// Verifies: [EXTENSION] RULES.md D3752. A restore cut short at each step
 /// once it was decided, as a crash there leaves it, is finished whole: cut
 /// once its intent was put, the range stays whole as it was until the page
-/// node starts again and finishes it; cut once the mark was appended, once
+/// node starts again and finishes it, shown RESTORING meanwhile (D4101);
+/// cut once the mark was appended, once
 /// the space was put back and checkpointed, once the log held its records,
 /// and once the intent went, the opening done again finishes it. Each time
 /// the writer then holds the range restored and writes on, and so does
@@ -337,6 +469,8 @@ fn a_restore_cut_short_is_finished_whole() {
             assert!(cut.msg.contains("cut short"), "{step:?}: {cut}");
             let page = c.pages.database(33).unwrap();
             assert_eq!(held(&page), Some(as_held(&[expected.as_slice(), &[100 + n]].concat())), "{step:?}: whole as it was");
+            owned(&c.page_db);
+            assert_eq!(state_of(&c.page_db, 33), "RESTORING", "{step:?}: its intent stands");
         } else {
             done.unwrap();
         }

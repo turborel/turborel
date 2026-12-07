@@ -1,12 +1,14 @@
 //! Mutations of backups, the archive of the log and recovery to a point
 //! in time (RULES.md R-TEST-9, D160 to D166, D1590 to D1597), and of the
 //! fence of a database's files that a restored database's earlier opener
-//! meets (D56).
+//! meets (D56), and of a directory target's directories left empty
+//! (D4090). A clean stop archives what the archive lacks (D4150 to
+//! D4152).
 
 use super::{Mutation, Package};
 
 /// Each mechanism of backups broken alone, and the tests that fail.
-pub const BACKUP: [Mutation; 36] = [
+pub const BACKUP: [Mutation; 42] = [
     Mutation {
         name: "fence-ignores-a-taken-lock",
         package: Package::Core,
@@ -138,6 +140,16 @@ pub const BACKUP: [Mutation; 36] = [
             "backup_targets::a_directory_target_keeps_the_contract",
             "backup_targets::a_directory_object_is_never_replaced_by_a_second_upload",
         ],
+        unit: &[],
+    },
+    Mutation {
+        name: "backup-target-emptied-kept",
+        package: Package::Core,
+        breaks: "a directory target keeps the directories its objects removed left empty",
+        file: "src/backup/directory.rs",
+        original: "            Self::remove_if_empty(&dir)?;",
+        replacement: "            let _ = &dir;",
+        integration: &["backup_targets::a_directory_target_removes_the_directories_left_empty"],
         unit: &[],
     },
     Mutation {
@@ -377,6 +389,56 @@ pub const BACKUP: [Mutation; 36] = [
         original: "settings.key(name) == Some(ARCHIVE_TIMELINE)",
         replacement: "settings.key(name).is_none()",
         integration: &["backups::archiving::archive_timeline_is_refused_by_hand"],
+        unit: &[],
+    },
+    Mutation {
+        name: "archive-at-close-skipped",
+        package: Package::Core,
+        breaks: "a clean close leaves the records short of a segment unarchived",
+        file: "src/db/checkpoint.rs",
+        original: "        if archive {\n            self.archive_at_stop();\n        }\n",
+        replacement: "",
+        integration: &["backups::stopped::a_clean_close_archives_every_durable_record"],
+        unit: &[],
+    },
+    Mutation {
+        name: "archive-at-stop-behind-untold",
+        package: Package::Core,
+        breaks: "a stop whose archive stays behind tells nothing",
+        file: "src/db/backup/archive/stopping.rs",
+        original: "        self.emit(&Event::ArchiveBehind { through, error });\n",
+        replacement: "        drop((through, error));\n",
+        integration: &["backups::stopped::a_close_with_its_target_out_of_reach_is_bounded_and_told"],
+        unit: &[],
+    },
+    Mutation {
+        name: "archive-stop-bound-ignores-the-server",
+        package: Package::Core,
+        breaks: "a stop waits for its archive past SERVER.SHUTDOWN_TIMEOUT_MS",
+        file: "src/backup/decide.rs",
+        original: "shutdown.filter(|s| !s.is_zero()).map_or(timeout, |s| s.min(timeout))",
+        replacement: "shutdown.filter(|s| !s.is_zero()).map_or(timeout, |_| timeout)",
+        integration: &[],
+        unit: &["backup::decide::tests::archive_stop_bound_is_the_lower"],
+    },
+    Mutation {
+        name: "archive-stop-retries-every-failure",
+        package: Package::Core,
+        breaks: "a stop waits out its bound on a refusal that waiting does not change",
+        file: "src/backup/decide.rs",
+        original: "    unreachable && waited < bound\n",
+        replacement: "    (unreachable || !unreachable) && waited < bound\n",
+        integration: &[],
+        unit: &["backup::decide::tests::archive_stop_retry_shows_mcdc"],
+    },
+    Mutation {
+        name: "archive-at-node-stop-skipped",
+        package: Package::Server,
+        breaks: "a replica group's primary stopped leaves its last commits unarchived",
+        file: "server/src/replication.rs",
+        original: "        db.archive_at_stop();\n",
+        replacement: "",
+        integration: &["handing::a_primary_stopped_archives_what_its_group_committed"],
         unit: &[],
     },
 ];

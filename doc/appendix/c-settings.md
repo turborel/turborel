@@ -57,9 +57,13 @@ widen ([Backups](../operator/10-backups.md#where-backups-may-go)), and
 USERS.PINNED, the users whose sign-in and protection no statement
 changes, which its owner cannot lift
 ([Users](../operator/05-users.md#pinned-users)). Of the
-server's settings, those of REPLICATION marked *node* are the node's, and
+server's settings, those of REPLICATION marked *node* are the node's,
 SERVER.LOGIN_EVENTS, which logins the node tells of
-([Diagnostics](../operator/08-diagnostics.md)).
+([Diagnostics](../operator/08-diagnostics.md)), and those of where and
+how the server takes its connections, its host, port and socket, its
+TLS and the files TLS reads, keepalive and compression. A node takes none of these from the
+log or an image, though a database an older build kept may hold one
+there ([Settings](../operator/04-settings.md#scopes)).
 
 ## The database's settings
 
@@ -223,7 +227,7 @@ Each is described in a sentence.
 - ARCHIVE.SEGMENT_BYTES. The bytes of records gathered before they are archived as one segment.
 - ARCHIVE.TARGET. Where the log is archived, a directory's path or a location of a target provider's scheme, as scheme:rest; none if empty.
 - ARCHIVE.TIMELINE. The timeline the database's archived records are kept under, 1 for a database never restored and a new one for each restore or copy, set by the restore or copy so it never writes over the archive of the database it was made from. SET DATABASE may not set it.
-- ARCHIVE.TIMEOUT_MS. The most milliseconds a durable record waits to be archived, whatever ARCHIVE.SEGMENT_BYTES says. Zero archives every record as soon as the archiver runs.
+- ARCHIVE.TIMEOUT_MS. The most milliseconds a durable record waits to be archived, whatever ARCHIVE.SEGMENT_BYTES says. Zero archives every record as soon as the archiver runs. A clean stop archives every record still waiting, and waits for a target out of reach no longer than this.
 - BACKUP.COMPRESSION. Whether backups and archived segments pass through the LZ4 encoding, which must be registered, before the database's own encodings, ON, or not, OFF.
 - BACKUP.TARGETS. The locations, or prefixes of locations, separated by ';', that BACKUP DATABASE and RESCAN BACKUP TARGET may name, a directory's path or dir:PATH, or scheme:rest. Any other is refused with SQLSTATE 42T02 before anything is written, as is SET DATABASE of an ARCHIVE.TARGET not listed. ARCHIVE.TARGET is always allowed, and empty allows every location. It holds the owner too, is given by --set or the configuration file, never by SQL, and SIGHUP takes it again from the file.
 - CATALOG.COMPACT_AFTER_IMAGES. The images the catalog file holds after which the next is written, alone, to the other file.
@@ -232,7 +236,7 @@ Each is described in a sentence.
 - CHECKPOINT.AFTER_CHANGES. The row changes logged after which the end of a transaction asks for a checkpoint, which the checkpoint job then takes on its own thread. Under STORAGE.MAX_BYTES one is asked for sooner, once the log and the side files are as much as the room the limit still leaves free.
 - CHECKPOINT.AFTER_MS. The milliseconds since the last checkpoint ended, or since the first transaction after the database opened, after which a checkpoint is asked for if anything was logged since, by the end of a transaction or by the checkpoint job looking again on its own as the time comes, which the job then takes on its own thread. A database that logs nothing takes none. Zero takes none by time.
 - CHECKPOINT.OVERDUE_FACTOR. How many times CHECKPOINT.AFTER_CHANGES or CHECKPOINT.AFTER_BYTES the log, or the data file's side file, grows to with no checkpoint giving it up before the diagnostics are told that checkpoints are overdue.
-- COLUMNSTORE.HEADER_CACHE_BYTES. The bytes of the headers of frozen row groups the column store holds in memory at most, of its tables together, reserved of MEMORY.BUDGET_BYTES as they are held. Zero means none, each read as it is needed, and -1 means a 64th of MEMORY.BUDGET_BYTES.
+- COLUMNSTORE.HEADER_CACHE_BYTES. The bytes of the headers of frozen row groups the column store holds in memory at most, of its tables together, reserved of MEMORY.BUDGET_BYTES as they are held. Zero means none, each read as it is needed, and -1 means as many as MEMORY.BUDGET_BYTES has room for, given back first when other work needs the memory.
 - DATABASE.HOLD. The node operator's hold on the database. READ_ONLY refuses every change with SQLSTATE 25006 whatever DATABASE.READ_ONLY says. REFUSED does that too, and refuses each client's login and ends each session at its next request with SQLSTATE 08T01, not to be retried, but a user's granted BACKUP. OFF holds nothing. It is given by --set or the configuration file, never by SQL, holds at once, and SIGHUP takes it again from the file.
 - DATABASE.HOLD_MESSAGE. What a client refused by DATABASE.HOLD REFUSED is told, as the operator wrote it, as why and what to do. Empty tells that the database is held. It is set before DATABASE.HOLD, as the program starts and on SIGHUP, and a program setting both sets it first too, so no client is refused without it.
 - DATABASE.READ_ONLY. Whether the database refuses every change of its data, its definitions, its users and its sequences, with SQLSTATE 25006, ON, while it serves reads, its settings are set and its checkpoints and maintenance go on; or takes them, OFF. The owner sets it, and a holder of OPERATOR. It is logged and kept, so it holds across a restart and on every member of a group of replicas, and each session sees SERVER_READ_ONLY YES while it is ON.
@@ -380,14 +384,14 @@ Each setting from OPTIMIZER.COMPUTE_AFTER_FETCH_FIRST to OPTIMIZER.UNNEST_SUBQUE
 | REPLICATION.TLS_CERTIFICATE | (empty) | TEXT OF AT MOST 1024 CHARACTERS | from the next connection | *node* |
 | REPLICATION.TLS_KEY | (empty) | TEXT OF AT MOST 1024 CHARACTERS | from the next connection | *node* |
 | SERVER.BATCH_BYTES | 65536 | INTEGER FROM 1 TO 4294967295 | at once |  |
-| SERVER.COMPRESSION_MIN_BYTES | 1024 | INTEGER FROM 0 TO 16777216 | from the next connection |  |
+| SERVER.COMPRESSION_MIN_BYTES | 1024 | INTEGER FROM 0 TO 16777216 | from the next connection | *node* |
 | SERVER.DATABASES | (empty) | TEXT OF AT MOST 65536 CHARACTERS | at once |  |
-| SERVER.HOST | 127.0.0.1 | TEXT OF AT MOST 1024 CHARACTERS | at the next start |  |
+| SERVER.HOST | 127.0.0.1 | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
 | SERVER.IDLE_IN_TRANSACTION_TIMEOUT_MS | 0 | INTEGER FROM 0 TO 4294967295 | at once |  |
 | SERVER.IDLE_TIMEOUT_MS | 0 | INTEGER FROM 0 TO 4294967295 | at once |  |
-| SERVER.KEEPALIVE_IDLE_MS | 0 | INTEGER FROM 0 TO 32767000 | from the next connection |  |
-| SERVER.KEEPALIVE_INTERVAL_MS | 0 | INTEGER FROM 0 TO 32767000 | from the next connection |  |
-| SERVER.KEEPALIVE_PROBES | 0 | INTEGER FROM 0 TO 127 | from the next connection |  |
+| SERVER.KEEPALIVE_IDLE_MS | 0 | INTEGER FROM 0 TO 32767000 | from the next connection | *node* |
+| SERVER.KEEPALIVE_INTERVAL_MS | 0 | INTEGER FROM 0 TO 32767000 | from the next connection | *node* |
+| SERVER.KEEPALIVE_PROBES | 0 | INTEGER FROM 0 TO 127 | from the next connection | *node* |
 | SERVER.LOB_INLINE_BYTES | 65536 | INTEGER FROM 0 TO 8388608 | at once |  |
 | SERVER.LOGIN_DELAY_MS | 10000 | INTEGER FROM 0 TO 4294967295 | at once |  |
 | SERVER.LOGIN_EVENTS | OFF | ONE OF ON, OFF | from the next connection | *node* |
@@ -398,16 +402,16 @@ Each setting from OPTIMIZER.COMPUTE_AFTER_FETCH_FIRST to OPTIMIZER.UNNEST_SUBQUE
 | SERVER.MAX_REFUSALS | 16 | INTEGER FROM 0 TO 4294967295 | at once |  |
 | SERVER.MAX_STATEMENTS | 1024 | INTEGER FROM 1 TO 4294967295 | at once |  |
 | SERVER.PASSWORD_ITERATIONS | 600000 | INTEGER FROM 10000 TO 4294967295 | at the next start |  |
-| SERVER.PORT | 7422 | INTEGER FROM 0 TO 65535 | at the next start |  |
+| SERVER.PORT | 7422 | INTEGER FROM 0 TO 65535 | at the next start | *node* |
 | SERVER.SCRAM_WITHOUT_TLS | OFF | ONE OF ON, OFF | from the next connection |  |
 | SERVER.SHUTDOWN_TIMEOUT_MS | 30000 | INTEGER FROM 0 TO 4294967295 | at once |  |
-| SERVER.SOCKET | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start |  |
-| SERVER.TLS | OFF | ONE OF OFF, ON, REQUIRED | at the next start |  |
-| SERVER.TLS_CERTIFICATE | (empty) | TEXT OF AT MOST 1024 CHARACTERS | from the next connection |  |
-| SERVER.TLS_CLIENT_CA | (empty) | TEXT OF AT MOST 1024 CHARACTERS | from the next connection |  |
-| SERVER.TLS_KEY | (empty) | TEXT OF AT MOST 1024 CHARACTERS | from the next connection |  |
-| SERVER.TLS_KEY_EXCHANGE | X25519MLKEM768,X25519,SECP256R1,SECP384R1 | SOME OF X25519MLKEM768, SECP256R1MLKEM768, MLKEM768, MLKEM1024, X25519, SECP256R1, SECP384R1, BY COMMAS | from the next connection |  |
-| SERVER.TLS_LEAST_VERSION | 1.3 | ONE OF 1.2, 1.3 | from the next connection |  |
+| SERVER.SOCKET | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
+| SERVER.TLS | OFF | ONE OF OFF, ON, REQUIRED | at the next start | *node* |
+| SERVER.TLS_CERTIFICATE | (empty) | TEXT OF AT MOST 1024 CHARACTERS | from the next connection | *node* |
+| SERVER.TLS_CLIENT_CA | (empty) | TEXT OF AT MOST 1024 CHARACTERS | from the next connection | *node* |
+| SERVER.TLS_KEY | (empty) | TEXT OF AT MOST 1024 CHARACTERS | from the next connection | *node* |
+| SERVER.TLS_KEY_EXCHANGE | X25519MLKEM768,X25519,SECP256R1,SECP384R1 | SOME OF X25519MLKEM768, SECP256R1MLKEM768, MLKEM768, MLKEM1024, X25519, SECP256R1, SECP384R1, BY COMMAS | from the next connection | *node* |
+| SERVER.TLS_LEAST_VERSION | 1.3 | ONE OF 1.2, 1.3 | from the next connection | *node* |
 | SERVER.TRUST_LOCAL | OFF | ONE OF ON, OFF | at the next start |  |
 | SERVER.WORKERS | four per processor | INTEGER FROM 1 TO 1024 | at once |  |
 
@@ -415,18 +419,18 @@ Each is described in a sentence.
 
 - CLUSTER.ADDRESS. The host and port a compute node takes clients at, which the log nodes tell clients asking for its range's writer.
 - CLUSTER.CERTIFICATES. CLOSED, a node takes only links secured by certificates that name the role of the node asking, and a compute node's or follower's its ranges too; OPEN, also those whose certificates name no role or no range, and plain links.
-- CLUSTER.DROP_RANGES. The ranges a page node drops, by commas, each a number from 1: it stops keeping each, removes its pages from its store and its log from every log node; one CLUSTER.RANGES names too is refused.
+- CLUSTER.DROP_RANGES. The ranges a page node drops, by commas, each a number from 1. It stops keeping each, removes its pages and their directories from its store and its log from every log node, and then gives the setting its default. A start whose value names only ranges dropped before gives it its default too, and the value --set or the configuration file gave stays there, done. One CLUSTER.RANGES names too is refused.
 - CLUSTER.KEEP_SECONDS. The seconds a page node keeps each checkpoint of a range, so a compute node opened from one reads its pages for that long; the logs keep the records the oldest needs.
 - CLUSTER.LISTEN. The host and port a log or page node takes links at, or a follower a part's links of its writer's queries; empty, a log node's own in CLUSTER.LOG_NODES, and a follower takes no part.
 - CLUSTER.LOG_NODES. The log nodes of the cluster, each its number, =, and the host and port it takes links at, by commas, as 1=log1.example.com:7430,2=log2.example.com:7430,3=log3.example.com:7430.
 - CLUSTER.LOG_WAIT_MS. The milliseconds a compute node waits for most log nodes to answer before a request fails, a commit then in doubt and never answered as committed; a log node holds a sync half as long, and every node waits as long for another to answer as it starts or copies a range.
 - CLUSTER.NODE. A log node's number among CLUSTER.LOG_NODES.
 - CLUSTER.PAGE_NODES. The page nodes of the cluster, each the host and port it takes links at, by commas; each serves every range of CLUSTER.RANGES it is given.
-- CLUSTER.RANGES. The ranges a page node keeps, by commas, each a number from 1, taken while it runs; or the one range a compute node writes or a follower serves, taken as it starts.
+- CLUSTER.RANGES. The ranges a page node keeps, a compute node writes or a follower serves, by commas, each a number from 1, taken while it runs; each range of a compute node or follower is a database of its own, RANGE_ and its number.
 - CLUSTER.RANGE_KEEP_SECONDS. The seconds a page node keeps each checkpoint of a range it names, each a range, =, and its seconds from 1, by commas, as 2=3600,5=604800, in place of CLUSTER.KEEP_SECONDS for that range; taken while it runs.
 - CLUSTER.RANGE_STORES. The stores a page node keeps some ranges in apart from CLUSTER.STORE, each the ranges by commas, =, and a target's location, by semicolons, as 1,2=dir:/mnt/a; 3=dir:/mnt/b; empty, none. SIGHUP takes it again from the file, for the ranges not yet placed, and a change that would move a range placed is refused and told in the event log.
 - CLUSTER.REQUEST_BYTES. The bytes of records a page node, compute node or follower asks the log nodes for in one read as it catches up or replays, and a seed appends in one request; each request costs a round trip, so a link with a longer one wants more.
-- CLUSTER.ROLE. What this node is of a cluster: NONE, its database its own; LOG, keeping the ranges' logs; PAGES, keeping their pages; COMPUTE, writing one range; FOLLOWER, serving one range's reads.
+- CLUSTER.ROLE. What this node is of a cluster: NONE, its database its own; LOG, keeping the ranges' logs; PAGES, keeping their pages; COMPUTE, writing the ranges it is given; FOLLOWER, serving their reads.
 - CLUSTER.SEED_ARCHIVE. The location of the archive whose records past the seeding backup a range made new is recovered through, to their end; empty, the backup alone.
 - CLUSTER.SEED_BACKUP. The location of the backup target whose newest backup each range a page node makes new is restored from, as a backup's is named; empty, a range is made empty.
 - CLUSTER.SEED_UNTIL_LSN. The log position a range a page node seeds is recovered through, as turboreld --restore --until-lsn; 0, to the end.

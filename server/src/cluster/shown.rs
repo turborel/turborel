@@ -39,8 +39,8 @@ const ADDRESS_LENGTH: u32 = 1024;
 const RANGES_LENGTH: u32 = 4096;
 /// \[DESIGN\] The longest node kind, `COMPUTE`.
 const KIND_LENGTH: u32 = 7;
-/// \[DESIGN\] The longest state, `CLAIMING` and `SERVING` among them.
-const STATE_LENGTH: u32 = 8;
+/// \[DESIGN\] The longest state, `RESTORING` (RULES.md D4101).
+const STATE_LENGTH: u32 = 9;
 /// \[DESIGN\] The longest role, `PRIMARY` and `UNKNOWN`.
 const ROLE_LENGTH: u32 = 7;
 /// \[DESIGN\] The length of `YES` and `NO`.

@@ -457,7 +457,7 @@ impl Database {
         let settled = self.settled_kept((fs, dir), &seed, &of.descriptor);
         if settled.is_err() {
             // The failure is what is told; the copy stays unsettled.
-            let _ = self.close();
+            let _ = self.close_made();
         }
         settled?;
         // The records the checkpoint needs none of are let go, so those
@@ -480,7 +480,7 @@ impl Database {
         record_member_file(&**fs, dir, MEMBER)?;
         self.checkpoint()?;
         versions.settle(dir)?;
-        self.close()
+        self.close_made()
     }
 
     /// Begins the timeline of the copy `descriptor` describes, opened the

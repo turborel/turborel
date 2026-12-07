@@ -1,4 +1,5 @@
-//! \[EXTENSION\] A compute node (RULES.md D3107). It writes one range and
+//! \[EXTENSION\] A compute node's writer of a range (RULES.md D3107, D4120).
+//! A node writes each of its ranges by one of these. It writes its range and
 //! keeps no state of its own: every file it writes is in memory, over the
 //! page nodes' objects, and its log is the log service's.
 //!
@@ -62,11 +63,13 @@ use super::pages::range_path;
 use super::pages_target::PagesTarget;
 use super::service_log::{ServiceLog, ServiceLogs};
 use super::shown as cluster_shown;
-use crate::replication::{Ask, Asking, RangeParts, client_tls};
+use crate::replication::{Ask, RangeParts};
 
 mod restore;
 mod shown;
 
+#[cfg(test)]
+pub(crate) use restore::held as join_held;
 pub(super) use restore::restorer_of;
 
 /// \[DESIGN\] The ticks between a watch's asking whether the range was
@@ -191,16 +194,7 @@ impl ComputeNode {
     /// As the log nodes or page nodes fail to answer within its patience,
     /// or the database fails to open, follow or be promoted.
     pub fn start(db: &Database, config: &ComputeConfig) -> Result<ComputeNode> {
-        let tls = client_tls(db)?;
-        // A page node is waited for as long as most log nodes are
-        // (CLUSTER.LOG_WAIT_MS, RULES.md D3923).
-        let wait = config.log_wait;
-        let client = Arc::new(
-            LogClient::new(config.range, &config.log_nodes, tls.as_ref(), (config.log_wait, config.tick)).asking(config.request_bytes),
-        );
-        let asked = |address: &String| -> Arc<dyn Ask> { Arc::new(Asking::new(address.clone(), tls.clone(), wait)) };
-        let pages: Vec<Arc<dyn Ask>> = config.page_nodes.iter().map(asked).collect();
-        ComputeNode::start_over(db, config, (client, pages))
+        ComputeNode::start_over(db, config, super::links::links(db, config)?)
     }
 
     /// \[EXTENSION\] Starts as `start` does, over the log service's client
@@ -251,6 +245,11 @@ impl ComputeNode {
     /// \[EXTENSION\] The claim it writes under.
     pub fn epoch(&self) -> u64 {
         self.writer.log.epoch()
+    }
+
+    /// What it writes as, for the views of a node of several ranges.
+    pub(super) fn writer(&self) -> &Arc<Writer> {
+        &self.writer
     }
 
     /// \[EXTENSION\] Spreads its queries' parts over the range's
@@ -356,8 +355,10 @@ impl Writer {
         let writer = Arc::new(Writer::made(db, config, log, clock));
         *writer.pages.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(target);
         writer.pages.1.store(through, Ordering::Release);
-        restorer_of(db, &writer)?;
         patiently(&**clock, (config.patience, config.tick), || writer.log.claim(writer.nonce, &writer.address))?;
+        // Set once its claim stands, as the restorer tells the range the
+        // node writes (RULES.md D4100).
+        restorer_of(db, &writer)?;
         show_cluster(db, &writer)?;
         if let Err(e) = writer.serve_from(replayed) {
             writer.entered(Phase::Waiting);
@@ -552,6 +553,19 @@ impl Writer {
     /// Where it stands.
     fn phase(&self) -> Phase {
         self.phase.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// \[EXTENSION\] Whether it writes its range now, as a connection
+    /// naming the range is served by the node that does (RULES.md D3610,
+    /// D4100). It does from its claim on, while it claims again or waits to,
+    /// as its claim is the one in force. It does not while its range is
+    /// restored, as its claim then names no address, nor once another
+    /// writer fenced it.
+    pub(super) fn writes(&self) -> bool {
+        match self.phase() {
+            Phase::Claiming | Phase::Serving | Phase::Waiting => true,
+            Phase::Fenced(..) | Phase::Restoring => false,
+        }
     }
 }
 
