@@ -157,9 +157,12 @@ pub(crate) mod held {
     use std::sync::Mutex;
     use std::sync::mpsc::{Receiver, Sender, channel};
 
-    /// The joins to hold, by their range: the end told once a join is held
-    /// there, and the end that lets it go on.
-    static HELD: Mutex<BTreeMap<u64, (Sender<()>, Receiver<()>)>> = Mutex::new(BTreeMap::new());
+    /// A join's ends, the one told once it is held and the one that lets it
+    /// go on.
+    type Ends = (Sender<()>, Receiver<()>);
+
+    /// The joins to hold, by their range.
+    static HELD: Mutex<BTreeMap<u64, Ends>> = Mutex::new(BTreeMap::new());
 
     /// Holds the next join of range `range` there. Gives the end told once
     /// it is held, and the end that lets it go on, as by a send or a drop.
@@ -175,9 +178,10 @@ pub(crate) mod held {
     pub(super) fn point(range: u64) {
         let taken = HELD.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&range);
         if let Some((reached, gone)) = taken {
-            // A test that stopped waiting holds nothing.
-            drop(reached.send(()));
-            drop(gone.recv());
+            // A test that stopped waiting dropped its ends, so the join
+            // goes on.
+            let _ = reached.send(());
+            let _ = gone.recv();
         }
     }
 }
