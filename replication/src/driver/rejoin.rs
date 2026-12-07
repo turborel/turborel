@@ -7,10 +7,10 @@
 //! the database is opened again (D2918), so a client tries the next host
 //! or this one again. The hold is kept in an atomic, as reads ask it with
 //! no lock. A consensus that tells neither is never held. Nor is a replica
-//! whose database found its files closed cleanly (`Driver::opened_clean`),
-//! since a clean close made all it served durable, so it holds no less.
-//! Only one that stopped without closing may have served more than it
-//! holds.
+//! that stopped cleanly (`Driver::closed_clean`, then `opened_clean` as it
+//! starts again). Its journal then gave its database, durably, all it had
+//! committed, so it holds no less than it served. Only one that stopped
+//! without that may have served more than it holds.
 
 use std::sync::atomic::Ordering;
 
@@ -65,8 +65,35 @@ impl Core {
 }
 
 impl Driver {
-    /// \[DESIGN\] Tells it that its database found its files closed
-    /// cleanly (`Database::opened_clean`), before it joins it, so its
+    /// \[DESIGN\] Ends it cleanly as its node stops (RULES.md D4144). The
+    /// records committed are written delivered, as a primary's are not as
+    /// it serves, and the journal made durable, so its database opened
+    /// again holds all it served. Its node then leaves a mark of the clean
+    /// stop, and tells it `opened_clean` as it starts again.
+    ///
+    /// # Errors
+    ///
+    /// The driver's failure, or its journal's. Its node then leaves no
+    /// mark, and it is held as it rejoins.
+    pub fn closed_clean(&self) -> turborel::error::Result<()> {
+        {
+            let mut core = self.core()?;
+            let through = core.committed.max(core.delivered);
+            if through > core.delivered && core.index(through).is_some() {
+                core.delivered = through;
+                core.journal.delivered(through)?;
+            }
+        }
+        self.make_durable()?;
+        let core = self.core()?;
+        if core.journal.delivered_durable().is_some_and(|lasting| lasting < core.delivered) {
+            return Err(SqlError::new(Code::Io, "[DESIGN] RULES.md D4144: the delivered entry did not become durable as the node stopped"));
+        }
+        Ok(())
+    }
+
+    /// \[DESIGN\] Tells it that it stopped cleanly before (`closed_clean`),
+    /// as its node found the mark, before it joins its database, so its
     /// replica made again is not held while it rejoins (RULES.md D4144).
     pub fn opened_clean(&self) {
         let mut core = self.core.lock().unwrap_or_else(std::sync::PoisonError::into_inner);

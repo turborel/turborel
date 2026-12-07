@@ -49068,12 +49068,18 @@ timeout. The hold is an atomic its reads ask with no lock. Each later
 `Rejoined` replaces the position waited for. A consensus that tells
 neither is never held, as a scripted one in a test or a plug-in's that
 answers neither (D4145). A replica made new holds nothing, as it never
-served. Nor is one held whose database found its files closed cleanly
-(`Database::opened_clean`, told the driver before it joins,
-`Driver::opened_clean`). A clean close made all it served durable, so
-it holds no less than it served, and a member stopped and started again
-on its own, with no quorum to rejoin, still serves its own state as a
-backup does. Only a stop without a close may leave it holding less. The
+served. Nor is a member held that stopped cleanly. As its node stops,
+its driver writes the records committed as delivered, which a primary's
+are not as it serves, and makes its journal durable
+(`Driver::closed_clean`). Only then does the node leave the mark
+`replica-closed` in its directory, one of the node's own files no export
+carries. Starting again, the node takes the mark, the directory synced,
+before its driver joins the database, and tells the driver
+(`Driver::opened_clean`). Its database then replays through the entry,
+so it holds no less than it served, and a member stopped and started
+again on its own, with no quorum to rejoin, still serves its own state
+as a backup does. A crash leaves no mark, and the mark is taken before
+anything runs, so a crash after a clean start is held again. The
 hold costs nothing on the commit path and lasts, after a crash, as long
 as the group takes to show the replica its view and give it what it
 lacks.
@@ -49085,8 +49091,8 @@ takes no login while it holds less, nor once told rejoined, until its
 database holds both rows, and then serves them. Mutations let it serve
 as soon as it is told rejoined, and take a login while it rejoins.
 Server tests stop members cleanly and start them again, one alone of
-its old group, and find them take logins at once. A mutation holds a
-member that closed cleanly.
+its old group, and find them take logins at once. A mutation leaves no
+mark of a clean stop.
 
 #### D4145. VR tells a replica made again rejoined once it is normal in a view by its group's word, through that view's log as it entered
 

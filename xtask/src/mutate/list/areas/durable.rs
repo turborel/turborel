@@ -254,10 +254,10 @@ pub const DURABLE: [Mutation; 22] = [
     Mutation {
         name: "clean-close-held",
         package: Package::Turboreld,
-        breaks: "a member closed cleanly and started again alone of its group takes no login, never rejoining",
+        breaks: "a member stopped cleanly and started again alone of its group takes no login, never rejoining",
         file: "server/src/replication.rs",
-        original: "        if db.opened_clean() {",
-        replacement: "        if db.opened_clean() && false {",
+        original: "        if self.driver.closed_clean().is_ok() {",
+        replacement: "        if self.driver.closed_clean().is_err() {",
         integration: &["taken_out::a_member_taken_out_grows_back_to_three"],
         unit: &[],
     },

@@ -323,8 +323,8 @@ opening begins another service of the database. A session of an earlier
 service is refused as a connection lost, which clients and pools take as
 a reason to connect again (D1413). A replica made again from its
 journal after a crash refuses sign-ins the same way, 08T02, until it
-has rejoined its group (D4144). One whose database closed cleanly holds
-all it served and is not held. A sign-in is refused while the
+has rejoined its group (D4144). One that stopped cleanly, its journal
+durable through all it served, is not held. A sign-in is refused while the
 database is being opened again, and a sign-in whose check began before
 an opening and ended after it is rejected as a connection, never refused
 as a wrong password. The users it read may have been the empty set an
