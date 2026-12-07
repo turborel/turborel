@@ -21,7 +21,7 @@ const SERVED: &str = "databases::replicated::a_served_database_replicates_on_its
 const REOPEN: &str = "src/db/standby/reopen.rs";
 /// The program's test of a follower and a standby given the database's
 /// settings.
-const FOLLOWED: &str = "cluster::followed::a_follower_and_a_standby_leave_the_databases_settings_to_the_log";
+const FOLLOWED: &str = "cluster::followed::a_follower_and_a_standby_give_their_default_range_the_settings_given_at_start";
 /// The program's test of a reload while the group holds the database.
 const RELOADED: &str = "held::tests::a_reload_takes_a_followers_node_settings";
 /// The program's test that every setting a reload takes is the node's.

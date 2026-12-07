@@ -32,6 +32,7 @@ mod follow;
 mod lost;
 mod nodes;
 mod ranged;
+mod ranged_default;
 mod ranged_failover;
 mod ranged_followed;
 mod ranges;

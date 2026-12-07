@@ -11,8 +11,11 @@
 //! database holds its users. A Hello naming a range and a database both is
 //! refused with 08004, as each names the database it enters. A Hello that
 //! names no range enters the database it names, or the default, as ever
-//! (RULES.md D1550), and is refused by a range that keeps bounds if it does
-//! not ask for `range`, with SQLSTATE 08T04 (RULES.md D3619).
+//! (RULES.md D1550), unless the program tells another. A compute node or
+//! follower tells its default range's database for a Hello naming none,
+//! and its own database for one naming NODE (RULES.md D4260, D4261). Such
+//! a Hello is refused by a range that keeps bounds if it does not ask for
+//! `range`, with SQLSTATE 08T04 (RULES.md D3619).
 
 use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel_protocol::Attributes;
@@ -43,8 +46,8 @@ fn named(capabilities: &[String], attributes: &Attributes) -> Result<Option<u64>
 
 /// The database the connection over `wire` enters, by its Hello, of
 /// `capabilities`, `attributes` and the database it names. That is the
-/// one it names, none for the default, or the range's it names, as the module's
-/// documentation tells. It is refused if it names a range the node of
+/// one it names or the program tells, none for the default, or the range's
+/// it names, as the module's documentation tells. It is refused if it names a range the node of
 /// `services` does not write, or does not ask for `range` of a range that
 /// keeps bounds. The writer is looked for on a blocking thread, as a
 /// login's checks are, since the log nodes are asked.
@@ -54,15 +57,19 @@ fn named(capabilities: &[String], attributes: &Attributes) -> Result<Option<u64>
 /// SQLCODE -919: SQLSTATE 08T03 naming the writer; 08T04 if the client
 /// does not read the bounds its range keeps; 08004 if the range is not
 /// served now, the attribute is no range, or a database is named beside
-/// it; as the log nodes fail to answer.
+/// it; 08T05 if it names nothing on a node of several ranges and no
+/// default; as the log nodes fail to answer.
 pub(super) async fn routed(
     wire: &mut Wire,
     services: &Services,
     (capabilities, attributes, database): (&[String], &Attributes, Option<&str>),
 ) -> Result<Option<String>> {
     let Some(range) = named(capabilities, attributes)? else {
-        unread(services, capabilities, database).await?;
-        return Ok(database.map(str::to_owned));
+        // [EXTENSION] RULES.md D4260. The program says what a Hello naming
+        // no range enters, so a node's default range is checked as entered.
+        let entered = services.entering(database)?;
+        unread(services, capabilities, entered.as_deref()).await?;
+        return Ok(entered);
     };
     if database.is_some() {
         let msg =

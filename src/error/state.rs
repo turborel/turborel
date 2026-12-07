@@ -86,6 +86,9 @@ impl SqlState {
     /// \[EXTENSION\] Connection exception: a range of a cluster that keeps bounds refuses a client that does not read them,
     /// as it would write keys the range no longer holds; not to be retried (RULES.md D3619).
     pub const RANGE_UNREAD: SqlState = SqlState(*b"08T04");
+    /// \[EXTENSION\] Connection exception: a node of a cluster serving several ranges, none its default, refuses a connection
+    /// that names no range and no database, its message naming the ranges it serves (RULES.md D4261).
+    pub const RANGE_NOT_NAMED: SqlState = SqlState(*b"08T05");
     /// Invalid authorization specification.
     pub const INVALID_AUTHORIZATION: SqlState = SqlState(*b"28000");
     /// [ISO/IEC 9075-2:2023 §12.5 GR1, §19.3 GR3, GR4] Invalid role specification.
@@ -516,25 +519,22 @@ impl SqlState {
     pub const DISK_FULL: SqlState = SqlState(*b"53100");
     /// \[DESIGN\] The statement was canceled (SQLCODE -920).
     pub const CANCELLED: SqlState = SqlState(*b"TB920");
-    /// \[EXTENSION\] A backup or archived object failed its checksum or
-    /// format (SQLCODE -916, RULES.md D161).
+    /// \[EXTENSION\] A backup or archived object failed its checksum or format (SQLCODE -916, RULES.md D161).
     pub const BACKUP_DAMAGED: SqlState = SqlState(*b"TBB01");
     /// \[EXTENSION\] A restore's recovery target was not met in the
     /// records it had, or a copy's point in the checkpoints kept and the
     /// log (SQLCODE -910, RULES.md D164, D1538).
     pub const RECOVERY_TARGET_NOT_REACHED: SqlState = SqlState(*b"TBB02");
-    /// \[EXTENSION\] A table keeping state outside its database's directory
-    /// and log, which no state transfer carries, in a replicated database
-    /// (SQLCODE -900, RULES.md D57).
+    /// \[EXTENSION\] A table keeping state outside its database's directory and log, which no state transfer carries, in a
+    /// replicated database (SQLCODE -900, RULES.md D57).
     pub const KEPT_ELSEWHERE: SqlState = SqlState(*b"TBR02");
-    /// \[EXTENSION\] A hand-over of a group's primacy refused, its member no
-    /// member, the primary already, or not caught up (SQLCODE -910, RULES.md D1490).
+    /// \[EXTENSION\] A hand-over of a group's primacy refused, its member no member, the primary already, or not caught up
+    /// (SQLCODE -910, RULES.md D1490).
     pub const HAND_OVER_REFUSED: SqlState = SqlState(*b"TBR03");
     /// \[EXTENSION\] A removed member's refusal (SQLCODE -917, RULES.md D3331).
     pub const REMOVED: SqlState = SqlState(*b"TBR04");
-    /// \[EXTENSION\] A debugger's request its target's state does not
-    /// allow, such as attached already, not paused, or no such breakpoint
-    /// (SQLCODE -910, RULES.md D1013).
+    /// \[EXTENSION\] A debugger's request its target's state does not allow, such as attached already, not paused, or no
+    /// such breakpoint (SQLCODE -910, RULES.md D1013).
     pub const DEBUGGER: SqlState = SqlState(*b"TBD01");
 
     /// [ISO/IEC 9075-4:2006 draft §8.2 SR1, SR2] The SQLSTATE value of the

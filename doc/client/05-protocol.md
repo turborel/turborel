@@ -519,7 +519,10 @@ an identifier, so `ann` signs in as ANN.
 
 Tag 21 names the database the connection is of, among those the server
 serves, read as an identifier too, so `sales` is SALES. A Hello without
-it is of the server's default. The name is checked before the user is
+it is of the server's default, but on a compute node or follower of a
+cluster, where it is of the node's default range, and is refused with
+SQLSTATE 08T05 if the node has none
+([Several ranges on one node](../operator/14-cluster.md#several-ranges-on-one-node)). The name is checked before the user is
 proved, and one the server does not serve now is refused with an Error,
 SQLSTATE 08004, and the connection closed
 ([Several databases in one server](../operator/03-databases.md#several-databases-in-one-server)).

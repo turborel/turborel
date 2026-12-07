@@ -35,6 +35,10 @@ pub const LISTEN: &str = "CLUSTER.LISTEN";
 /// \[EXTENSION\] The ranges a page node serves, or the one a compute node
 /// writes.
 pub const RANGES: &str = "CLUSTER.RANGES";
+/// \[EXTENSION\] The range a session naming no range and no database
+/// enters on a compute node or follower, or 0 for the only range
+/// CLUSTER.RANGES names (RULES.md D4260).
+pub const DEFAULT_RANGE: &str = "CLUSTER.DEFAULT_RANGE";
 /// \[EXTENSION\] The address a compute node takes its clients at, which
 /// its claim tells.
 pub const ADDRESS: &str = "CLUSTER.ADDRESS";
@@ -141,7 +145,28 @@ const MOST_REQUEST_BYTES: i128 = 1 << 30;
 
 /// The cluster's settings, as `declare_replication` declares them.
 pub(super) fn definitions() -> impl Iterator<Item = Definition> {
-    nodes().into_iter().chain([requests()]).chain(pages()).chain(live()).chain(until()).chain(followers()).chain([certificates()])
+    nodes()
+        .into_iter()
+        .chain([requests(), default_range()])
+        .chain(pages())
+        .chain(live())
+        .chain(until())
+        .chain(followers())
+        .chain([certificates()])
+}
+
+/// The setting of the range a session naming none enters, taken while
+/// the node runs, as each Hello reads it (RULES.md D4260).
+fn default_range() -> Definition {
+    Definition {
+        effect: Effect::Statement,
+        ..node(
+            DEFAULT_RANGE,
+            Kind::Integer { min: 0, max: i128::from(i64::MAX) },
+            whole(0),
+            "The range a session naming no range and no database enters on a compute node or follower, its database RANGE_ and its number; 0, the only range CLUSTER.RANGES names, and with several such a session is refused with SQLSTATE 08T05, naming the ranges. Database settings given at start reach the default range too, and the node's own database is entered by naming the database NODE.",
+        )
+    }
 }
 
 /// A node's setting a page node takes while it runs, at once.

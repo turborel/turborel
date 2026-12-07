@@ -1069,7 +1069,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-14-cluster	chapter	-	3847762262b96779	
+14-cluster	chapter	-	bfecd82bba8599d3	
 14-cluster	decision	D1550	b31008321c8e36b4	
 14-cluster	decision	D1551	8200dc6887d10a6f	
 14-cluster	decision	D1621	6217a09a0a92a91a	
@@ -1156,15 +1156,18 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D4103	3a97e8f892781e2b	D4103 lists TRUST_LOCAL and SCRAM_WITHOUT_TLS among the database's settings, which the chapter does not name
 14-cluster	decision	D4120	675f4739c6a04985	
 14-cluster	decision	D4121	5d28e88739bccea5	
-14-cluster	decision	D4122	7a82645239a1ccaa	
+14-cluster	decision	D4122	4ab7f3beef9e3be4	
 14-cluster	decision	D4123	cf4f2092555a54eb	
 14-cluster	decision	D4124	f39906e0ac6d82e9	
-14-cluster	decision	D4125	5bc7bef106d8aed4	
+14-cluster	decision	D4125	ecf34f4dc8f5c7a3	
 14-cluster	decision	D4126	468fe914472e244e	
 14-cluster	decision	D4127	376874988a3a8635	
 14-cluster	decision	D4128	65c25ac9fbda1e7c	
 14-cluster	decision	D4210	9c02c9fe0345f04b	
 14-cluster	decision	D4211	4fa2b560a031f53d	
+14-cluster	decision	D4260	ddf51446e50ea622	
+14-cluster	decision	D4261	881fa34adbb1d4d9	
+14-cluster	decision	D4262	5780d7bb746337ee	
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	
 14-cluster	tree	client/src/ranges	d64f285c47d3aa9e	the client waits on held steps and hops back until its wait limit, which this chapter states only as asking again, so it stays true

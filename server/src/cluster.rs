@@ -329,7 +329,9 @@ impl Node {
 /// # Errors
 ///
 /// SQLCODE -910 if the settings are wrong, CLUSTER.CERTIFICATES CLOSED
-/// with REPLICATION.TLS OFF among them (RULES.md D3760); SQLCODE -104,
+/// with REPLICATION.TLS OFF among them (RULES.md D3760), or
+/// CLUSTER.DEFAULT_RANGE naming a range CLUSTER.RANGES does not (RULES.md
+/// D4260); SQLCODE -104,
 /// SQLSTATE 28T02, if the node's certificate does not serve its role or
 /// bind its ranges, a page or compute node's or a follower's (RULES.md
 /// D3590, D3761); as the node fails to start.
@@ -366,7 +368,9 @@ pub fn start_making(
             Ok(Some(Node::Pages(pages::PageNode::start(db, runtime, store, config)?)))
         }
         Role::Compute | Role::Follower => {
-            ranged_fits(db, &ranges(db)?)?;
+            let named = ranges(db)?;
+            ranged_fits(db, &named)?;
+            ranged::default_fits(db, &named)?;
             Ok(Some(Node::Ranges(ranged::RangesNode::start(db, maker, runtime)?)))
         }
     }
