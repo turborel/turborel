@@ -655,8 +655,8 @@ server's registry tells (`Databases::entering`), which is what it names
 on a server of no ranges (D1550). A node of ranges sets what tells it as
 it serves them (`cluster/ranged/homed.rs`). A Hello naming no database
 enters the default range, the one CLUSTER.DEFAULT_RANGE names or else
-the only one CLUSTER.RANGES names (D4260), refused if the node does not
-serve it now. A node of several ranges and no default refuses it with
+the only one CLUSTER.RANGES names (D4260), refused while the node does not
+serve it. A node of several ranges and no default refuses it with
 its own SQLSTATE, its message naming the ranges, so that no client signs
 in unseen to the node's own database, and that database is entered by
 the name `NODE` (D4261). The program's maker gives the default range
