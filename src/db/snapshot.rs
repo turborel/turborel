@@ -428,7 +428,8 @@ fn settled_counters(st: &State) -> Result<(u64, Vec<Settled>)> {
 
 impl State {
     /// `snapshot`'s settings set, each but one given as the database
-    /// opened.
+    /// opened, and but a node's, which an image of a build that took it
+    /// for the database's holds (RULES.md D4104).
     fn install_settings(&mut self, snapshot: &Snapshot) -> Result<()> {
         for (name, v) in &snapshot.settings {
             // One read as the database opened, given before it did, is kept
@@ -438,7 +439,7 @@ impl State {
                 Some(settings::read_as_opened(d) && self.settings.effective(key, &settings::Own::default()).1 == settings::Source::Database)
             });
             if given != Some(true) {
-                self.settings.set(name, Some(v))?;
+                self.settings.replayed(name, Some(v))?;
             }
         }
         Ok(())

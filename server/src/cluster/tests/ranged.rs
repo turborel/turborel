@@ -272,3 +272,36 @@ fn a_closed_nodes_certificate_binds_each_range_it_writes() {
     let both = ["turborel:role:compute", "turborel:range:1", "turborel:range:2"];
     assert!(opened(&node_of(&both, "2,1")).msg.contains("opened 2"), "range 2 is bound");
 }
+
+/// Verifies: [EXTENSION] RULES.md D4125, D4103, D4105. A range's database
+/// is given the node's settings of where and how the server takes
+/// connections as the node's, SERVER.PORT shown NODE there as on the
+/// node's own database, and the default the program gives SERVER.TLS_KEY
+/// from the files `tls init` wrote as that default, so the range's links
+/// present the node's own key. A database setting the node's own database
+/// holds, SERVER.SHUTDOWN_TIMEOUT_MS, is the node's database's alone. The
+/// port taken out of the node is put back to its default in the range.
+#[test]
+fn a_range_takes_the_nodes_own_settings_of_how_it_serves() {
+    use turborel::settings::Source;
+    let made = || {
+        let db = Database::new();
+        crate::settings::declare(&db).unwrap();
+        db
+    };
+    let (home, range) = (made(), made());
+    let shown = |db: &Database, name: &str| {
+        let l = db.settings().unwrap().into_iter().find(|l| l.definition.name == name).unwrap();
+        (l.value.to_string(), l.source)
+    };
+    home.set_setting(PORT, &Value::Exact(Decimal::new(7501, 0))).unwrap();
+    home.set_setting_default(crate::settings::TLS_KEY, &Value::Char("/node/tls/key.pem".into())).unwrap();
+    home.set_setting(crate::settings::SHUTDOWN_TIMEOUT_MS, &Value::Exact(Decimal::new(5000, 0))).unwrap();
+    super::super::ranged::given(&home, &range).unwrap();
+    assert_eq!(shown(&range, PORT), ("7501".to_owned(), Source::Node));
+    assert_eq!(shown(&range, crate::settings::TLS_KEY), ("/node/tls/key.pem".to_owned(), Source::Default));
+    assert_eq!(shown(&range, crate::settings::SHUTDOWN_TIMEOUT_MS).1, Source::Default, "the node's database's alone");
+    home.reset_setting(PORT).unwrap();
+    super::super::ranged::given(&home, &range).unwrap();
+    assert_eq!(shown(&range, PORT), ("7422".to_owned(), Source::Default));
+}

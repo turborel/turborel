@@ -2,7 +2,8 @@
 //! beside the node's (RULES.md D3322, D4070, D4125). The database
 //! settings given at start are the node's own database's, and never its
 //! range's, whose settings its log holds as its writer sets them in SQL.
-//! The node's own settings are given to the range's database too. A
+//! The node's own settings, the client CA among them (D4103), are given
+//! to the range's database too, and never logged there. A
 //! reload of the follower's file changes its own database alone. Once the
 //! writer is killed, the standby takes the range and makes its owner, who
 //! sets the range's settings in SQL, which the follower replays.
@@ -96,15 +97,15 @@ fn follower(cluster: &mut Cluster, (name, port): (&str, u16), (more, words): (&[
 }
 
 /// Verifies: [EXTENSION] RULES.md D3322, D3320, D3606, D3743, D4070,
-/// D4125. Range 1's writer is started with SERVER.SHUTDOWN_TIMEOUT_MS
+/// D4125, D4103. Range 1's writer is started with SERVER.SHUTDOWN_TIMEOUT_MS
 /// 3000, its own database's. A follower and a standby of the range are
 /// each started with it at 5000, SERVER.TLS_CLIENT_CA from a file, and
 /// STORAGE.MAX_BYTES, the standby with the owner X. Both start and listen.
-/// Each node's own database shows the timeout at 5000 and the client CA
-/// as the database's, and STORAGE.MAX_BYTES as the node's. Each node's
-/// database of range 1 shows the timeout and the client CA at their
-/// defaults, and STORAGE.MAX_BYTES as the node's, given it too. The
-/// writer's own database keeps its 3000, and its range its default. On
+/// Each node's own database shows the timeout at 5000 as the database's,
+/// and the client CA and STORAGE.MAX_BYTES as the node's. Each node's
+/// database of range 1 shows the timeout at its default, and the client
+/// CA and STORAGE.MAX_BYTES as the node's, given them too. The writer's
+/// own database keeps its 3000, and its range shows its defaults. On
 /// Unix a SIGHUP of the follower, its file now holding its clients
 /// READ_ONLY, takes the hold on its own database and leaves range 1's
 /// settings, telling no failure. The writer killed, the standby takes the
@@ -141,12 +142,13 @@ fn a_follower_and_a_standby_leave_the_databases_settings_to_the_log() {
     let owning = ["--owner".to_owned(), "X".to_owned(), "--password-file".to_owned(), password.display().to_string()];
     follower(&mut cluster, ("standby", standby), (&taking, &owning));
     assert!(eventually(|| listens(&cluster, "follower") && listens(&cluster, "standby")), "both start:\n{}", cluster.told());
-    let own = shown(("5000", "DATABASE"), "DATABASE");
+    let own = shown(("5000", "DATABASE"), "NODE");
+    let range = shown(("30000", "DEFAULT"), "NODE");
     for port in [plain, standby] {
         let mut seen = (Vec::new(), Vec::new());
         let holds = eventually(|| {
             seen = (rows_at(port, Offer::default(), SHOWN), rows_at(port, range_one(), SHOWN));
-            seen == (own.clone(), defaults.clone())
+            seen == (own.clone(), range.clone())
         });
         assert!(holds, "the node's own settings, and the range's: {seen:?}\n{}", cluster.told());
     }
@@ -157,7 +159,7 @@ fn a_follower_and_a_standby_leave_the_databases_settings_to_the_log() {
         assert!(std::process::Command::new("kill").args(["-HUP", &pid.to_string()]).status().unwrap().success());
         let asked = "SELECT TRIM(SETTING_VALUE) FROM INFORMATION_SCHEMA.SETTINGS WHERE SETTING_NAME = 'DATABASE.HOLD'";
         assert!(eventually(|| rows_at(plain, Offer::default(), asked) == ["READ_ONLY"]), "the reload takes the hold:\n{}", cluster.told());
-        assert_eq!(rows_at(plain, range_one(), SHOWN), defaults, "the reload leaves the range's");
+        assert_eq!(rows_at(plain, range_one(), SHOWN), range, "the reload leaves the range's");
         let log = std::fs::read_to_string(cluster.nodes.scratch.path("follower.log")).unwrap_or_default();
         assert!(!log.contains("SIGHUP kept the setting"), "the reload refused nothing: {log}");
     }
@@ -166,7 +168,7 @@ fn a_follower_and_a_standby_leave_the_databases_settings_to_the_log() {
     Cluster::kill(&mut cluster.compute[0]);
     let owner = "SELECT IS_OWNER FROM INFORMATION_SCHEMA.USERS WHERE USER_NAME = 'X'";
     assert!(eventually(|| rows_at(plain, range_one(), owner) == ["YES"]), "the standby makes X the range's owner:\n{}", cluster.told());
-    let logged = shown(("7000", "DATABASE"), "DEFAULT");
+    let logged = shown(("7000", "DATABASE"), "NODE");
     let set = || {
         set_at(standby, "SET DATABASE SERVER.SHUTDOWN_TIMEOUT_MS = 7000");
         rows_at(plain, range_one(), SHOWN) == logged
