@@ -19,13 +19,10 @@
 //! `KEPT_AGAIN`, so no other branch kept again is refused for it, as the
 //! branches were ordered against each other as they first prepared.
 //!
-//! A branch that changed definitions has them logged again by the new
-//! transaction, before its prepare record, and holds again the tables and
-//! views they make, alter or drop, as it held them first (RULES.md D4233). Its commit
-//! then publishes them with a commit record its records go with, so a
-//! recovery after replays them, and a recovery before it commits keeps
-//! the branch again with them. A transaction that only changed
-//! definitions commits so too, as one that wrote rows does.
+//! It holds again, exclusively, each table and view the branch's
+//! definitions make, alter or drop, as the branch held them first, so no
+//! other transaction makes or changes one of those names while it waits
+//! (RULES.md D4233).
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -152,14 +149,12 @@ impl Database {
                     st.storage_of(table)?.read_by_condition(tx.id, &whole)?;
                 }
             }
-            // Its definitions are made again as it commits, as logged, and
-            // logged again by the new transaction (RULES.md D4233).
+            // Its definitions are made again as it commits, as logged.
             for change in &branch.defined {
-                for name in defined_names(change) {
-                    st.acquire_name(&tx, &name, LockMode::Exclusive)?;
-                }
-                tx.log_change(change.clone())?;
-                tx.wrote_definitions()?;
+                tx.log_change(change.clone()).and_then(|()| tx.wrote_definitions())?;
+            }
+            for name in branch.defined.iter().flat_map(defined_names) {
+                st.acquire_name(&tx, &name, LockMode::Exclusive)?;
             }
             let staged = (!branch.defined.is_empty()).then(|| Staged::logged(&st, branch.defined));
             st.prepare_again((&tx, staged), (&branch.name, branch.time))?;

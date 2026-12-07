@@ -449,9 +449,9 @@ follows. No branch is then left holding its locks with no one to decide
 it.
 
 A branch kept again after a crash or a promotion is a new transaction
-standing for the old (D3776). It logs again each definition the branch
-staged and holds the tables those make, alter or drop, so its commit
-publishes them and a later recovery replays them (D4233).
+standing for the old (D3776). It holds again the tables and views the
+branch's definitions make, alter or drop, so no other transaction
+changes them while it waits (D4233).
 
 ## See also
 

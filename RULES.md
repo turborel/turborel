@@ -1611,7 +1611,7 @@ as the core of its verification approach (§8).
 | D4230 | A coordinator tells its node's ranger each point of its commit it reaches, so a simulated cluster kills it there |
 | D4231 | Transactions over ranges are swept in the simulated cluster by seed, through coordinators and participants killed, range links cut and log primaries changed, and checked serializable, whole on every range and decided on every range |
 | D4232 | A branch whose prepare record failed to sync waits for its decision as one prepared, and an anchor's rolls back with the rest |
-| D4233 | A branch kept again logs its definitions again and holds their tables, so its commit publishes them |
+| D4233 | A branch kept again holds the tables and views its definitions make, alter or drop, as it held them first |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -48910,31 +48910,24 @@ record is a rollback, so a crash after either reads the same. The
 regression tests fail a range's log syncs as the commit prepares
 (`replicated_state/branches/unsynced.rs`).
 
-#### D4233. A branch kept again logs its definitions again and holds their tables, so its commit publishes them
+#### D4233. A branch kept again holds the tables and views its definitions make, alter or drop, as it held them first
 
 A branch that changed definitions keeps them staged while it waits
-(D3780). Kept again after a crash or a promotion (D3776), a new
-transaction stands for it, and the old one's records end with its abort
-record. Before this rule the new transaction neither logged the
-definitions nor counted them as written, so a branch that only made a
-table had written nothing, its commit rolled back as one that changed
-nothing does, and the table never was, on a range whose other branches
-committed it. It held no lock on the table's name either, so another
-transaction could make one of that name while it waited. The simulated
-sweep (D4231) found it as a range whose node was restarted while the
-definition of a spanning table was prepared, and which then had no such
-table. Now the transaction keeping a branch again takes each table and
-view its definitions make, alter or drop, exclusively, logs each
-definition again under its own name before its prepare record, and
-counts it written. Its commit then publishes them, a recovery after it
-replays them with its commit record, and a recovery before keeps the
-branch again with them. This is the log's rule for a transaction's
-definitions (D3780) kept by the transaction that inherits a prepared
-one, as ARIES recovers a prepared transaction, reacquiring its locks and
-keeping its log records (C. Mohan, D. Haderle, B. Lindsay, H. Pirahesh
-and P. Schwarz, ACM TODS 17(1), 1992). The regression tests
-crash a branch that made a table, and promote a standby holding one
-(`replicated_state/branches/republished.rs`).
+(D3780), holding exclusively the names of the tables and views they
+make, alter or drop. Kept again after a crash or a promotion (D3776), a
+new transaction stands for it, logs its definitions again and makes them
+anew. Before this rule that transaction held none of those names, so
+while the branch waited another transaction could make a table of the
+name it made, or change one it altered, and the branch's commit would
+then find its definitions could not be published. Now the transaction
+keeping a branch again takes each such table and view exclusively, as a
+transaction recovered in doubt reacquires its locks before new work
+runs in ARIES (C. Mohan, D. Haderle, B. Lindsay, H. Pirahesh and P.
+Schwarz, ACM TODS 17(1), 1992). The simulated sweep (D4231) met the
+branch kept again on a range whose node was restarted while the
+definition of a spanning table was prepared. The regression test crashes
+a branch that made a table and makes one of its name while the branch
+waits (`replicated_state/branches/republished.rs`).
 
 
 ## 2. Project layout

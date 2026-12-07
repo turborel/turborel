@@ -46,12 +46,10 @@ fn a_table_a_branch_made_is_written_once_it_commits() {
     assert_eq!(writes_u(&db), Ok(vec!["1".to_string()]));
 }
 
-/// Verifies: [EXTENSION] RULES.md D4233, D3780, D3776. A table a branch
-/// made is written once the branch, kept again after a crash, commits,
-/// and again after the next crash, its definitions logged by the
-/// transaction that kept it. Regression test (R-TEST-7): a branch kept
-/// again that only made a table had written nothing, so its commit rolled
-/// back and the table never was.
+/// Verifies: [EXTENSION] RULES.md D3780, D3776. A table a branch made is
+/// written once the branch, kept again after a crash, commits, and again
+/// after the next crash, its definitions logged by the transaction that
+/// kept it.
 #[test]
 fn a_table_a_branch_kept_again_made_is_written_once_it_commits() {
     let scratch = Scratch::new("branch-republished-kept");
@@ -76,6 +74,8 @@ fn a_table_a_branch_kept_again_made_is_written_once_it_commits() {
 /// Verifies: [EXTENSION] RULES.md D4233, D3776. A branch kept again after
 /// a crash holds the table it made, so no other transaction makes one of
 /// its name while it waits, and a second crash keeps it again with it.
+/// Regression test (R-TEST-7): the transaction keeping it held no name,
+/// so a table of the same name was made under it.
 #[test]
 fn a_branch_kept_again_holds_the_table_it_made_through_another_crash() {
     let scratch = Scratch::new("branch-republished-twice");
@@ -129,10 +129,9 @@ fn promoted(log: &Arc<MemoryLog>) -> Database {
     standby
 }
 
-/// Verifies: [EXTENSION] RULES.md D4233, D3780. A table a branch made is
+/// Verifies: [EXTENSION] RULES.md D3780, D3776. A table a branch made is
 /// written on a standby promoted with the branch prepared, once it commits
-/// there. Regression test (R-TEST-7): the branch kept again on promotion
-/// had written nothing, so its commit rolled back and the table never was.
+/// there.
 #[test]
 fn a_table_a_branch_made_is_written_on_a_standby_promoted_before_it_commits() {
     let log = Arc::new(MemoryLog::new());
