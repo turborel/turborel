@@ -4,10 +4,11 @@
 //! compute node that never joins the restored range, sessions kept over
 //! it, a change of bounds unseen, a page node's claim taken without its
 //! order, a journal kept over the decision or named by the space put
-//! back, the restored range's records let go, and a range shown other than RESTORING while it is restored (D4101), a
-//! compute node taking statements as it follows the log before it writes
-//! the restored range (D4210), and its join refused as the call's change
-//! (D4211), each broken.
+//! back, the restored range's records let go, and a range shown other
+//! than RESTORING while it is restored (D4101), a compute node taking
+//! statements as it follows the log before it writes the restored range
+//! (D4210), and its join refused as the call's change (D4211), each
+//! broken.
 
 use super::super::{Mutation, Package};
 
