@@ -234,9 +234,13 @@ the clock no more often than a query of one row. The statement read is chosen by
 count of statements, its mean from the session's rate over the last
 16 seconds, so every statement is as likely to be read and an idle
 spell does not change which. CPU_MICROS scales the time read to every
-call. It is an estimate, within a quarter of the CPU run over a mixed
-workload of 400 calls read or more, and closer as CPU_CALLS grows. CPU_MICROS divided by CALLS is a call's
-mean. PLAN_ID of a statement whose plan is not kept is that of its
+call. A call read leaves out what its reads of the clock cost, so the
+time is that of a call that reads none. It is an estimate, within a
+quarter of the CPU run over a mixed workload of 400 calls read or more
+once the calls read have run for a thousand of the scheduler's ticks,
+and closer as CPU_CALLS grows, since the scheduler counts a call far
+shorter than a tick whole or not at all. CPU_MICROS divided by CALLS is
+a call's mean. PLAN_ID of a statement whose plan is not kept is that of its
 first call in a session or its last call read, and of a prepared
 statement that of its plan. A new session begins at the rate the
 database's sessions last learnt, so its first statements are read as

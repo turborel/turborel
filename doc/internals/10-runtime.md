@@ -252,7 +252,9 @@ scheduler's own count for about one statement a second of a session,
 since each read is a system call and the kernel's formatting (D2542).
 That statement reads it in the first spans of its work alone, and the
 CPU of a cursor's later fetches is scaled from theirs by their time
-(D2901).
+(D2901). Each span read leaves out what a read of the clock costs, which
+the thread learns as it opens its clock, so the time read is that of a
+call that reads none (D4220).
 A random countdown of statements chooses which, its mean from the
 session's rate averaged over a window, so the time read,
 scaled to every call, estimates the statement's CPU without bias

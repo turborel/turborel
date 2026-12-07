@@ -1,6 +1,6 @@
 //! The mutations of what each statement spent and when the statistics
-//! views' counts began (RULES.md D2540 to D2547, D2550, D2892): the thread's
-//! meter, the waits by kind, the CPU clock's sampling and estimate, the
+//! views' counts began (RULES.md D2540 to D2547, D2550, D2892, D4220): the
+//! thread's meter, the waits by kind, the CPU clock's sampling and estimate, the
 //! latency's buckets, the plan identifier, and the times the counts began.
 
 use super::{Mutation, Package};
@@ -23,7 +23,7 @@ const LEARNT: &str = "txn::stop::activity::sampling::tests::a_new_session_draws_
 const SINCE: &str = "statement_metering::the_views_tell_when_their_counts_began";
 
 /// The mutations of the statements' metering, in the order they run.
-pub const METERING: [Mutation; 16] = [
+pub const METERING: [Mutation; 17] = [
     Mutation {
         name: "metering-pool-hit-unmetered",
         package: Package::Core,
@@ -103,6 +103,16 @@ pub const METERING: [Mutation; 16] = [
         replacement: "        self.cpu = self.cpu.zip(meter::cpu_nanos()).map(|(c, now)| c.wrapping_add(now));\n",
         integration: &[],
         unit: &["db::slow::tests::a_run_not_sampled_reads_no_clock"],
+    },
+    Mutation {
+        name: "metering-cpu-read-cost-counted",
+        package: Package::Core,
+        breaks: "a span read counts half of what a read of the CPU clock costs beside its work",
+        file: "src/db/slow.rs",
+        original: "            self.cpu = self.cpu.and_then(|c| meter::cpu_nanos().map(|now| c.wrapping_add(now).wrapping_sub(cost)));\n",
+        replacement: "            self.cpu = self.cpu.and_then(|c| meter::cpu_nanos().map(|now| c.wrapping_add(now).wrapping_sub(cost / 2)));\n",
+        integration: &[],
+        unit: &["db::slow::tests::a_span_leaves_out_what_its_reads_of_the_clock_cost"],
     },
     Mutation {
         name: "metering-rate-unaveraged",

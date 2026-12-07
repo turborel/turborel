@@ -1612,6 +1612,7 @@ as the core of its verification approach (§8).
 | D4150 | A clean stop archives every durable record the archive lacks before the database reports closed, as a segment of its own, and tells the last archived |
 | D4151 | A stop tries a target out of reach again for ARCHIVE.TIMEOUT_MS at most, and no longer than SERVER.SHUTDOWN_TIMEOUT_MS gives a server's stop, then tells the archive behind |
 | D4152 | A replica group's primary archives as its node stops, before it is deposed |
+| D4220 | A call that reads the CPU clock leaves out what its reads cost, so CPU_MICROS estimates a call that reads none |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -37693,18 +37694,22 @@ CPU_CALLS, an estimate of every call's, and null while no call read the
 clock. The tally keeps the time read and CPU_CALLS, and the view
 scales them as it is read, so two tallies merged scale as one. Since
 each call is as likely to be read, the estimate is unbiased, and its
-error falls as the calls read grow. A test runs a workload alternating
-a query of one row with a query of every row of a table for 4 seconds,
-and checks that at least 400 calls were read and fewer than half, and
-that the sum of the estimates is within 25% of the CPU the thread ran
-(`statement_metering`). The scheduler adds a thread's time at its
-ticks, so a call far shorter than a tick reads its time whole or none,
-and the estimate is only as close as the ticks the calls read span are
-many. So the test first runs the workload on a database of its own for
-half a second, to learn how long a statement takes on that build and
-machine, and reads the clock about once in four statements by that time.
-The calls read then span about a quarter of the run however fast the
-build is, hundreds of ticks.
+error falls as the calls read grow. A call read leaves out what its
+reads of the clock cost, so the estimate is of a call that reads none
+(D4220). A test runs a workload alternating a query of one row with a
+query of every row of a table, and checks that at least 400 calls were
+read and fewer than half, and that the estimate of a call is within 25%
+of the CPU the thread ran for each call of the same workload run beside
+it, in turns, by a session that reads no clock (`statement_metering`).
+The scheduler adds a thread's time at its ticks, so a call far shorter
+than a tick reads its time whole or none, and the estimate is only as
+close as the ticks the calls read span are many. So the run lasts until
+the time read spans 1,024 ticks, the tick learnt of the thread's clock,
+and the estimate is then off by about a 32nd from the ticks. Before each
+turn of the session read, the test sets the interval to about three
+statements by the time a statement took in the turn beside it, so a
+third of the calls are read however fast the build is and however the
+machine's load moves.
 The documentation of the column says that it is an estimate and how it
 is sampled.
 
@@ -48897,6 +48902,40 @@ range's database shows its own range's, as the database of a single
 range did. An operator reads the cluster from the node's database, as
 the Operator's Guide shows, and one range's from its database
 (`server/src/cluster/ranged/shown.rs`).
+
+#### D4220. A call that reads the CPU clock leaves out what its reads cost, so CPU_MICROS estimates a call that reads none
+
+A read of the thread's CPU clock takes its count partway through its
+system call (D2542). A span read at both ends then counted the rest of
+the first read and the start of the second beside its work, about one
+read's cost whatever the point the count is taken at. Only the calls
+read pay it, and D2547 scales their time to every call, so CPU_MICROS
+was each call's CPU and that cost again for each span read, three for
+a query of one row (D2901). A call that reads no clock pays nothing,
+and the thread's CPU of a workload read in few calls was less than its
+estimate by a sixth on hosted runners, where a read costs more. The
+test of D2547 hid it, since its calls read paid for their reads in the
+thread's CPU too, and the two offsets cancelled at the share it read.
+Under load the share moved with the machine's speed between learning
+the rate and running, and the test failed in one run in fifty to one in
+seven, a third of the share above or below.
+
+So each thread learns, as it opens its clock, what a read costs it, the
+median of nine reads timed by the monotonic clock, and a span read
+leaves one read's cost out of its time (`threads/meter.rs`,
+`db/slow.rs`). The median leaves out a cold first read and a read the
+scheduler preempted, whose time on the monotonic clock is not CPU. The
+scheduler counts a span far shorter than a tick whole or not at all, so
+a span counted as none is below 0 by the cost, and one counted whole is
+above its work by a tick less the cost, and over many the sum is their
+work. A run's CPU is therefore signed, a tally sums it signed, and the
+view shows a sum below 0, of a few short calls, as 0
+(`system/statements.rs`). A unit test reads a clock of its own whose
+reads cost a known time and shows a span counts its work alone. The
+estimate's test compares it with the CPU of a session that reads no
+clock running the same workload in turns with the one read (D2547),
+since the calls read still pay for their reads in the thread's CPU and
+the estimate no longer counts them.
 
 ## 2. Project layout
 
