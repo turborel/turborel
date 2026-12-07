@@ -7,8 +7,8 @@
 use turborel::catalog::QualifiedName;
 use turborel::db::Database;
 use turborel::error::Code;
-use turborel::span::wire::HAND;
 use turborel::span::bounds::State;
+use turborel::span::wire::HAND;
 use turborel::span::{Bounds, Interval};
 
 use super::{ROWS, held, incoming, keys, ran, ranges, run};
