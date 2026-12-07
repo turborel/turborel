@@ -1693,6 +1693,8 @@ as the core of its verification approach (§8).
 | D4260 | A session naming no range and no database enters the node's default range, the one CLUSTER.DEFAULT_RANGE names or else the only range CLUSTER.RANGES names |
 | D4261 | A node of several ranges and no default refuses a session naming nothing with SQLSTATE 08T05, naming its ranges, and its own database is entered by naming NODE |
 | D4262 | The database settings given a node at start reach its default range, those read as it opens before it opens and the others once the node writes it |
+| D4265 | The maintenance job whose thread is stopped is due while a table is noted, as its thread would have looked again |
+| D4270 | A state transfer refused room again after its limit was raised is told at once, as the export it is served may have grown past the limit told |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -39312,6 +39314,35 @@ transaction waits on. The pass collecting garbage is asked for as before
 (D920, D925). Under JOBS.POLICY MANUAL the round does not count as asked,
 as no thread looks again by itself.
 
+#### D4265. The maintenance job whose thread is stopped is due while a table is noted, as its thread would have looked again
+
+A round of the maintenance job that did no work while a table is still
+due counts as asked until its thread looks again a second later, so no
+end of a transaction asks for it meanwhile (D2810). Setting JOBS.POLICY
+to PAUSED or MANUAL, or closing the database, stops and joins the
+thread (D55). So it never looked again, and the job still counted as
+asked. No end asked for it, its table noted, and it stayed idle. Under
+PAUSED it showed no work due, under MANUAL `Database::run_due` did none,
+and back under AUTOMATIC no thread started, as only a job due gets one.
+A close that failed left it so too.
+
+So when the job had a thread and the policy or a close stopped it, a
+table still noted asks for the job (`Database::maintenance_stopped`).
+It is due with no thread, as work asked for under PAUSED is, and it
+counts as asked in truth, until a run takes the tables. A thread started
+again takes it at once. A job with no thread is not asked so, as under
+MANUAL no round counts as asked by itself. The other jobs are left as
+they are, as none counts as asked in the meantime. A unit test puts
+the job in that state, its thread idle, and pauses, and a mutation that
+asks for nothing as the thread stops fails it.
+
+The policy's own test asked for work under PAUSED by a single row. That
+leaves no maintenance due once the job has done its work, so the job was
+due only when PAUSED cut a round short, and under load the thread was
+done first and the job idle, as it should be. The test now asks by a
+batch that leaves maintenance due either way, and another pauses only
+once the thread is idle.
+
 #### D2831. A free waits out a latch or a pin on its page's frame a bounded while, as another thread may hold either for a moment
 
 A frame's latch and its pins are not only its page's reader's. A read
@@ -45296,7 +45327,8 @@ bytes, and `needs`, its database's files with their reserve as last
 looked at and the export twice, staged and copied into place, the limit
 that admits the fetch (`Watch::transfer_refused`). It is told as a fetch
 is first refused and at most once a minute after, as a fetch waiting for
-room is refused again at each try. A node tells it as the replica event
+room is refused again at each try, and at once after a raise of the
+limit (D4270). A node tells it as the replica event
 `transfer_refused`, a warning, with `from`, `bytes`, `needs` and SQLSTATE
 53100. The test raises the refused member's limit to the `needs` told
 and sees the transfer installed (`turborel-replication`'s
@@ -51224,6 +51256,39 @@ OPERATOR, and to no other user, who sees no row, as it names no address
 to keep from a monitor.
 `src/system/spanned.rs`, `src/txn/branches/shown.rs`.
 
+
+#### D4270. A state transfer refused room again after its limit was raised is told at once, as the export it is served may have grown past the limit told
+
+A fetch refused room by STORAGE.MAX_BYTES is told with the limit that
+admits the export it was refused, and at most once a minute after
+(D3661). The operator raises the limit to the one told and the fetch
+asks again at once (D3660). But the member it fetches from lets its
+export go while the fetch waits (D3423), and serves the next request a
+fresh export, of its last checkpoint. A checkpoint the group's writes
+made due runs once the old export goes, as the export held it off, so
+the fresh export holds more than the one told. A fetch refused the
+first export while its group still wrote, or before the member's last
+checkpoint, was then refused again at the limit told, and that refusal
+was not told for a minute. A member whose ticks lagged never asked
+again, and the operator who did what the event said heard nothing of
+why the member stayed behind. Keeping the export for a fetch waiting for
+room was weighed, but it holds the member's checkpoints off for as long
+as the operator takes, which D3423 rules out. Telling a limit with room
+for growth was weighed too, but no margin bounds what a group writes. So
+a raise of the limit, which already has the fetch ask again at once,
+clears when a refusal was last told (`Driver::room_given`), and a
+refusal of the fetch after it is told at once, with the bytes of the
+export it was served and the limit that admits that one. A refusal with
+no raise between is still told at most once a minute. Each telling then
+answers an act of the operator, so it is bounded by them, and a limit
+raised to each limit told reaches the export once the group stops
+growing faster than the operator raises it. The test has its group write
+more and its primary take a checkpoint after the refusal, raises the
+limit to the one told, and sees the second refusal told at once with a
+larger export, and the member install once the limit is raised to that
+(`turborel-replication`'s `test/transfer_room.rs`). The test of D3660
+raises its limit to each limit told in turn, as a refusal of an export
+taken before the primary's checkpoint of its last rows is told again.
 
 ## 2. Project layout
 

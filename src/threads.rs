@@ -335,6 +335,11 @@ impl Jobs {
         lock_builtin(&self.listed).get(id.0).map(Arc::clone)
     }
 
+    /// Whether job `id` has a thread of its own now.
+    pub(crate) fn threaded_now(&self, id: JobId) -> bool {
+        self.job(id).is_some_and(|job| job.worker.running())
+    }
+
     fn all(&self) -> Vec<Arc<Job>> {
         lock_builtin(&self.listed).clone()
     }

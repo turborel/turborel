@@ -9,14 +9,14 @@
 //! there meets the limit's refusal meanwhile (D3641). A log service
 //! member is started again the same way (D3642). A state transfer its
 //! limit refused fetches again at once as the limit is raised and says
-//! what it needs (D3660, D3661), and a failed driver still tells its room
-//! (D3662).
+//! what it needs (D3660, D3661), told again at once as it is refused after
+//! a raise (D4270), and a failed driver still tells its room (D3662).
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism of a replica's liveness taken away, which its test must
 /// then fail.
-pub const LIVENESS: [Mutation; 18] = [
+pub const LIVENESS: [Mutation; 19] = [
     Mutation {
         name: "frames-before-every-tick",
         package: Package::Replication,
@@ -181,6 +181,16 @@ pub const LIVENESS: [Mutation; 18] = [
             "storage_bounds::a_transfer_refused_room_says_what_it_needs_and_asks_again_once_given_room",
             "transfer_room::a_member_refused_its_transfer_installs_it_once_its_limit_is_raised",
         ],
+        unit: &[],
+    },
+    Mutation {
+        name: "raised-limit-refusal-untold",
+        package: Package::Replication,
+        breaks: "a fetch refused again after its limit was raised is told only a minute after the last refusal, so the limit of an export grown since goes untold (RULES.md D4270)",
+        file: "replication/src/driver/transfer.rs",
+        original: "        core.refusal_told = None;\n",
+        replacement: "",
+        integration: &["transfer_room::a_member_refused_again_after_its_limit_is_raised_is_told_at_once"],
         unit: &[],
     },
     Mutation {
