@@ -746,7 +746,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
 10-runtime	tree	src/threads	885f7c9812b60586	src/threads gains the clocks that sum the CPU of a database's threads, which chapter 10 tells, and the telling of lock waits and of waits for another transaction's sync to the host, the outermost of nested waits alone, so a server gives its worker up (D3830, D3832); nothing this chapter says changes
-11-server	chapter	-	ad5b569624c5c5b3	
+11-server	chapter	-	63f55e5332b733f4	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
@@ -1081,7 +1081,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-14-cluster	chapter	-	d3d003fae2f8b1be	
+14-cluster	chapter	-	0e31b6613370005d	
 14-cluster	decision	D1550	b31008321c8e36b4	
 14-cluster	decision	D1551	8200dc6887d10a6f	
 14-cluster	decision	D1621	6217a09a0a92a91a	
@@ -1116,14 +1116,14 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3608	bfd8ba768a7658aa	D3608 adds who sees a seed's time and point, which the chapter does not state
 14-cluster	decision	D3609	ff3d9ff2cf06e874	
 14-cluster	decision	D3610	71d9d31dcc767185	a connection sent on to a range writer is sent on three times at most, a count this chapter does not state, so it stays true
-14-cluster	decision	D3611	fe5bce247b69f6a6	
+14-cluster	decision	D3611	30603c594d4a68ba	
 14-cluster	decision	D3612	c885cbb322c5fd5b	
 14-cluster	decision	D3613	a4e5845cd6dd5a9f	
 14-cluster	decision	D3614	acf34ad4bec2402a	
 14-cluster	decision	D3615	5fabf65c41cc6fae	
 14-cluster	decision	D3616	f0235182c219aaa6	
 14-cluster	decision	D3617	585305820740467e	
-14-cluster	decision	D3619	be2c301259a71853	
+14-cluster	decision	D3619	eb5dedf598c88f7b	
 14-cluster	decision	D3642	8fbd30b3310e8821	
 14-cluster	decision	D3670	ef0c86a734489694	
 14-cluster	decision	D3730	32d636fd782d6d7e	
@@ -1146,7 +1146,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3751	d03ccf4e3e5dcd13	
 14-cluster	decision	D3752	60a86e9b97c6ea04	
 14-cluster	decision	D3753	9422170344b4194d	
-14-cluster	decision	D3754	f42b3102de274fd6	
+14-cluster	decision	D3754	e2618c7649b0aabb	
 14-cluster	decision	D3755	a34b05902e6313a2	
 14-cluster	decision	D3760	3dea06a538756e7c	D3760 names the SQLCODE a refusal carries (D3720), which the chapter does not state
 14-cluster	decision	D3761	e1d5b087a09bf109	
@@ -1167,7 +1167,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3789	7d5c5699859a8e68	
 14-cluster	decision	D3790	0796d5a7bfa8881a	
 14-cluster	decision	D3791	03e313e07fbca4bd	
-14-cluster	decision	D3792	fbc5acfd1a5c4250	
+14-cluster	decision	D3792	6f2fdc3190bb85bc	
 14-cluster	decision	D3793	8f15d4ceaa32cc69	
 14-cluster	decision	D3880	4e623b0074d3142d	
 14-cluster	decision	D3881	3b92b151e9d89413	
@@ -1185,7 +1185,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D4103	3a97e8f892781e2b	D4103 lists TRUST_LOCAL and SCRAM_WITHOUT_TLS among the database's settings, which the chapter does not name
 14-cluster	decision	D4120	675f4739c6a04985	
 14-cluster	decision	D4121	5d28e88739bccea5	
-14-cluster	decision	D4122	4ab7f3beef9e3be4	
+14-cluster	decision	D4122	98c9f7efffa84cae	
 14-cluster	decision	D4123	cf4f2092555a54eb	
 14-cluster	decision	D4124	f39906e0ac6d82e9	
 14-cluster	decision	D4125	ecf34f4dc8f5c7a3	
@@ -1203,6 +1203,6 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D4262	5780d7bb746337ee	
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	
-14-cluster	tree	client/src/ranges	e5c0e602a2e63215	
+14-cluster	tree	client/src/ranges	d5f013a3590ad31d	
 14-cluster	tree	replication/src/service	7a132df295a6e95c	
 14-cluster	tree	server/src/cluster	02ea4174311acd20	
