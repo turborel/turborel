@@ -36,7 +36,7 @@ impl Session {
         // nothing else; the branch's end then finds none.
         if define.alone {
             if self.inner.borrow().staged.is_some() {
-                return Err(super::super::mixing());
+                return Err(mixing());
             }
             self.rollback()?;
         }
