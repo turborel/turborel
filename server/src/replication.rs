@@ -415,6 +415,11 @@ impl Prepared {
         // An owner recovery staged notes the owner's verifier the member
         // held as it stopped, before it catches up (RULES.md D3560).
         owner::note(db, (&db.file_system()?, &self.dir.0))?;
+        // [DESIGN] RULES.md D4144. A database closed cleanly holds all it
+        // served, so its replica made again is not held as it rejoins.
+        if db.opened_clean() {
+            driver.opened_clean();
+        }
         driver.join(holds)?;
         // A driver whose journal failed, as of a full disk, is started
         // again from its files (RULES.md D1429); one of host plug-ins

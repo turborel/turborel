@@ -40,7 +40,7 @@ const MADE: &str = "killed::a_checkpoint_while_a_user_is_made_never_loses_it_to_
 const WHOLE: &str = "whole_group::a_whole_group_stopped_at_once_after_retention_serves_again";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const DURABLE: [Mutation; 21] = [
+pub const DURABLE: [Mutation; 22] = [
     Mutation {
         name: "journal-sync-under-the-lock",
         package: Package::Replication,
@@ -249,6 +249,16 @@ pub const DURABLE: [Mutation; 21] = [
         original: "            if !current.tx.building() && !current.tx.is_defining() {",
         replacement: "            if !current.tx.building() {",
         integration: &[MADE],
+        unit: &[],
+    },
+    Mutation {
+        name: "clean-close-held",
+        package: Package::Turboreld,
+        breaks: "a member closed cleanly and started again alone of its group takes no login, never rejoining",
+        file: "server/src/replication.rs",
+        original: "        if db.opened_clean() {",
+        replacement: "        if db.opened_clean() && false {",
+        integration: &["taken_out::a_member_taken_out_grows_back_to_three"],
         unit: &[],
     },
 ];

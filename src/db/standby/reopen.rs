@@ -68,6 +68,9 @@ pub(in crate::db) struct Opening {
     /// again in place before that, over the catalog made so, it holds none
     /// still.
     made_anew: AtomicBool,
+    /// \[DESIGN\] Whether that first opening found its files closed
+    /// cleanly, so it holds all it served before (RULES.md D4144).
+    clean: AtomicBool,
     /// \[DESIGN\] What it awaits, its replica's log found lost, until it
     /// takes its group's state or whole log (RULES.md D3806).
     awaited: Mutex<Option<Awaited>>,
@@ -99,7 +102,16 @@ impl Opening {
     /// How a database is first opened from `dir` of `fs` with `options`,
     /// from `state`, not yet ended opened.
     pub(in crate::db) fn first(fs: Arc<dyn FileSystem>, dir: PathBuf, options: OpenOptions, state: Arc<State>) -> Opening {
-        Opening { fs, dir, options, state, opened: AtomicBool::new(false), made_anew: AtomicBool::new(false), awaited: Mutex::new(None) }
+        Opening {
+            fs,
+            dir,
+            options,
+            state,
+            opened: AtomicBool::new(false),
+            made_anew: AtomicBool::new(false),
+            clean: AtomicBool::new(false),
+            awaited: Mutex::new(None),
+        }
     }
 
     /// \[DESIGN\] Whether it awaits its group's state, its log lost
@@ -160,8 +172,20 @@ impl Database {
         if let Some(lost) = self.log_lost(fs, dir)? {
             return self.await_state(fs, dir, options, &lost);
         }
-        self.open_files_to(fs, dir, options, Mode::Follow)?;
+        let opened = self.open_files_to(fs, dir, options, Mode::Follow)?;
+        if let Some(first) = self.opening()? {
+            first.clean.store(matches!(opened, super::super::files::Opened::Reopened), Ordering::Release);
+        }
         self.follow_committed()
+    }
+
+    /// \[DESIGN\] Whether its first opening to follow found its files
+    /// closed cleanly (RULES.md D4144). A clean close made all it served
+    /// durable, so its replica, made again, holds nothing back from a
+    /// client while it rejoins its group. One that stopped without closing
+    /// may hold less than it served, and is held until it has rejoined.
+    pub fn opened_clean(&self) -> bool {
+        self.opening().ok().flatten().is_some_and(|first| first.clean.load(Ordering::Acquire))
     }
 
     /// \[DESIGN\] Its first opening of `dir` of `fs`, whose replica's log

@@ -6,7 +6,11 @@
 //! login and a statement's reads are refused with SQLSTATE 08T02, as while
 //! the database is opened again (D2918), so a client tries the next host
 //! or this one again. The hold is kept in an atomic, as reads ask it with
-//! no lock. A consensus that tells neither is never held.
+//! no lock. A consensus that tells neither is never held. Nor is a replica
+//! whose database found its files closed cleanly (`Driver::opened_clean`),
+//! since a clean close made all it served durable, so it holds no less.
+//! Only one that stopped without closing may have served more than it
+//! holds.
 
 use std::sync::atomic::Ordering;
 
@@ -20,6 +24,9 @@ use crate::Lsn;
 pub(super) enum Rejoin {
     /// Nothing, it serves.
     Free,
+    /// Its database found its files closed cleanly, so it serves even
+    /// made again.
+    Clean,
     /// Made again, it has yet to rejoin.
     Waiting,
     /// Rejoined, it serves once its database holds the log through this.
@@ -29,6 +36,10 @@ pub(super) enum Rejoin {
 impl Core {
     /// `Output::Rejoining`, the replica held.
     pub(super) fn rejoining(&mut self) {
+        if self.rejoin == Rejoin::Clean {
+            self.rejoin = Rejoin::Free;
+            return;
+        }
         self.rejoin = Rejoin::Waiting;
         self.gate.hold(true);
     }
@@ -36,7 +47,7 @@ impl Core {
     /// `Output::Rejoined`, the replica held until its database holds the
     /// log through `through`, if it is held. The latest told is waited for.
     pub(super) fn rejoined(&mut self, through: Lsn) {
-        if self.rejoin != Rejoin::Free {
+        if matches!(self.rejoin, Rejoin::Waiting | Rejoin::Until(_)) {
             self.rejoin = Rejoin::Until(through);
         }
     }
@@ -54,6 +65,16 @@ impl Core {
 }
 
 impl Driver {
+    /// \[DESIGN\] Tells it that its database found its files closed
+    /// cleanly (`Database::opened_clean`), before it joins it, so its
+    /// replica made again is not held while it rejoins (RULES.md D4144).
+    pub fn opened_clean(&self) {
+        let mut core = self.core.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if core.rejoin == Rejoin::Free {
+            core.rejoin = Rejoin::Clean;
+        }
+    }
+
     /// \[DESIGN\] Whether its replica, made again, has yet to rejoin its
     /// group, so its database takes no login and serves no read (RULES.md
     /// D4144). It takes no lock.
