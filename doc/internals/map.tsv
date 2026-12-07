@@ -1126,10 +1126,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3776	2ec6bf8018704407	
 14-cluster	decision	D3777	4f15471f7fbbdc78	
 14-cluster	decision	D3780	39c7c25ba4df3da1	
-14-cluster	decision	D3784		
-14-cluster	decision	D3785		
+14-cluster	decision	D3784	9b6421a6e846e7c3	the chapter told D3784, D3785 and D3787 as it was sealed, before their rows were added
+14-cluster	decision	D3785	81108caa90db984d	the chapter told D3784, D3785 and D3787 as it was sealed, before their rows were added
 14-cluster	decision	D3786	24b45ae1ac746c9c	
-14-cluster	decision	D3787		
+14-cluster	decision	D3787	117859e74330d618	the chapter told D3784, D3785 and D3787 as it was sealed, before their rows were added
 14-cluster	decision	D3788	d7eb2dfa389719f9	
 14-cluster	decision	D3880	4e623b0074d3142d	
 14-cluster	decision	D3881	3b92b151e9d89413	
