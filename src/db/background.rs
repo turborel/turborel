@@ -448,7 +448,7 @@ mod tests {
         let db = Database::new();
         db.request_maintenance();
         let began = std::time::Instant::now();
-        let state = |db: &Database| db.jobs().into_iter().find(|j| j.label == MAINTENANCE).unwrap();
+        let state = |of: &Database| of.jobs().into_iter().find(|j| j.label == MAINTENANCE).unwrap();
         while !(state(&db).state == JobState::Idle && state(&db).threaded && state(&db).runs >= 1) {
             assert!(began.elapsed() < Duration::from_secs(30), "{:?}", state(&db));
             std::thread::sleep(Duration::from_millis(5));
