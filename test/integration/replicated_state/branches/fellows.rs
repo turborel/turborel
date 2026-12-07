@@ -139,7 +139,7 @@ fn a_participant_learns_the_outcome_over_status_after_its_coordinator_dies() {
     assert_eq!(standing(&two, "APP"), ["1,BRANCH,PREPARED,1,2,3,NULL,TRUE,FALSE,FALSE"]);
     assert_eq!(records(&two), ["P,FALSE,1,2,3"]);
     two.run_due().unwrap();
-    assert!(two.prepared_branches().is_empty());
+    assert_eq!(two.prepared_branches().len(), 0);
     assert_eq!(tables(&[anchor.clone(), two.clone(), three]), [strings(&["60,1"]), strings(&["1700,2"]), strings(&["8000,3"])]);
     assert_eq!(standing(&two, "APP"), ["1,BRANCH,COMMITTED,1,2,3,NULL,TRUE,TRUE,TRUE"]);
     assert!(records(&two).is_empty(), "nothing kept once committed");
@@ -264,10 +264,10 @@ fn the_views_show_their_rows_as_the_cluster_views_do() {
     app.commit().unwrap();
     committed_but_range_two(&dbs, &ranges);
     let watched = standing(&dbs[1], "WATCHER");
-    assert!(!watched.is_empty());
+    assert_ne!(watched, [] as [String; 0]);
     assert_eq!(watched, standing(&dbs[1], "APP"), "a monitor sees what the owner sees");
-    assert!(standing(&dbs[1], "STRANGER").is_empty());
-    assert!(rows(&dbs[1].session("STRANGER"), "SELECT * FROM RANGES.TXNS").unwrap().is_empty());
+    assert_eq!(standing(&dbs[1], "STRANGER"), [] as [String; 0]);
+    assert_eq!(rows(&dbs[1].session("STRANGER"), "SELECT * FROM RANGES.TXNS").unwrap(), [] as [String; 0]);
     assert!(exec(&app, "DELETE FROM RANGES.TXNS").is_err(), "a system table is not written");
     assert!(exec(&app, "INSERT INTO INFORMATION_SCHEMA.CLUSTER_TRANSACTIONS (ANCHOR_RANGE) VALUES (1)").is_err());
 }
