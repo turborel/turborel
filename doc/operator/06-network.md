@@ -71,8 +71,10 @@ the server's, be used before it is replaced. Certificates past their
 last day are refused by every client, so they are made new before it,
 by removing DB/tls and running `tls init` again. It writes the
 authority's certificate, the server's and the server's key into DB/tls,
-the key readable by its owner alone on Unix, and sets SERVER.TLS ON, SERVER.TLS_CERTIFICATE and
-SERVER.TLS_KEY to them. The authority's key signs once and is never
+the key readable by its owner alone on Unix. The server takes them as it
+starts, SERVER.TLS ON by default with SERVER.TLS_CERTIFICATE and
+SERVER.TLS_KEY naming them, unless `--set` or the configuration file
+gives another value. The authority's key signs once and is never
 written. A client trusting DB/tls/ca.pem then verifies the server by
 name or by address. Each certificate names its key by a Subject Key
 Identifier, and names the authority's by an Authority Key Identifier, so

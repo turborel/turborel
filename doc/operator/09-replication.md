@@ -1040,7 +1040,12 @@ during an install begins no other fetch until the install ends. A node
 stopped part way through an install, by a crash or a failure, keeps a
 file named `remade` in its directory. As it starts again, or as its
 replica starts again in place, it makes its database anew there,
-holding nothing, and fetches the state again.
+holding nothing, and fetches the state again. Until the state is
+installed, or the group's log from its first record replayed, the node
+refuses every login with SQLSTATE 08T02, saying it awaits its group's
+state, never as a wrong password, and counts no failed login. A client
+connects again on its own within its connect timeout, as it does while
+a database is opened again, and tries its other hosts meanwhile.
 
 A node never makes its database anew over its files otherwise. Where
 its log was lost and holds less than the last checkpoint of its files
@@ -1048,7 +1053,8 @@ needs, as when `log/` was removed by hand, its files cannot be opened.
 It keeps them as they are, opens none of them, and tells a replica
 event, `log_lost`, an error, with where its log ends and what the
 checkpoint needs.
-It then serves nothing, not even reads, and fetches the group's state,
+It then serves nothing, not even reads, refuses every login with
+SQLSTATE 08T02 as a node made anew does, and fetches the group's state,
 which it installs whole as a new member does. Given the group's whole
 log from its first record instead, it makes its database anew then and
 takes the log. If no member holds the state, as when every member lost
