@@ -1133,6 +1133,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D4100	f38441642a0a962f	
 14-cluster	decision	D4101	9a7cbd135c81d545	
 14-cluster	decision	D4102	75dda0425e70d6fb	
+14-cluster	decision	D4103	3a97e8f892781e2b	D4103 lists TRUST_LOCAL and SCRAM_WITHOUT_TLS among the database's settings, which the chapter does not name
 14-cluster	decision	D4120	675f4739c6a04985	
 14-cluster	decision	D4121	5d28e88739bccea5	
 14-cluster	decision	D4122	7a82645239a1ccaa	
