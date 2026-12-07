@@ -642,7 +642,6 @@ SELECT COUNT(*) AS KEPT FROM RANGES.TXNS;
 --------+-------------+---------
  BRANCH | COMMITTED   | TRUE
 (1 row)
-
                  KEPT
 ----------------------
                     0
