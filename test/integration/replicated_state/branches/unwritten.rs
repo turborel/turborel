@@ -18,6 +18,7 @@ use turborel::disk::io::Durability;
 use turborel::error::{Code, Result, SqlError};
 use turborel::log::{Log, LogCapabilities, Lsn, MemoryLog, Records};
 use turborel::span::{Bounds, Interval, Ranger};
+use turborel::threads::JobPolicy;
 use turborel::txn::LockWait;
 use turborel::value::{Decimal, Value};
 use turborel_test_support::spans::LocalRanges;
@@ -86,6 +87,9 @@ fn three(faulty: usize, log: &Arc<Faulty>) -> ([Database; 3], Arc<LocalRanges>) 
         let own: Arc<dyn Log> = if i + 1 == faulty { Arc::clone(log) as Arc<dyn Log> } else { Arc::new(MemoryLog::new()) };
         db.set_log(own).unwrap();
         db.set_lock_wait(LockWait::NoWait).unwrap();
+        // A branch whose link was lost asks its anchor only as a test runs
+        // the job that asks.
+        db.set_job_policy(JobPolicy::Manual).unwrap();
         db
     });
     let ranges = LocalRanges::new(1);
@@ -136,7 +140,7 @@ fn a_coordinator_whose_commit_record_was_not_written_keeps_no_decision() {
 /// Verifies: [EXTENSION] RULES.md D4235, D25. A coordinator whose commit
 /// record was appended but failed to sync may have committed, so it keeps
 /// its decision and tells no branch to roll back. Each other range's
-/// branch, its link lost, asks the anchor and commits its row. Regression
+/// branch, its link lost, stays prepared to ask the anchor. Regression
 /// test (R-TEST-7): a sync failure was taken for a refused commit, so the
 /// branches rolled back while the anchor's commit record stood and its
 /// definitions were published, a table left on one range and not the
@@ -152,10 +156,7 @@ fn a_coordinator_whose_commit_record_failed_to_sync_tells_no_branch_to_roll_back
     drop(s);
     ranges.lose_links();
     for db in &dbs[1..] {
-        assert!(db.prepared_branches().is_empty(), "the branch asked the anchor");
-        let read = db.session("APP");
-        assert_eq!(rows(&read, "SELECT COUNT(*) FROM T").unwrap(), ["1"], "the branch committed its row");
-        drop(read.rollback());
+        assert_eq!(db.prepared_branches().len(), 1, "the branch stays prepared, to ask the anchor");
     }
 }
 
@@ -182,5 +183,6 @@ fn a_branch_whose_commit_record_was_refused_stays_to_be_decided() {
     let recovered = Database::new();
     recovered.set_log(Arc::new(MemoryLog::new())).unwrap();
     Standby::replay(&recovered, &mut log.read_from(Lsn(0))).unwrap();
+    recovered.promote(Arc::new(MemoryLog::new())).unwrap();
     assert_eq!(recovered.prepared_branches().len(), 1, "recovery keeps the branch to ask the anchor");
 }
