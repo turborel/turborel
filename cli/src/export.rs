@@ -101,7 +101,7 @@ impl Export {
                 "header" => how.header = true,
                 "delimiter" => how.delimiter = one_char(value()?)?,
                 "escape" => how.escape = true,
-                "null" => null = Some(value()?.clone()),
+                "null" => null = Some(value()?.to_owned()),
                 other => return Err(format!("\\export: {other} is no option")),
             }
         }

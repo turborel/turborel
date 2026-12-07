@@ -60,8 +60,7 @@ fn written(layout: &mut dyn Layout, rows: &[Row], lobs: &mut dyn Lobs) -> io::Re
 /// quoted where it holds a comma, a quote, a line break or spaces at
 /// either end, its quotes doubled. An empty string is quoted, and a null
 /// is empty. A binary string is written in upper case hexits, two to each.
-/// Text refuses a field it cannot hold. Text escaped writes a backslash,
-/// a tab and a line break by a backslash and a letter (RULES.md D4169).
+/// Text refuses a field it cannot hold.
 #[test]
 fn delimited_fields_read_back_as_written() {
     let csv = Delimited::csv();
@@ -79,15 +78,27 @@ fn delimited_fields_read_back_as_written() {
     assert_eq!(field(&text, "a b").unwrap(), "a b");
     assert!(field(&text, "a\tb").is_err());
     assert!(field(&text, "N").is_err());
-    let escaped = Delimited { quoting: Quoting::Escaped, null: "\\N".to_owned(), ..Delimited::text() };
-    assert_eq!(field(&escaped, "a\tb\nc\rd\\").unwrap(), "a\\tb\\nc\\rd\\\\");
-    assert_eq!(field(&escaped, "\\N").unwrap(), "\\\\N", "the text \\N is not the null");
-    assert_eq!(field(&escaped, "").unwrap(), "");
-    assert!(field(&Delimited { delimiter: ',', ..escaped.clone() }, "a,b").is_err(), "a delimiter but a tab is refused");
     assert_eq!(hexits(&[0x00, 0xAB, 0x7F]), b"00AB7F");
     let row = vec![Value::Null, Value::Char("".into()), Value::Binary(turborel::value::Binary::of(&[1, 255]))];
     let out = written(&mut Delimited::csv(), &[row], &mut held_by(&[], 1)).unwrap();
     assert_eq!(String::from_utf8(out).unwrap(), "K\r\n,\"\",01FF\r\n");
+}
+
+/// Verifies: [DESIGN] RULES.md D4169. Text escaped writes a backslash, a
+/// tab and a line break by a backslash and a letter, so the text `\N` is
+/// not its null and an empty string is an empty field. It refuses only a
+/// delimiter other than a tab.
+#[test]
+fn escaped_text_holds_every_value() {
+    let field = |how: &Delimited, s: &str| {
+        let mut buf = Vec::new();
+        how.text_field(&mut buf, s).map(|()| String::from_utf8(buf).unwrap())
+    };
+    let escaped = Delimited { quoting: Quoting::Escaped, null: "\\N".to_owned(), ..Delimited::text() };
+    assert_eq!(field(&escaped, "a\tb\nc\rd\\").unwrap(), "a\\tb\\nc\\rd\\\\");
+    assert_eq!(field(&escaped, "\\N").unwrap(), "\\\\N", "the text \\N is not the null");
+    assert_eq!(field(&escaped, "").unwrap(), "");
+    assert!(field(&Delimited { delimiter: ',', ..escaped }, "a,b").is_err(), "a delimiter but a tab is refused");
 }
 
 /// Verifies: [DESIGN] RULES.md D975. A large object sent by its locator
