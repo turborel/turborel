@@ -262,25 +262,25 @@ the rows of the keys in a transaction of its own whose branch on the
 target writes them (`handing/moved.rs`), then reads its log on from the
 place noted, sending again each row a record changed, until a reading
 sends less than a batch. Each reading goes on from where the oldest
-transaction open as the one before began wrote first, so a change not
-yet committed when its row was read is sent again. The cutover closes the target's bounds lock
-and then its own (`span/gate.rs`), each once no transaction holds it
-and no branch is prepared there. A transaction enters its range's lock
-as it begins (`Bounded`, `txn/reuse.rs`) and leaves as it ends, and a
-branch another range opens while the lock is closed is refused with
-SQLCODE -911. Under both locks the source sends the last changes, logs
-its bounds handing the keys, deletes their rows and commits over both
-ranges, so a key is served by one range at every moment. The target
-then takes the keys, and the source forgets them. A cut short hand-off
-is ended by the next one (`handing/resumed.rs`), by whether the target
-holds the keys or the source still holds their rows. A split, a merge
-and a move of a boundary are each one hand-off of the keys at one end
-of a range (D3790, `handing/statements.rs`). A range made new takes
-its source's catalog first (D3791, `db/rollback/branch/ranged.rs`). A
-range merged away is forwarded, never given keys again (D3617). The
-messages between the writers are HAND and HANDED on a range link of
-their own (`span/wire/hand.rs`, `handing/control.rs`,
-`handing/served.rs`).
+transaction open as the one before began wrote first, so a change still
+uncommitted as its row is read is sent again. The cutover closes the
+target's bounds lock and then its own (`span/gate.rs`), each once no
+transaction holds it and no branch is prepared there. A transaction
+enters its range's lock as it begins (`Bounded`, `txn/reuse.rs`) and
+leaves as it ends, and a branch another range opens while the lock is
+closed is refused with SQLCODE -911. Under both locks the source sends
+the last changes, logs its bounds handing the keys, deletes their rows
+and commits over both ranges, so a key is served by one range at every
+moment. The target then takes the keys, and the source forgets them. A
+cut short hand-off is ended by the next one (`handing/resumed.rs`), by
+whether the target holds the keys or the source still holds their rows.
+A split, a merge and a move of a boundary are each one hand-off of the
+keys at one end of a range (D3790, `handing/statements.rs`). A range
+made new takes its source's catalog first (D3791,
+`db/rollback/branch/ranged.rs`). A range merged away is forwarded, never
+given keys again (D3617). The messages between the writers are HAND and
+HANDED on a range link of their own (`span/wire/hand.rs`,
+`handing/control.rs`, `handing/served.rs`).
 
 A transaction over several ranges is run by its client, by timestamps,
 intents and one range's record of its outcome (D3109). It takes a timestamp from the client's hybrid

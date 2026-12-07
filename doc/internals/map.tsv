@@ -475,7 +475,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	7be6e8f101ee9aba	src/txn gains, beside main's commit wait and hints, the end of a transaction over ranges and the decisions its anchor keeps (D3777)
-08-log	chapter	-	02d26fc95fed4c5a	
+08-log	chapter	-	d817a8f7ea15c846	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -543,7 +543,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D3752	60a86e9b97c6ea04	
 08-log	decision	D3776	2ec6bf8018704407	
 08-log	decision	D3777	4f15471f7fbbdc78	
-08-log	decision	D3791		
+08-log	decision	D3791	03e313e07fbca4bd	
 08-log	decision	D38	2274628ff1bacfe1	
 08-log	decision	D3820	33b6d6cffc4089b1	
 08-log	decision	D3821	b0eeeddd45b6249f	
@@ -556,7 +556,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D3830	42fbf692f43fba08	D3830 now names the wait seam that also tells lock waits (LongWait, threads/waits.rs); what this chapter says of the group's sync and the worker given up for it stays true
 08-log	decision	D3831	93a8206dd2801337	
 08-log	decision	D4040	dac9d7938b93ca1f	the capture order is the storage chapter's matter; what this chapter says of the prepare and the image stays true
-08-log	decision	D4190		
+08-log	decision	D4190	51dd94e677390c92	
 08-log	decision	D441	3b308dd343859def	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D470	7d0c387cd246d57f	
 08-log	decision	D475	f72aea03d174303e	
@@ -571,7 +571,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 08-log	item	src/db/stores.rs#LogStorage	6d7b16bf3e069bff	
 08-log	item	src/log.rs#Log	c4c0f054503450a3	
-08-log	item	src/log/record.rs#Change	18e59349c184787d	
+08-log	item	src/log/record.rs#Change	02bc1e29be7011e3	
 08-log	item	src/storage/table.rs#TableStorage::apply	80f5658502b11b5d	
 08-log	item	src/storage/table.rs#TableStorage::durable_through	d4e00e3da775e2ca	
 08-log	item	src/txn/capabilities.rs#Persistence	c0441cf8bbb737a8	
@@ -1053,7 +1053,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-14-cluster	chapter	-	6192c325250015af	
+14-cluster	chapter	-	1c7be01aa3eb8f99	
 14-cluster	decision	D1621	6217a09a0a92a91a	
 14-cluster	decision	D25	fb05accf539590b7	
 14-cluster	decision	D3100	02fcb24980f0bc6d	
@@ -1086,12 +1086,12 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3609	ff3d9ff2cf06e874	
 14-cluster	decision	D3610	71d9d31dcc767185	a connection sent on to a range writer is sent on three times at most, a count this chapter does not state, so it stays true
 14-cluster	decision	D3611	fe5bce247b69f6a6	
-14-cluster	decision	D3612	5a4e58c9f279f94b	
-14-cluster	decision	D3613	b512dee96f69fe03	the client waits on held steps and hops back until its wait limit, which this chapter states only as asking again, so it stays true
-14-cluster	decision	D3614	3bd785f59b70ab63	the client waits on held steps and hops back until its wait limit, which this chapter states only as asking again, so it stays true
-14-cluster	decision	D3615	f8010bc9bbc959b6	
-14-cluster	decision	D3616	0a6c6cedcb056e75	the client waits on held steps and hops back until its wait limit, which this chapter states only as asking again, so it stays true
-14-cluster	decision	D3617	205a5c654c6bb6a7	
+14-cluster	decision	D3612	c885cbb322c5fd5b	
+14-cluster	decision	D3613	a4e5845cd6dd5a9f	
+14-cluster	decision	D3614	acf34ad4bec2402a	
+14-cluster	decision	D3615	5fabf65c41cc6fae	
+14-cluster	decision	D3616	f0235182c219aaa6	
+14-cluster	decision	D3617	585305820740467e	
 14-cluster	decision	D3619	be2c301259a71853	
 14-cluster	decision	D3642	8fbd30b3310e8821	
 14-cluster	decision	D3670	ef0c86a734489694	
@@ -1115,7 +1115,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3751	d03ccf4e3e5dcd13	
 14-cluster	decision	D3752	60a86e9b97c6ea04	
 14-cluster	decision	D3753	9422170344b4194d	
-14-cluster	decision	D3754	c81b47af79cd9731	
+14-cluster	decision	D3754	f42b3102de274fd6	
 14-cluster	decision	D3755	a34b05902e6313a2	
 14-cluster	decision	D3760	3dea06a538756e7c	D3760 names the SQLCODE a refusal carries (D3720), which the chapter does not state
 14-cluster	decision	D3761	e1d5b087a09bf109	
@@ -1130,10 +1130,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3780	310d00dc6283b9c5	
 14-cluster	decision	D3786	eae93d041a396a0d	
 14-cluster	decision	D3788	d7eb2dfa389719f9	
-14-cluster	decision	D3789		
-14-cluster	decision	D3790		
-14-cluster	decision	D3791		
-14-cluster	decision	D3793		
+14-cluster	decision	D3789	6df4e165fb7a0e9d	
+14-cluster	decision	D3790	0796d5a7bfa8881a	
+14-cluster	decision	D3791	03e313e07fbca4bd	
+14-cluster	decision	D3793	3537e750c2a02d64	
 14-cluster	decision	D3880	4e623b0074d3142d	
 14-cluster	decision	D3881	3b92b151e9d89413	
 14-cluster	decision	D3920	2307de2480c1d6c2	
@@ -1146,7 +1146,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D4100	f38441642a0a962f	
 14-cluster	decision	D4101	9a7cbd135c81d545	
 14-cluster	decision	D4102	75dda0425e70d6fb	
-14-cluster	decision	D4190		
+14-cluster	decision	D4190	51dd94e677390c92	
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	
 14-cluster	tree	client/src/ranges	d64f285c47d3aa9e	the client waits on held steps and hops back until its wait limit, which this chapter states only as asking again, so it stays true
