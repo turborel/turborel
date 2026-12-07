@@ -146,5 +146,6 @@ pub(super) fn newest() -> [&'static [Mutation]; 44] {
         &super::checkpoint_period::CHECKPOINT_PERIOD,
         &super::ranged_nodes::RANGED_NODES,
         &super::made_anew::MADE_ANEW,
+        &super::silent_primary::SILENT_PRIMARY,
     ]
 }

@@ -209,6 +209,11 @@ impl Network {
         self.cuts.clear();
     }
 
+    /// Whether a link is cut.
+    pub fn cutting(&self) -> bool {
+        !self.cuts.is_empty()
+    }
+
     /// Whether a partition stands.
     pub fn parted(&self) -> bool {
         self.partition.is_some()

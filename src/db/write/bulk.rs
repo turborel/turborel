@@ -442,7 +442,7 @@ pub(super) fn insert_held(
     let load = load.or_else(|| (rows.len() >= BATCH_ROWS).then_some(Load::Alone));
     // [EXTENSION] A load's rows written are its statement's progress, against the rows it holds (RULES.md D2644).
     let watched = load.map(|_| tx.stop.activity().watch_one(LOAD, (u64::try_from(rows.len()).ok(), 1), &st.ran.pace));
-    let mut told = Telling::to(watched.as_ref().and_then(crate::exec::progress::Watched::first));
+    let mut told = Telling::to(watched.as_ref().and_then(crate::exec::progress::Held::first));
     if rows.len() < 2 || !st.inserts_together(table)? {
         // [DESIGN] RULES.md D872. In a table that is not partitioned, each
         // row goes alone, written by what its writes need of the table,
