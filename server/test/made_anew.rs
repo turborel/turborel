@@ -4,7 +4,8 @@
 //! by a password or trusted, as a connection to make again (SQLSTATE
 //! 08T02), never as a wrong password (28000), and counts no failure
 //! against the address. Installed, the same login is taken, and a member
-//! opened again in place after answers as it did before.
+//! opened again in place after answers as it did before. A member started
+//! again before its state arrives refuses logins alike (RULES.md D4201).
 
 use std::net::{IpAddr, Ipv4Addr};
 use std::num::NonZeroU32;
@@ -45,15 +46,21 @@ fn group(fs: &Arc<dyn FileSystem>, made: &Pbkdf2) -> Database {
 /// directory marked made again, which proves passwords by SCRAM-SHA-256
 /// over plain TCP.
 fn member(fs: &Arc<dyn FileSystem>, made: &Pbkdf2) -> (Database, Running) {
+    fs.create_dir_all(Path::new(DIR)).unwrap();
+    fs.open(&Path::new(DIR).join(REMADE), OpenMode::CreateNew).unwrap();
+    started(fs, made)
+}
+
+/// A server, as `member` makes it, of the member's database opened to
+/// follow from what `fs` holds, as its node starts.
+fn started(fs: &Arc<dyn FileSystem>, made: &Pbkdf2) -> (Database, Running) {
     let db = Database::new();
     db.set_setting("JOBS.POLICY", &Value::Char("MANUAL".into())).unwrap();
     // Set before it follows, as it then takes no change (RULES.md D57).
     settings::declare(&db).unwrap();
     db.set_setting(SCRAM_WITHOUT_TLS, &Value::Char("ON".into())).unwrap();
-    fs.create_dir_all(Path::new(DIR)).unwrap();
-    fs.open(&Path::new(DIR).join(REMADE), OpenMode::CreateNew).unwrap();
     db.open_following(fs, Path::new(DIR), &OpenOptions::default()).unwrap();
-    assert!(!fs.exists(&Path::new(DIR).join(REMADE)).unwrap(), "made anew, the mark taken out");
+    assert!(fs.exists(&Path::new(DIR).join(REMADE)).unwrap(), "made anew, the mark kept while it holds no record");
     let scram = Scram::new(db.clone(), made).unwrap();
     let server = start_with(&db, &[], vec![Arc::new(scram)]);
     (db, server)
@@ -142,4 +149,31 @@ fn a_member_opened_again_in_place_answers_as_before() {
     let Reply::Error(refused) = logged_in(&server, "bob's") else { panic!("a wrong password taken") };
     assert_eq!(state(&refused), ("28000", -919), "{}", refused.message);
     assert_eq!(server.logins.failures_from(LOOPBACK), 1, "a wrong password counted");
+}
+
+/// Verifies: [DESIGN] RULES.md D4201, D4200, D2918, R-TEST-7. A member
+/// made anew whose node stops and starts again before its state transfer
+/// arrives refuses a valid login by SCRAM-SHA-256 as a connection to make
+/// again (SQLSTATE 08T02), never as a wrong password (28000), with no
+/// failure counted. Once the state is installed the same login is taken
+/// as ANN and a wrong password is refused as one. Regression test: the
+/// member started again found its empty catalog with no mark beside it,
+/// took the login on it and refused a valid user as a wrong password.
+#[test]
+fn a_member_made_anew_started_again_refuses_logins_until_its_state_is_installed() {
+    let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
+    let made = Pbkdf2::new(NonZeroU32::new(4096).unwrap());
+    let source = group(&fs, &made);
+    let (before, stopped) = member(&fs, &made);
+    drop(stopped);
+    before.close().unwrap();
+    let (db, server) = started(&fs, &made);
+    assert!(awaiting(&logged_in(&server, "ann's")), "a valid login after the start");
+    assert_eq!(server.logins.failures_from(LOOPBACK), 0, "no failure counted");
+    Standby::import(&db, source.export().unwrap()).unwrap();
+    assert!(!fs.exists(&Path::new(DIR).join(REMADE)).unwrap(), "the mark taken out once installed");
+    let ready = logged_in(&server, "ann's");
+    assert!(matches!(&ready, Reply::Ready { authorization, .. } if authorization == "ANN"), "taken once installed: {ready:?}");
+    let Reply::Error(refused) = logged_in(&server, "bob's") else { panic!("a wrong password taken") };
+    assert_eq!(state(&refused), ("28000", -919), "{}", refused.message);
 }

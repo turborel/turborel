@@ -326,6 +326,7 @@ impl Standby for Database {
         // [DESIGN] RULES.md D1504. Through where it replayed moves only once
         // the records are applied, with the covered timestamp.
         self.replay_now(sorted.now, sorted.ended, last)?;
+        self.made_anew_held()?;
         drop(turn);
         self.checkpoint_if_due(None);
         Ok(last)

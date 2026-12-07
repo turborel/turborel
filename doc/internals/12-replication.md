@@ -432,7 +432,11 @@ as a wrong password, which a client takes as final, so each login is
 refused as one to make again while it holds no record of the group's
 log (SQLSTATE 08T02, D4200), as while a database is opened again in
 place. Whether its files are made so is kept with how it is first
-opened. The refusal
+opened, and on disk by the mark, which stays beside the catalog made
+anew while the database opened there to follow holds no record, so a
+node started again before the state arrives finds it made anew still
+(D4201). Any other opening takes the mark out, and so does the replay
+that gives it a first record. The refusal
 ends as the database holds a record of the group's log, given by the
 install or by a replay, or as it is promoted. A database made new in an
 empty directory, as a new group's member, is not refused.
