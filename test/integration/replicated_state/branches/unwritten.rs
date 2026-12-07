@@ -28,12 +28,14 @@ use crate::common::{exec, rows};
 const COMMIT: u8 = 4;
 
 /// A log in memory that refuses to append a commit record while
-/// `refusing` is set, and fails every sync while `unsyncing` is.
+/// `refusing` is set, and fails every sync once a commit record was
+/// appended while `unsyncing` is, so a prepare record before it syncs.
 #[derive(Default)]
 struct Faulty {
     log: MemoryLog,
     refusing: AtomicBool,
     unsyncing: AtomicBool,
+    failing: AtomicBool,
 }
 
 impl Log for Faulty {
@@ -47,10 +49,13 @@ impl Log for Faulty {
         if self.refusing.load(Ordering::SeqCst) && record.get(1) == Some(&COMMIT) {
             return Err(SqlError::new(Code::Connection, "injected: the member is down"));
         }
+        if self.unsyncing.load(Ordering::SeqCst) && record.get(1) == Some(&COMMIT) {
+            self.failing.store(true, Ordering::SeqCst);
+        }
         self.log.append(record)
     }
     fn sync(&self, through: Lsn) -> Result<()> {
-        if self.unsyncing.load(Ordering::SeqCst) {
+        if self.failing.load(Ordering::SeqCst) {
             return Err(SqlError::new(Code::Connection, "injected: the sync is in doubt"));
         }
         self.log.sync(through)
@@ -173,7 +178,7 @@ fn a_branch_whose_commit_record_was_refused_stays_to_be_decided() {
     assert_eq!(rows(&read, "SELECT COUNT(*) FROM T").unwrap(), ["1"], "range 3 committed its row");
     drop(read.rollback());
     let refused = exec(&dbs[1].session("APP"), "INSERT INTO T VALUES (3000, 40)").unwrap_err();
-    assert_ne!(refused.code, Code::Conflict, "range 2 takes no change: {}", refused.msg);
+    assert_ne!(refused, Code::Conflict, "range 2 takes no change");
     let recovered = Database::new();
     recovered.set_log(Arc::new(MemoryLog::new())).unwrap();
     Standby::replay(&recovered, &mut log.read_from(Lsn(0))).unwrap();
