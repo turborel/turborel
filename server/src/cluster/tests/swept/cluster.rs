@@ -435,6 +435,19 @@ impl Cluster {
         RANGES.iter().map(|r| (*r, self.node(*r).map_or(0, |n| n.db.prepared_branches().len()))).collect()
     }
 
+    /// Each range's node and the branches prepared on it, for a check
+    /// that fails.
+    pub(super) fn describe(&self) -> String {
+        let nodes: Vec<Arc<Node>> = locked(&self.nodes).values().cloned().collect();
+        let each = |n: &Arc<Node>| {
+            let branches: Vec<String> =
+                n.db.prepared_branches().iter().map(|b| format!("{:02x?} at {} told {:?}", b.name, b.time, b.global)).collect();
+            let alive = n.alive.load(Ordering::Acquire);
+            format!("range {} node {} alive {alive} prepared [{}] jobs {:?}", n.range, n.id, branches.join(", "), n.db.jobs())
+        };
+        nodes.iter().map(each).collect::<Vec<_>>().join("\n")
+    }
+
     /// Whether the page node replayed range `range` at least once.
     pub(super) fn replayed(&self, range: u64) -> bool {
         self.pages.replayed(range).is_some()

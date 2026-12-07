@@ -120,7 +120,7 @@ fn made(cluster: &Cluster, workload: &Workload) {
         let everywhere = || RANGES.iter().all(|r| cluster.node(*r).is_some_and(|n| n.db.span_tag(&table(name)).is_ok_and(|t| t.is_some())));
         let mut last = String::new();
         let made = cluster.eventually(|| everywhere() || committed(cluster, std::slice::from_ref(&sql), &mut last));
-        assert!(made, "{name} is made on every range, the last refused so: {last}");
+        assert!(made, "{name} is made on every range, the last refused so: {last}\n{}", cluster.describe());
     }
     let split = if workload.lists() { "L" } else { "R" };
     let first = cluster.node(1).unwrap();
