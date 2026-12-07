@@ -716,7 +716,7 @@ INSERT INTO P VALUES (1500, 5);
 ```
 OK
 OK
-turborel: SQLCODE -201 (SQLSTATE 23000): [ISO/IEC 9075:1992 §11.7 GR2] a second row of APP.P holds a key of a UNIQUE constraint
+turborel: SQLCODE -201 (SQLSTATE 23000): UNIQUE APP.P_UNIQUE1 (U) of APP.P would be violated: a row of these values is there [X3.135-1986 §6.4 GR2]
 ```
 
 A sequence generator gives its values on one range, the one holding its

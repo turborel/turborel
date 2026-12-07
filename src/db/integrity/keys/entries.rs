@@ -27,6 +27,7 @@ use crate::db::alter::entries::{entries_name, entry_columns, global_uniques};
 use crate::db::integrity::gather::assigned;
 use crate::db::integrity::references::same_value;
 use crate::error::{Code, Result, SqlError};
+use crate::index::Key;
 use crate::storage::{Row, RowId, project};
 use crate::txn::Txn;
 use crate::value::Value;
@@ -37,6 +38,8 @@ use crate::value::Value;
 pub(in crate::db) struct Entries {
     /// The entries table.
     pub(in crate::db) name: QualifiedName,
+    /// The constraint, which a duplicate's failure names.
+    constraint: QualifiedName,
     /// The columns of a row of the constrained table an entry holds.
     columns: Vec<usize>,
     /// How many of them are the constraint's.
@@ -50,7 +53,7 @@ impl Entries {
         let (c, columns) = global_uniques(desc).into_iter().find(|(c, _)| c.name == *name)?;
         let entries = entries_name(desc.span, &c.name);
         st.catalog.table(&entries)?;
-        Some(Entries { name: entries, columns: entry_columns(desc, columns), keyed: columns.len() })
+        Some(Entries { name: entries, constraint: c.name.clone(), columns: entry_columns(desc, columns), keyed: columns.len() })
     }
 
     /// The entry of `row`, none if its key has a null.
@@ -92,10 +95,10 @@ impl Entries {
                 return Ok(());
             }
             if self.still_held(st, tx, desc, (&entry, key))? {
-                return Err(SqlError::new(
-                    Code::Constraint,
-                    format!("[ISO/IEC 9075:1992 §11.7 GR2] a second row of {} holds a key of a UNIQUE constraint", desc.name),
-                ));
+                // A duplicate fails as on one database, whatever range
+                // holds the other row (RULES.md D186).
+                let duplicate = super::duplicated(desc, &self.constraint, self.columns.get(..self.keyed).unwrap_or_default());
+                return Err(SqlError::new(Code::Constraint, duplicate).with_detail(super::held_by_another(&Key(key.to_vec()))));
             }
             st.delete_row(tx, &self.name, at)?;
         }
