@@ -42917,18 +42917,24 @@ The writer of the range giving them runs the hand-off, after the
 migration of Albatross (Das, Nishimura, Agrawal and El Abbadi,
 "Albatross: Lightweight Elasticity in Shared Storage Databases for the
 Cloud using Live Data Migration", VLDB 2011). It notes where the oldest
-transaction open wrote first, then copies the rows of the keys handed
-as one transaction of its own reads them, and reads its log on from
-the place noted, each row a record there changed sent again as it reads
-now, until a reading sends fewer than a batch or it has read eight
-times. Each reading goes on from where the oldest transaction open as
-the one before began wrote first, so a change that transaction had not
-yet committed as the rows were read is read again. The rows go to the range taking them in one branch of that
-transaction, so the target shows none until it commits, and a range's
-local read never sees a row twice. Each write of a row deletes its key
-first, so a row sent twice lands once. A table with no primary key lies
-whole at one key, so it moves only in the cutover, as every table does
-of a database with no log.
+transaction open wrote first, at a moment no branch over ranges is
+prepared on the range, as a branch writes its records with its prepare
+record and so notes no first. It waits up to LOCKS.TIMEOUT_MS for such a
+moment, else SQLCODE -911. A branch is listed as prepared before the
+checkpoint gate its prepare record was written under is left, so a
+reader with that gate shut finds each one. It then copies the rows of
+the keys handed as one transaction of its own reads them, and reads its
+log on from the place noted, each row a record there changed sent again
+as it reads now, until a reading sends fewer than a batch or it has read
+eight times. Each reading goes on from where the oldest transaction open
+as the one before began wrote first, or, if a branch was prepared then,
+from where the one before did, so a change not yet committed as the rows
+were read is read again. The rows go to the range taking them in one
+branch of that transaction, so the target shows none until it commits,
+and a range's local read never sees a row twice. Each write of a row
+deletes its key first, so a row sent twice lands once. A table with no
+primary key lies whole at one key, so it moves only in the cutover, as
+every table does of a database with no log.
 
 Each range keeps a bounds lock (`src/span/gate.rs`). A transaction
 enters it as it begins, before it takes its snapshot, and leaves it as

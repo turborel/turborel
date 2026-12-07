@@ -9,7 +9,9 @@
 //! each noted row read again and sent again, a row gone sent as deleted.
 //! Each reading after goes on from where the oldest transaction open as
 //! the one before began wrote first, so a change not committed as a row
-//! was read is read again.
+//! was read is read again. A branch over ranges prepared notes no first
+//! record, so while one is prepared a reading goes on from where the one
+//! before did, and the copy begins at a moment none is (`unseen`).
 //! Each write deletes its row's key first, so a row sent twice lands
 //! once. A table with no primary key lies whole at one key, so it is
 //! copied once its range's bounds lock is closed, as is every table of
@@ -21,8 +23,8 @@ use std::sync::Arc;
 use crate::catalog::{QualifiedName, TableDesc};
 use crate::db::{Session, State};
 use crate::error::{Code, Result, SqlError};
-use crate::log::Lsn;
 use crate::log::record::Change as Logged;
+use crate::log::{Log, Lsn};
 use crate::span::Interval;
 use crate::span::branches::Batch;
 use crate::span::keys::Keyed;
@@ -118,8 +120,9 @@ impl Session {
     /// of its keys each record changed, then reads each again and sends it
     /// again. It gives how many it sent. The next reading goes on from the
     /// first record of the oldest transaction open now, so a change the
-    /// rows read do not show yet is read again. A database with no log
-    /// notes none.
+    /// rows read do not show yet is read again, or from where this one did
+    /// while a branch over ranges is prepared (`unseen`). A database with
+    /// no log notes none.
     ///
     /// # Errors
     ///
@@ -130,11 +133,8 @@ impl Session {
         let (Some(log), Some(from)) = (st.log.as_ref(), moving.from) else { return Ok(0) };
         // A record of a transaction open now is read again by the next
         // reading, as the rows read below do not show it yet.
-        let (end, next) = {
-            let _shut = st.tx.gate.shut();
-            let end = log.end();
-            (end, st.tx.oldest_logged().map_or(end, |first| first.min(end)))
-        };
+        let (end, next) = unseen(st, &**log);
+        let next = next.unwrap_or(from);
         let tables: HashMap<QualifiedName, Keyed> = spanning(st).into_iter().map(|(d, k)| (d.name, k)).collect();
         for read in log.read_from(from) {
             let (at, bytes) = read?;
@@ -221,6 +221,20 @@ impl Session {
         }
         Ok(trimmed)
     }
+}
+
+/// \[EXTENSION\] The log's end, and where a reading of it goes on from so
+/// it passes no change the rows read after it do not show: the first
+/// record of the oldest transaction open, or that end. A branch over
+/// ranges writes its records with its prepare record, so it notes no
+/// first record (`txn/pending.rs`). So while one is prepared there is no
+/// such place, and none is given. The gate shut, no record is being
+/// written, and each branch whose prepare record is written is listed.
+pub(super) fn unseen(st: &State, log: &dyn Log) -> (Lsn, Option<Lsn>) {
+    let _shut = st.tx.gate.shut();
+    let end = log.end();
+    let next = st.tx.branches.listed().is_empty().then(|| st.tx.oldest_logged().map_or(end, |first| first.min(end)));
+    (end, next)
 }
 
 /// Notes in `moving` the rows of its keys `change` changed, of `tables`.

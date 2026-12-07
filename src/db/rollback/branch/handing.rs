@@ -96,14 +96,11 @@ impl Database {
     /// Runs the hand-off `plan` of `keys`, its target reached by `control`.
     fn hand(&self, st: &Arc<State>, (control, ranger): (&Control, &dyn Ranger), plan: &Plan, keys: Interval) -> Result<()> {
         let mover = self.mover(st)?;
-        let from = {
-            let _shut = st.tx.gate.shut();
-            st.log.as_ref().map(|log| st.tx.oldest_logged().unwrap_or_else(|| log.end()))
-        };
-        let mut moving = Moving::new(plan.target.range, keys, from);
-        let copied = self.copied(&mover, &mut moving);
         let wait =
             Duration::from_millis(u64::try_from(st.settings.integer(LOCKS_TIMEOUT_MS)).ok().filter(|ms| *ms > 0).unwrap_or(u64::MAX));
+        let from = first_unseen(st, wait)?;
+        let mut moving = Moving::new(plan.target.range, keys, from);
+        let copied = self.copied(&mover, &mut moving);
         let cut = copied.and_then(|()| control.close(wait)).and_then(|()| self.cutover(st, (&mover, &mut moving), plan, wait));
         if let Err(e) = cut {
             drop(mover.rollback());
@@ -186,6 +183,32 @@ impl Database {
             control.set(incoming)?;
         }
         Ok(plan)
+    }
+}
+
+/// \[DESIGN\] How often a hand-off looks again for a moment no branch over
+/// ranges is prepared on its range.
+const LOOK: Duration = Duration::from_millis(10);
+
+/// Where a hand-off reads the log on from, none for a database with no
+/// log (`moved::unseen`), taken at a moment no branch over ranges is
+/// prepared on the range, waited for up to `wait`.
+///
+/// # Errors
+///
+/// SQLCODE -911 if a branch was prepared at every look until `wait` ran
+/// out.
+fn first_unseen(st: &State, wait: Duration) -> Result<Option<crate::log::Lsn>> {
+    let Some(log) = st.log.as_ref() else { return Ok(None) };
+    let deadline = std::time::Instant::now().checked_add(wait);
+    loop {
+        if let (_, Some(from)) = moved::unseen(st, &**log) {
+            return Ok(Some(from));
+        }
+        if deadline.is_some_and(|end| std::time::Instant::now() >= end) {
+            return Err(crate::span::gate::refused("branches over ranges stayed prepared on the range past LOCKS.TIMEOUT_MS"));
+        }
+        std::thread::sleep(LOOK);
     }
 }
 

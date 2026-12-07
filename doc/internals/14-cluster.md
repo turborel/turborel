@@ -263,7 +263,10 @@ target writes them (`handing/moved.rs`), then reads its log on from the
 place noted, sending again each row a record changed, until a reading
 sends less than a batch. Each reading goes on from where the oldest
 transaction open as the one before began wrote first, so a change still
-uncommitted as its row is read is sent again. The cutover closes the
+uncommitted as its row is read is sent again. A branch over ranges
+writes its records with its prepare record and notes no first, so the
+place is taken only at a moment none is prepared, and a reading while
+one is goes on from where the one before did. The cutover closes the
 target's bounds lock and then its own (`span/gate.rs`), each once no
 transaction holds it and no branch is prepared there. A transaction
 enters its range's lock as it begins (`Bounded`, `txn/reuse.rs`) and

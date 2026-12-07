@@ -2,7 +2,8 @@
 //! to D3793, D4190). A bounds lock closed over its holders, a row changed
 //! during the copy missed, the moved rows kept at the source, a range
 //! merged away whose neighbour still names it, BOUND taken over bounds
-//! held, and a restore taken across a record of bounds, each broken.
+//! held, a restore taken across a record of bounds, and a branch over
+//! ranges prepared as the log is read on passed over, each broken.
 
 use super::super::{Mutation, Package};
 
@@ -14,12 +15,14 @@ const REFUSED: &str = "replicated_state::branches::handed::a_hand_off_that_break
 const TRANSFERS: &str = "replicated_state::branches::handed::transfers_go_on_while_keys_are_handed_off";
 /// The unit test of a close that runs out.
 const RUNS_OUT: &str = "span::gate::tests::a_close_that_runs_out_leaves_it_open";
+/// The server's test of keys handed between writers over links.
+const WRITERS: &str = "cluster::tests::handed::keys_are_handed_between_writers_while_transfers_run";
 /// The unit test of bounds logged past a point.
 const LOGGED: &str = "db::backup::in_place::tests::bounds_logged_past_a_point_are_a_change";
 
 /// Each mechanism of a hand-off taken away, which its tests must then
 /// fail.
-pub const HANDED_KEYS: [Mutation; 6] = [
+pub const HANDED_KEYS: [Mutation; 7] = [
     Mutation {
         name: "handoff-lock-over-holders",
         package: Package::Core,
@@ -79,5 +82,15 @@ pub const HANDED_KEYS: [Mutation; 6] = [
         replacement: "            if false && at > after && matches!(",
         integration: &[],
         unit: &[LOGGED],
+    },
+    Mutation {
+        name: "handoff-prepared-passed",
+        package: Package::Server,
+        breaks: "the log is read on from past a branch prepared as the copy began, so its change, committed after, never reaches the target",
+        file: "src/db/rollback/branch/handing/moved.rs",
+        original: "    let next = st.tx.branches.listed().is_empty().then(||",
+        replacement: "    let next = true.then(||",
+        integration: &[],
+        unit: &[WRITERS],
     },
 ];
