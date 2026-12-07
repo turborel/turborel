@@ -118,6 +118,8 @@ pub struct Replication {
     asks: Vec<tokio::task::JoinHandle<()>>,
     /// The time between its consensus's ticks (REPLICATION.TICK_MS).
     tick: Duration,
+    /// Its directory, where it leaves the mark of a clean stop.
+    dir: PathBuf,
 }
 
 /// The group's log storage, shared with the node that made it.
@@ -417,6 +419,14 @@ impl Prepared {
         // An owner recovery staged notes the owner's verifier the member
         // held as it stopped, before it catches up (RULES.md D3560).
         owner::note(db, (&db.file_system()?, &self.dir.0))?;
+        // [DESIGN] RULES.md D4144. A member that stopped cleanly holds all
+        // it served, so its replica made again is not held as it rejoins.
+        // The mark is taken first, so a crash after leaves none.
+        let fs = db.file_system()?;
+        if staged::read(&fs, &self.dir.0, staged::CLOSED_MARK)?.is_some() {
+            staged::remove(&fs, &self.dir.0, staged::CLOSED_MARK)?;
+            driver.opened_clean();
+        }
         driver.join(holds)?;
         // A driver whose journal failed, as of a full disk, is started
         // again from its files (RULES.md D1429); one of host plug-ins
@@ -437,8 +447,8 @@ impl Prepared {
         let (dir, entered) = self.dir;
         let linked = (Arc::clone(&self.transport), Arc::clone(&self.links), Arc::clone(&driver));
         asks.extend(owner::ask(runtime, (db.clone(), dir.clone()), linked, (self.tick, timing.lost()))?);
-        asks.extend(entered.map(|entered| taken_out(runtime, (db.clone(), dir), (&driver, self.tick), entered)));
-        Ok(Replication { driver, transport: self.transport, asks, tick: self.tick })
+        asks.extend(entered.map(|entered| taken_out(runtime, (db.clone(), dir.clone()), (&driver, self.tick), entered)));
+        Ok(Replication { driver, transport: self.transport, asks, tick: self.tick, dir })
     }
 }
 
@@ -459,10 +469,12 @@ impl Replication {
         &self.transport
     }
 
-    /// \[EXTENSION\] Stops the node before `db`, its database, closes. Its
-    /// transport is ended, its driver halted, and the database deposed, so
-    /// it serves no more and closes as a replica's does, logging nothing
-    /// (`Database::close`). The database's work in flight on the driver's
+    /// \[EXTENSION\] Stops the node before `db`, its database, closes. A
+    /// primary first archives every durable record not yet archived, while
+    /// its log is still its group's, as a clean close does (RULES.md
+    /// D4152). Its transport is ended, its driver halted, and the database
+    /// deposed, so it serves no more and closes as a replica's does,
+    /// logging nothing (`Database::close`). The database's work in flight on the driver's
     /// `turborel-replica-apply` job is waited for first (`Driver::settle`,
     /// RULES.md D1225, D1425). A promotion, a replay or an opening again
     /// that ended after the database was deposed would leave it serving or
@@ -473,8 +485,15 @@ impl Replication {
     ///
     /// `Standby::depose`'s.
     pub fn stop(&self, db: &Database) -> Result<()> {
+        db.archive_at_stop();
         self.transport.stop();
         self.asks.iter().for_each(tokio::task::JoinHandle::abort);
+        // [DESIGN] RULES.md D4144. Its journal made durable through all its
+        // database served, the clean stop is marked. Failing, it is not, and
+        // it is held as it rejoins.
+        if self.driver.closed_clean().is_ok() {
+            db.file_system().and_then(|fs| staged::write(&fs, &self.dir, (staged::CLOSED_MARK, b"".as_slice())))?;
+        }
         self.driver.settle(refused("the node stopped"));
         // Its queries' parts spread no more.
         db.set_spreader(None)?;

@@ -81,6 +81,7 @@ qualified by its table's, or a correlation name's, `S.NAME`
 |---|---|---|
 | Character string | `'it''s'`, `''` | CHARACTER of its length |
 | National character string | `N'text'` | CHARACTER of its length |
+| Unicode character string | `U&'two\000Alines'`, `U&'a!0041' UESCAPE '!'` | CHARACTER of its length |
 | Binary string | `X'1F'`, `X'0A 0B'` | BINARY of its octets, two hexits each |
 | Exact number | `42`, `-3.75`, `.5`, `5.`, `1_000_000` | NUMERIC of its digits |
 | Approximate number | `1.5E3`, `-2E-1` | FLOAT(53), of DOUBLE PRECISION's precision |
@@ -94,9 +95,15 @@ A quote in a character string is written twice. A string may be written
 in parts, each quoted, separated by a separator holding a newline, and
 the parts are one string. A character string may begin with an introducer
 naming its character set, `_SQL_TEXT'text'`, of SQL_TEXT alone. A
-binary string holds an even number of hexits, spaces among them passed
-over, and may be written in parts as a character string may. The
-letters X, N and E may be written in either case. There is no bit
+Unicode character string writes a character by its code point, a
+backslash and four hexits or a backslash, a plus sign and six, and a
+backslash by two. UESCAPE names another escape character, not a hexit,
+a plus sign, a quote or a space. So a string that holds a line break,
+which no quoted part holds, is written `U&'a\000Ab'`, as SCRIPT DATABASE
+writes one. A binary string holds an even number of hexits, spaces
+among them passed over, and may be written in parts as a character
+string may. The
+letters X, N, U and E may be written in either case. There is no bit
 string literal, as SQL:2023 has none, so SQL-92's `B'1010'` is not
 read.
 

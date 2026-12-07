@@ -3,8 +3,8 @@
 //! range to range by ALTER RANGE while transfers between accounts run on
 //! range 1's writer.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, RwLock};
 
 use turborel::db::Database;
 use turborel::error::Code;
@@ -19,6 +19,10 @@ use crate::settings::REPLICATION_TLS;
 
 /// The accounts, each holding 100 at first.
 const ACCOUNTS: i64 = 200;
+
+/// What the transfer threads share: whether to stop, how many committed,
+/// and the lock a count of the accounts holds to pause them.
+type Running<'a> = (&'a Arc<AtomicBool>, &'a Arc<AtomicU64>, &'a Arc<RwLock<()>>);
 
 /// The writer of `range` taking range links at `link`, and its database.
 fn linked(range: u64, (log_nodes, page, link): (&LogNodes, &str, &str), runtime: &tokio::runtime::Runtime) -> (ComputeNode, Database) {
@@ -43,7 +47,8 @@ fn handed(db: &Database, sql: &str) {
 }
 
 /// The keys of the accounts `db` holds itself, read with its ranges let
-/// go a moment.
+/// go a moment. No transfer may run meanwhile, as one would then find
+/// every account here.
 fn held(db: &Database) -> Vec<String> {
     let ranger = db.ranger();
     db.set_ranger(None).unwrap();
@@ -53,13 +58,15 @@ fn held(db: &Database) -> Vec<String> {
 }
 
 /// Transfers between accounts on `db` on a thread of their own until
-/// `stop`, each counted in `done` once committed.
-fn transfers(db: &Database, (stop, done): (&Arc<AtomicBool>, &Arc<AtomicU64>), seed: i64) -> std::thread::JoinHandle<()> {
-    let (db, stop, done) = (db.clone(), Arc::clone(stop), Arc::clone(done));
+/// `stop`, each counted in `done` once committed, and each run while
+/// `paused` is not held to count the accounts.
+fn transfers(db: &Database, (stop, done, paused): Running<'_>, seed: i64) -> std::thread::JoinHandle<()> {
+    let (db, stop, done, paused) = (db.clone(), Arc::clone(stop), Arc::clone(done), Arc::clone(paused));
     std::thread::spawn(move || {
         let s = db.session("APP");
         let mut n = seed;
         while !stop.load(Ordering::SeqCst) {
+            let _runs = paused.read().unwrap_or_else(std::sync::PoisonError::into_inner);
             n = n.wrapping_mul(7).wrapping_add(13).rem_euclid(ACCOUNTS);
             let to = n.wrapping_mul(3).wrapping_add(1).rem_euclid(ACCOUNTS);
             let moved = s
@@ -77,8 +84,9 @@ fn transfers(db: &Database, (stop, done): (&Arc<AtomicBool>, &Arc<AtomicU64>), s
 
 /// Range 1 of `writers` split at 100 into range 2 and at 150 into range
 /// 3, the boundaries between moved back and forth three times over, each
-/// range then holding the accounts of its keys.
-fn split_and_moved(writers: &[(ComputeNode, Database)]) {
+/// range then holding the accounts of its keys, counted with `paused`
+/// held so no transfer runs meanwhile.
+fn split_and_moved(writers: &[(ComputeNode, Database)], paused: &RwLock<()>) {
     let one = &writers[0].1;
     handed(one, "ALTER RANGE 1 SPLIT AT APP.T (100) INTO RANGE 2");
     handed(one, "ALTER RANGE 2 SPLIT AT APP.T (150) INTO RANGE 3");
@@ -93,7 +101,9 @@ fn split_and_moved(writers: &[(ComputeNode, Database)]) {
             handed(one, sql);
         }
     }
+    let counting = paused.write().unwrap_or_else(std::sync::PoisonError::into_inner);
     let each: Vec<usize> = writers.iter().map(|(_, db)| held(db).len()).collect();
+    drop(counting);
     assert_eq!(each, [100, 50, 50], "each range holds the accounts of its keys");
 }
 
@@ -125,9 +135,9 @@ fn keys_are_handed_between_writers_while_transfers_run() {
     s.run(&format!("INSERT INTO T VALUES {}", values.join(", "))).unwrap();
     s.commit().unwrap();
     handed(one, "ALTER RANGE 1 BOUND");
-    let (stop, done) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicU64::new(0)));
-    let workers: Vec<_> = (0..2).map(|seed| transfers(one, (&stop, &done), seed)).collect();
-    split_and_moved(&writers);
+    let (stop, done, paused) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicU64::new(0)), Arc::new(RwLock::new(())));
+    let workers: Vec<_> = (0..2).map(|seed| transfers(one, (&stop, &done, &paused), seed)).collect();
+    split_and_moved(&writers, &paused);
     handed(one, "ALTER RANGE 3 MERGE INTO RANGE 2");
     handed(one, "ALTER RANGE 2 MERGE INTO RANGE 1");
     stop.store(true, Ordering::SeqCst);

@@ -79,6 +79,7 @@ use crate::index::{
     AdjacencyMethod, BTreeMethod, FullTextMethod, HashMethod, JsonMethod, LabelsMethod, RTreeMethod, ReachabilityMethod, XmlMethod, xml,
 };
 use crate::log::{FileLogOptions, LOG_BUFFER, Log, Lsn, Records};
+use crate::settings::Settings;
 use crate::value::Value;
 
 mod found;
@@ -89,6 +90,7 @@ mod remade;
 mod reopening;
 mod running;
 pub(in crate::db) use remade::mark as mark_remade;
+pub(in crate::db) use remade::unmark as unmark_remade;
 use reopening::{segment_place, undo_log};
 
 const DATA: &str = "data";
@@ -392,6 +394,8 @@ impl Database {
         // [DESIGN] RULES.md D3824. Through files of this service's own.
         let served: Arc<dyn FileSystem> = Arc::new(ServedFiles::new(Arc::clone(fs), self.snapshot()?.tx.files_end()));
         let opened = self.noted(self.open_from(&served, dir, options, mode))?;
+        // [DESIGN] RULES.md D4201. Whether it was made anew holds across a restart.
+        self.settle_mark(&*served, dir, mode)?;
         if matches!(mode, Mode::Serve) {
             self.hybrid_settled()?;
         }
@@ -430,14 +434,16 @@ impl Database {
         };
         let Some(found) = self.catalog_at(&StorePlace::new(fs, dir, &reading))? else {
             record_if(&**fs, dir, unrecorded)?;
-            let place = Place::new(fs, dir, snapshot.layout(&snapshot.settings)?, (options, held, self.events()));
+            let place = Place::new(fs, dir, self.opening_layout(&snapshot, &snapshot.settings)?, (options, held, self.events()));
             snapshot.keep_plugins_in(&place)?;
             return self.create_files(place, &started, mode);
         };
         let image = running::as_left(fs, dir, found.last().map(|record| Image::decode(&record, &snapshot.types)).transpose()?)?;
         let recorded = |name: &str| image.as_ref().and_then(|i| i.snapshot.setting(name)).cloned();
         let values = snapshot.recorded(&recorded)?;
-        let mut layout = snapshot.layout(&values)?;
+        // The budget the pool is made in, before the definitions are made
+        // again, of the settings given before it opened, else those recorded.
+        let mut layout = self.opening_layout(&snapshot, &values)?;
         // Its log opened syncing as it last did, until its settings say.
         if let Some(Value::Char(word)) = recorded("LOG.DURABILITY") {
             layout.durability = Durability::of(&word);
@@ -450,9 +456,6 @@ impl Database {
         drop(found);
         let catalog = self.catalog_at(&place.store())?.ok_or_else(|| api("[DESIGN] the catalog went as the database opened"))?;
         let OpenedLog { log, cut } = self.log_at(&place, image.as_ref().map_or(Lsn(0), |i| i.through))?;
-        // The budget the pool is made in, before the definitions are made
-        // again: the one given before it opened, else the one recorded.
-        snapshot.memory.set_limit(crate::settings::budget_bytes(values.get(crate::settings::MEMORY_BUDGET_BYTES)));
         let catalog_read = began.elapsed();
         let (image, opened) = self.reopen_or_recover(&place, image, (&*log, cut), mode)?;
         let imaging = std::time::Instant::now();
@@ -463,6 +466,15 @@ impl Database {
         self.opened(&started, mode)?;
         self.follow_if(mode, (image.through, image.start), &image.covered)?;
         record_if(&**fs, dir, unrecorded).map(|()| opened)
+    }
+
+    /// The layout of the files of a database opening, as `values` say, its
+    /// pool and budget sized of the limit they give (`opening_sizes`,
+    /// RULES.md D3913).
+    fn opening_layout(&self, st: &State, values: &Settings) -> Result<FileLayout> {
+        let mut layout = st.layout(values)?;
+        layout.pool_bytes = self.opening_sizes(st, values)?;
+        Ok(layout)
     }
 
     /// Reopens the database at `place` from `image`, if it was closed

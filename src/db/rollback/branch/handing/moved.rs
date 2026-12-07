@@ -7,6 +7,13 @@
 //! range's log is read on from where the oldest transaction open as the
 //! copy began wrote first, each row a record there changed noted, and
 //! each noted row read again and sent again, a row gone sent as deleted.
+//! Each reading after goes on from where the oldest transaction open as
+//! the one before began wrote first, so a change not committed as a row
+//! was read is read again. Each reading's rows are read once every commit
+//! given a timestamp as its place was taken is durable, as a commit notes
+//! no first record. A branch over ranges prepared notes none either, so
+//! while one is prepared a reading goes on from where the one before
+//! did, and the copy begins at a moment none is (`unseen`).
 //! Each write deletes its row's key first, so a row sent twice lands
 //! once. A table with no primary key lies whole at one key, so it is
 //! copied once its range's bounds lock is closed, as is every table of
@@ -18,8 +25,8 @@ use std::sync::Arc;
 use crate::catalog::{QualifiedName, TableDesc};
 use crate::db::{Session, State};
 use crate::error::{Code, Result, SqlError};
-use crate::log::Lsn;
 use crate::log::record::Change as Logged;
+use crate::log::{Log, Lsn};
 use crate::span::Interval;
 use crate::span::branches::Batch;
 use crate::span::keys::Keyed;
@@ -113,7 +120,11 @@ impl Session {
 
     /// Reads the log on from where `moving` read it last, noting the rows
     /// of its keys each record changed, then reads each again and sends it
-    /// again. It gives how many it sent. A database with no log notes none.
+    /// again. It gives how many it sent. The next reading goes on from the
+    /// first record of the oldest transaction open now, so a change the
+    /// rows read do not show yet is read again, or from where this one did
+    /// while a branch over ranges is prepared (`unseen`). A database with
+    /// no log notes none.
     ///
     /// # Errors
     ///
@@ -122,7 +133,10 @@ impl Session {
         let call = self.enter()?;
         let st = call.state();
         let (Some(log), Some(from)) = (st.log.as_ref(), moving.from) else { return Ok(0) };
-        let end = log.end();
+        // A record of a transaction open now is read again by the next
+        // reading, as the rows read below do not show it yet.
+        let (end, next) = unseen(st, &**log)?;
+        let next = next.unwrap_or(from);
         let tables: HashMap<QualifiedName, Keyed> = spanning(st).into_iter().map(|(d, k)| (d.name, k)).collect();
         for read in log.read_from(from) {
             let (at, bytes) = read?;
@@ -132,7 +146,7 @@ impl Session {
             let record = crate::log::sealed::open(&bytes, &st.encodings, &st.types)?;
             note(moving, &tables, record.change)?;
         }
-        moving.from = Some(end);
+        moving.from = Some(next);
         let tx = self.ensure_transaction(st);
         tx.begin_statement(|| true)?;
         let mut dirty: Vec<_> = std::mem::take(&mut moving.dirty).into_iter().collect();
@@ -209,6 +223,31 @@ impl Session {
         }
         Ok(trimmed)
     }
+}
+
+/// \[EXTENSION\] The log's end, and where a reading of it goes on from so
+/// it passes no change the rows read after it do not show: the first
+/// record of the oldest transaction open, or that end. A transaction
+/// writes its records with its commit record, and a branch over ranges
+/// with its prepare record, so neither notes a first record
+/// (`txn/pending.rs`). So it returns once every commit given a timestamp
+/// by then is durable, which every snapshot taken after shows, and while
+/// a branch is prepared there is no such place, and none is given. The
+/// gate shut, no record is being written, and each branch whose prepare
+/// record is written is listed.
+///
+/// # Errors
+///
+/// SQLCODE -922 if a failed sync halted the durable timestamp first.
+pub(super) fn unseen(st: &State, log: &dyn Log) -> Result<(Lsn, Option<Lsn>)> {
+    let (end, next, latest) = {
+        let _shut = st.tx.gate.shut();
+        let end = log.end();
+        let next = st.tx.branches.listed().is_empty().then(|| st.tx.oldest_logged().map_or(end, |first| first.min(end)));
+        (end, next, st.tx.latest_commit())
+    };
+    st.tx.wait_durable(latest)?;
+    Ok((end, next))
 }
 
 /// Notes in `moving` the rows of its keys `change` changed, of `tables`.

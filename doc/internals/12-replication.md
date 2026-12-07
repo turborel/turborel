@@ -304,8 +304,23 @@ that checkpoint and no more, as a later checkpoint's capture is the
 files' only once its image is recorded, whatever definitions came
 between (D4040). It then follows at
 once the records its journal says are committed and given to it, since
-no view change replaces a committed record (D1413). So a replica opened
-again holds what it held before, not an older state. Its sessions of
+no view change replaces a committed record (D1413). A backup's database
+is given records only through where that entry is durable, the entry
+riding the journal's next sync, so a crash that loses unsynced writes
+leaves it the records it served (D4140, D4141). So a replica opened
+again holds what it held before, not an older state. A primary serves
+its commits before its entry is durable, so one that crashes is given
+the rest by its group, and one deposed makes its journal durable before
+it is opened again in place (D4142). A replica made again after a
+crash takes no login and serves no read until its consensus tells it
+rejoined its group and its database holds the log through the position
+told (D4144, D4145). One that stopped cleanly, its journal durable
+through all it served, is not held. A plug-in's journal keeps the same entry (D4146).
+A checkpoint waits for a definition logged and not yet published, so
+an image never passes a record its catalog lacks and a replica killed
+opened again holds every user its group committed (D4147).
+A log service backup tells as
+committed no less than its journal holds durably (D4143). Its sessions of
 the earlier service are refused as connections lost, and so is a change
 a statement of that service makes outside a transaction once the
 opening has begun its service (11.6). The state the opening begins from
@@ -424,6 +439,22 @@ member does. Given the group's whole log instead, it is made anew in
 its directory then. Until one comes its files stay as found, and a
 group with no member to give the state serves no empty database
 (D3806).
+
+A database made anew to follow, in a directory marked made again, holds
+none of its group's users, and neither does one awaiting the state
+with its log lost. A login checked against it would refuse a valid user
+as a wrong password, which a client takes as final, so each login is
+refused as one to make again while it holds no record of the group's
+log (SQLSTATE 08T02, D4200), as while a database is opened again in
+place. Whether its files are made so is kept with how it is first
+opened, and on disk by the mark, which stays beside the catalog made
+anew while the database opened there to follow holds no record, so a
+node started again before the state arrives finds it made anew still
+(D4201). Any other opening takes the mark out, and so does the replay
+that gives it a first record. The refusal
+ends as the database holds a record of the group's log, given by the
+install or by a replay, or as it is promoted. A database made new in an
+empty directory, as a new group's member, is not refused.
 
 The built-in transfers stage through a file system the database gives,
 which counts each staged byte as it is written and admits each write
@@ -620,6 +651,42 @@ joins that view and fetches what it lacks, which is how a member
 restarted while the group moved on finds the group's view. The asking
 changes no replica's view or status, so the view change after it is
 the paper's, and the lease's argument above is unchanged.
+
+The asking alone leaves one stall. A primary that reaches too few
+members to keep its lease would still keep a backup it reaches from
+being willing, and then a member that reaches a quorum may find too few
+willing members to form a view. So a primary that no quorum has
+answered for two view timeouts of its own ticks taken in time falls
+silent, one as long as a link may stay silent before it is made again
+(D4060) and one for it to be made. It sends no heartbeat and no record until a quorum's echo comes
+again or it leaves its view, as a leader steps down in Ongaro's
+thesis when a majority has not answered within an election timeout
+(D4182). The backup replica that heard only it then stops hearing it and
+becomes willing. Silence only withholds frames, so the lease's argument
+is unchanged, and a primary a quorum answers never falls silent, so one
+member cut off alone still moves nothing. Howard and Abraham (2020) show
+that asking first without such a step down leaves exactly this stall.
+
+A replica sends its DOVIEWCHANGE once f others have started the view
+change, f being the threshold of the paper's quorums, the group's size
+less a quorum (D4183). In a group of an even size that is one fewer than
+a quorum's other members, so a member that reaches only one other still
+takes part, and a view forms wherever a new primary reaches a quorum
+that each reach f others. The new primary still takes a view only from
+a quorum's DOVIEWCHANGEs, which is what carries every committed record
+into it.
+
+A member may be left in a view later than the group's, its change never
+formed, as when its STARTVIEWCHANGE reaches no one before the others
+hear their primary again, or when it is made again in the view it
+wrote first. It then asks for the view after its own, which no member of
+the earlier view is willing to give. As a replica asks only for the view
+after its own, an ask for a view past the next comes from a member in a
+later view, and a primary normal in an earlier view gives its view up to
+the asker's on it, as it does on that view's STARTVIEWCHANGE, much as a
+leader learns of a later term from a server's answer in Ongaro's thesis
+(D4184). Its backups join the change their primary starts, and the
+member rejoins.
 
 A link between two members is a connection one makes and the other
 takes, and each end hears the other's heartbeats (D1621). Each end
@@ -861,7 +928,8 @@ it replaces, so only it decides and shows the outcome (D3276).
   D926, D1146, D1225, D1413, D1417, D1421, D1423, D1425, D1429, D1431,
   D1490, D1491, D1492, D1493, D1500 to D1519, D1570, D1571, D1579,
   D1580, D1618, D1680 to D1683, D1880 to D1889, D2755, D2757, D2792, D3640
-  to D3642, D3660 to D3662, D4060 and D4061 in RULES.md, and R-ERR-4.
+  to D3642, D3660 to D3662, D4060, D4061 and D4140 to D4147 in
+  RULES.md, and R-ERR-4.
 - The contracts `Consensus`, `Journal`, `Transport`, `StateTransfer`,
   `Standby` and `Log`.
 - The modules `replication/`, `src/db/standby`, `src/db`, `src/files`,

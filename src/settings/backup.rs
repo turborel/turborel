@@ -71,7 +71,7 @@ pub(super) fn definitions() -> [Definition; 7] {
         ),
         defined(
             ("ARCHIVE.TIMEOUT_MS", Kind::Integer { min: 0, max: MOST }, whole(DEFAULT_TIMEOUT_MS)),
-            "The most milliseconds a durable record waits to be archived, whatever ARCHIVE.SEGMENT_BYTES says. Zero archives every record as soon as the archiver runs.",
+            "The most milliseconds a durable record waits to be archived, whatever ARCHIVE.SEGMENT_BYTES says. Zero archives every record as soon as the archiver runs. A clean stop archives every record still waiting, and waits for a target out of reach no longer than this.",
         ),
         defined(
             ("ARCHIVE.TIMELINE", Kind::Integer { min: 1, max: i128::from(u32::MAX) }, whole(1)),

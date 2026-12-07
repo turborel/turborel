@@ -16,6 +16,7 @@
 //!         | 10 role u8 (0 backup, 1 primary) and a primary's view u64 | 11 fetch from u32 | 12 mark at u64, mark
 //!         | 13 reach configuration | 14 epoch u64, configuration | 15 retire | 16 event | 17 lease u64
 //!         | 18 handed u8 (0 begun, 1 not serving, 2 no member, 3 primary, 4 behind) and a begun's view u64
+//!         | 19 rejoining | 20 rejoined through u64
 //! event:  1 view changed view u64, primary u32 | 2 frame refused from u32, why str | 3 append refused
 //!         | 4 recovering | 5 recovered view u64, from u32 | 6 reconfigured epoch u64, configuration | 7 removed
 //!         | 8 foreign at u64
@@ -124,6 +125,12 @@ pub enum Output {
     /// What became of a hand-over, by its byte, and a begun's view
     /// (RULES.md D1490).
     Handed(u8, u64),
+    /// \[DESIGN\] The replica, made again, serves nothing until it rejoins
+    /// its group (RULES.md D4144).
+    Rejoining,
+    /// \[DESIGN\] The replica rejoined its group, and serves once its
+    /// database holds the log through a position (RULES.md D4144).
+    Rejoined(u64),
     /// An event for the operator.
     Event(Event),
 }
@@ -248,10 +255,7 @@ fn put_output(out: &mut Vec<u8>, output: &Output) {
             out.put_u8(10);
             put_role(out, *view);
         }
-        Output::FetchState(from) => {
-            out.put_u8(11);
-            out.put_u32(*from);
-        }
+        Output::FetchState(from) => tagged_u32(out, 11, *from),
         Output::Mark(at, epoch, members) => {
             tagged_u64(out, 12, *at);
             put_mark(out, *epoch, members);
@@ -268,6 +272,8 @@ fn put_output(out: &mut Vec<u8>, output: &Output) {
             out.put_u8(*answer);
             out.put_u64(*view);
         }
+        Output::Rejoining => out.put_u8(19),
+        Output::Rejoined(through) => tagged_u64(out, 20, *through),
         Output::Event(event) => {
             out.put_u8(16);
             put_event(out, event);
@@ -300,6 +306,8 @@ fn output(r: &mut Reader<'_>) -> Result<Output> {
         16 => Output::Event(event(r)?),
         17 => Output::Lease(r.u64()?),
         18 => Output::Handed(r.u8()?, r.u64()?),
+        19 => Output::Rejoining,
+        20 => Output::Rejoined(r.u64()?),
         other => return Err(r.corrupt(&format!("no output has the tag {other}"))),
     })
 }
@@ -373,6 +381,12 @@ fn event(r: &mut Reader<'_>) -> Result<Event> {
 fn tagged_u64(out: &mut Vec<u8>, tag: u8, v: u64) {
     out.put_u8(tag);
     out.put_u64(v);
+}
+
+/// A tag and a number of four bytes.
+fn tagged_u32(out: &mut Vec<u8>, tag: u8, v: u32) {
+    out.put_u8(tag);
+    out.put_u32(v);
 }
 
 /// A tag and bytes.

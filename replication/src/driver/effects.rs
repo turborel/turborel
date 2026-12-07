@@ -148,7 +148,10 @@ impl Driver {
     }
 
     /// The records committed through `through` the database lacks,
-    /// replayed.
+    /// replayed. \[DESIGN\] It is asked through where the journal's
+    /// delivered entries are durable at most (`Core::owe_delivery`), so a
+    /// crash never opens the database again behind what it served
+    /// (RULES.md D4140).
     fn deliver(&self, db: &dyn Standby, through: Lsn) -> Result<()> {
         // Counts of the records held, each copied only as the replay takes
         // it (RULES.md D3307).
@@ -181,9 +184,6 @@ impl Driver {
         db.replay(&mut records.into_iter().map(|(at, record)| Ok((at, record.to_vec()))))?;
         let mut core = self.core()?;
         core.holds = last;
-        // [DESIGN] What the database recovers through, opened again (RULES.md D1413).
-        core.delivered = core.delivered.max(last);
-        core.journal.delivered(last)?;
         core.step(Input::Applied(last))?;
         core.serve_owed();
         Ok(())
@@ -236,7 +236,17 @@ impl Driver {
     /// let go first, because the database opened again is not the one it is
     /// of, and a checkpoint waits on it no more. Its fetchers begin again.
     fn stop(&self, db: &dyn Standby) -> Result<()> {
-        self.core.lock().unwrap_or_else(PoisonError::into_inner).source = None;
+        let unsynced = {
+            let mut core = self.core.lock().unwrap_or_else(PoisonError::into_inner);
+            core.source = None;
+            core.failed.is_none() && core.lasting < core.delivered
+        };
+        // [DESIGN] RULES.md D4142. A delivered entry not yet durable is made
+        // so first, apart from the lock, so the database opened again holds
+        // what it served and holds it after a crash too.
+        if unsynced {
+            self.make_durable()?;
+        }
         db.depose()?;
         let holds = db.reopen()?;
         let mut core = self.core.lock().unwrap_or_else(PoisonError::into_inner);

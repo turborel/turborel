@@ -332,8 +332,11 @@ impl State {
             return Err(if e.code == Code::Conflict { e.with_state(SqlState::SERIALIZATION_FAILURE) } else { e });
         }
         let appended = tx.append_prepared((name, time), names, ranges);
-        drop(gate);
+        // [EXTENSION] RULES.md D3789. Kept before the gate is left, so one
+        // who shuts it finds listed each branch whose prepare is written,
+        // as a hand-off reading the log on needs (`handing/moved.rs`).
         self.tx.branches.hold(name, (Arc::clone(tx), staged), (time, ranges))?;
+        drop(gate);
         appended
     }
 

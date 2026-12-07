@@ -16,9 +16,29 @@
 //! different rates, so it lapses first. The primary itself, made again or
 //! giving its view up, is followed into the next view at once, and it
 //! confirms nothing more.
+//!
+//! A primary no quorum answered for two view timeouts of the ticks it took
+//! in time, since a quorum last echoed a beat or since it entered its view,
+//! falls silent (RULES.md D4182). The first is as long as a link may stay
+//! silent before it is dropped and made again (RULES.md D4060), and the
+//! second leaves the link that time to be made, so a primary whose links
+//! were only slow to be made again does not fall silent. It sends no heartbeat and no PREPARE
+//! until a quorum's echo moves again or it leaves the view, as a
+//! leader that misses a majority's answers for an election timeout steps
+//! down in Ongaro's "Consensus: Bridging Theory and Practice", section 6.2.
+//! A backup that hears only it then stops hearing it, and so no longer
+//! holds to the view a member reaching a quorum asks to leave. Silence
+//! only withholds frames, so the lease's argument above is unchanged. A
+//! primary a quorum answers never falls silent, so one member cut off
+//! alone moves nothing still.
 
 use super::{Status, Vr};
 use crate::{Output, ReplicaId};
+
+/// \[DESIGN\] The view timeouts of no quorum's answer after which a
+/// primary falls silent, one a link may stay silent and one for it to be
+/// made again (RULES.md D4182, D4060).
+const SILENT_VIEW_TIMEOUTS: u64 = 2;
 
 /// \[DESIGN\] Ticks a primary's reads stay confirmed from the beat a
 /// quorum last echoed, by default. It is half of `VIEW_TIMEOUT_TICKS`, so a
@@ -78,6 +98,22 @@ impl Vr {
         out.push(Output::Lease { ticks });
     }
 
+    /// \[DESIGN\] Counts a tick this primary took toward its quorum's
+    /// silence, if `counted`, one taken in time (RULES.md D4182, D1624). The
+    /// count starts again whenever the beat a quorum echoed moves.
+    pub(super) fn count_unanswered(&mut self, counted: bool) {
+        let confirmed = self.quorum_beat();
+        let (seen, ticks) = self.lead.unanswered;
+        self.lead.unanswered = if confirmed == seen { (seen, ticks.saturating_add(u64::from(counted))) } else { (confirmed, 0) };
+    }
+
+    /// \[DESIGN\] Whether this primary has fallen silent, no quorum having
+    /// answered it for two view timeouts of the ticks it took in time
+    /// (RULES.md D4182).
+    pub(super) fn lapsed(&self) -> bool {
+        self.lead.unanswered.1 >= self.options.view_timeout_ticks.saturating_mul(SILENT_VIEW_TIMEOUTS)
+    }
+
     /// Whether this replica, a backup normal in its view, heard from its
     /// primary within a view timeout, and so takes no part in a view change
     /// `starter` begins. That is so unless `starter` is that primary, which
@@ -87,3 +123,6 @@ impl Vr {
         backup && self.timers.heard < self.options.view_timeout_ticks && starter != self.primary_of(self.view)
     }
 }
+
+#[cfg(test)]
+mod tests;

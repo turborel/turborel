@@ -7,10 +7,12 @@
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
-use turborel::db::{SignIn, UserLimits};
+use turborel::db::{Database, SignIn, UserLimits};
 use turborel::value::Value;
 use turborel_cli::{Command, Dialer, PASSWORD_VARIABLE};
 use turborel_client::agent::Agent;
+use turborel_server::auth::Authenticator;
+use turborel_server::cluster::ranged::Plain;
 use turborel_server::password::Pbkdf2;
 use turborel_server::scram::Scram as Verifying;
 use turborel_server::settings::cluster::{ADDRESS, COMPUTE, LISTEN, LOG, LOG_NODES, NODE, PAGE_NODES, PAGES, RANGES, ROLE};
@@ -20,7 +22,7 @@ use turborel_test_support::server::{Running, start_with};
 use turborel_test_support::tls::{Pki, pki};
 
 use super::Example;
-use super::cluster::{Started, configured, eventually, owned, started, table};
+use super::cluster::{Started, configured, eventually, owned, started, started_making, table};
 use crate::common::Scratch;
 
 /// The chapter.
@@ -37,8 +39,8 @@ struct Compute {
 }
 
 /// Range `range`'s compute node, taking range links at `link`, its SQL
-/// served over TLS of `pki` to OPS, the database's owner, by password,
-/// and its claim's address that server's.
+/// served over TLS of `pki` to OPS, the range's owner, by password in the
+/// range's database, and its claim's address that server's.
 fn compute(range: u64, (log_nodes, listen, link): (&str, &str, &str), pki: &Pki, runtime: &tokio::runtime::Runtime) -> Compute {
     let (chain, key) = (pki.chain.display().to_string(), pki.key.display().to_string());
     let given = [
@@ -53,15 +55,23 @@ fn compute(range: u64, (log_nodes, listen, link): (&str, &str, &str), pki: &Pki,
     let db = configured(&given);
     let range_text = range.to_string();
     db.set_setting(RANGES, &Value::Char(range_text.as_str().into())).unwrap();
-    let made = Pbkdf2::new(NonZeroU32::new(10_000).unwrap());
-    let scram = Verifying::new(db.clone(), &made).unwrap();
-    let server = start_with(&db, &[], vec![Arc::new(scram.plus()), Arc::new(scram)]);
+    let made = || Pbkdf2::new(NonZeroU32::new(10_000).unwrap());
+    let server = start_with(&db, &[], scram(&db));
     db.set_setting(ADDRESS, &Value::Char(format!("localhost:{}", server.address.port()).into())).unwrap();
-    let started = started(db, None, runtime);
-    let verifier = made.make(PASSWORD).unwrap().into_bytes();
-    started.db.create_user_signing_in("OPS", (&verifier, SignIn::Password), UserLimits::default()).unwrap();
-    started.db.set_owner("OPS").unwrap();
+    let maker = Plain::authenticating(Arc::new(|db: &Database| Ok(scram(db))));
+    let started = started_making(db, None, (runtime, Arc::new(maker)));
+    started.node.serve(&server.databases).unwrap();
+    let verifier = made().make(PASSWORD).unwrap().into_bytes();
+    let db = started.range(range);
+    db.create_user_signing_in("OPS", (&verifier, SignIn::Password), UserLimits::default()).unwrap();
+    db.set_owner("OPS").unwrap();
     Compute { started, server }
+}
+
+/// The SCRAM authenticators of `db`, over its own users.
+fn scram(db: &Database) -> Vec<Arc<dyn Authenticator>> {
+    let scram = Verifying::new(db.clone(), &Pbkdf2::new(NonZeroU32::new(10_000).unwrap())).unwrap();
+    vec![Arc::new(scram.plus()), Arc::new(scram)]
 }
 
 /// The shell sessions of the chapter's section of `turborel range`.
@@ -115,10 +125,10 @@ fn run(session: &str, ports: [u16; 2], pki: &Pki) {
     }
 }
 
-/// The rows of APP.T the database of `node` holds itself, read with its
-/// ranges let go a moment.
-fn held(node: &Compute) -> Vec<String> {
-    let db = &node.started.db;
+/// The rows of APP.T the database of range `range` at `node` holds
+/// itself, read with its ranges let go a moment.
+fn held(node: &Compute, range: u64) -> Vec<String> {
+    let db = &node.started.range(range);
     let ranger = db.ranger();
     db.set_ranger(None).unwrap();
     let count = turborel_test_support::database::rows(&db.session("APP"), "SELECT COUNT(*) FROM T");
@@ -163,7 +173,7 @@ fn the_range_examples_run_as_printed() {
         .collect();
     owned(&logs[0].db);
     assert!(eventually(|| table(&logs[0].db, SERVING) == ["2"]), "log node 1 knows both writers: {:?}", table(&logs[0].db, SERVING));
-    let one = &nodes[0].started.db;
+    let one = &nodes[0].started.range(1);
     one.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY)").unwrap();
     let values: Vec<String> = (0..200).map(|k| format!("({k})")).collect();
     let s = one.session("APP");
@@ -173,9 +183,9 @@ fn the_range_examples_run_as_printed() {
     let sessions = sessions();
     assert_eq!(sessions.len(), 2, "the chapter shows two sessions of turborel range");
     run(&sessions[0], ports, &pki);
-    assert_eq!((held(&nodes[0]), held(&nodes[1])), (vec!["100".to_owned()], vec!["100".to_owned()]), "split at 100");
+    assert_eq!((held(&nodes[0], 1), held(&nodes[1], 2)), (vec!["100".to_owned()], vec!["100".to_owned()]), "split at 100");
     run(&sessions[1], ports, &pki);
-    assert_eq!((held(&nodes[0]), held(&nodes[1])), (vec!["200".to_owned()], vec!["0".to_owned()]), "merged back");
+    assert_eq!((held(&nodes[0], 1), held(&nodes[1], 2)), (vec!["200".to_owned()], vec!["0".to_owned()]), "merged back");
     // Each node is stopped before the runtime its services run on.
     for node in nodes {
         node.server.stop();

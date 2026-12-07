@@ -13,7 +13,7 @@ use std::sync::PoisonError;
 
 use turborel::error::{Result, SqlError};
 
-use super::{Core, Driver};
+use super::{Core, Driver, Effect};
 use crate::Input;
 
 impl Driver {
@@ -45,6 +45,7 @@ impl Driver {
         for at in durable {
             core.step(Input::Persisted(at))?;
         }
+        core.owe_delivery();
         drop(core);
         self.changed.notify_all();
         Ok(())
@@ -52,6 +53,25 @@ impl Driver {
 }
 
 impl Core {
+    /// \[DESIGN\] The records the consensus asked delivered given the
+    /// database through where the journal's delivered entries are durable
+    /// (RULES.md D4140, D4141). A backup serves what its database was
+    /// given, so it never serves through a position a crash could take
+    /// from it. The entry rides the sync that follows, a group commit's
+    /// own under load, so no sync is added for it. A journal that keeps no
+    /// entry gives no bound, and its records are given at once. A database
+    /// retired, or asked to be, takes nothing more (RULES.md D3330).
+    pub(super) fn owe_delivery(&mut self) {
+        let lasting = self.journal.delivered_durable().unwrap_or(self.delivered);
+        self.lasting = self.lasting.max(lasting.min(self.delivered));
+        let through = self.asked.min(self.lasting);
+        let owed = self.pending.iter().any(|e| matches!(e, Effect::Deliver(at) if *at >= through));
+        let retiring = self.retired || self.pending.contains(&Effect::Retire);
+        if through > self.holds && !owed && !retiring {
+            self.pending.push_back(Effect::Deliver(through));
+        }
+    }
+
     /// `e`, the journal's, kept as the driver's failure, after which it
     /// takes nothing, because the consensus counted on what failed.
     pub(super) fn failing(&mut self, e: SqlError) -> SqlError {
@@ -69,6 +89,7 @@ impl Core {
                 Err(e) => return Err(self.failing(e)),
             };
             if durable.is_empty() {
+                self.owe_delivery();
                 return Ok(());
             }
             for at in durable {

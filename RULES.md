@@ -1238,11 +1238,11 @@ as the core of its verification approach (§8).
 | D2954 | A change of the members and a hand over of the primacy tell who asked, for an audit |
 | D2955 | A holder of REPLICATION_ADMIN sees REPLICAS as the owner does, the members' addresses included |
 | D2956 | REPLICATION_ADMIN permits the statements of the group alone, and neither predefined role gives the other |
-| D2960 | A database follows the memory limit a program gives it, a container's on Linux, read each second, with MEMORY.LIMIT_BYTES set standing over it |
-| D2961 | Under a limit, the budget's default is three quarters of it and the pool's and the cache's an eighth of that, and a value set is held to them |
+| D2960 | A database follows the memory limit a program gives it, its machine's on Linux, read each second, with MEMORY.LIMIT_BYTES set standing over it |
+| D2961 | Under a limit, the budget's default is three quarters of it and the pool's and the cache's a part of that, and a value set is held to them |
 | D2962 | A limit that falls keeps the budget before as a grace until the transactions open then end, and the pools let go and memory is given back |
 | D2963 | INFORMATION_SCHEMA.SERVER shows the memory limit followed, its source, the budget, what is reserved and the pool, and a change is told |
-| D2964 | turboreld follows its container's memory limit and gives memory back by jemalloc's purge, behind a safe call of the allocator's crate |
+| D2964 | turboreld follows its machine's memory limit and gives memory back by jemalloc's purge, behind a safe call of the allocator's crate |
 | D2965 | The databases a server serves each follow an equal share of the process's limit |
 | D2980 | ALTER USER name SET STATEMENT LOG ON or OFF turns a user's log of statements on or off, run by the owner or by a holder of USER_ADMIN of a user it manages |
 | D2981 | Whether a user's log is on is kept with the user, logged as a record of its own and kept at the end of a checkpoint's image, so every replica holds it |
@@ -1331,6 +1331,8 @@ as the core of its verification approach (§8).
 | D3605 | A compute node or follower whose range no log node holds stops |
 | D3606 | A follower serves one range's reads, following its log as it commits and claiming nothing |
 | D3607 | A page node tells each range it keeps as OPENING, SEEDING or KEPT |
+| D3700 | The memory limit a server follows is its machine's, the least of its container's limit and its physical memory, shown as CONTAINER or MEMORY |
+| D3701 | Under a limit the pool is a quarter of it, the work area a sixteenth of the budget up to 256 MiB and the system's cache what the budget leaves |
 | D3730 | A copy of a range named as a range is made by the page node keeping it, a range of its own |
 | D3731 | A copy of a range is marked until it is whole, settled with its own records seeded into its group, and one cut short is undone when asked again |
 | D3732 | A page node serves a range the objects of the spaces it is a copy of |
@@ -1373,7 +1375,10 @@ as the core of its verification approach (§8).
 | D3777 | A branch prepared commits at a timestamp taken as it commits, in the order of global timestamps among the branches beside it, and outlasts a crash |
 | D3779 | A range's writer keeps a hybrid clock whose readings name the range, past every reading it took or was told |
 | D3780 | A branch that changed definitions keeps them while prepared and publishes them as it commits, and changes definitions or rows, not both |
+| D3784 | A UNIQUE constraint whose columns leave out the primary key's is held over the ranges by a hidden table of entries keyed by its columns |
+| D3785 | A referential check reads its parent's key, and a parent's action its children, where they lie, checked at every isolation level |
 | D3786 | A definition run on one range of a spanning database runs on every range of its chain through the transaction's branches |
+| D3787 | A sequence generator's counter lives on the range holding its tag's key, and another range draws its values in blocks it keeps |
 | D3788 | The writers of a spanning database link to each other at the address their claims name, each serving the others' branches on its range as their sessions' users |
 | D3789 | A range's keys are handed off by a copy, a tail of its log and a cutover under both ranges' bounds locks |
 | D3790 | A split, a merge and a move of a boundary are each one hand-off, of the keys at one end of a range |
@@ -1577,6 +1582,8 @@ as the core of its verification approach (§8).
 | D3871 | A hint's repair by a read is made only if the index leaf is free, and is otherwise put off |
 | D3880 | STATUS is asked of any range, whatever ranges the asker's certificate binds, and by a log node too, so any node of a CLOSED cluster sends a client on to a range's writer |
 | D3881 | A page node's certificate is taken for CLAIM, APPEND and SYNC only as its seed's, a claim of a range no writer has claimed and appends under the claim it took |
+| D3910 | A connection's floor of memory is charged against the budget as it logs in, its thread's copies shrink and then the pool gives way before a login is refused |
+| D3913 | A database opening sizes its budget and its data file's pool of the limit its settings give, before the pool is reserved |
 | D3920 | A page node's ranges share its STORAGE.CACHE_BYTES for their store caches, and every cluster node's store cache is reserved of its memory budget |
 | D3921 | Each link holds REPLICATION.LINK_BYTES of frames waiting, by default what a gigabit link drains between two heartbeats, and the inbox and a part's link follow it |
 | D3922 | A node catching up on a range's log asks for CLUSTER.REQUEST_BYTES of records in one request, its default chosen by the catch-up benchmark |
@@ -1586,7 +1593,7 @@ as the core of its verification approach (§8).
 | D3928 | A link's small frames count what holding them costs, a copy's parents are followed to the first, and the replication's other bounds are derived or shown as bounds |
 | D3926 | A checkpoint comes due under STORAGE.MAX_BYTES once what it gives back is as much as the room the limit leaves free, and retention keeps no more of the log than that room |
 | D3927 | `tls init` makes certificates that hold two years unless `--valid-years` gives the whole years, by the cryptoperiod of a private authentication key |
-| D3930 | An IVF index of no NPROBE keeps probing one list in eight, and the probes an accuracy asks count the entries deleted since they were measured |
+| D3930 | An IVF range search reads every list its covering radii leave open by a metric, and at least one list in eight by any other, and the probes an index measures count the entries deleted since |
 | D3931 | A part ships ranking statistics of an index up to what WORK_FLOOR holds, and of as many indexes as the default work area holds |
 | D3932 | A filtered DiskANN search doubles its list for as many rounds as reach every node |
 | D3933 | DiskANN's row map tries two hashes for one row's vectors |
@@ -1600,6 +1607,7 @@ as the core of its verification approach (§8).
 | D3941 | REPLICATION.TICK_MS runs from 10 ms to a minute, and SERVER.DATABASES holds up to 64 KiB |
 | D3942 | A grouping's statement thread merges a morsel itself while its groups are a half of its rows over the threads, as swept |
 | D3960 | A checkpoint comes due once CHECKPOINT.AFTER_MS has passed since the last ended with something logged since, two minutes by default, and the checkpoint thread looks again on its own while the database is still |
+| D3963 | An index join looks at its statement's stop as each probe begins and once every batch's rows of the entries a probe reads, not twice an entry, so a probe costs no boxed iterator of its own |
 | D3980 | A page node empties its seed settings once every range taken on under them is seeded and open, and records the seed done in its directory so no start or SIGHUP gives them again |
 | D3981 | A page node records a drop before it begins and once it is whole, empties CLUSTER.DROP_RANGES once its drop is done, and finishes a drop a crash cut short |
 | D4000 | SERVER.WORKERS is read from the published snapshot as each permit is taken, as a kept copy of it bought nothing measured |
@@ -1612,10 +1620,67 @@ as the core of its verification approach (§8).
 | D4061 | A link slow for the ticks is told as it turns slow, REPLICAS shows each member's round trip, and a primary's refusal names its slow links |
 | D4080 | CLOSED, a copy of a range is taken of a compute node's certificate binding the range copied, as the copy makes the new range and gives no right to it |
 | D4081 | A copy's group is made only if no log node holds it, its claim must be the group's first, and a copy that fails drops the group only if it took that claim |
+| D4082 | A copy of a range is made only while its page node owns it by an object the store never replaces, so a node undoes only its own copy cut short |
 | D4090 | A page node's drop of a range removes the directories a `dir:` store kept for its objects, the deepest first, each removal synced |
 | D4100 | A node serves a connection naming a range by whether it writes the range now, as its writer tells, not by the role it was started in |
 | D4101 | A page node shows a range restored in place RESTORING from the decision until the restored range is open again |
 | D4102 | A statement on a compute node whose range is restored in place is answered from what the node holds until it opens the restored range, refused while it does, and never held |
+| D4103 | Every setting of where and how the server takes its connections is the node's, so none rides a database's log to another node |
+| D4104 | A node takes no node's setting from a log or an image, so a value an older build logged is left as the node gives it |
+| D4105 | The files `tls init` writes are the server's TLS by default as the node starts |
+| D4120 | A compute node or follower writes or serves each range CLUSTER.RANGES names as a database of its own, served beside the node's own database, which holds no range |
+| D4121 | A program makes each range's database as it makes a database served beside its default, by a hook the cluster calls as it takes the range on |
+| D4122 | A Hello naming a range enters the range's database RANGE_n while the node writes it, one naming none enters the node's own database, and one naming both is refused |
+| D4123 | A range whose writer was fenced is let go alone and kept out while CLUSTER.RANGES names it |
+| D4124 | A compute node and a follower take CLUSTER.RANGES while they run, a range named taken on and one no longer named let go, each alone |
+| D4125 | A range's database is given the node's own settings and the member TLS's, never a database setting given the node at start, and its owner is made once its node writes it |
+| D4126 | A closed node's own certificate must bind each range it writes or serves, checked as it starts and as each range is taken on |
+| D4127 | A follower of several ranges takes their parts' links at one hub of the node's, each part read in its own range's database |
+| D4128 | The node's own database shows the cluster views of every range it writes, a row of each node merged |
+| D4140 | A backup's database is given the records committed only through where its journal's delivered entries are durable |
+| D4141 | A delivery waits for the journal's next sync, a group commit's own under load, and the sync's job asks for it at once |
+| D4142 | A deposed primary's journal is made durable before its database is opened again in place |
+| D4143 | A log service member that is a backup tells as committed no less than its journal holds durably as given |
+| D4144 | A replica made again from its journal takes no login and serves no read until it has rejoined its group and holds what the group committed |
+| D4145 | VR tells a replica made again rejoined once it is normal in a view by its group's word, through that view's log as it entered |
+| D4146 | A host plug-in's journal keeps a delivered position, made durable with the next sync, flush or state |
+| D4147 | A checkpoint waits for a definition logged and not yet published, so its image never passes a record its catalog lacks |
+| D4150 | A clean stop archives every durable record the archive lacks before the database reports closed, as a segment of its own, and tells the last archived |
+| D4151 | A stop tries a target out of reach again for ARCHIVE.TIMEOUT_MS at most, and no longer than SERVER.SHUTDOWN_TIMEOUT_MS gives a server's stop, then tells the archive behind |
+| D4152 | A replica group's primary archives as its node stops, before it is deposed |
+| D4160 | SCRIPT DATABASE gives a database's script as rows, a statement any client runs |
+| D4161 | A script is read in one snapshot while the database serves |
+| D4162 | Only the database's owner, or a holder of BACKUP, scripts the database |
+| D4163 | A script is in an order that runs, by Kahn's topological sort |
+| D4164 | SCHEMA scripts the schemas named, and nothing of the database's own |
+| D4165 | A script runs as the database's owner, and as each object's owner where it is another's |
+| D4166 | Foreign keys are added after the tables and their rows |
+| D4167 | WITH DATA writes each row as an INSERT, and WITH DATA FILES the query of each table's rows |
+| D4168 | A user is made again without a password, to be given one by an administrator |
+| D4169 | The client's \dump writes a database's script to a file, its rows as INSERTs or files beside it |
+| D4170 | Each schema and base table is written as one CREATE statement of what its descriptor holds, run by its owner |
+| D4171 | A constraint is named as the catalog names it, and one that reads other tables is added after the rows |
+| D4172 | A script makes each collation, domain and user-defined type again, with its casts, orderings and transforms |
+| D4173 | A script's sequence generator goes on from the value it would give next |
+| D4174 | A kept text is made again under the default schema its names resolved in |
+| D4175 | A routine whose specific name was made is given that name by SPECIFIC |
+| D4176 | SCRIPT DATABASE writes each index as the CREATE INDEX of its method, after the rows |
+| D4177 | SCRIPT DATABASE writes graphs, graph types, GQL graphs, embedding models and vector pipelines as the statements that make them |
+| D4178 | A script makes each user but the owner by CREATE USER WITH CERTIFICATE, with its limits, and writes no password and no verifier |
+| D4179 | A script gives back the values the system draws, a node's or edge's identity and a self-referencing column's, with where each generator stood |
+| D4180 | A script defines spatial reference systems before the tables, grants each privilege as its grantor, and sets each remark as the identifier that may |
+| D4182 | A primary no quorum has answered for two view timeouts of its own ticks falls silent, sending no heartbeat and no PREPARE |
+| D4183 | A replica sends its DOVIEWCHANGE once f others started the view change, f the group's size less a quorum |
+| D4184 | A primary asked for a view past the next gives its view up to the asker's, so a member left in a later view rejoins |
+| D4200 | A member made anew to follow, or whose log was lost, refuses every login with SQLSTATE 08T02 until it holds its group's state |
+| D4201 | A directory marked made again keeps its mark while the database opened there to follow holds no record of its group's log, so a member made anew is found so again as it starts |
+| D4210 | A compute node opening its restored range again to write it is being opened until it is promoted, so no statement meets its database following the log |
+| D4211 | ALTER RANGE joins its compute node to the restored range as the database's own work, so the call that ended its service does not refuse the join |
+| D4215 | A statement's progress is listed while the statement's hold on it is held, not while anything holds its counts |
+| D4220 | A call that reads the CPU clock leaves out what its reads cost, so CPU_MICROS estimates a call that reads none |
+| D4260 | A session naming no range and no database enters the node's default range, the one CLUSTER.DEFAULT_RANGE names or else the only range CLUSTER.RANGES names |
+| D4261 | A node of several ranges and no default refuses a session naming nothing with SQLSTATE 08T05, naming its ranges, and its own database is entered by naming NODE |
+| D4262 | The database settings given a node at start reach its default range, those read as it opens before it opens and the others once the node writes it |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -4475,9 +4540,12 @@ options. Settings that wait for a restart show STARTED_VALUE and
 IS_PENDING in INFORMATION_SCHEMA.SETTINGS.
 
 A node setting (`Definition::node`, D57) belongs to one node. It is never
-logged or put in an image, since replicas share those. No built-in
-setting is one apart from replication's own, and adding one is a
-decision of its own.
+logged or put in an image, since replicas share those, and a value of one
+met in either is left as the node gives it (D4104). The built-in ones are
+replication's, the cluster's, the memory limit, the hold and the
+operator's bounds, the host plug-ins', and those of where and how the
+server takes its connections (D4103). Adding one is a decision of its
+own.
 
 The config file is a source of database values as a server starts, as
 `turboreld --set` is (D42). It is a subset of TOML 1.0, read by
@@ -4998,10 +5066,25 @@ threshold at 0 there is no such arena, and those allocations decay as any
 other does, over `dirty_decay_ms`. The trade is a little more memory held
 for far fewer page faults.
 
-The other options stay jemalloc's defaults, `dirty_decay_ms` at 10000,
-`muzzy_decay_ms` at 0 and arenas assigned to threads. Other values of
-each were measured on the analytical statements, and none faulted fewer
-pages for the memory it held, or ran faster. The threshold is no setting
+Two more differ since D3910, `background_thread:true` and
+`dirty_decay_ms` at 1000 for jemalloc's 10000. jemalloc decays freed
+pages only as it allocates, so a server whose connections had ended
+kept their pages. Measured on a hosted runner with 256 connections that
+each read and then closed, the process still held most of what they
+had freed some seconds after with the defaults or with the background
+thread alone, about half with the shorter decay alone, and little with
+both.
+A thread of jemalloc's own then gives the pages back within a second or
+two, even while nothing allocates, so the resident memory follows what
+the budget counts. `max_background_threads` is 1, for jemalloc's 4. A
+background thread serves every arena whose number its own divides, so
+one serves them all, and its work is a decay over a second, which one
+thread keeps up with. Under a quota of processors each thread that wakes
+spends the quota apart from the others, so three fewer wake. The
+other options stay jemalloc's defaults, `muzzy_decay_ms` at 0 and arenas
+assigned to threads. Other values of each were measured on the
+analytical statements, and none faulted fewer pages for the memory it
+held, or ran faster. The threshold is no setting
 of Turborel's, since its best value was the same for every statement
 measured.
 
@@ -6477,16 +6560,20 @@ worked out once, as an insert's search always does.
 #### D98. An IVF index writes its lists through, its centroids and directory held in budgeted memory
 
 Lists are pages written through as each change is made
-(`engine/ivf.rs`). Only the centroids, the lists' directory and a map of
-entries are in memory reserved from the budget (D38). A checkpoint writes
+(`engine/ivf.rs`). Only the centroids, each list's covering radius
+(D3930), the lists' directory and a map of entries are in memory
+reserved from the budget (D38). A checkpoint writes
 the directory's records, then syncs.
 
 - IVF.LISTS 0 is the square root of the rows, and at least `MIN_LISTS`
   (16) [vector implementation standard §10.4].
-- IVF.PROBES 0 scans one list in `AUTO_PROBE_SHARE` (8)
-  (D3930, `engine/ivf/query.rs`).
-- IVF takes DOT, since it is not a graph, and no property of a metric is
-  checked for it.
+- IVF.PROBES 0 leaves the index its TARGET_ACCURACY, so a search scans
+  the fewest lists the index measured to meet it (D1580). Within a
+  radius it reads every list its covering radius leaves open by a
+  metric, and by DOT at least one list in `AUTO_PROBE_SHARE` (8) (D3930,
+  `engine/ivf/covered.rs`, `index/ivf.rs`).
+- IVF takes DOT, since it is not a graph. A metric's properties decide
+  only whether its covering radii bound a range search (D3930).
 
 After its row, count and hash, an entry keeps the squared norm of the
 vector that a scan reads, its code's decoded values if it is coded. A
@@ -30649,23 +30736,34 @@ after the checkpoint could not log in, a session open on the node would
 be ended as of a user dropped, and a run that took no checkpoint would
 open every node with no users at all.
 
-The records a backup's database was given are committed, and no view
+The records a backup's database is given are committed, and no view
 change replaces a committed record [VRR §4.2]. So the driver writes to
-its journal, after each delivery, the position its database was given
-the log through (`Journal::delivered`, an entry of its own). It is
-written unsynced and goes durable with the next record the journal
-syncs, so a crash that loses it loses only what the database recovers
-at once. Opened again, the journal holds it no further than the records
-it holds, cut back by a truncation. It is lowered to where retention
-begins the log again before it, since a state transfer's records after
-are not known given. A journal of a host plug-in keeps none, the
-trait's default, and its database recovers from its checkpoint alone. A
-primary's database holds the records it wrote, so its driver writes the
-same entry as each sync answered tells it the group committed more,
-through the last record it holds.
+its journal, as its consensus asks a delivery, the position its
+database may be given the log through (`Journal::delivered`, an entry
+of its own). It is written unsynced and made durable by the journal's
+next sync, and the database is given the records through it only once
+that sync has returned (D4140, D4141). A crash that loses the entry
+loses only records the database was never given, so the backup opened
+again serves nothing older than it served. Opened again, the journal
+holds it no further than the records it holds, cut back by a
+truncation. It is lowered to where retention begins the log again
+before it, since a state transfer's records after are not known given.
+A journal of a host plug-in keeps one too, which DELIVERED writes and
+the next SYNC, FLUSH or STATE makes durable (D4146). A primary's database holds
+the records it wrote, so its driver writes the same entry as each sync
+answered tells it the group committed more, through the last record it
+holds. A primary serves its commits before that entry is durable, and
+may count a commit before its own copy is [VRR §4.1]. So a primary that
+crashes opens again through the last entry its journal made durable,
+and its group gives it the rest, while one deposed has its journal made
+durable before it is opened again in place (D4142). A replica made
+again after a crash, primary or backup, takes no login and serves no
+read until it has rejoined its group and its database holds what the
+group had committed, so the rest its group gives it is never missed by
+a client (D4144, D4145).
 
-The driver's log tells the database that position (`Log::committed`,
-none for a log no group keeps). Opened to follow, in place or from its
+The driver's log tells the database the position its journal holds
+durably (`Log::committed`, none for a log no group keeps). Opened to follow, in place or from its
 files, the database recovers from its checkpoint and then follows the
 records through it, by the continuous replay a delivery uses
 (`Standby::replay`), a transaction still open there held. The consensus
@@ -37693,18 +37791,22 @@ CPU_CALLS, an estimate of every call's, and null while no call read the
 clock. The tally keeps the time read and CPU_CALLS, and the view
 scales them as it is read, so two tallies merged scale as one. Since
 each call is as likely to be read, the estimate is unbiased, and its
-error falls as the calls read grow. A test runs a workload alternating
-a query of one row with a query of every row of a table for 4 seconds,
-and checks that at least 400 calls were read and fewer than half, and
-that the sum of the estimates is within 25% of the CPU the thread ran
-(`statement_metering`). The scheduler adds a thread's time at its
-ticks, so a call far shorter than a tick reads its time whole or none,
-and the estimate is only as close as the ticks the calls read span are
-many. So the test first runs the workload on a database of its own for
-half a second, to learn how long a statement takes on that build and
-machine, and reads the clock about once in four statements by that time.
-The calls read then span about a quarter of the run however fast the
-build is, hundreds of ticks.
+error falls as the calls read grow. A call read leaves out what its
+reads of the clock cost, so the estimate is of a call that reads none
+(D4220). A test runs a workload alternating a query of one row with a
+query of every row of a table, and checks that at least 400 calls were
+read and fewer than half, and that the estimate of a call is within 25%
+of the CPU the thread ran for each call of the same workload run beside
+it, in turns, by a session that reads no clock (`statement_metering`).
+The scheduler adds a thread's time at its ticks, so a call far shorter
+than a tick reads its time whole or none, and the estimate is only as
+close as the ticks the calls read span are many. So the run lasts until
+the time read spans 1,024 ticks, the tick learnt of the thread's clock,
+and the estimate is then off by about a 32nd from the ticks. Before each
+turn of the session read, the test sets the interval to about three
+statements by the time a statement took in the turn beside it, so a
+third of the calls are read however fast the build is and however the
+machine's load moves.
 The documentation of the column says that it is an estimate and how it
 is sampled.
 
@@ -38087,6 +38189,27 @@ its own counted steps by place and leaves the one past them unread. A
 member of an older build tells none, and its rows are shown as not
 known, ROWS_DONE null, never as none. A test of the bytes holds both
 ways.
+
+#### D4215. A statement's progress is listed while the statement's hold on it is held, not while anything holds its counts
+
+The session listed a statement's progress while any reference to its
+counts lived (D2641). Its plan's nodes hold those counts, and so does
+whatever runs them past the statement. A spread part's feeder of each
+member (D1514) holds its scan's count, to tell what the member's feed
+moved (D3575), and ends on its own thread a moment after the part is
+dropped, as it next looks at the part. So a statement ended, its
+transaction even rolled back, could still show its rows in
+STATEMENT_PROGRESS, which contradicts its end.
+
+So the statement holds its progress by a hold of its own
+(`exec/progress.rs`), which the session hands it as it lists the
+progress (`txn/stop/activity.rs`). Letting the hold go marks the
+progress ended before the statement's end is answered, and the session
+lists none that is ended, whoever holds its counts. A count told after
+the end changes nothing anyone sees. The feeders are not joined at the
+part's end instead, as a feeder waiting on a member's message would
+hold the statement's end for as long as the wait. A unit test holds a
+count past the hold, and a mutation lists progress past it.
 
 #### D2680. A table's scans, the rows they read and the rows written are shown in INFORMATION_SCHEMA.TABLE_ACTIVITY, apart from TABLE_STATISTICS, and reading them gathers no statistics
 
@@ -40236,7 +40359,7 @@ remove members until the group's majority is lost, or move the primary
 to a slow member, as the owner can, so the manual tells the owner to
 grant the role as it would its own power over the group.
 
-#### D2960. A database follows the memory limit a program gives it, a container's on Linux, read each second, with MEMORY.LIMIT_BYTES set standing over it
+#### D2960. A database follows the memory limit a program gives it, its machine's on Linux, read each second, with MEMORY.LIMIT_BYTES set standing over it
 
 The budget, the buffer pool and a store's cache were sized by their
 settings alone (D38, D2521), so a server whose container was given
@@ -40244,10 +40367,12 @@ more memory or less went on with the sizes it started with. Too large,
 the container killed it; too small, the memory went unused.
 
 A program now gives a database the source of its limit
-(`Database::follow_memory`, a `LimitSource`). The core gives two. A
-container's (`Contained`) reads version 2's control groups on Linux,
-the group of `/proc/self/cgroup`'s `0::` line and each of its parents,
-taking the least `memory.max`, and `max` as none. Elsewhere, or where
+(`Database::follow_memory`, a `LimitSource`). The core gives three. A
+container's (`Contained`) reads the control groups on Linux, the group
+of `/proc/self/cgroup`'s line and each of its parents, taking the least
+of version 2's `memory.max` and version 1's `memory.limit_in_bytes`, and
+`max` as none. A machine's (`Machine`) is the least of the container's
+and the physical memory (D3700). Elsewhere, or where
 the files cannot be read, it is refused, SQLCODE -900, and the
 database follows no limit, its budgets keeping their settings, with
 why shown and told. A given one (`GivenLimit`) is a limit a program or
@@ -40258,12 +40383,13 @@ is followed, so a change is taken within seconds. The source is a
 plug-in, asked with no lock held. A library is followed by nothing
 until its program asks, so a test's sizes stay its own.
 
-#### D2961. Under a limit, the budget's default is three quarters of it and the pool's and the cache's an eighth of that, and a value set is held to them
+#### D2961. Under a limit, the budget's default is three quarters of it and the pool's and the cache's a part of that, and a value set is held to them
 
 A limit read sets the defaults of MEMORY.BUDGET_BYTES to three quarters
-of it, and of STORAGE.POOL_BYTES and STORAGE.CACHE_BYTES to an eighth
-of that budget, as the built-in defaults hold the pool to an eighth of
-the budget. The quarter left is the process's own, its threads, its
+of it, and of STORAGE.POOL_BYTES and STORAGE.CACHE_BYTES to a part of
+that budget, a third for the pool and a sixth for the cache, with
+MEMORY.WORK_BYTES and STORAGE.SYSTEM_CACHE_BYTES sized of it too
+(D3701). The quarter left is the process's own, its threads, its
 connections and what the allocator keeps. A value set is held to three
 quarters of the limit for the budget, and to half the budget for the
 pool and the cache, so a setting made for a larger machine never takes
@@ -40291,20 +40417,20 @@ after, so the process's resident memory falls under the limit.
 
 An operator who lowers a container's limit needs to see the server
 take it. SERVER gains MEMORY_LIMIT, null for none, MEMORY_LIMIT_SOURCE,
-SETTING, CONTAINER, PROGRAM or NONE, MEMORY_BUDGET, MEMORY_RESERVED and
+SETTING, CONTAINER, MEMORY, PROGRAM or NONE (D3700), MEMORY_BUDGET, MEMORY_RESERVED and
 POOL_BYTES. Each change of the limit is told to the diagnostics as
 `memory_limit`, information, or a warning with the message where the
 limit could not be read. `Database::memory_followed` gives the same to
 a program.
 
-#### D2964. turboreld follows its container's memory limit and gives memory back by jemalloc's purge, behind a safe call of the allocator's crate
+#### D2964. turboreld follows its machine's memory limit and gives memory back by jemalloc's purge, behind a safe call of the allocator's crate
 
 jemalloc keeps the pages a free leaves dirty, for reuse, and returns
 them as they decay, over seconds. A fall of the limit asks them back at
 once. The allocator's crate gives `purge`, one call of `mallctl`'s
 `arena.4096.purge`, every arena's, with its SAFETY comment, so the core
 and the program stay without unsafe code (R-SAFE-1). The program's
-source reads the container's limit and purges as it gives memory back.
+source reads the machine's limit (`Machine`, D3700) and purges as it gives memory back.
 Built on the system's allocator, it gives back what that allocator
 gives back of itself.
 
@@ -40550,10 +40676,10 @@ serves, and `--set` still wins. A setting the file names is set to its
 value. A setting of the node's that the file no longer names goes back to
 its default, as a restart would leave it, so STORAGE.MAX_BYTES removed
 from the file is 0 again. A setting logged with the database that the
-file does not name keeps the value SQL gave it, as a start would, so
-SERVER.TLS_CLIENT_CA set by SQL is not lost to a file that never named
-it. On a group SERVER.TLS_CLIENT_CA is logged, so a node's file setting
-it changes it for the group as SET DATABASE would.
+file does not name keeps the value SQL gave it, as a start would.
+SERVER.TLS_CLIENT_CA is the node's (D4103), so one the file no longer
+names goes back to its default as well, and a file setting it changes it
+for that node alone.
 
 #### D3008. A holder of OPERATOR sees the rows of DATABASE_COPIES, and of REPLICAS with each address held back
 
@@ -41325,8 +41451,9 @@ the position below which a page node holds the records in a checkpoint,
 and the journal lets go records before it and REPLICATION.RETAIN_BYTES.
 The relay keeps the claim in force, the floor and the position through
 which it was given the log in its file, digested by XXH3, written again
-as each changes, so a member opened again knows them without reading its
-journal through. As a backup it is given the committed records and
+as the claim or the floor changes, so a member opened again knows them
+without reading its journal through. A backup tells as committed no
+less than its journal holds durably (D4143). As a backup it is given the committed records and
 takes the claims and floors among them. A member promoted takes as the
 claim in force the last it was given, unless the log past it holds a
 later one, since a claim it appended as primary and was never given may
@@ -41952,7 +42079,8 @@ following a group is first opened alone and records itself so.
 
 A copy that fails is undone at once. One cut short by a crash leaves its
 space marked, which every opener refuses, the page node naming it among
-its ranges too. A copy asked again as that range finds the mark, drops
+its ranges too. A copy asked again as that range of the node that owns
+it (D4082) finds the mark, drops
 the range's group from every log node, and removes the space through the
 parent's file system when the page node keeps the parent open, so the
 parent's pin goes with it, and otherwise alone. It then makes the copy
@@ -42848,15 +42976,83 @@ changes, so recovery and a promoted standby keep a branch left prepared
 again with its definitions staged anew from those records. A branch
 changes definitions or rows, not both, as one kept again makes its rows
 again before its definitions would be published, and they could not
-refer to each other. The rows a definition carries into a table it made
-or altered are its own, and only rows written to a table as published
-count. A branch that wrote rows is refused a definition,
+refer to each other. The rows its own statements change, as an ALTER
+TABLE copies a table's rows, are carried by its definitions. A branch
+kept again after a crash logs its definitions anew and makes them first,
+keeping the storage each made, and then makes its rows again there, so
+they are published together. A branch that wrote rows is refused a definition,
 and one that changed definitions is refused rows, with SQLSTATE 25007,
 which ISO/IEC 9075-2:2023 §9.17 GR11 gives a transaction that mixes
 schema and data statements where an implementation does not support it
 (Feature T670). A transaction over ranges may still do both on its own
 range. `src/txn/branches.rs`, `src/db/rollback/branch.rs`,
 `src/db/recovery/branches.rs`.
+
+#### D3784. A UNIQUE constraint whose columns leave out the primary key's is held over the ranges by a hidden table of entries keyed by its columns
+
+A row's key in a spanning database leads with its primary key (D3771),
+so two rows of one primary key lie on one range, and a UNIQUE
+constraint whose columns hold the primary key's holds by each range's
+own index. Any other UNIQUE constraint of a persistent table spanning
+ranges is held by its entries, a table of DEFINITION_SCHEMA made with
+the constraint, named by its table's span tag and its own name so a
+rename keeps it, under a span tag of its own. An entry holds a row's
+values of the constraint's columns, its key, then those of the row's
+primary key the key lacks, so it names the row holding the key. Its key
+lies on one range, whose index of the entries' primary key holds it
+once, so two rows on two ranges never both hold a key. This extends the
+global index of a partitioned table (D157) from partitions to ranges,
+as the global indexes of a partitioned distributed database are tables
+of their own partitioned by the index key [Corbett et al., "Spanner:
+Google's Globally-Distributed Database", OSDI 2012, section 2.2, which
+interleaves an index as a table of its own]. Checking every range at
+each write was ruled out, as it would ask every range for each row.
+
+The statement writes the entries in its own transaction, as routed
+rows (D3775), for the constraint whatever its user may do, as it
+writes an index, so a branch takes writes of entries with no privilege
+of its user. As it ends, the entry of each key its rows left is
+deleted if it names the row, and the check of each row it wrote, at the
+statement's end or, of a deferred constraint, as its transaction
+commits, enters the row's key. An entry naming the row is kept, one
+naming a row that still holds the key fails the statement with SQLCODE
+-201 and SQLSTATE 23000, the standard's integrity constraint violation
+[ISO/IEC 9075:1992 §11.7 GR2], and one naming a row that holds it no
+longer, as TRUNCATE leaves entries, is replaced. A key with a null is not
+entered, as it is a duplicate of none [X3.135-1986 §6.4 GR2]. The
+reads of the entries are checked at commit at every isolation level, as
+a constraint's are (D3785), so of two transactions entering one key on
+two ranges, both read the one range holding it and the second to commit
+is refused. Entries are not made for a constraint NULLS NOT DISTINCT or
+WITHOUT OVERLAPS, which a key of its values cannot hold; such a
+constraint over ranges is refused with SQLCODE -900, and ALTER TABLE
+ADD of one is taken only while its table holds no row on each range
+running it, as a definition run on one range cannot enter the rows of
+another. `src/db/alter/entries.rs`, `src/db/integrity/keys/entries.rs`.
+
+#### D3785. A referential check reads its parent's key, and a parent's action its children, where they lie, checked at every isolation level
+
+A referential check is serializable at every isolation level [ISO/IEC
+9075:1992 §4.28] (D29), and so must its reads be on every range. A
+child's check reads its parent's key, and a parent's delete or update
+reads its children, on its own range as any check does and on every
+other range holding keys they read, through the transaction's branches
+by MATCH, which names the table, the keys and the columns' values, and
+which a branch reads with its reads checked at commit whatever its
+isolation level and with no privilege of its user, as a check reads
+what its user may not. Values that fix the primary key read the one key
+they name on the one range holding it, so a child's check of a parent
+here sends nothing, and one of a parent elsewhere sends one message.
+Other values, as a parent's search for its children, are cut into
+pieces and asked of every range at once, as a scan is (D3774). A row of
+another range comes with an id naming its branch, so a referential
+action writes it where it lies (D3775). Deferred constraints are checked
+as the transaction commits, before any branch prepares, so a violation
+rolls back every range [ISO/IEC 9075:1992 §14.3 GR5a]. Shipping each
+check to the child's range was ruled out, as the check would then read
+the parent's range from there, a second hop for nothing.
+`src/db/integrity/references/spanned.rs`,
+`src/db/rollback/branch/served/keyed.rs`.
 
 #### D3786. A definition run on one range of a spanning database runs on every range of its chain through the transaction's branches
 
@@ -42881,6 +43077,24 @@ range's own or its node's, and runs where it is run. A catalog held by one range
 then wait on that range. `src/db/rollback/branch/defining.rs`,
 `src/db/rollback/branch/served/defined.rs`, `src/span/wire/define.rs`.
 
+#### D3787. A sequence generator's counter lives on the range holding its tag's key, and another range draws its values in blocks it keeps
+
+A sequence generator's current base value is outside every transaction
+[ISO/IEC 9075-2:2023 §4.29.1], and only one place may give out its
+values, so its counter lives on one range: an identity column's on the
+range holding its table's least key, as the generator is named as its
+table and takes its span tag; any other's on the range holding the key
+of the XXH3 of its schema's and its own names, the same on every range,
+which spreads the generators of a database over its ranges. NEXT VALUE
+FOR on another range asks that range, over a range link of its own
+opened with NEXT, for a block of values, and keeps them for its
+statements, as a counter reserves a block in its log (D62). A block
+doubles from 32 values with each one asked up to 1024, so a long run of
+draws asks rarely, and the values a node keeps when it stops are
+skipped, never given twice. Values drawn on two nodes interleave, as the
+standard asks only that no value be given twice [§9.35 GR3]. Asking the
+generator's range for every value was ruled out, as each draw would
+cost a round trip. `src/db/sequences/ranged.rs`.
 #### D3788. The writers of a spanning database link to each other at the address their claims name, each serving the others' branches on its range as their sessions' users
 
 A compute node whose CLUSTER.LISTEN names an address takes range links
@@ -42890,6 +43104,11 @@ status. A node running a transaction over ranges opens one link a branch
 to each other range's writer, found so, and the link is secured by the
 member TLS and taken only if the certificates at both ends bind the
 range asked (D3590) and the asker's names the compute role (D3761). A
+node of several ranges (D4120) takes the links of each range it writes
+at one hub, which finds the range's own by the range the link asks after
+its hello. A compute node of several ranges listens before any of them
+claims, and its follower takes them at the hub it takes parts at
+(D4127). A link asking a range the node does not write is refused. A
 standby follower that takes its range takes its range links before it
 claims, at the hub its CLUSTER.LISTEN names, where it took a part's
 links, or listening there anew if it had none, and its claim names that
@@ -42920,16 +43139,27 @@ The writer of the range giving them runs the hand-off, after the
 migration of Albatross (Das, Nishimura, Agrawal and El Abbadi,
 "Albatross: Lightweight Elasticity in Shared Storage Databases for the
 Cloud using Live Data Migration", VLDB 2011). It notes where the oldest
-transaction open wrote first, then copies the rows of the keys handed
-as one transaction of its own reads them, and reads its log on from
-the place noted, each row a record there changed sent again as it reads
-now, until a reading sends fewer than a batch or it has read eight
-times. The rows go to the range taking them in one branch of that
-transaction, so the target shows none until it commits, and a range's
-local read never sees a row twice. Each write of a row deletes its key
-first, so a row sent twice lands once. A table with no primary key lies
-whole at one key, so it moves only in the cutover, as every table does
-of a database with no log.
+transaction open wrote first, at a moment no branch over ranges is
+prepared on the range, as a branch writes its records with its prepare
+record and so notes no first. It waits up to LOCKS.TIMEOUT_MS for such a
+moment, else SQLCODE -911. A transaction writes its records with its
+commit record and notes no first either, so each reading of the rows
+waits until every commit given a timestamp as its place was taken is
+durable, which every snapshot after shows. A branch is listed as
+prepared before the checkpoint gate its prepare record was written under
+is left, so a reader with that gate shut finds each one. It then copies
+the rows of the keys handed as one transaction of its own reads them,
+and reads its log on from the place noted, each row a record there
+changed sent again as it reads now, until a reading sends fewer than a
+batch or it has read eight times. Each reading goes on from where the
+oldest transaction open as the one before began wrote first, or, if a
+branch was prepared then, from where the one before did, so a change not
+yet committed as the rows were read is read again. The rows go to the
+range taking them in one branch of that transaction, so the target shows
+none until it commits, and a range's local read never sees a row twice.
+Each write of a row deletes its key first, so a row sent twice lands
+once. A table with no primary key lies whole at one key, so it moves
+only in the cutover, as every table does of a database with no log.
 
 Each range keeps a bounds lock (`src/span/gate.rs`). A transaction
 enters it as it begins, before it takes its snapshot, and leaves it as
@@ -43019,7 +43249,7 @@ gives every key to the range named. MOVE BOUNDARY moves the boundary of
 the range nearer the key to it, its upper one for a key past its least,
 else its lower one. Each runs at the writer of the range giving keys,
 asked over a range link if that is another node's (`HAND`, `HANDED`).
-Each is the GET DIAGNOSTICS command of its own, -47 to -50. A statement
+Each is the GET DIAGNOSTICS command of its own, -48 to -51. A statement
 the chain refuses fails with SQLCODE -900, and one a bounds lock held
 past its wait with SQLCODE -911, to be run again.
 `src/parser/ranges.rs`, `src/db/rollback/branch/handing/statements.rs`.
@@ -43552,9 +43782,10 @@ of the database's own and a server certificate it signs, of
 for the years `--valid-years` gives, two by default (D3927), from the
 day (to the 28th of the month, so a 29th of February made into a common
 year still exists). It writes PATH/tls/ca.pem,
-chain.pem and key.pem, the key readable by its owner alone on Unix, and
-sets SERVER.TLS ON, SERVER.TLS_CERTIFICATE and SERVER.TLS_KEY to them,
-kept with the database as any setting. A client trusting `ca.pem`
+chain.pem and key.pem, the key readable by its owner alone on Unix. The
+server takes them as it starts, SERVER.TLS ON with SERVER.TLS_CERTIFICATE
+and SERVER.TLS_KEY naming them, by default, as the files are the node's
+own and so are those settings (D4105). A client trusting `ca.pem`
 (`--tls`, `tls_roots`) then verifies the server by the default, by name
 or by address, from its first connection, as the README's quick start
 does.
@@ -44198,15 +44429,27 @@ The node's settings are set at once (D3320). The database's wait for
 the node to write the log (`users::once_serving`), which a replica does
 once it serves as primary and a standby once it takes the range
 (D3743), and a plain follower never does. Until then the range's
-committed values hold. A SIGHUP leaves the database's settings of a
-database its group holds as they are (`Database::held_by_its_group`),
-on a backup as on a follower, so a reload refuses nothing and tells no
-failure, and a SIGHUP after the node writes the log takes them. The
+committed values hold. A SIGHUP takes again the node's settings alone
+(D4103), so on a backup as on a follower a reload refuses nothing and
+tells no failure. The
 test starts a follower and a standby with a database's setting at
 start and in the file and a node's setting beside them, shows the
 writer's values and the node's, reloads the follower, kills the writer
 and shows the standby's values logged
 (`turboreld/test/cluster/followed.rs`).
+
+Narrowed by D4125. A node now serves each of its ranges as a database
+of its own beside the node's own database (D4120), and a database
+setting given at start, by `--set` or SIGHUP, is the node's own
+database's alone. So no follower, standby or writer sets or logs it in
+a range, and a standby that takes its range logs none. A standby logging
+what it was given was right while a node's database was its one range.
+A node of several ranges would write its line into every range it
+takes, and a range's settings are the range's, set in SQL in it. What
+waits for the node to write is now the range's owner `--owner` names.
+The test shows each node's own settings on its own database and the
+range's on the range's, and the owner made once the standby takes the
+range (`turboreld/test/cluster/followed.rs`).
 
 #### D3323. The memory job leaves a change MEMORY.LIMIT_BYTES makes to what changed the setting, which follows it and tells it before it returns
 
@@ -47478,6 +47721,240 @@ built, as each stale entry is mended once and a repair never waits. A
 unit test shows a page owned by another not owned by the repair, and
 owned once let go (`disk/buffer/owned.rs`).
 
+#### D3700. The memory limit a server follows is its machine's, the least of its container's limit and its physical memory, shown as CONTAINER or MEMORY
+
+A server followed its container's limit alone, version 2's `memory.max`
+(D2960, D2964). A virtual machine has no container limit, so a server
+on a 1 GB machine took the built-in budget of 1 GiB, all of its memory,
+and one on a 125 GB host a buffer pool of 128 MiB. Measured on such a
+host with 4 processors, the built-in defaults lost to the same server
+under a container of 8 GB on point selects, read-only and read-write
+transactions at 16 clients, as the container's pool was six times
+larger. Version 1's groups were not read
+at all.
+
+The core now gives `Machine`, a `LimitSource` whose limit is the least of
+the container's and the physical memory. The container's is the least
+of version 2's `memory.max` and version 1's `memory.limit_in_bytes`
+(under `/sys/fs/cgroup/memory`) of the process's groups and each
+parent's, version 1's page counter's most, any number from 2^62 on,
+being none. The physical memory is `MemTotal` of `/proc/meminfo` on
+Linux, read each time, and `hw.memsize` asked of `sysctl` once on
+macOS, both with the standard library alone. Windows gives it only
+through a system call, which R-SAFE-1 keeps out of these crates, so
+there the container's refusal stands and the budgets keep their
+settings, as before. A source of several bounds tells which bounds it
+now (`LimitSource::bound`, defaulting to `limit` with `kind`), so
+MEMORY_LIMIT_SOURCE and `memory_limit` show CONTAINER where the
+container's is the least, equal included, and MEMORY where the physical
+memory is. A server's share of the limit for each database (D2965)
+keeps the word of the whole. `turboreld` follows `Machine` and purges
+as it gives memory back (D2964). A unit test fakes the system's files
+for both versions of the groups and `meminfo`, and another takes each
+pair of bounds, read or not, to the least and its word.
+
+#### D3701. Under a limit the pool is a quarter of it, the work area a sixteenth of the budget up to 256 MiB and the system's cache what the budget leaves
+
+The budget's default stays three quarters of the limit (D2961). The
+pool's was an eighth of the budget, 3/32 of the limit. A sweep of
+STORAGE.POOL_BYTES on 8 tables of 10M rows (19 GB loaded, every page in
+the system's cache, 4 server processors) rose with the pool at every
+step, 128 MiB, 1 GiB, 4 GiB, 16 GiB and 32 GiB, the last well ahead of
+the first on point selects, read-only and read-write transactions at 16
+clients. So the best pool is as large as is safe.
+The pool's default is now a third of the budget, a quarter of the
+limit, sized of the budget so a budget set lower holds it to half of
+itself and never refuses it (a pool of 32 GiB under a budget set to
+1 GiB was refused at the first query, SQLCODE -918). At 1 GB with 64
+clients the process peaked at 520 MB with a pool of 96 MiB, so a pool
+of 256 MiB leaves a third of the machine to the system's cache. A
+store's cache keeps a sixth of the budget, what the pool's third and
+eight work areas' half leave (D3910). It is not swept. The cache holds a
+store's objects beneath the pool, so its hits are the pool's misses, and
+a byte it takes comes from the pool, whose sweep gained at every step,
+or from the work areas, whose eight at once are what the budget must
+hold. What a miss costs is the store's latency, which differs from a
+directory to a remote object store by orders of magnitude, so a sweep
+under one injected latency would choose for that store alone. The
+remainder of the two parts that are measured or counted is then the
+cache's, and an operator whose store is slow sets STORAGE.CACHE_BYTES
+higher.
+
+MEMORY.WORK_BYTES was a fixed 256 MiB, two thirds of a 512 MB machine's
+budget. Its default is now a sixteenth of the budget, at most 256 MiB.
+Eight operators at once at that hold half the budget, which with the
+pool's third leaves a sixth for the caches and temporary tables, and an
+operator's grant still takes half of what is free (D298). No
+measurement shows a gain past 256 MiB, so the cap stands.
+STORAGE.SYSTEM_CACHE_BYTES was a fixed 4 GiB, eight times a 512 MB
+machine. Its default is now what the budget leaves of the limit, the
+memory the system's cache may hold beside the process. With no limit
+each default is its built-in one. The `memory_limit` event gains `work`
+and `system_cache`, so the log a server starts with shows what was sized
+and of what. Over a table of machines from 512 MiB to 128 GiB a unit
+test shows each default.
+
+A database opened again in place (D57) makes its next service's data
+file's pool while the ending service's still stands. With the pool a
+third of the budget, the ending pool and the other pool of that size
+the database held left too little for the next, and the server
+program's tests of a group made in place were refused it (SQLCODE
+-918). The ending service's pool now gives its
+share back as its files end (`end_service`), its frames let go as
+nothing holds them, so the next pool is made of its full size.
+
+| Machine | Budget | Pool | Cache | Work area | System's cache |
+|---|---|---|---|---|---|
+| 512 MiB | 384 MiB | 128 MiB | 48 MiB | 24 MiB | 128 MiB |
+| 1 GiB | 768 MiB | 256 MiB | 96 MiB | 48 MiB | 256 MiB |
+| 8 GiB | 6 GiB | 2 GiB | 768 MiB | 256 MiB | 2 GiB |
+| 128 GiB | 96 GiB | 32 GiB | 12 GiB | 256 MiB | 32 GiB |
+
+#### D3910. A connection's floor of memory is charged against the budget as it logs in, its thread's copies shrink and then the pool gives way before a login is refused
+
+A server under a container's limit of 512 MB with one processor took
+256 clients and was killed by the container, with a pool of a quarter of
+the limit (D3701) as with the eighth of the budget before it. The budget
+counted the pool, the caches and the work areas, but no connection, so
+nothing held the connections to what the limit left.
+
+What a connection takes was measured with 256 clients of a server
+program on a hosted Linux runner, each logged in, then each running a
+few keyed reads. Logged in and idle, each took 231 KiB of the process's
+resident memory with the system's allocator and 237 KiB with jemalloc,
+its session, its buffers and its task. Once its thread ran, each took
+200 to 323 KiB more, the thread's stack and allocator cache and the few
+copies of pages such reads keep, some six inner nodes of the two trees
+read, 48 KiB. The floor, `FLOOR_BYTES`, is the idle 237 KiB and the 275
+KiB the running thread adds beside its copies, 512 KiB, with jemalloc,
+the larger of the two allocators. The rest of what a busy connection
+takes is its thread's copies of the pages it reads, of 256 inner nodes
+(D502) and 128 leaves (D858), up to 3 MiB of pages of 8 KiB, which
+longer runs of 256 clients filled. So a connection's fixed part is
+small and its elastic part large.
+
+The published work on memory under contention divides memory among
+classes of work, shrinks what each may hold before it turns work away,
+and admits work only as its least memory is there. Brown, Carey and
+Livny ("Managing Memory to Meet Multiclass Workload Response Time
+Goals", VLDB 1993) allot memory to each class of a workload and move it
+between classes as their goals ask. Mehta and DeWitt ("Dynamic Memory
+Allocation for Multiple-Query Workloads", VLDB 1993) admit a query only
+when its least memory is free. Davison and Graefe ("Memory-Contention
+Responsive Hash Joins", VLDB 1994, and "Dynamic Resource Brokering for
+Multi-User Query Execution", SIGMOD 1995) have operators take memory
+from a broker above their least and give it back under contention.
+Turborel's budget is that broker for its pools and work areas (D38,
+D3701). The connections are now a class of their own in it, with a
+least and an elastic share (`memory/limit/connections.rs`).
+
+A connection's floor is reserved of the budget of the database it logs in to as
+`connection`, once its user is authenticated and before Ready, and held
+while it lasts (`Database::admit_connection`, `native.rs`). The copies are the
+elastic share. Every thread may keep the same number of copies, a third
+of them leaves, set process-wide, and a thread keeping more drops the
+rest at its next read (`engine/tree/leaves.rs`, `inner.rs`). The copies
+of a database's connections are one reservation, `connections' copies`,
+of that number of 8 KiB pages for each connection. The floors stand, as
+a pool does (D683), so the work grants share half of what the pools and
+the floors leave of the budget (D298). The copies take what is free of
+the other half, at most 384 for each connection, and the number is sized
+again as each connection logs in or ends. So the copies never take the
+grants' share, and the room beside them is D683's half, not a new pick.
+A thread serves any database, so every thread keeps the least number
+any database's connections may.
+
+A login whose floor does not fit takes the copies' room first. If it
+still does not fit, the buffer pool gives way. The pool is held beside
+the floors of the connections counted in and a work area's share of the
+budget, a sixteenth (D3701), down to that share, and it is resized
+then. So a statement keeps at least as much of the pool as one operator
+holds to sort, and the pool's least is the work area's derivation, not a
+new number.
+It grows back as the connections leave, before their copies are sized
+again. Only a floor that does not fit after both is refused (SQLSTATE
+08004), as a login past SERVER.MAX_CONNECTIONS is, its message naming
+the memory, counted in SERVER's REFUSED and REFUSED_OVER_MEMORY, and
+told as the warning `connections_over_memory` at most once a minute. As
+the copies fall, the program's allocator is asked to give back what it
+freed (D2964), and jemalloc gives back what connections that ended
+freed within a second or two by a thread of its own (D765). A statement's work areas stay governed by the budget as
+before, so a connection's memory and its statements' are both within the
+budget, and the budget within three quarters of the limit.
+
+SERVER.MAX_CONNECTIONS keeps its default of 100 under every limit. A
+default derived of the memory was considered, and lost, since the
+benches and the suite run 256 clients near the defaults and a lower
+default would refuse them where memory alone now holds them. Under 512
+MiB, 256 connections log in with the pool at its 128 MiB and 32 copies
+a thread. SERVER shows MAX_CONNECTIONS, CONNECTIONS_CHARGED,
+the bytes of the floors and copies, and COPIES_PER_THREAD.
+
+The quarter of the limit the budget leaves (D2961) was measured with
+the connections inside the budget. A server under a limit of 512 MiB
+with a table of 1.2 million keyed and indexed rows, more than its pool,
+and 256 connections reading at once, peaked at 354 MiB of resident
+memory. Its pool of 128 MiB and its connections' 164 MiB as measured
+leave 62 MiB the budget does not count, the program, its own threads,
+its log's buffers and what the allocator holds apart, an eighth of the
+limit. The other eighth of the quarter is the system's cache of the
+files beside it, which D3701 found the reads need. So the quarter is
+that overhead and that cache, and three parts in four stays.
+
+A thread idle since the copies fell keeps its copies until its next
+read, so the process may hold more than the budget counts for that
+while. Making each idle thread drop them at once would need a message
+to every connection's thread, and was left, as an idle connection's
+copies are freed by its first read.
+
+A unit test sizes the pool beside the connections and the copies of the
+room left (`memory/limit/tests.rs`). Another admits logins to a budget of
+12 MiB with a pool of 6, finds the copies shrink, the pool asked to give
+way once they are gone, a login refused once the floors fill the budget,
+and the pool and copies grow back as connections leave. A test of the
+server under a limit of 512 MiB logs 256 connections in, none refused,
+the pool kept and the copies shrunk. One under 128 MiB finds the copies
+shrink, then the pool give way, then a login refused, counted and told,
+and the copies and pool grow back as connections end
+(`server/test/memory_limit.rs`). A test of the program itself in a
+scope of 512 MiB that systemd makes has 256 clients log in and run
+keyed reads and a count at once, every statement succeeding, then logs
+more in until one is refused with 08004 and counted, and finds the
+program running and its group counting no kill for memory
+(`turboreld/test/contained.rs`).
+
+#### D3913. A database opening sizes its budget and its data file's pool of the limit its settings give, before the pool is reserved
+
+A database opening sized its data file's pool of the built-in budget of
+1 GiB, as the limit was followed only once it was open, when its
+settings are applied. A limit and a pool of half the budget derived of
+it, both given before it opened and no budget, then refused to open
+(SQLCODE -918), though under a limit a pool set is held to half the
+budget (D2961) and that pool was within it.
+
+As a database opens, made or opened again from its files, the budget
+and the pool are now sized of the limit its settings and the source
+give, the defaults that follow the limit standing for what is not set,
+and each held to it, before the pool is reserved
+(`Database::opening_sizes`, `db/settings/memory.rs`). The settings
+applied once it is open size them the same, so the pool is not resized
+as it opens. The sizes are reckoned of a copy of the settings, and the
+limit is followed and told only as the settings are applied, as before.
+
+A server gave its databases the source of its limit only once the
+default one was open, so a pool given past the built-in budget by
+`--set STORAGE.POOL_BYTES` was refused the same way under a container's
+limit. The source is now given before the database opens
+(`Database::follow_memory_on_opening`), and `turboreld` gives its
+container's then, so the opening reads it too. Once the server serves,
+it gives each database its share of the limit as before (D2965).
+
+An integration test makes and then opens again a database given a pool
+of half the budget of a limit, and one given a pool past half, with no
+budget, the limit set and given as a source, and finds each open with
+its budget of the limit and its pool held to half, as told
+(`memory_limit.rs`).
+
 #### D3920. A page node's ranges share its STORAGE.CACHE_BYTES for their store caches, and every cluster node's store cache is reserved of its memory budget
 
 Each range a page node keeps reads its store through a cache of its
@@ -48074,41 +48551,104 @@ and another the option parsed and its wrong values refused
 refused years of 0 and makes no file (`turboreld`'s
 `test/subcommands.rs`).
 
-#### D3930. An IVF index of no NPROBE keeps probing one list in eight, and the probes an accuracy asks count the entries deleted since they were measured
+#### D3930. An IVF range search reads every list its covering radii leave open by a metric, and at least one list in eight by any other, and the probes an index measures count the entries deleted since
 
-An IVF index whose NPROBE is 0 and that is searched with no accuracy of
-its own or the query's scans one list in eight (`AUTO_PROBE_SHARE` in
-`engine/ivf/query.rs`). A share of the lists fixed ahead meets an
-accuracy on some data and misses it on other, as D1580 found when it
-made the index measure, as it trains, the probes each accuracy needs to
-find the ten nearest rows. So the fallback was made the count measured
-for the default TARGET_ACCURACY, and the tests of the index then
-checked it against brute force.
+The audit of guessed values found `AUTO_PROBE_SHARE` in
+`engine/ivf/query.rs`, the one list in eight an IVF index of no NPROBE
+scans, a share of the lists fixed ahead. Such a share meets an accuracy
+on some data and misses it on other, as D1580 found when it made the
+index measure, as it trains, the probes each accuracy needs to find the
+ten nearest rows.
 
-It held for a search of the nearest rows. It did not hold for a range
-search, which probes the same count for every row its radius holds. A
-radius about a point of a cluster holds many more rows than ten, spread
-over more of the cluster's lists, so the count that finds nine in ten of
-the ten nearest found fewer than nine in ten of the rows within the
-radius. The table measures the ten nearest and no range, as the radius
-and the rows it holds are the query's, not the index's. So the share
-stays the fallback, and a search asking an accuracy probes what was
-measured for it.
+A search through an index never reaches that share for the nearest
+rows. While NPROBE is 0 the index keeps its TARGET_ACCURACY, 90 unless
+set (`index/vector/options.rs`), and a search of no count or accuracy of
+its own aims at it (`index/vector/ask.rs`), so it probes the count
+measured for it. Taking that count in the engine too was built and
+measured on the in-repo vector bench at the index's default, in runs
+ordered A B B A, and probed the same lists as before at the same
+recall. It changed nothing a query reaches and was dropped. The share
+stays the count of the engine's own callers that ask none.
 
-The same test showed a second fault, which is fixed. The table is
-measured on lists of live entries alone, as training writes them, and a
-deleted entry stays in its list until maintenance writes the lists anew
-past a fifth of them dead (R10.10). With three rows in ten deleted, the
-count measured for an accuracy then found fewer than nine in ten of the
-live nearest rows. A list gives `live` live entries of every
-`live + dead` it holds, so a search reads as many live entries as were
-measured by probing that many times more lists, rounded up
-(`calibrate::thinned`), and at most every list. A unit test deletes
-three rows in ten and checks the count is the measured one so scaled,
-that a search of it finds nine in ten of the live nearest rows, and
-that once maintenance writes the lists anew the count is the one
-measured again (`engine/ivf/tests/calibrated.rs`). The mutation that
-drops the deleted entries from the count fails it.
+A search within a radius took the same count, and that is wrong. A
+radius about a point of a cluster may hold many more rows than ten,
+spread over more of the cluster's lists, so the count that finds nine in
+ten of the ten nearest found fewer than nine in ten of the rows within
+the radius. The table measures the ten nearest and no range, as the
+radius and the rows it holds are the query's, not the index's.
+
+So each list keeps a covering radius, the greatest distance from its
+centroid to any entry it holds, as a metric ball tree prunes by (Uhlmann
+1991, "Satisfying general proximity/similarity queries with metric
+trees", Information Processing Letters 40(4)). An insert grows it. A
+remove leaves it, which stays a bound, and training writes the lists
+anew and measures it anew. Opening reads every list already, to map its
+entries, and measures it then, so no page holds it, the format is
+unchanged, and an index written before opens as any other
+(`engine/ivf/covered.rs`). Where the metric meets the triangle
+inequality, no entry of a list of centroid c and radius R lies nearer a
+query q than d(q, c) − R, so a search within r reads only the lists
+where d(q, c) − R ≤ r, nearest centroid first, and every row within r
+lies in one of them. EUCLIDEAN, MANHATTAN, HAMMING, JACCARD, and a
+user's metric that promises the triangle and symmetry, bound on their
+distances. EUCLIDEAN_SQUARED and COSINE bound on their square roots,
+which are EUCLIDEAN's distances and, but for a factor, those of the
+vectors taken to the unit sphere (`ball` in `index/vector/adapt.rs`).
+Each distance is first widened by its rounding, four times the n·u of a
+sum of n terms in `f32` (Higham, "Accuracy and Stability of Numerical
+Algorithms", 2002, §3.1), and COSINE's by as much again in whole units,
+as it is one less a quotient. So the bound never rules out a list where
+a rounded distance would have kept a row.
+
+A search of no probes or accuracy of its own reads every open list, and
+finds every row within the radius of the vectors the index stores. The
+index's TARGET_ACCURACY and NPROBE are of the nearest rows and do not
+narrow it. A query's own accuracy below 100 reads that share of the
+open lists, rounded up, nearest first, and its own probes at most that
+many of them (`Ask::reach` in `index/vector/ask.rs`). A search cut into
+parts ends each run at an open list, and each part reads the open lists
+of its run, so its parts' rows together are the serial search's
+(`engine/ivf/parts.rs`).
+
+DOT meets no triangle inequality, nor does a metric that promises none,
+so their lists bound nothing. A range search by one probes at least
+one list in eight, and the count measured for its accuracy where that
+is more (`IvfEngine::probed` in `index/ivf.rs`). An NPROBE set or a
+query's own count is probed as before.
+
+The table is measured on lists of live entries alone, as training
+writes them, and a deleted entry stays in its list until maintenance
+writes the lists anew past a fifth of them dead (R10.10). With three
+rows in ten deleted, a count measured for an accuracy found fewer than
+nine in ten of the live nearest rows. A list gives `live` live entries of
+every `live + dead` it holds, so a search reads as many live entries as
+were measured by probing that many times more lists, rounded up
+(`calibrate::thinned`), and at most every list.
+
+Unit tests through the index's engine, by a metric that bounds nothing,
+check that a query of the nearest rows probes the measured count and one within a radius the
+share, fewer and more on their data, the measured count where an
+accuracy asks more, and an NPROBE set by either, and that a query of no
+count finds nine in ten of the nearest rows and of the rows within a
+radius against brute force (`index/ivf/tests.rs`). Another deletes three
+rows in ten and checks the count is the measured one so scaled, that a
+search of it finds nine in ten of the live nearest rows, and that once
+maintenance writes the lists anew the count is the one measured again
+(`engine/ivf/tests/calibrated.rs`). The mutations that give a range the
+measured count alone, or drop the deleted entries from the count, fail
+them.
+
+The tests of covering radii (`engine/ivf/tests/covered.rs`) check, by
+EUCLIDEAN_SQUARED, EUCLIDEAN, MANHATTAN and COSINE, that a search within
+radii holding one row, ten and two hundred, about points of the clusters
+and far from them, finds exactly the rows brute force finds and reads
+fewer lists than all. They check it still does once three rows in ten
+are deleted and rows are inserted past their lists' radii, opened again,
+trained again, and opened again. They check that an accuracy of 50 or
+90 finds at least that share of the rows within, and that the bound
+rules a list out only past the triangle, widened by rounding. The
+mutation that drops the covering radius from the bound fails them. A
+unit test of `Ask::reach` checks which asks read every open list.
 
 #### D3931. A part ships ranking statistics of an index up to what WORK_FLOOR holds, and of as many indexes as the default work area holds
 
@@ -48712,6 +49252,36 @@ away, commit the capture before the image, commit an undecided batch,
 open the files told no image or forget an image not recorded are each
 caught.
 
+#### D3963. An index join looks at its statement's stop as each probe begins and once every batch's rows of the entries a probe reads, not twice an entry, so a probe costs no boxed iterator of its own
+
+An index join (`exec/join/indexed.rs`) looked for a cancel as each probe
+began, and then wrapped the probe's entries in the iterator that looks
+before and after each entry is read (D44). So every probe made one more
+boxed iterator and took one more reference to the stop, and every entry
+cost two looks, each an atomic count and several loads. A join of short
+probes, a key found once or a handful of times, pays this for every row
+of its outer side. Profiles of OLTP transactions that join by index put
+a few percent of the server's time in that wrapper alone.
+
+Now the join counts the entries its probes read and looks at the stop
+once that count reaches `LOOK_EVERY`, and as each probe begins, which
+begins the count again. `LOOK_EVERY` is the rows of a batch
+(`storage::BATCH_ROWS`). D44 already lets a stream read by batch look
+once a batch, so a canceled join reads no more past the cancel than a
+batch stream does, and the bound on the time a cancel waits is the one
+already kept. It is derived from that bound, not chosen. The entries are
+read as before, with no iterator around them, and an entry's error still
+fails the join.
+
+A paired traversal of two indexes and the other readers that wrap their
+rows in that iterator are unchanged. Each reads many rows a call, where
+the wrapper's cost is small against the read.
+
+An integration test joins a row to a probe that finds 3,000 entries,
+through an index whose search cancels the statement as its second entry
+is read, and checks the join fails canceled having read no more than a
+batch's rows and two past them (`test/integration/cancel.rs`).
+
 #### D4050. A connection is sent on to a range's writer three times in a row at most, one send for the writer named and one for each claim of one change of writer
 
 A node of a cluster that does not write a range sends a connection
@@ -48861,6 +49431,7 @@ members whose links each take a round trip of 600 ms, past the lease,
 and checks each node tells a link slow and a refusal on a primary names
 the slow links and REPLICATION.TICK_MS (`server/test/slow_links.rs`).
 Mutations tell no slow link and name no cause.
+
 #### D4080. CLOSED, a copy of a range is taken of a compute node's certificate binding the range copied, as the copy makes the new range and gives no right to it
 
 A copy of a range makes a new range (D3730), and the hub took COPY only
@@ -48915,6 +49486,8 @@ holds the check's MC/DC pairs, and
 copy on a CLOSED cluster whose writer's certificate binds its own range
 alone, serves it by a compute node bound to the new range, and refuses
 each case above and two copies as one range asked at once.
+`page_nodes_sharing_a_store_undo_only_their_own_copies` refuses a copy
+as a range whose drop is recorded and not done.
 
 #### D4081. A copy's group is made only if no log node holds it, its claim must be the group's first, and a copy that fails drops the group only if it took that claim
 
@@ -48934,6 +49507,44 @@ later copies until the range is dropped, which refuses and never widens.
 The test `a_copy_that_loses_its_range_to_another_leaves_the_others` has
 another node make and claim the range once the copy is settled, and the
 copy is refused and leaves the other's group under its claim.
+
+#### D4082. A copy of a range is made only while its page node owns it by an object the store never replaces, so a node undoes only its own copy cut short
+
+Page nodes may keep their ranges in one store, and a copy as a range is
+made in that range's space there, marked until whole (D3731). A copy
+asked as a range whose space is marked undid it as a copy cut short. The
+mark cannot tell a copy a crash cut short from one another node is
+making that moment, so a node could remove another's copy as it was
+made, and two copies of different ranges as one number met in the
+store before either reached the log nodes, where D4081 keeps them apart.
+
+A lock with a lease, as Chubby's are (Burrows, OSDI 2006), would let a
+node take over a copy whose maker stopped renewing it. A maker held past
+its lease, as by a pause, would go on writing the space the other took
+over. Kleppmann ("How to do distributed locking", 2016) shows such a
+lock is safe only where the resource checks a fencing token, a number
+that grows with each grant, as Chubby's sequencers are, and refuses a
+holder's whose grant is older. The store checks no token, and its
+objects are written by the range's database, not by the copy alone, so
+no token can be checked at each write. Ownership is therefore taken by
+the store's one atomic step and given no lease. Every target makes an
+object only if none of its name is there (D166), so the copy first puts
+an object naming its node at `pages::owning_path`, beside the range's
+space and kept in that range's store (`stores.rs`). Of two nodes, one
+finds the other's object and is refused, SQLCODE -910, naming the
+owner. A node finding its own is the copy it left, which it undoes and
+makes again. A copy made or given up removes the object, so what a
+copy given up left is any node's to undo. A crash leaves it, and the
+node, started again, knows its own by its name, kept in its records and
+made the first time (`owned.rs`), or, with no records, made once for its
+process. Without a lease, a copy left by a node gone for good stays
+until the range is dropped on any node, which removes the object with
+the space. That refuses and never removes another's copy. The test
+`page_nodes_sharing_a_store_undo_only_their_own_copies` cuts a copy
+short on one node, has the other node's copy as the same range refused
+and the first node's made again, and clears a copy left by a drop on
+the other node.
+
 #### D4100. A node serves a connection naming a range by whether it writes the range now, as its writer tells, not by the role it was started in
 
 A node decided whether it wrote a range by its settings, a compute node
@@ -49014,6 +49625,1315 @@ reads the compute node through a restore and finds every read answered
 or refused with a connection's failure, and the view showing SERVING,
 RESTORING and SERVING (`cluster/tests/restored.rs`).
 
+#### D4103. Every setting of where and how the server takes its connections is the node's, so none rides a database's log to another node
+
+A database's settings are logged and kept in its images, and every node
+that follows the database replays them (D36, D57). The server's settings
+were the database's, so SERVER.PORT set on a range's writer was logged
+and replayed on the range's standby, whose server then could not listen,
+the port being the writer's. A member fetching its primary's database,
+or a database restored from a backup, took the primary's certificate and
+key paths in the same way, which name files of another machine. A value
+that names the node's own address or files, or says how its transport
+carries a client, is the node's and nothing another node may take.
+
+So SERVER.HOST, PORT, SOCKET, TLS, TLS_CERTIFICATE, TLS_KEY,
+TLS_CLIENT_CA, TLS_LEAST_VERSION, TLS_KEY_EXCHANGE, KEEPALIVE_IDLE_MS,
+KEEPALIVE_INTERVAL_MS, KEEPALIVE_PROBES and COMPRESSION_MIN_BYTES are
+node settings (`Definition::node`), beside
+LOGIN_EVENTS, REPLICATION's and CLUSTER's, which were already. The
+server's limits and waits, its workers, connections, statements,
+messages, batches and timeouts, stay the database's, as they bound what
+the database allows a client wherever it is served. So do TRUST_LOCAL,
+SCRAM_WITHOUT_TLS and PASSWORD_ITERATIONS, who the database trusts and
+how its users prove themselves, which are its own as its users are and
+are read from each database a program serves beside its default. Each node
+setting is given as the node starts, by `--set` or the configuration
+file. SET DATABASE changes it for the running node alone, and a backup
+and a follower set it at once (D3320). Every setting SIGHUP takes again
+is the node's, the client CA among them, so a reload sets it on a backup
+or a follower too, and one the file no longer names goes back to its
+default (D3007). The SIGHUP's check of a database its group holds, which
+the client CA alone needed (D4070), is gone, and a test holds that each
+setting a reload takes is the node's.
+
+Rejected. Making every SERVER setting the node's. A limit is a rule of
+the database's that its owner sets once for the group, and a backup that
+serves after a failover must keep it.
+
+The tests are `cluster/tests/closed.rs`, whose writer and standby each
+set SERVER.PORT on their own node, `server/test/settings.rs`,
+`turboreld/test/program.rs`, which gives where it listens at each start,
+`server/test/operator_replicated.rs`, where the primary's client CA
+stays its own, `turboreld/test/cluster/followed.rs` and
+`turboreld/src/held.rs`.
+
+#### D4104. A node takes no node's setting from a log or an image, so a value an older build logged is left as the node gives it
+
+A node setting is never logged (D57), but a build before D4103 logged the
+settings it then took for the database's, and such a log or image is
+read by every later build that opens the database or follows it. Replay
+of a setting's change (`replay_definition`), which recovery and a
+follower share, and the install of an image's settings (`install_settings`)
+both set the value through `Settings::replayed`, which leaves a node
+setting as it is. A value replayed before its setting is declared waits
+for the declaration, and a node setting's declaration drops it. So the
+value given at start stands, or the default where none is given, and the
+database's own settings in the same log hold as before. The test
+(`test/integration/settings.rs`) logs a setting as an older build would,
+in the log and in an image, then opens the database with the setting
+declared as the node's, given and not given, and before it is declared.
+
+#### D4105. The files `tls init` writes are the server's TLS by default as the node starts
+
+`tls init` set SERVER.TLS ON and SERVER.TLS_CERTIFICATE and SERVER.TLS_KEY
+to its files, kept with the database (D3215). They are the node's
+(D4103), so nothing logged keeps them from one start to the next. The
+files are the node's too (D3510), in the database's directory `tls`, so
+the program reads them there. As a database kept in a directory is
+opened, if `tls/chain.pem` and `tls/key.pem` are both there, the two
+settings are given them as defaults kept nowhere, and SERVER.TLS ON as
+its default (`certificates::taken`). A value `--set` or the
+configuration file gives stands over each, as over any default. A
+backup, a restore and a member fetching the database take no `tls/`, so
+none of them serves by another node's certificate. `tls init` itself
+sets nothing. The test (`turboreld/test/subcommands.rs`) makes the
+certificates and serves the database with no TLS setting given, and a
+client verifies the server by them.
+
+#### D4120. A compute node or follower writes or serves each range CLUSTER.RANGES names as a database of its own, served beside the node's own database, which holds no range
+
+A compute node wrote one range, the database it was started with, and
+a follower served one (D3107, D3740). A machine that wrote several ranges
+ran a process for each, each with its own port, memory limit and
+configuration. A node now writes or serves each range CLUSTER.RANGES
+names. Each range is kept apart as a database served beside the
+default is (D1551), its catalog, users, owner, settings, memory budget
+(D38), workers (D290) and CPU_MICROS its own, so a statement of one
+range never waits on another's budget or workers, and the server gives
+each an equal share of the memory limit (D2965). A server that hosts
+many tenants keeps the most isolation by giving each a database of its
+own, at the cost of a database's overhead each (S. Aulbach, T. Grust,
+D. Jacobs, A. Kemper and J. Rittinger, SIGMOD 2008, §2), and a range is
+large enough to bear it. A server of many tablets assigns and takes
+away each alone, so one tablet moving touches no other (F. Chang et
+al., OSDI 2006, §5.2). A range here is so too. Its writer or follower
+is its own (`RangeNode`), with its own claim, log links and watch, so
+its failover or its move is its own.
+
+The node's own database, the server's default, holds no range. It is
+in memory, and holds the node's settings, its `--set` and file, its
+owner, INFORMATION_SCHEMA.DATABASES, and the cluster views of every
+range (D4128). A range is the database `RANGE_n` beside it. The node's
+database could instead have been its first range. A failover of that
+range would then have taken the node's settings and users with it, and
+the ranges would not be alike, so it is none. The library's ranges are
+in memory over the page nodes' store (D3107), and `cluster::start` makes
+them, `RangesNode` holding them (`server/src/cluster/ranged.rs`). The
+tests write two ranges through one node, each served to a connection
+naming it, its table its own, one range's budget refusing it alone
+(`cluster/tests/ranged.rs`).
+
+#### D4121. A program makes each range's database as it makes a database served beside its default, by a hook the cluster calls as it takes the range on
+
+A range's database must be made as the program makes every database
+it serves, its plug-ins registered, its keys, its host plug-ins and its
+sink of events its own (D1551). The library cannot do that, as those
+are the program's, so the cluster takes a maker (`RangeMaker`) that
+makes a range's database as the node takes the range on, gives its
+authenticators as it is served, is told once its node writes, and is
+told as it is let go. The library's maker (`Plain`) declares the
+server's settings and gives the node's (D4125), with the authenticators
+a program gives it. `turboreld`'s (`turboreld/src/ranges.rs`) makes the
+database as one served beside the default (`served.rs`), its sink
+writing to the `--log` the default's does, each line naming `RANGE_n`,
+which SIGHUP opens again too. Its clients prove who they are by the
+mechanisms the default's do, over the range's own users. The program
+hands its maker to `cluster::start_making`, as it hands an opener to
+its server (D1551).
+
+#### D4122. A Hello naming a range enters the range's database RANGE_n while the node writes it, one naming none enters the node's own database, and one naming both is refused
+
+A Hello names a range by the attribute `range` (D3610). A node serves
+the connection while it writes the range (D4100), and enters it into
+the range's database `RANGE_n`, the database the server serves beside
+its own. A node not writing the range sends the client on with SQLSTATE
+08T03 to the writer, as before. A Hello naming no range is served as a
+Hello naming no database is (D1550). It enters the node's own database,
+or the database it names, so an operator's session of the node's
+settings and views names nothing, and a range's database may be named
+as any database served is. That is how a client reads a follower's
+range, as a follower writes none and a Hello naming the range is sent
+to its writer. A Hello naming a range and a database both is refused
+with SQLSTATE 08004, as each names the database it enters and the two
+could disagree. A program serving a range database as its default, as
+a library test does, serves a Hello naming its range there.
+
+A client that does not ask for `range` is refused with SQLSTATE 08T04
+by a range that keeps bounds (D3619). The range is the database the
+connection enters, so the check is made of that database, the one its
+Hello names or the default. The node's own database keeps no range, so
+a client of an earlier release that names no database enters it and is
+refused nothing (`server/src/native/routed.rs`). The test of clients
+sent to their range names the range's database for a client of no
+capabilities (`turboreld/test/cluster/routed.rs`).
+
+Narrowed by D4260 and D4261. A Hello naming no range and no database
+now enters the node's default range, or is refused with SQLSTATE 08T05
+on a node of several ranges and no default, and the node's own database
+is entered by naming NODE.
+
+#### D4123. A range whose writer was fenced is let go alone and kept out while CLUSTER.RANGES names it
+
+Another writer fences a range's node by claiming it under a later
+epoch (D3116), after a standby takes it (D3743), or the range is
+dropped (D3605). Its node then stops, and the server fails that range's
+database alone, ending its connections, and lets it go as it was served
+by the program. The node's watch finds the range's database no longer
+served and lets the range go, its database closed. It is kept out, shown
+FENCED in the views, while CLUSTER.RANGES still names it. Taking it on
+again at the next tick would claim it from the writer that fenced it,
+which would claim it back, each fencing the other. A lease's holder that
+lost it must not act as its holder until it is granted again (C. Gray
+and D. Cheriton, SOSP 1989, §2), and an epoch fences each holder before
+it (D3116). Once the setting stops naming the range, a later naming
+takes it on anew, as an operator moving it back means. The other ranges
+are served throughout. The test fails range 1 of a node writing ranges
+1 and 2 over to a standby while a client writes range 2 on the node,
+and finds range 1 let go, kept out and its clients sent on to the
+standby (`cluster/tests/ranged_failover.rs`).
+
+#### D4124. A compute node and a follower take CLUSTER.RANGES while they run, a range named taken on and one no longer named let go, each alone
+
+A page node takes CLUSTER.RANGES while it runs (D3602). A compute node
+and a follower now do too, by SET DATABASE on the node's database or
+SIGHUP of its file. Their watch brings the ranges to the setting each
+tick. A range named and neither held nor kept out (D4123) is made,
+opened and served, as one named at the start is. A range no longer named
+is let go, served no more, its connections ended, its node stopped and
+its database closed, its claim left in force so the writer started in
+its place fences that claim alone. A range that fails to open is told
+on the node's database and tried again at the next tick. A controller
+that compares what is wanted with what is and acts on the difference
+each round mends any change it missed, where one that acts on each
+change alone would not (B. Burns, B. Grant, D. Oppenheimer, E. Brewer
+and J. Wilkes, ACM Queue 14(1), 2016, on reconciliation). The ranges
+are taken one at a time under one lock, so a call and the watch never
+open a range twice, and an opening that waits for the log nodes holds
+back the next change alone (`server/src/cluster/ranged/watch.rs`). The
+test takes range 3 on and lets range 1 go while range 2 serves a client
+throughout (`cluster/tests/ranged.rs`).
+
+#### D4125. A range's database is given the node's own settings and the member TLS's, never a database setting given the node at start, and its owner is made once its node writes it
+
+Each node's own settings are set at once on every member (D3320), and a
+range's database is given them too, set as the node's, kept nowhere
+and written into no log. The program sets most of its settings once its
+server is made, after the ranges opened, and SIGHUP sets them again, so
+the node's watch gives each range the node's settings every tick, a
+value it holds already left, and one the node no longer sets put back
+to its default (`given`). The settings the member TLS reads before a
+database opens are the node's (D4103), and a default the program gives
+one of the node's, as the files `tls init` wrote give the certificate
+and key (D4105), is given as a default kept nowhere, so the range's
+links are secured as the node's own. The unit test
+`a_range_takes_the_nodes_own_settings_of_how_it_serves`
+(`server/src/cluster/tests/ranged.rs`) gives a range the node's port as
+the node's and its key's default, and none of its database settings. Every other database setting given
+at start, by `--set` or the file, is the node's own database's, and
+never a range's. A range's settings are its own, held by its log as
+its writer sets them in SQL, so every node of the range agrees on them,
+and a node's line cannot change a range another node writes. This
+narrows D4070, under which a standby logged into its range the database
+settings given it at start once it took the range. That was right of a
+node whose database was its range, and is wrong of one serving several,
+as the settings given one node would be written into every range it
+takes. A node that trusts the clients of its machine
+(SERVER.TRUST_LOCAL) trusts them in each range too, as its clients are
+the node's. `--owner` makes the named owner of each range once its node
+writes it, unless the range has one, by the wait `users::once_serving`
+a replica and a standby make (D4070), as the owner is logged. The test
+starts a writer, a follower and a standby with database settings and
+node settings, finds each node's own database showing what it was
+given and each range's database showing its own, and the standby
+making the range's owner, who sets a range setting the follower
+replays (`turboreld/test/cluster/followed.rs`).
+
+Narrowed by D4262. The database settings given at start reach the
+node's default range too, those read as it opens before it opens and the
+others once the node writes it, as they reached the one range before.
+Any other range takes none of them.
+
+#### D4126. A closed node's own certificate must bind each range it writes or serves, checked as it starts and as each range is taken on
+
+Under CLUSTER.CERTIFICATES CLOSED a node's own certificate must name
+its role and bind each range it writes or serves, a standby's as a
+compute node's too (D3590, D3761). The node checks each range named as
+it starts, and each range taken on while it runs by the same check
+before it is made (`cluster::ranged_fits`). A range the certificate
+does not bind is refused with SQLSTATE 28T02 naming it, as the links of
+that range would be refused by every node anyway. The test refuses a
+range a node's certificate does not bind as it starts and as it is
+taken on, and opens one bound (`cluster/tests/ranged.rs`).
+
+#### D4127. A follower of several ranges takes their parts' links at one hub of the node's, each part read in its own range's database
+
+A follower that takes parts listens at CLUSTER.LISTEN for a writer's
+parts' links (D3740, D3741). A follower of several ranges has one
+address, so it takes every range's parts at one hub of the node's, and
+tells each range's log primary that address. The hub reads each part in
+the database of the range its link names (`Serve::parted`), so a part of
+one range never reads another's rows. The test spreads the queries of
+two ranges' writers over one follower of both and finds the rows of
+each read alone (`cluster/tests/ranged_followed.rs`).
+
+#### D4128. The node's own database shows the cluster views of every range it writes, a row of each node merged
+
+CLUSTER_RANGES and CLUSTER_NODES show what a node knows (D3552). The
+node's own database shows them for every range it writes, a row of
+each range in CLUSTER_RANGES, a follower's once it took the range and a
+range let go but kept out as it stopped, FENCED. CLUSTER_NODES has a row
+of each node the ranges know, merged across the ranges by kind and
+address, its ranges every range's, its link up if any range's is. Each
+range's database shows its own range's, as the database of a single
+range did. An operator reads the cluster from the node's database, as
+the Operator's Guide shows, and one range's from its database
+(`server/src/cluster/ranged/shown.rs`).
+#### D4160. SCRIPT DATABASE gives a database's script as rows, a statement any client runs
+
+\[EXTENSION\] A database is written as SQL that makes it again by the
+statement `SCRIPT DATABASE [ SCHEMA <schema name> [ { , <schema name> }... ] ]
+[ WITH DATA [ FILES ] ]`. No part of ISO/IEC 9075 has a statement that
+writes a schema's definitions back as SQL. Part 11 describes them as
+rows of the Information Schema, which a program may read but not run.
+So the statement is Turborel's own, and it is written as the standard
+writes statements, with key words it already reserves.
+
+It is a direct statement whose rows are the script, as EXPLAIN's are a
+plan (`db/direct/script.rs`). Each row is PHASE, 1 before the rows of the
+tables, 2 the rows and 3 after them, OBJECT_KIND, OBJECT_SCHEMA and
+OBJECT_NAME of what the statement makes, and STATEMENT, the SQL, one
+statement whole. A client of any kind runs it and reads the rows as
+those of a query, and so needs no other protocol. A cursor may be
+declared over it. Run as a statement that gives no rows it is refused,
+SQLSTATE 42000, as it would give nothing. Its command code in the
+diagnostics area is -47.
+
+The statements are those a user would write, each alone, read back by
+the parser that reads the user's. Where the catalog keeps the text of a
+definition, as of a view, a routine, a trigger, a module, a CHECK or a
+generation expression, the text kept is written, so the copy is what
+was written. Elsewhere the catalog's own renderers write it, a data
+type as `<data type>` writes it, a value as a literal, a name as an
+identifier quoted only where it must be.
+
+#### D4161. A script is read in one snapshot while the database serves
+
+The definitions and every table's rows are read in one statement, so
+in one snapshot of the transaction that runs it, as BACKUP DATABASE
+copies one state while the database serves (D160). Readers never block
+writers and writers never block readers (D29), so a script is taken
+while the database is in use and holds each transaction committed
+before its snapshot and no other. The rows of each table are read by a
+scan opened in that transaction, stream by stream as the client fetches
+them, so a script of a large database is never held whole in memory.
+
+The client's `\dump` (D4169) reads the script and then each table's
+rows by queries of its own, so it runs them in one transaction set
+REPEATABLE READ and READ ONLY, whose reads all see its first snapshot
+(ISO/IEC 9075-2:2023 §4.43.4).
+
+A sequence's next value is read as the statement opens, with the
+catalog. A value taken after that by a transaction the snapshot does
+not see is not in the script, so the copy may skip it. A sequence
+generator's values are not controlled by transactions, so a rolled back
+transaction leaves such gaps as well (ISO/IEC 9075-2:2023 §4.29). A value
+handed out before the snapshot is never handed out again by the copy.
+
+#### D4162. Only the database's owner, or a holder of BACKUP, scripts the database
+
+A script holds every object and, WITH DATA, every row, whoever's they
+are. So it is taken by those who may take a backup, the database's
+owner and the holders of the role BACKUP (D2481), and by no one else,
+SQLSTATE 42000, SQLCODE -104. The tables' rows are read without the
+privilege checks of a query, as a backup reads files. A holder of
+OPERATOR alone is refused, as for BACKUP DATABASE.
+
+#### D4163. A script is in an order that runs, by Kahn's topological sort
+
+Each statement names what it makes and what it needs made before it,
+each in its space of names, a relation, a type, a routine, a schema and
+so on. Within each phase the statements are put in order by Kahn's
+algorithm (A. B. Kahn, "Topological sorting of large networks",
+Communications of the ACM 5(11), 1962). A statement goes once all it
+needs has gone, and among those ready the one added first goes first, so
+the order is the same for the same database. A need nothing in the
+script makes, as a built-in type, is met already. Should statements
+still need each other in a cycle, the one added first of those left goes
+next, and its statement fails as it would in the database it came from.
+Foreign keys, which are where tables need each other in a cycle, never
+form one (D4166).
+
+A statement that needs what a later phase makes goes to that phase,
+before the order is taken, as a grant on a property graph made after
+the rows does. A statement run as another user than the owner needs the
+grants to that user and to PUBLIC on each object it needs, so a view of
+another's table follows the grant of SELECT on it, and a foreign key to
+another's table the grant of REFERENCES (D4180).
+
+#### D4164. SCHEMA scripts the schemas named, and nothing of the database's own
+
+SCHEMA names the schemas whose objects are written, each once and each
+there, or SQLSTATE 3F000 is raised. The script then writes no user,
+role, setting or extension, as they are the database's and not a
+schema's, and a script of a schema is run in a database that has them.
+The grants of the schemas' objects are written. Without SCHEMA every
+schema but the system's is written, and every object of the database.
+
+#### D4165. A script runs as the database's owner, and as each object's owner where it is another's
+
+A script is run by the owner of the database it makes, who may act as
+any user (ISO/IEC 9075-2:2023 §19.2 GR4 leaves who may set the session's
+user implementation-defined, and Turborel lets the owner). An object
+owned by another user is made after `SET SESSION AUTHORIZATION` of that
+user, so it is that user's as it was, and a grant is made as its
+grantor, so it is the grantor's to revoke. A role's object is made after
+`SET ROLE`. Then the owner's own is set back by the owner's name, the
+name of whoever runs the script. A COMMIT precedes each change, as a
+session's user and role are set only outside a transaction (§19.2 GR1,
+§19.3 GR1), and the script ends with one. The owner itself is never
+made by the script nor granted to, as the database run into already
+has its owner, and the privileges an owner holds by owning are never
+written.
+
+#### D4166. Foreign keys are added after the tables and their rows
+
+Every foreign key is written as ALTER TABLE ADD CONSTRAINT after every
+table and after the rows. So tables that reference each other, or
+themselves, are made in any order, and their rows are inserted with no
+key to check them, as they were already checked in the database they
+came from. A cycle of foreign keys therefore never stalls the order of
+D4163. Indexes, triggers, assertions and comments follow the rows as
+well, so the rows are loaded once, with no trigger firing and no index
+updated row by row. A grant comes after the object it is on, before the
+rows where the object is made before them, as what the grantee makes
+may need it.
+
+#### D4167. WITH DATA writes each row as an INSERT, and WITH DATA FILES the query of each table's rows
+
+WITH DATA writes an INSERT of each row of each base table, in phase 2,
+naming its columns that take a value. A column generated, or of a
+period of system time, is left out and computed again as the row is
+inserted. A column of an identity that is GENERATED ALWAYS is written
+with OVERRIDING SYSTEM VALUE, so the row keeps its value, and so is a
+column whose values the system draws (D4179). A value is
+written as a literal of its type, and of a type a literal does not show,
+as a user-defined type, as CAST of one. A large object is written whole.
+A character string that holds a line break, which no quoted part of a
+`<character string literal>` holds [X3.135-1986 §5.1 SR1], is written
+as a `<Unicode character string literal>` [ISO/IEC 9075-2:2023 §5.3],
+the line feed `\000A` and the carriage return `\000D`, so every string
+runs back. A typed table's rows are read as its own alone, ONLY, as its subtables
+write theirs.
+
+WITH DATA FILES writes, for each table, a row of kind ROWS whose
+statement is the query of the columns its rows take a value in, for a
+client to export to a file and import back. A column that is an identity
+GENERATED ALWAYS is set GENERATED BY DEFAULT before the rows and back to
+ALWAYS after, so the rows keep their values. A table with a column whose
+values the system draws is written by INSERTs still (D4179).
+
+#### D4168. A user is made again without a password, to be given one by an administrator
+
+Passwords are never written, nor anything a password is checked
+against. Turborel keeps a password's verifier and never the password,
+and a verifier written in a script, a file that is copied, mailed and
+kept, could be guessed at offline, which security practice forbids, as
+in NIST SP 800-63B §5.1.1.2, verifiers shall be stored in a form that
+resists offline attack. So each user but the owner is made by
+`CREATE USER` with its other properties and no password. It signs in by
+a certificate as before, and one that signed in by password is given
+one by the database's owner or a holder of USER_ADMIN with
+`ALTER USER ... PASSWORD`, the same as a user new to the database.
+
+#### D4169. The client's \dump writes a database's script to a file, its rows as INSERTs or files beside it
+
+\[EXTENSION\] `\dump FILE [ inserts | csv | text ] [ schema NAME... ]`
+runs SCRIPT DATABASE and writes each statement to FILE, ended by a
+semicolon, or, where it holds one as a routine's body does, between
+`\delimiter` lines with a delimiter it does not hold (`cli/src/dump.rs`).
+So the client runs the file back with `-f` or `\i`. `inserts` writes
+WITH DATA. `csv` and `text` write WITH DATA FILES, each table's rows to
+a file beside the script, named after it, a number and the table, as
+`\export` writes them with a header, and `\import` of each in the
+script, after a COMMIT, as an import begins with no transaction open. `schema` names the schemas written.
+
+A text file has no quotes, so `text` writes it escaped, as `\export`
+does with `escape`, and its `\import` reads it so. A backslash is
+written `\\`, a tab `\t`, a line feed `\n` and a carriage return `\r`,
+and a null `\N`. An empty string is an empty field, and the text `\N` is
+written `\\N`, so each value is told apart from a null and every value
+is held. Read back, a backslash before any other character is that
+character, and a field that ends in a lone backslash is refused. Without
+`escape`, `\export` and `\import` keep text as it was, unescaped.
+
+It runs in a transaction of its own, REPEATABLE READ and READ ONLY
+(D4161), so the script and every file are of one snapshot, and it is
+refused in a transaction already open, which would not be. There is no
+program option, as `turborel -c '\dump FILE'` runs it from a shell.
+
+#### D4170. Each schema and base table is written as one CREATE statement of what its descriptor holds, run by its owner
+
+A schema is made by CREATE SCHEMA. It names its owner by AUTHORIZATION unless that is the database's owner, and it is run by that owner, as a session creates only its own schemas [ISO/IEC 9075-2:2023 §11.1]. DEFINITION_SCHEMA and MODULE are made by the database, and are not written.
+
+A base table is written from its descriptor, as the checkpoint keeps no statement text. It is made by one CREATE TABLE [§11.3], run by its schema's owner. Each column is written by its domain if it is of one, else by its data type, then its collation where it is not its domain's. Then comes its identity with every option of its generator [§11.4], or its generation expression as kept, ASYNC if so, or its system time, or its default. Then come its NOT NULL constraints. The periods follow the columns, and then the UNIQUE, PRIMARY KEY and CHECK constraints of its own rows.
+
+A typed table is written OF its type and UNDER its supertable. The table of no supertable has its REF IS [§11.3 SR11b], and each originally-defined column has its WITH OPTIONS where it has a default or a NOT NULL [SR11g]. Then come WITH SYSTEM VERSIONING, ON COMMIT of a temporary table, PARTITION BY its strategy and key parts, USING its engine and WITH its options. A temporary table names no engine. A node or edge table is written AS NODE or AS EDGE, of its own columns and its CONNECTION constraints, and after the node tables those name, its pseudo-columns left to AS NODE and AS EDGE.
+
+A partition is written PARTITION OF its parent with its bound. Partitions come after their parents in the order of their ids, so a tree is remade as it was attached. The rows of each table whose rows are kept are loaded, an edge table's after the node tables'. A partitioned table holds none, and a temporary table's rows are a session's. After the rows, each identity column whose generator has gone past its start is restarted at the value it would give next [§11.20], so the copy goes on where the database stood, and so is each generator D4179 restarts.
+
+A table another statement makes is left to that statement. These are a history or an assertion's totals, in DEFINITION_SCHEMA, a declared temporary table, a GQL graph's tables, and a hybrid index's table of chunks.
+
+The texts a CREATE TABLE holds are resolved in the schema they were defined in, set before it (D4174).
+
+#### D4171. A constraint is named as the catalog names it, and one that reads other tables is added after the rows
+
+Every constraint is written with its name, the one the catalog gave it, written or generated, and its deferral mode [ISO/IEC 9075-2:2023 §10.8]. So the copy's Information Schema names each constraint as the database did, and no generated name depends on the order the copy makes them in.
+
+A constraint another definition makes is not written. These are a copy of a domain's constraint [ISO/IEC 9075:1992 §11.21 GR5], a period's constraint [ISO/IEC 9075-2:2023 §11.3 SR2e v 2 B], the UNIQUE and NOT NULL of a typed table's self-referencing column [§11.3 SR11c vii], and the NOT NULL of a node's or edge's pseudo-column.
+
+A CHECK of the table's own rows goes in the CREATE TABLE. One whose names are of another schema than the table's other texts is added by an ALTER TABLE run in that schema. A CHECK whose subqueries read other tables is added after the rows, as every foreign key is (D4166). A row is then never checked against a table whose rows are not yet loaded, and tables whose CHECKs read each other make no cycle. A constraint added after the rows checks them as it is added [§11.10], so nothing is trusted that was not checked.
+
+#### D4172. A script makes each collation, domain and user-defined type again, with its casts, orderings and transforms
+
+Each object is written as the one statement that makes it, with what its descriptor holds. A collation is written FROM the built-in collation it orders by, named in INFORMATION_SCHEMA, with its pad characteristic (ISO/IEC 9075-2:2023 §11.43). A domain is written with its data type, collation and default, and each constraint with its name and deferral (§11.34). Its CHECK texts are kept as written, so the default schema is set to the one their unqualified names were resolved in. A distinct type is written with its source and the names of its two cast functions, and a structured type with its supertype, its own attributes, its instantiability, finality and, if it is a maximal supertype, its reference type representation (§11.51). Each is written with its method specifications, whose bodies are the SQL-invoked methods the script writes after it (§11.60). A cast, an ordering and a transform name their functions by specific name, so they come after those routines (§11.63, §11.65, §11.67). The routines a type's definition makes are made by its CREATE TYPE and not written again (§11.51 GR2, GR3), and so is the ordering a distinct type's definition gives (§11.51 GR2c). If that type no longer has that ordering, a DROP ORDERING follows its CREATE TYPE. An ordering by STATE makes its function. A domain constraint that is no CHECK is refused, as no statement makes one. The character set SQL_TEXT, its collations and the translations are built in, so the script writes nothing of them.
+
+#### D4173. A script's sequence generator goes on from the value it would give next
+
+A sequence generator is written with every option at the start value it was defined with. After the rows, ALTER SEQUENCE RESTART WITH sets the copy's current base value to the generator's, so the copy gives next the value the original would give next. A generator past the end of its cycle goes on, of CYCLE, from its new cycle's start. Of NO CYCLE it is restarted at its last value and a query draws that once, so the copy has no value left either. The current base value is not controlled by transactions, so commits and rollbacks do not change it (ISO/IEC 9075-2:2023 §4.29.1). It is read from the generator's counter as the statement opens, after its snapshot is taken (D4161). Every value a row of the snapshot holds was given before that, so the copy never gives it again. A value given between the snapshot and the reading, to a transaction the snapshot does not see, is not in the copy and is not given by it. That gap is of the same kind a rolled back transaction leaves in the generator itself (§4.29.1).
+
+#### D4174. A kept text is made again under the default schema its names resolved in
+
+A view's query, a routine's definition, a module, a trigger's definition and an assertion's condition are kept as written. A name written in them without a schema resolves in the schema their descriptor records [ISO/IEC 9075:1992 §5.4 SR8]. Before such a text the script writes SET SCHEMA of that schema, only where it changes. SET SCHEMA begins no transaction, and SET SESSION AUTHORIZATION leaves the default schema as it was, so each text resolves its names in the copy as it did when it was defined. Rewriting the texts with every name qualified would need a second reading of every statement form, and would show the copy other texts than the database's.
+
+A module's own name written without a schema is of its schema, so a module is made under that schema. Triggers and assertions come after the rows (D4163), so a trigger fires on no loaded row and an assertion is checked once, against the whole data.
+
+A registered XML Schema's document and an XQuery module's text are written as character strings, so each is kept as written. No `<character string literal>` holds a line end, so a document with line ends is the concatenation of the literals between them and of each line end, which fn:codepoints-to-string gives by XMLQUERY and XMLCAST casts to a character string [ISO/IEC 9075-14:2006 draft §6.6, §6.18].
+
+A referenceable view is written of its type, and a view under none of its self-referencing column and its generation. Each column of a reference type names its scope. A subview's column whose scope is its superview's column's is inherited, and naming it is refused [ISO/IEC 9075-2:2023 §11.32 SR23u i], so it is not written.
+
+#### D4175. A routine whose specific name was made is given that name by SPECIFIC
+
+A routine defined without a `<specific name>` gets one made of its name and its order of creation, drawn from the counter of epochs (D3410) [ISO/IEC 9075-2:2023 §11.60 SR9q]. A copy made later draws other numbers. So a routine whose text writes no SPECIFIC, as the parser reads it again, is written with SPECIFIC and its specific name before its body. A module's routines are written so in the module's text, and a distance function after its RETURNS clause, where its definition takes SPECIFIC \[EXTENSION\]. Grants, DROP SPECIFIC and the Information Schema then name the routine in the copy as in the database.
+
+The copy's kept definition, shown in ROUTINES, holds the SPECIFIC written, which says the same routine. A method takes its method specification's specific name and is written as kept.
+
+#### D4176. SCRIPT DATABASE writes each index as the CREATE INDEX of its method, after the rows
+
+An index CREATE INDEX made is written as CREATE INDEX name ON table (key parts) USING method WITH (options). Its key parts are its columns, and its expressions in parentheses as written, each in its place in the key. The options are those it sets, each as its value's literal. HYBRID.STATE is left out, because the index sets it itself. CREATE ADJACENCY, LABEL and REACHABILITY INDEX and CREATE VECTOR and HYBRID VECTOR INDEX run as the CREATE INDEX of their method (D34, D41, D149, D150), so each of their indexes is written as that CREATE INDEX, its options holding what those statements gave it. An index of a partitioned table is written as its template, the CREATE INDEX of the partitioned table (D158). Each comes after the rows, so it is built once of them. It runs as the owner of its table's schema, the only one who makes it (ISO/IEC 9075:1992 §11.10 AR1, as D34 applies it), and outside a transaction, after a COMMIT (D34). An index another statement made is left to that statement. That covers a UNIQUE or PRIMARY KEY constraint's index (X3.135-1986 §6.4), a template's index on a partition and a global index (D157, D158), whose names hold a NUL, the _VECTORS index a hybrid index that embeds its text keeps, and the adjacency index CREATE GRAPH made of each edge table of a GQL graph (GS §13.2). An index of a hybrid index's table of chunks comes after that hybrid index.
+
+#### D4177. SCRIPT DATABASE writes graphs, graph types, GQL graphs, embedding models and vector pipelines as the statements that make them
+
+A graph type is written as the CREATE GRAPH TYPE the catalog keeps, its name qualified (D144). A GQL graph is written as CREATE GRAPH name TYPED type, or ANY, which makes its tables, its sequence and its property graph again. Its tables' rows are loaded as any table's, vertices before edges. ALTER SEQUENCE ... RESTART WITH the counter's next value is written if the sequence has drawn any. Any other property graph is written as CREATE PROPERTY GRAPH with VERTEX TABLES and EDGE TABLES. Each element table has its table or query, its alias, KEY, [UNDIRECTED] SOURCE and DESTINATION by KEY ... REFERENCES alias (...), and each label by name with PROPERTIES (expression AS name) or NO PROPERTIES. Then come OPTIONS (ENFORCED or TRUSTED MODE) and WITH INVOKER RIGHTS. It is written in the default schema it was defined in, so its unqualified names read alike. It comes after the rows and foreign keys and after the adjacency indexes of its edge tables, so an ENFORCED graph finds its ends kept and makes no index of its own (GS §13.2).
+
+An embedding model is written as CREATE EMBEDDING MODEL with TYPE its plug-in and each option as written, a string as a literal, a number as its digits, a word as an identifier. FROM FILE names its path again, and FROM BLOB writes the octets the catalog keeps as a binary string literal, so the script needs no file beside it. A vector pipeline is written as CREATE VECTOR PIPELINE with SOURCE, CHUNK as its kept specification, EMBED USING, TARGET and MODE. It comes after the rows, so it fills its target of them and makes its triggers again. A pipeline, table of chunks and index a hybrid index keeps are left to the hybrid index, the property graph of a GQL graph to CREATE GRAPH, and a schema's SYS_GRAPH to its node and edge tables, which the database keeps it of. The basis is the vector standard §12.1, §12.5 and R12.6, the property graph standard §4.1 (R4.2 to R4.6) and §4.3, and GS §13.2.
+
+#### D4178. A script makes each user but the owner by CREATE USER WITH CERTIFICATE, with its limits, and writes no password and no verifier
+
+SCRIPT DATABASE makes each user but the database's owner by CREATE USER ... WITH CERTIFICATE and its limits, and writes no password and no verifier. A verifier is kept so a password can be checked but not found sooner than by guessing. A script is a text that is read, copied and kept outside the database, so a verifier written in it would be open to guessing offline, which the guidance on keeping verifiers asks be prevented (NIST SP 800-63B §5.1.1.2). So a user made by a script signs in by a certificate alone. The owner, or a holder of USER_ADMIN that manages the user, gives it a password again by ALTER USER ... SIGN IN BY PASSWORD. What ALTER USER set of the user follows its CREATE USER: its limits (D1485), the right to create roles, its protection from USER_ADMIN (D3062), the log of its statements (D2981), its certificate cutoff (D3020), and its default role (D2601), set once that role is made. The owner, who runs the script, is not made, and is only altered.
+
+The database's settings are written by SET DATABASE, after the extension that declares a setting, but those of the host alone, those fixed as the database is created and ARCHIVE.TIMELINE. DATABASE.READ_ONLY is set last. An extension named by a statement is made by CREATE EXTENSION at its version, and one made only as another required it is left to that one. A role is made as the identifier that made it, and each grant of a role as its grantor, WITH ADMIN OPTION where it was. A role no identifier holds by the system's grant that made it is refused, SQLCODE -900, as CREATE ROLE would make it otherwise.
+
+#### D4179. A script gives back the values the system draws, a node's or edge's identity and a self-referencing column's, with where each generator stood
+
+\[EXTENSION\] A typed table's system-generated self-referencing column,
+and a node's `$NODE_ID` or an edge's `$EDGE_ID` (D143), hold values the
+system draws from a generator, which other rows hold as references and
+edges as endpoints. Drawn again as a script loads the rows, they would
+come out other where the old ones had gaps, as a reopened database
+leaves them, and every reference to them would dangle. So a script
+gives each row its value back and sets each generator where it stood.
+
+The standard already lets OVERRIDING SYSTEM VALUE give a system-generated
+self-referencing column the value written [ISO/IEC 9075-2:2023 §14.11
+GR7e ii]. Turborel lets it give a node's or edge's identity too, which is
+otherwise given only DEFAULT, as an identity of the table's own of its
+kind, written again in its one form, and refuses any other with SQLSTATE
+22000 (`db/graphs/native/rows.rs`). Nothing checks that two rows are not
+given one identity, as nothing checks it of an identity column given
+values the same way, so the override is for loading rows that held
+their identities, as a script does.
+
+`ALTER TABLE ... ALTER COLUMN ... RESTART [WITH n]` alone restarts these
+generators as it does an identity column's [§11.20]
+(`db/alter/identity.rs`). A subtable family shares one self-referencing
+generator [§4.17.9], so it is restarted in the maximal supertable and
+every subtable takes the generator restarted (`db/typed/restart.rs`). A
+subtable's own restart is refused, which would split the family.
+
+The script loads these columns with the others, by OVERRIDING SYSTEM
+VALUE, and after the rows restarts each generator at its next value. WITH
+DATA FILES loads such a table by INSERTs in place of a file, as
+`\import` writes no override clause. A node table's identity is a
+pseudo-column, never altered otherwise, and RESTART alone is the one
+change it takes.
+
+No `<literal>` is of a reference type [§5.3], so a script could write no
+reference a row holds. Turborel casts a binary string of at most 1,024
+octets, the most a reference has, to the reference of its octets, and a
+script writes each reference as `CAST(X'...' AS REF(t) SCOPE s)`. A
+structured value, of which no literal is either, is written as NEW of
+its most specific type with each attribute set by its mutator in turn
+[§6.19, §4.9.3.2], and a collection or row that holds either is written
+element by element so. The
+octets are what the reference was, so the row it identified is the one
+its copy identifies. Assignment takes no binary string, so a reference is
+given only by the cast written.
+
+#### D4180. A script defines spatial reference systems before the tables, grants each privilege as its grantor, and sets each remark as the identifier that may
+
+SCRIPT DATABASE writes the spatial reference systems the database defines, beyond those it supplies, by ST_DEFINESRS, and its linear referencing methods by ST_DEFINELRM. They come before any table, as a column's type may name a system's SRID. Each column registered with one is registered again by ST_REGISTERGEOMETRYCOLUMN or ST_REGISTERLRCOLUMN, run as the owner of the table's schema once the table is made. These are the rows of the catalogs ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §20.2, §20.3, §21.2.2 and §21.2.3 define, which these procedures make (D121).
+
+Each privilege granted is granted again by GRANT run as its grantor, WITH GRANT OPTION or WITH HIERARCHY OPTION where it was, GRANTED BY CURRENT_ROLE where the grantor is a role. It comes after the object it is on and after the grants that let its grantor grant it, and before every statement of its grantee's that needs it (D4163). A grant on the future objects of a schema comes after every object, so it grants nothing more than it did. The privileges the system grants an object's owner are made by its definition, and none is written. A grant of SELECT on a table/method pair is refused (-900), as GRANT names the method by its name and types and the catalog keeps its specific name alone.
+
+Each remark is set by COMMENT ON after the rows, run as one the right to it is given to (D3584): the owner of the object's schema, the identifier that made a role, which holds it WITH ADMIN OPTION, and the database's owner for a user, an extension and the database. The database is named by its CATALOG.NAME, which the script sets before. A remark on an index that is not there is refused (-916).
+
+#### D4140. A backup's database is given the records committed only through where its journal's delivered entries are durable
+
+A backup's database serves logins and reads of the records its driver
+gave it (D1413). Its journal's delivered entry says how far that was,
+so the database opened again recovers through it. The entry was written
+unsynced after the records were given, and a following database
+recovers no records of its own. A crash that lost unsynced writes lost
+the entry, and the backup opened again served an older state than it
+had served. Users it had listed were gone until its group told it the
+commit-number again. A client reading the node before and after the
+crash saw writes vanish, which the monotonic reads guarantee forbids
+[Terry et al. 1994]. VR has a replica made again after a crash take no
+part until it has its state back [VRR §4.3], and a backup there serves
+no client at all. Serving a backup's reads is Turborel's extension
+(D1413), so what such a backup may show is bounded by what its crash
+keeps.
+
+There were two ways to bound it. A sync of the entry before each
+delivery adds an fsync per delivery to every backup. A watermark adds
+none. So the driver gives its database the records only through where
+the journal's delivered entries are durable as of its last sync
+(`Journal::delivered_durable`). The journal kept in a log notes the
+position each entry names as it is written, as a sync begins, and as
+that sync ends, and tells the last. A journal that keeps no entry tells
+none, and its records are given at once, as its database recovers from
+its checkpoint alone (D1413). The simulator's journal tells the entries
+its disk made durable.
+
+The bound costs no sync on the commit path. A primary answers its
+client once a quorum holds the record, before any backup gives it to
+its database. Under load a backup's entry rides the sync of the records
+the same PREPARE brought, so its database is given a commit at most one
+sync later than before. Only a backup told a commit with no record
+after it syncs the entry alone, which it would have synced at its next
+record anyway.
+
+The test gives a backup two rows on a disk that loses what was not
+synced. Its inputs, its database's work and its sync are carried out
+one at a time, and it crashes as soon as its database serves both rows.
+Opened again from what the disk kept, its journal says the rows were
+given and its database serves both before any turn. A second test finds
+an entry told durable only once a sync that began after it was written
+has ended. Mutations give the records past the watermark, and tell an
+entry written during a sync durable as that sync ends.
+
+#### D4141. A delivery waits for the journal's next sync, a group commit's own under load, and the sync's job asks for it at once
+
+The consensus asks a delivery as before (`Output::Deliver`). The driver
+writes the entry then, notes how far it was asked, and asks its
+database the records through the lesser of that and the watermark
+(`Core::owe_delivery`). It asks again each time a sync ends, so a
+delivery owed is given as soon as its entry is durable. The job that
+syncs the journal asks at once for the job that gives the database the
+records, so a delivery waits for the sync and not for the next tick.
+The log the database opens through tells the watermark too
+(`Log::committed`), and so do the positions REPLICAS shows (D3577), so
+neither tells a position a crash could take from the node.
+
+A new primary is promoted once its database holds the log it took over
+(D3804), so it waits for that sync too, once, as a view changes.
+
+#### D4142. A deposed primary's journal is made durable before its database is opened again in place
+
+A deposed primary's database is opened again in place, through the
+position its log tells (D1413). As primary it wrote its entries as its
+commits were answered, so the last of them may not be durable yet.
+Opened through the watermark alone it would serve less than it had
+served until its group gave it the rest. Opened through the entry
+written, it would serve a state a crash could then take. So the driver
+makes its journal durable before the database is opened again, if an
+entry written is not durable yet, on the job carrying out what the
+database is asked and apart from the driver's lock (D1635). That costs
+a sync as a view changes and none on the commit path. A driver started
+again has a journal opened again from its files, whose entries are
+durable already, and makes nothing durable then.
+
+The test tells a primary's driver its two rows committed and then that
+it is deposed, the inputs taken alone. Its database opened again in
+place serves both rows, and so does one opened again after a crash that
+loses what was not synced. A mutation opens it again without the sync.
+
+#### D4143. A log service member that is a backup tells as committed no less than its journal holds durably as given
+
+A member of a range's log group answers a status and a read with the
+position it knows committed (D3101). A backup told the position its
+relay was given the log through, which its relay keeps in memory and
+writes to its file only as a claim or a floor changes. Opened again
+after a crash, its relay named an earlier position, so it told less
+than it had told. So a backup tells the greater of its relay's position
+and its driver's watermark (D4140). Its relay is given records only
+through the watermark, so it tells the watermark while it runs, and the
+watermark its journal kept after a crash. The records through it are in
+its journal, so a read through it finds them.
+
+#### D4144. A replica made again from its journal takes no login and serves no read until it has rejoined its group and holds what the group committed
+
+A primary serves its commits before the entry saying its database was
+given them is durable, and may count a commit before its own copy of
+the record is [VRR §4.1]. So a primary killed after serving opened
+again through the last entry its journal made durable (D1413), its
+database holding less than it had served, and served that older state
+until its group gave it the rest. A client reading it before and after
+the crash saw writes vanish [Terry et al. 1994]. A backup's entry is
+durable before its database is given the records (D4140), but a backup
+of a plug-in's journal, or one whose journal held records past its
+entry, had the same gap. VR has a replica that recovers take no part
+and answer no client until it has learned the group's state from a
+quorum [VRR §4.3]. Turborel's replica keeps its view and records
+through a crash, so it rejoins without VR's recovery (`Vr::restart`),
+but its database must not serve until then either.
+
+So a consensus made again tells its driver it rejoins as it first opens
+(`Output::Rejoining`) and that it rejoined, with the position its
+database must hold the log through (`Output::Rejoined`, D4145). Between
+the two, and until the database holds the log through that position,
+the driver holds the replica. Its log refuses a login
+(`Log::refuse_logins`, asked by `Database::login_service`) and a
+statement's reads (`Log::confirm_reads`) with SQLCODE -919, SQLSTATE
+08T02, the refusal of a database being opened again (D2918), so a
+client tries the next host or this one again within its connect
+timeout. The hold is an atomic its reads ask with no lock. Each later
+`Rejoined` replaces the position waited for. A consensus that tells
+neither is never held, as a scripted one in a test or a plug-in's that
+answers neither (D4145). A replica made new holds nothing, as it never
+served. Nor is a member held that stopped cleanly. As its node stops,
+its driver writes the records committed as delivered, which a primary's
+are not as it serves, and makes its journal durable
+(`Driver::closed_clean`). Only then does the node leave the mark
+`replica-closed` in its directory, one of the node's own files no export
+carries. Starting again, the node takes the mark, the directory synced,
+before its driver joins the database, and tells the driver
+(`Driver::opened_clean`). Its database then replays through the entry,
+so it holds no less than it served, and a member stopped and started
+again on its own, with no quorum to rejoin, still serves its own state
+as a backup does. A crash leaves no mark, and the mark is taken before
+anything runs, so a crash after a clean start is held again. The
+hold costs nothing on the commit path and lasts, after a crash, as long
+as the group takes to show the replica its view and give it what it
+lacks.
+
+The test kills a primary's driver on a disk that loses what was not
+synced, after its two rows were committed and the entry saying so
+written but not synced. Made again, its journal says less was given. It
+takes no login while it holds less, nor once told rejoined, until its
+database holds both rows, and then serves them. Mutations let it serve
+as soon as it is told rejoined, and take a login while it rejoins.
+Server tests stop members cleanly and start them again, one alone of
+its old group, and find them take logins at once. A mutation leaves no
+mark of a clean stop.
+
+#### D4145. VR tells a replica made again rejoined once it is normal in a view by its group's word, through that view's log as it entered
+
+A replica made again (`Vr::restart`) tells `Rejoining` as its database
+first opens (`vr/rejoin.rs`). It rejoins once it is normal in a view by
+its group's word. That is a view it entered by a view change, a
+recovery or a state transfer, which a quorum or the view's primary
+answers, or the view it held as it was made again once it hears that
+view's primary while normal in it. A primary made again always waits
+for the next view (D57), so it rejoins only once that view starts. It
+then tells `Rejoined` with its op-number. The log a view starts with
+holds every record committed in an earlier view [VRR §4.2], and within
+the view it held, its log is a prefix of its primary's, whose
+commit-number only grows. So whatever it served before the crash is
+within the position told, and every record through it commits while
+the view lasts. Should the view end first, its records past the
+commit-number may never commit, so each later view it enters tells
+again, once a view.
+
+On the plug-in protocol a consensus answers REJOINING as tag 19 and
+REJOINED as tag 20 with the position. One that answers neither has its
+replica serve at once, which may serve a state older than one it served
+before a crash, as the replication plug-in chapter says.
+
+The tests make again a primary of a group of three that committed two
+records. It tells `Rejoining`, tells nothing rejoined while it waits in
+a view change, and tells `Rejoined` through both records once it is
+normal in the view its group started. A backup made again tells nothing
+rejoined while cut off from its primary, and tells `Rejoined` through
+its primary's log once it hears it. A mutation tells it rejoined as it
+opens, normal in the view it held.
+
+#### D4146. A host plug-in's journal keeps a delivered position, made durable with the next sync, flush or state
+
+A host plug-in's journal kept no delivered position (D1413), so its
+database opened again recovered from its last checkpoint alone and
+served less than it had until its group told it the commit-number
+again. The journal protocol now has DELIVERED, operation 9, naming the
+position, and OPEN answers the last one made durable after the marks
+(`Held::delivered`). The program keeps the last told and makes it
+durable with the next SYNC, FLUSH or STATE, as the file journal does
+with its next sync. The host notes the position each DELIVERED names
+and tells it durable once a SYNC, FLUSH or STATE after it has answered
+(`Journal::delivered_durable`), so its database is given the records
+through it only then (D4140). A program's calls are synchronous, so no
+sync is in flight. The position OPEN answers is held no further than
+the records the journal holds. The SDK's `Journal` has `delivered`, and
+the example's journal keeps the position in a file of its own, written
+whole and renamed so a crash keeps the old or the new. The protocol,
+the format and every version stay 1.
+
+The tests read DELIVERED and the held position back as written, carry a
+recovered position across and back, and find the host journal tell a
+position durable only once a SYNC or STATE after it answered, and hold
+one past its records to them. A mutation tells a position durable as
+it is written.
+
+#### D4147. A checkpoint waits for a definition logged and not yet published, so its image never passes a record its catalog lacks
+
+A change of the definitions made outside a transaction, as CREATE USER
+makes, appended its record, synced it and then published the state
+that held it (`Database::change`). A checkpoint takes the log's end
+with the gate shut and captures the state published (D25). One taken
+between the append and the publication recorded an image whose
+position was past the record but whose catalog lacked it, and recovery
+replays the log only from that position on. On a replicated log the
+sync waits for the group, so the window spanned a round trip, and as
+views changed much longer. A primary killed before its next checkpoint
+then opened again without a user its group had committed, and the log
+its journal held past the record never gave it back (D1413). It served
+without the user as a backup and as primary again.
+
+So such a record is appended with the gate held, and the definition is
+noted in flight until the turn that logged it ends, by which time its
+change is published or never will be (`txn/defining.rs`). A checkpoint
+that shuts the gate while one is in flight opens it again and waits for
+that turn to end (`Database::wait_defined`), then shuts it again. A
+note no other turn holds is cleared, so a checkpoint never waits for
+itself. A definition made in a transaction is published with its
+commit under the gate, and recovery reads its transaction from its
+first record, so it is never noted. This is the rule a checkpoint keeps
+for every row change already, that nothing it captures is half done
+(D25), held now for the catalog as for the pages. The replay a member
+opened again needs past its database's end is the one D1413 makes, from
+its own journal, through where its delivered entry is durable (D4140).
+
+The tests have a primary make a user while its sync is held, take a
+checkpoint meanwhile, and be killed with no close. Opened again it
+serves the user. Other tests kill a primary with no checkpoint and
+with one after each step of a table, a row, a user and a row, and find
+it serves all of them again. A mutation lets a checkpoint shut the
+gate while a definition is in flight.
+
+#### D4150. A clean stop archives every durable record the archive lacks before the database reports closed, as a segment of its own, and tells the last archived
+
+ARCHIVE.TIMEOUT_MS is the most a durable record waits to be archived
+(D163). A database stopped cleanly broke it, as the archiver wrote a
+segment only from its job, and the job is stopped before the close. A
+row committed after a backup and less than ARCHIVE.TIMEOUT_MS before a
+stop was in the database's directory and nowhere in the archive, so a
+restore of the backup through the archive lacked it. Media recovery
+from an archive copy and the log is only as complete as the log the
+archive holds (Gray and Reuter, "Transaction Processing: Concepts and
+Techniques", 1993, on media recovery), so a stop that leaves records
+out of it loses them for every restore once the directory is lost.
+
+So `close` archives after its closing checkpoint and before it reports
+closed, and before its files are closed (`archive_at_stop`,
+`db/backup/archive/stopping.rs`). It takes the forced round
+`archive_now` takes, so the records short of ARCHIVE.SEGMENT_BYTES go
+as a segment of their own, the checkpoint's record among them. That
+covers SIGTERM, Ctrl-C and the program's own stop, which close the
+database (D42), and CLOSE DATABASE on a server of several databases
+(D1551), which closes it the same way. The event `ArchivedAtStop`
+names the position of the last record archived.
+
+A segment is named by its timeline and its first and last positions
+(D163), and a round begins past the last segment the archive holds.
+So the segment written at a stop and the one written as the database
+runs again share no record, and a restore reads them in turn by their
+first positions, serving each record once (D164). Nothing is renamed
+or written over, as a target never replaces an object (D166).
+
+A restore, a copy and a restore in place close the database they made
+with no archive (`close_made`). That is no stop of a database served,
+and the database made claims its timeline and archives as it first
+runs (D1597), as before. A database whose changes are held, a
+follower's or one deposed, archives nothing at its close, as it
+archives nothing while it runs.
+A primary's records are archived by D4152, and a member promoted goes
+on from the last segment any member archived (D1599).
+
+The tests are the program's own, stopped by SIGTERM, by its stop and
+by CLOSE DATABASE after a backup and a commit, each restored through
+the archive with every commit, and the core's close, whose segment and
+the next restore each row once. A mutation that drops the archive at
+the close fails them.
+
+#### D4151. A stop tries a target out of reach again for ARCHIVE.TIMEOUT_MS at most, and no longer than SERVER.SHUTDOWN_TIMEOUT_MS gives a server's stop, then tells the archive behind
+
+A stop must end. Its archive's wait is bounded by settings there
+already, never a number picked for it. ARCHIVE.TIMEOUT_MS is how long
+an operator lets a record wait, so the stop waits no longer for the
+target. SERVER.SHUTDOWN_TIMEOUT_MS is how long an operator lets a
+server's stop take for its statements (D42), so where a server
+declares it with a limit the archive's wait is held to it too, the
+lower of the two (`archive_stop_bound`). A database no server serves
+has ARCHIVE.TIMEOUT_MS alone.
+
+Only a failure of a target out of reach, SQLCODE -915, is tried again,
+each tenth of a second, the archiver's least wait. Any other refusal,
+a timeline taken (D1597) or an archive past the log (D165), is an
+answer waiting does not change (`archive_stop_retried`). The stop then
+goes on, and the event `ArchiveBehind`, a warning, names the position
+of the last record archived and why the rest were not, so an operator
+knows how far the archive goes. The log keeps the rest, which a
+checkpoint never truncates past the archive (D163), and the archiver
+takes them once the database runs again.
+
+The tests close a database whose target turned into a file, within its
+bound and telling the archive behind at its last segment, then archive
+the rest as it opens again, and stop the program so with
+SERVER.SHUTDOWN_TIMEOUT_MS of a second though ARCHIVE.TIMEOUT_MS is ten
+minutes. Mutations of the bound and of the failures tried again fail
+their unit tests, and one that tells nothing fails the close's test.
+
+#### D4152. A replica group's primary archives as its node stops, before it is deposed
+
+A replica's node deposes its database before the database closes, so
+it serves no more and closes as a replica's does, logging nothing
+(D57). A deposed database archives nothing (D163, D1599), so its close
+left the primary's last commits out of the archive, though its group
+committed them, until another member served long enough to archive
+them. The node's stop therefore archives first, while its database is
+the group's primary and its log the group's, as D4150 archives a
+database alone (`Replication::stop`). A follower's node archives
+nothing, as its changes are held.
+
+The test stops the primary of a group of three after a backup and a
+commit, while the others serve on and archive nothing within ten
+minutes, and restores the backup through the archive with both rows.
+A mutation that drops the archive at the node's stop fails it.
+
+#### D4182. A primary no quorum has answered for two view timeouts of its own ticks falls silent, sending no heartbeat and no PREPARE
+
+A group of four lost the links between its primary and two of its
+members, and between one of those and the fourth. The primary reached
+only the fourth, so its lease lapsed and it served nothing (D1417). The
+third member reached the other two, a quorum with itself, and asked to
+change views (D1620). The second was willing, but the fourth still heard
+the primary and so held to the view, and two willing members of four
+are no quorum. No view formed for the whole of the partition, though a
+member reached a quorum. No record was wrong, and the group took none
+until the links were made again.
+
+The literature names this stall and its cure. D1620 is the pre-vote of
+Ongaro's "Consensus: Bridging Theory and Practice" (2014), section 9.6,
+with the rule of section 4.2.3 that a server which heard a current
+leader within the minimum election timeout grants no vote. H. Howard and
+I. Abraham (2020) showed that pre-vote alone leaves exactly this stall,
+a leader without a majority keeping a follower that still hears it from
+granting a pre-vote, and that it ends once the leader steps down when a
+majority has not answered it, as section 6.2 of the thesis has it, "a
+leader … steps down if an election timeout elapses without a successful
+round of heartbeats to a majority of its cluster". T. Lianza, "A
+Byzantine failure in the real world" (2020), reports a group left
+without writes while a faulty switch passed only some of its members'
+traffic, its elections never settling. [VRR §4.2] has backups time a
+primary out by its silence and no primary step down, so the step down
+is Turborel's own.
+
+So a primary normal in its view counts the ticks it took in time since
+a quorum, itself counted, last echoed a beat, or since it entered the
+view (`vr/lease.rs`). The count starts again whenever that beat moves.
+Once it reaches two view timeouts the primary is silent. One view
+timeout would not do, as a link may stay silent for up to a view timeout
+before it is dropped and made again (D4060), so a primary whose
+incoming links went quiet would fall silent before they were made
+again, and the group would change views for one member cut off alone
+for a moment. The second view timeout gives the link its time to be
+made. It sends no
+COMMIT and no PREPARE again at its heartbeats, and a record appended is
+kept and written to its journal but sent to no one. A record so kept
+commits once a quorum answers again and the heartbeats send it, or is
+resolved by the next view as any record of a deposed primary is. It is
+not refused, as the database is told it serves until the view changes,
+and a refusal while serving would end every session for a lapse that a
+quorum's answer may end. A backup that heard only it
+then hears nothing, times out a view timeout later, holds no view, and
+is willing when asked. Late ticks count nothing, as D1624 has a backup
+count them, so a stall of the primary's own process silences it no more
+than it times a backup out. A quorum's echo of a beat it sent before
+falling silent starts the count again, and it beats again.
+
+Silence only withholds frames, so every safety argument stands. The
+lease (D1417) is confirmed only by echoes, which a silent primary
+draws none of, and it lapsed a lease before it fell silent, as the lease
+is half a view timeout. A primary a quorum answers never falls silent,
+so the rule of D1620 that one member cut off alone moves nothing still
+holds. Stepping down by a view change of its own was not chosen, as a
+primary cut off alone would then climb from view to view as D1620
+forbids. A flag in the heartbeat saying the lease lapsed was not chosen
+either, since a backup that echoed such a beat would have to hold to
+the view for the lease's sake, and one that did not echo could never let
+the primary regain its lease, so the flag buys nothing over silence and
+changes the frame.
+
+The tests are the partition above, a ring of five, a member of four cut
+off alone and a primary of three that lost one link, each with its
+members' links cut through relays (`server/test/parted.rs`) and in a
+group stepped by hand (`replication/test/parted.rs`), unit tests of the
+count (`vr/lease/tests.rs`), and the simulator's sweeps of links cut at
+random, standing and flapping, and of a member cut off alone
+(`replication/test/parting.rs`, `Faults::parting`). In the partition
+above the old primary's reads are refused, never giving rows the new
+view made stale, and once the links are made again it follows the new
+view holding each committed row once. The test of that partition failed
+before, no view forming.
+
+#### D4183. A replica sends its DOVIEWCHANGE once f others started the view change, f the group's size less a quorum
+
+[VRR §4.2 step 2] reads "When replica i receives STARTVIEWCHANGE messages
+for its view-number from f other replicas, it sends a ⟨DOVIEWCHANGE v, l,
+v′, n, k, i⟩ message to the node that will be the primary in the new
+view", and [VRR §2.2] makes f of a group of size K "the largest f such
+that 2f + 1 is less than or equal to the group size, K", a quorum being
+"of size K − f". Turborel waited for a quorum's other members instead,
+which is f in a group of an odd size and f + 1 in one of an even size.
+In the partition of D4182, with the primary silent, the second member
+heard only the third and never sent its DOVIEWCHANGE, and the old
+primary heard only the fourth. So no new primary could gather the three
+of four DOVIEWCHANGEs a view needs, and the group still formed no view.
+
+So a replica sends its DOVIEWCHANGE once f others, the group's size less
+a quorum, started the view change (`vr/view_change.rs`). Groups of an
+odd size are unchanged. The view's safety rests on the new primary's
+taking it only from a quorum's DOVIEWCHANGEs, each sent after its
+replica stopped taking the old view's PREPAREs, so a quorum that
+prepared a record committed in the old view shares a member with them,
+and the record is chosen [VRR §4.2 step 3]. The number of STARTVIEWCHANGEs
+waited on plays no part in that argument. The asking of D1620 still
+starts a view change only once a quorum is willing, so the lower count
+brings no change of views a quorum did not ask for. The simulator's
+sweeps of D4182 bound the views a group of four goes through for each
+cut of its links, standing or flapping.
+
+#### D4184. A primary asked for a view past the next gives its view up to the asker's, so a member left in a later view rejoins
+
+A member may be left in a view later than the group's. It asked, a
+quorum was willing, and it started the change (D1620), but its
+STARTVIEWCHANGE reached no one before the others heard their primary
+again, or it crashed and was made again in the view it wrote first
+(D57). The others hold to the earlier view. Once its change times out it
+asks for the view after its own at each heartbeat, and the primary, a
+quorum following it, answers that it is not willing and normal in an
+earlier view, which tells the asker nothing it can act on, as [VRR §4.2]
+never lets a replica go back to an earlier view. So it asked forever,
+and took no record again. The simulator's sweeps of links cut in part
+and of mixed builds found it.
+
+Ongaro's thesis, section 9.6, has the same case once a server's term ran
+ahead. A server that heard a leader takes part in no election, so the
+leader is told of the later term by the server's answers and steps
+down, and the cluster elects again in the later term. Turborel does the
+same within the asking of D1620. A replica asks only for the view after
+its own, so an ASKCHANGE for a view past the one after the answerer's
+comes from a member in a later view. A primary normal in an earlier view
+gives its view up to the asker's then, as it does on that view's
+STARTVIEWCHANGE, and its backups join a change their own primary starts
+(D1417). The view forms with the asker in it (`vr/asking.rs`).
+
+Nothing is promised or taken that a view change does not already
+promise and take, so safety stands. The primary stops serving first, as
+on any view change it starts. A member cut off alone still moves
+nothing, as it never reaches a later view without a quorum willing, and
+an ask for the next view moves no primary. A member of a build without
+asked view changes (D1682) climbs by its own timer and is rejoined as
+before, its STARTVIEWCHANGE reaching the primary once its links are made.
+The tests are a member of three left in a later view in a group stepped
+by hand (`replication/test/parted.rs`), a unit test of the giving way
+(`vr/asking/tests.rs`), and the sweeps of mixed builds and of links cut
+at random over wide seed ranges.
+
+#### D4200. A member made anew to follow, or whose log was lost, refuses every login with SQLSTATE 08T02 until it holds its group's state
+
+A member whose directory is marked made again opens a new database
+there, empty, and awaits its group's state (D3620). Its server took
+logins meanwhile. The empty database holds no user, so a valid user was
+refused as a wrong password, SQLSTATE 28000, which clients and pools
+take as final and do not try again, and a trusted login was taken on a
+database answering nothing of the group's. A member is then in the
+place of a replica recovering, which takes part in nothing until it
+holds the state again [VRR §4.3], and that state comes whole from
+another replica [VRR §5.2]. A database opened again in place is in the
+same place for the time it is opened, and its refusal, 08T02 of its
+own, is one a client makes its round of the hosts again on (D2918).
+
+So the login is refused with that SQLSTATE, as a connection to make
+again, saying the member awaits its group's state, and no failed login
+is counted. A refusal of its own was weighed and left out, as a client
+would have to learn it, and what it asks of the client is what 08T02
+asks. The refusal holds while the database follows, or is deposed,
+having been made anew in a directory marked made again, and holds no
+record of its group's log, and while its log is lost and it awaits the
+state with its files kept (D3806). It ends as the database holds a
+record of its group's log, which an install of the state gives it, or a
+replay of the group's log from its first record, and as it is promoted.
+A database made new in an empty directory, as a new group's member is,
+and one opened again in place over a catalog that held the group's
+records, take logins as before. The check is made where a login begins
+its service (`Database::login_service`), before its user is looked up,
+so a ChangeUser and a node's recovery of its owner's password meet it
+too. Whether the database was made anew is kept with how it was first
+opened, so a database opened again in place before it holds a record is
+refused still, and a node started again finds it as D4201 says. The
+cost is one look at the database's state as a login begins.
+
+The tests hold a member made anew back from its state transfer and log
+in to it, refused with 08T02 by a password and trusted alike and with
+no failure counted, then install the state and are taken, and open the
+member again in place, where a wrong password is refused with 28000 as
+before (`turborel-server`'s `test/made_anew.rs`). The replica's own
+tests refuse a login to a member made anew while its fetched state
+waits to be installed, take it once installed and once the group's log
+is replayed from its first record, and take one to a member made new
+(`turborel-replication`'s `test/installing/anew.rs`), and refuse one to
+a member whose log was lost until it takes the state
+(`test/installing/lost.rs`).
+
+#### D4201. A directory marked made again keeps its mark while the database opened there to follow holds no record of its group's log, so a member made anew is found so again as it starts
+
+D4200 noted a database made anew in memory alone, and D3620 took the
+mark out as the catalog made anew held its first images. A node stopped
+or killed before its group's state arrived started again over that
+empty catalog, found no mark and so no sign it was made anew, and took
+logins on it, refusing valid users as wrong passwords (SQLSTATE 28000).
+A replica's state must outlast a crash for what it tells to stay true
+[VRR §4.3], and the database's own files are where a start looks.
+
+Two ways were weighed. A marker of its own, or a flag in the image,
+would add a file kind or a field to every image for a state that lasts
+only until a state transfer. What is on disk already tells it. A
+directory marked made again that holds a catalog, opened to follow,
+whose database holds no record of its group's log once open, is one
+made anew that awaits its state, whether its catalog was made now or
+before a restart. So the mark stays beside the catalog while that
+holds. No format changes, and every version stays 1.
+
+The mark is settled as each opening ends (`Database::settle_mark`). An
+opening to follow whose database holds no record keeps it and notes
+the database made anew. Any other opening takes it out, an install's
+among them, as its database holds the records its export carried, and
+so does an opening to serve, which finds a stale mark. A replay that
+gives a database made anew its first record takes the mark and the note
+out (`Database::made_anew_held`), as the database then holds its
+group's log from the start. A catalog is found whether or not the mark
+is there, so only a directory with neither a catalog nor a mark is
+refused as D3620 says. A directory made anew whose catalog is lost
+meanwhile is made anew again, and it held nothing to lose.
+
+The tests stop and start again a member made anew before its state
+arrives, which refuses a login with 08T02 and no 28000, then installs
+the state, takes the login, refuses a wrong password with 28000, and
+holds no mark (`turborel-server`'s `test/made_anew.rs`), and do the same
+with a replica's driver (`turborel-replication`'s
+`test/installing/anew.rs`). The tests of D3620 find the mark kept beside
+the catalog made anew, and the replay of the group's whole log takes it
+out.
+#### D4210. A compute node opening its restored range again to write it is being opened until it is promoted, so no statement meets its database following the log
+
+A compute node joins its range restored in place by opening its
+database again over the restored range's checkpoint, following the log
+through its claim and being promoted (D3753). The opening ended once
+the database followed, so from then until the promotion a statement was
+taken by a database that follows. A read was answered from the restored
+range, and a change was refused with SQLSTATE 25000 as by a database that
+follows another replica's log, though no other replica writes the range
+and the node was about to. A client that read the restored range and
+then wrote met that refusal, which names no failure to try again after,
+and the test of a restore cut short met it now and then as it wrote on
+once the restored range read back. A replica in recovery takes no part
+in serving requests until it holds the state it recovers [VRR §4.3],
+and the node's database recovers the restored range until it writes it.
+So the node opens it again to write (`Database::reopen_over_to_write`),
+and the database stays being opened until the promotion ends that.
+Until then a login and a statement are refused with SQLSTATE 08T02, as
+by any database being opened again (D3827, D4102), and the client
+connects again. A follower, which never writes, takes statements once
+its database is open, as before. A join that fails after the opening
+leaves the database being opened, and the watch's next try opens it
+again (D3116). The test holds a join once the database is opened and
+before it is promoted, and finds a read and a change both refused with
+08T02 and the node writing once ALTER RANGE answers
+(`cluster/tests/restored.rs`). A mutation that opens the service with
+the database following is caught.
+
+#### D4211. ALTER RANGE joins its compute node to the restored range as the database's own work, so the call that ended its service does not refuse the join
+
+ALTER RANGE asks the node's restorer within the session's call, and once
+the page node answers the node joins the restored range there, opening
+its database again in place (D3753). A call records the service it was
+admitted under, and a change of the database made on its thread once the
+service changed is refused as a connection lost (D1413). The opening
+ends that service, so the join's own changes as it opened and promoted
+the database were refused with SQLSTATE 08006. The join failed each
+time, ALTER RANGE answered with the node not writing, and the node's
+watch joined later by serving again, its database following the log
+and taking statements meanwhile (D3116). So ALTER RANGE asks the
+restorer with the thread's record cleared, as making a database a group
+of one in place does (D2931). The join is the database's own work, as a
+reopen's is, and ALTER RANGE answers once the node writes the restored
+range, as D3750 has it. The session that ran it is still refused from
+its next statement on (D3753). The test of D4210 holds the join that
+ALTER RANGE runs, which the call reaches only so, and a mutation that
+keeps the record is caught.
+#### D4260. A session naming no range and no database enters the node's default range, the one CLUSTER.DEFAULT_RANGE names or else the only range CLUSTER.RANGES names
+
+A compute node or follower serves each of its ranges as a database of
+its own beside the node's own database, which holds no range (D4120),
+and a Hello naming no range and no database entered the node's own
+(D4122). A node of one range had served such a Hello in its range, as
+its database was the range. So a client that names nothing, as one
+behind a proxy that routes by the server's name and adds nothing to its
+Hello, was signed in to a database kept in memory that held none of its
+data, refused as a wrong password, SQLSTATE 28000, or let in by a
+matching `--owner` to write what the node's stop loses, nothing told.
+
+So the node has a default range. CLUSTER.DEFAULT_RANGE, a node's
+setting taken while the node runs, names it, and while it is 0 the only
+range CLUSTER.RANGES names is the default, so a node of one range serves
+such a Hello as before. The server's databases take what tells the
+database a Hello naming no range enters (`Databases::set_entering`), and
+a node of ranges sets it as it serves them
+(`server/src/cluster/ranged/homed.rs`), so a Hello naming nothing enters
+the default range's database `RANGE_n` and is checked there as entered,
+a range keeping bounds refusing a client that does not read them
+(D3619). A default range the node does not serve now, let go or fenced,
+is refused with SQLSTATE 08004, which a client tries again or at its
+next host, as it may be served there. A node started with the setting
+naming a range CLUSTER.RANGES does not refuses to start, SQLCODE -910.
+A dispatcher that maps a request naming no tenant to a configured
+default keeps the clients that predate tenants working, which is how a
+virtual host server serves a request naming no host by its default
+host. A program serving a range's database as its default sets nothing,
+so a Hello there enters what it names as before.
+
+The tests serve a client naming nothing in the range of a node of one
+range, a client of no capabilities too, and on a node of two in the
+range the setting names as it changes, refused with 08004 for a default
+not served and at start for one not named
+(`server/src/cluster/tests/ranged_default.rs`), and a client naming
+nothing at a standby once it takes its one range
+(`turboreld/test/cluster/followed.rs`).
+
+#### D4261. A node of several ranges and no default refuses a session naming nothing with SQLSTATE 08T05, naming its ranges, and its own database is entered by naming NODE
+
+With several ranges and no default, nothing says which range a Hello
+naming nothing is for, and entering the node's own database would sign
+the client in to a database that is not the one it means. A protection
+mechanism should deny access by default and grant it only by an explicit
+permission, so a mistake is a refusal noticed rather than an access
+unseen (J. H. Saltzer and M. D. Schroeder, "The Protection of
+Information in Computer Systems", Proc. IEEE 63(9), 1975, §I.A.3, the
+principle of fail-safe defaults). So the Hello is refused before the
+user is proved, with SQLSTATE 08T05 of its own, a connection exception,
+its message naming the ranges the node serves. A subclass of its own
+lets a client tell it from 08004, which a client tries again, as this
+one holds until the client names a range, a range's database or the
+node's own.
+
+An operator enters the node's own database by naming the database
+`NODE`, as an identifier, so `node` names it too. The name is the node's
+on a compute node or follower, so a database such a node lists in
+SERVER.DATABASES under it is reached by no Hello. A name was preferred to
+a capability or an attribute of the Hello, as every client names a
+database already and a connection URI carries it as its path. The test
+of ranges served apart enters the node's own database by NODE
+(`server/src/cluster/tests/ranged.rs`), and that of the default refuses
+a client naming nothing on a node of two ranges with 08T05, its message
+naming both (`server/src/cluster/tests/ranged_default.rs`).
+
+#### D4262. The database settings given a node at start reach its default range, those read as it opens before it opens and the others once the node writes it
+
+Before a node served several ranges, the database settings given at
+start by `--set` or the file were its one range's, set before the range
+opened if read as it opens and once the node wrote it otherwise, a
+follower's waiting until it took the range as a standby (D4070). D4125
+made them the node's own database's alone, so a limit or wait a client
+meets, a timeout or the trust of local clients, no longer reached the
+range clients use. They now reach the default range too, as the program's
+maker of ranges (`turboreld/src/ranges.rs`) holds them, those that are
+the node's settings left out, as each range is given those already
+(D4125). A range made as the default is given, before it opens, those of
+its settings read as a database opens, and once its node writes it the
+others, logged as SET DATABASE logs them, before the owner `--owner`
+names is made, by the one wait (`users::once_serving`). A setting the
+range does not declare, as one of a plug-in the node's database hosts,
+is passed by. No other range takes them, as the line given one node
+must not be written into every range it takes, and a node of several
+ranges and no default keeps them on its own database alone.
+
+A range made new holds no user, so no client of its own signs in before
+its owner is made, and the default range's settings are set before that.
+Any other range is given its settings in SQL by its owner, as the
+Operator's Guide shows. Every setting of where and how the server takes
+connections, its TLS and client CA among them, is the node's and reaches
+every range at once (D4103). The test starts a writer of one range with
+a database's timeout, finds it logged in the range and its trust of
+local clients set as the range opened, then a follower replaying it,
+and a standby logging its own once it takes the range
+(`turboreld/test/cluster/followed.rs`).
+
+#### D4220. A call that reads the CPU clock leaves out what its reads cost, so CPU_MICROS estimates a call that reads none
+
+A read of the thread's CPU clock takes its count partway through its
+system call (D2542). A span read at both ends then counted the rest of
+the first read and the start of the second beside its work, about one
+read's cost whatever the point the count is taken at. Only the calls
+read pay it, and D2547 scales their time to every call, so CPU_MICROS
+was each call's CPU and that cost again for each span read, three for
+a query of one row (D2901). A call that reads no clock pays nothing,
+and the thread's CPU of a workload read in few calls was less than its
+estimate by a sixth on hosted runners, where a read costs more. The
+test of D2547 hid it, since its calls read paid for their reads in the
+thread's CPU too, and the two offsets cancelled at the share it read.
+Under load the share moved with the machine's speed between learning
+the rate and running, so the offsets no longer cancelled and the share
+itself passed a half, and the test failed in one run in sixty on hosted
+runners beside the other tests and one in seven on a bench lane loaded
+by other work.
+
+So each thread learns, as it opens its clock, what a read costs it, the
+median of nine reads timed by the monotonic clock, and a span read
+leaves one read's cost out of its time (`threads/meter.rs`,
+`db/slow.rs`). The median leaves out a cold first read and a read the
+scheduler preempted, whose time on the monotonic clock is not CPU. The
+scheduler counts a span far shorter than a tick whole or not at all, so
+a span counted as none is below 0 by the cost, and one counted whole is
+above its work by a tick less the cost, and over many the sum is their
+work. A run's CPU is therefore signed, a tally sums it signed, and the
+view shows a sum below 0, of a few short calls, as 0
+(`system/statements.rs`). A unit test reads a clock of its own whose
+reads cost a known time and shows a span counts its work alone. The
+estimate's test compares it with the CPU of a session that reads no
+clock running the same workload in turns with the one read (D2547),
+since the calls read still pay for their reads in the thread's CPU and
+the estimate no longer counts them.
 
 ## 2. Project layout
 
@@ -49377,8 +51297,19 @@ The decisions draw on these papers, among others they name.
   IEEE 63(9), 1975; A. Birgisson, J. G. Politz, U. Erlingsson, A. Taly,
   M. Vrable and M. Lentczner, "Macaroons", NDSS 2014. These are for the
   authority a copy of a range is taken by (D4080).
+- M. Burrows, "The Chubby lock service for loosely-coupled distributed
+  systems", OSDI 2006; M. Kleppmann, "How to do distributed locking",
+  2016. These are for a copy's ownership and its lack of a lease (D4082).
 - B. Liskov and J. Cowling, "Viewstamped Replication Revisited",
   MIT-CSAIL-TR-2012-021, 2012 [VRR], for the consensus of replicas (D57).
+- D. B. Terry, A. J. Demers, K. Petersen, M. J. Spreitzer, M. M. Theimer
+  and B. B. Welch, "Session Guarantees for Weakly Consistent Replicated
+  Data", PDIS 1994 [Terry et al. 1994], for what a backup serves after a
+  crash (D4140).
+- D. Ongaro, "Consensus: Bridging Theory and Practice", 2014; H. Howard
+  and I. Abraham, on liveness under omission faults, 2020; T. Lianza, "A
+  Byzantine failure in the real world", 2020. These are for a primary
+  that falls silent once no quorum answers it (D4182).
 - R. N. Williams, *A Painless Guide to CRC Error Detection Algorithms*
   (1993); G. Cook, [CRC RevEng catalogue](https://reveng.sourceforge.io/crc-catalog/all.htm);
   M. E. Kounavis and F. L. Berry, *A Systematic Approach to Building High

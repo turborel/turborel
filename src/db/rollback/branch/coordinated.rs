@@ -115,4 +115,15 @@ impl Database {
     pub fn span_tag(&self, table: &QualifiedName) -> Result<Option<u64>> {
         Ok(self.snapshot()?.catalog.table(table).map(|t| t.span))
     }
+
+    /// \[EXTENSION\] The span tag of every base table spanning ranges, by
+    /// name, its hidden tables among them, as another range given them
+    /// makes them alike (`Session::set_span_tags`, RULES.md D3771, D3784).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the database is closed.
+    pub fn span_tags(&self) -> Result<Vec<(QualifiedName, u64)>> {
+        Ok(self.snapshot()?.catalog.tables().into_iter().filter(|t| t.span != 0).map(|t| (t.name.clone(), t.span)).collect())
+    }
 }

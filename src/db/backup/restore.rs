@@ -220,7 +220,7 @@ impl Database {
         let restored = self.restore_staged(options, &fs, &staged, onto.is_some());
         if restored.is_err() {
             // The failure is what is reported; what was staged goes.
-            let _ = self.close();
+            let _ = self.close_made();
             let _ = fs.remove_tree(&staged);
         }
         let report = restored?;
@@ -287,7 +287,7 @@ impl Database {
         // it is recorded a member's once its own opening, alone, is done
         // and while the store still holds it (D3600).
         keep.then(|| record_member_file(&**fs, staged, MEMBER)).transpose()?;
-        self.close()?;
+        self.close_made()?;
         Ok((RestoreReport { backup: newest.id, chosen, timeline, last: reached.last, records: reached.records }, kept))
     }
 

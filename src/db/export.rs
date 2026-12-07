@@ -65,6 +65,10 @@ pub const OUTCOME_FILE: &str = "owner-recovery-outcome";
 /// \[DESIGN\] The request to start a member as a new group of one
 /// (RULES.md D2914).
 pub const ALONE_REQUEST: &str = "alone";
+/// \[DESIGN\] The mark a member's node leaves as it stops cleanly, its
+/// journal durable through all its database served, and takes as it next
+/// starts (RULES.md D4144).
+pub const CLOSED_MARK: &str = "replica-closed";
 
 /// \[DESIGN\] What a database's directory holds of its node's own, never
 /// of the database's state, by the first part of its path within the
@@ -73,12 +77,12 @@ pub const ALONE_REQUEST: &str = "alone";
 /// and neither a backup nor a member installing the export takes it.
 /// They are the lock, the member file and its staged write (RULES.md
 /// D2932, D3670), the node's certificates and key, a database's own
-/// configuration file, and the requests an offline command stages on a
-/// member and their outcome. The member file says what its own directory
+/// configuration file, the requests an offline command stages on a
+/// member and their outcome, and the mark of a clean stop. The member file says what its own directory
 /// holds, so a restore writes its own and a member installing the export
 /// keeps its own.
-pub const NODE_FILES: [&str; 8] =
-    [LOCK, MEMBER_FILE, TLS_DIRECTORY, OWN_CONFIG, OWNER_RECOVERY_REQUEST, OUTCOME_FILE, ALONE_REQUEST, MEMBER_STAGED];
+pub const NODE_FILES: [&str; 9] =
+    [LOCK, MEMBER_FILE, TLS_DIRECTORY, OWN_CONFIG, OWNER_RECOVERY_REQUEST, OUTCOME_FILE, ALONE_REQUEST, MEMBER_STAGED, CLOSED_MARK];
 
 /// Whether `within`, a path within a database's directory, is of its
 /// node's own (`NODE_FILES`).

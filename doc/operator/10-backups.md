@@ -162,6 +162,20 @@ the log back rather than losing it. ARCHIVE.MODE OFF lets it go.
 A segment older than ARCHIVE.RETENTION_SECONDS is removed once the
 newest backup in the archive's target does not need its records.
 
+A clean stop archives every durable record the archive lacks before the
+database reports closed, the records short of ARCHIVE.SEGMENT_BYTES as a
+segment of their own. That is SIGTERM or Ctrl-C to `turboreld`, the
+program's own stop, CLOSE DATABASE, and a replica group's primary as its
+node stops. The event log tells `archived_at_stop` with the position of
+the last record archived. The segment written when the database runs
+again begins past it, so a restore reads each record once and misses
+none. A target out of reach is tried again until ARCHIVE.TIMEOUT_MS
+passes, and no longer than SERVER.SHUTDOWN_TIMEOUT_MS where a server
+sets it. The stop then goes on, and the event log tells
+`archive_behind` with the last record archived and why the rest were
+not. The log keeps those records, and the archive takes them once the
+database runs again.
+
 ```sql
 SET DATABASE ARCHIVE.TARGET = 'memory:archive';
 SET DATABASE ARCHIVE.MODE = 'ON';

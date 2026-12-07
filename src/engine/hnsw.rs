@@ -68,7 +68,7 @@ pub use held::Held;
 pub use keep::{SAMPLE_MOST, sample};
 pub use linked::LinkSink;
 pub use log::grow;
-pub use measure::{Codec, DistanceFn, Metric, Probe, Quantizer, SQ8, Sq8};
+pub use measure::{Ball, Codec, DistanceFn, Metric, Probe, Quantizer, SQ8, Sq8};
 pub use query::{Exact, Filter, RERANK_FACTOR, Search, finish};
 pub use scored::{CodeScore, Gauge, Scorer};
 pub use view::TRIES;

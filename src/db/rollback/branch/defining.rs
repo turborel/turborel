@@ -71,7 +71,14 @@ impl Session {
             return run();
         }
         let staged = self.staged_count();
+        let held = || self.inner.borrow().tx.as_ref().map_or(0, |tx| tx.changes_held());
+        let before = held();
         let done = run()?;
+        // The rows it changed are carried by its definitions (RULES.md D3780).
+        let rows = held().saturating_sub(before);
+        if let Some(defined) = self.inner.borrow_mut().staged.as_mut() {
+            defined.carry(rows);
+        }
         let Err(refused) = self.spread_definition(st, sql) else { return Ok(done) };
         let tx = self.inner.borrow().tx.clone();
         if let Some(tx) = tx {

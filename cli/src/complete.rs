@@ -34,7 +34,7 @@ const COLUMN_WORDS: [&str; 10] = ["SELECT", "WHERE", "BY", "SET", "AND", "OR", "
 /// The words after which a user or role is named.
 const USER_WORDS: [&str; 4] = ["USER", "ROLE", "AUTHORIZATION", "TO"];
 /// The backslash commands completed after `\`.
-pub const COMMAND_NAMES: [&str; 50] = [
+pub const COMMAND_NAMES: [&str; 51] = [
     "?",
     "a",
     "c",
@@ -54,6 +54,7 @@ pub const COMMAND_NAMES: [&str; 50] = [
     "dx",
     "debug",
     "delimiter",
+    "dump",
     "e",
     "echo",
     "elif",

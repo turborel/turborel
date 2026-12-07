@@ -8,7 +8,9 @@
 //! checkpoint the member serving takes as asked. Each refusal is told,
 //! with its reason. A database opened again in place that finds no
 //! catalog is refused, unless its directory is marked made again. A
-//! database whose log was lost keeps its files and awaits the state.
+//! database whose log was lost keeps its files and awaits the state. A
+//! database made anew, or awaiting the state, refuses logins until it
+//! holds its group's state.
 //! Each fetcher is a driver whose consensus gives what the test asks of
 //! it, over a transport that keeps what it sends.
 
@@ -34,6 +36,7 @@ use turborel_test_support::database::rows;
 use crate::driver::{Stepping, parts};
 use crate::transfer::filled;
 
+mod anew;
 mod lost;
 
 /// The replica fetched from.
@@ -359,11 +362,11 @@ fn a_state_behind_the_journal_is_never_served() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D3620, D57. A database opened again in
-/// place whose catalog is gone is refused (SQLCODE -910), never made anew
-/// over the log its replica keeps. Its directory marked made again, as an
-/// install that failed part way leaves it, it is made anew, holding no
-/// record, and the mark is taken out. Regression test (R-TEST-7): it was
+/// Verifies: [EXTENSION] RULES.md D3620, D4201, D57. A database opened
+/// again in place whose catalog is gone is refused (SQLCODE -910), never
+/// made anew over the log its replica keeps. Its directory marked made
+/// again, as an install that failed part way leaves it, it is made anew,
+/// holding no record, and the mark stays while it holds none. Regression test (R-TEST-7): it was
 /// made anew in place, its log present, with no mark.
 #[test]
 fn a_database_opened_again_in_place_without_its_catalog_is_refused() {
@@ -383,7 +386,7 @@ fn a_database_opened_again_in_place_without_its_catalog_is_refused() {
     Standby::depose(&f.db).unwrap();
     assert_eq!(Standby::reopen(&f.db).unwrap(), Lsn(0));
     assert!(f.has_catalog());
-    assert!(!f.fs.exists(&Path::new("/db").join(REMADE)).unwrap(), "the mark is taken out");
+    assert!(f.fs.exists(&Path::new("/db").join(REMADE)).unwrap(), "the mark stays while it holds no record");
 }
 
 /// An export fetched by `fetching` from `export`, served by whole files.
@@ -443,12 +446,12 @@ impl StateSource for Torn {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D3620, D3622. An install that fails
+/// Verifies: [EXTENSION] RULES.md D3620, D3622, D4201. An install that fails
 /// once it began replacing a following database's files leaves its
 /// directory marked made again and no catalog. The database opened again
 /// in place is then made anew there, holding no record, over the log it
-/// kept, so its replica fetches the state again, and the mark is taken
-/// out. Regression test (R-TEST-7): the opening again was refused for
+/// kept, so its replica fetches the state again, and the mark stays while
+/// it holds no record. Regression test (R-TEST-7): the opening again was refused for
 /// good (SQLCODE -910), the directory holding a log and no catalog.
 #[test]
 fn an_install_that_fails_once_begun_leaves_a_directory_made_anew() {
@@ -460,7 +463,7 @@ fn an_install_that_fails_once_begun_leaves_a_directory_made_anew() {
     assert!(!has_catalog() && fs.exists(&mark).unwrap(), "no catalog, and the mark");
     Standby::depose(&db).unwrap();
     assert_eq!(Standby::reopen(&db).unwrap(), Lsn(0));
-    assert!(has_catalog() && !fs.exists(&mark).unwrap(), "made anew, the mark taken out");
+    assert!(has_catalog() && fs.exists(&mark).unwrap(), "made anew, the mark kept while it holds no record");
 }
 
 /// A log storage giving one log in memory, whose positions follow each

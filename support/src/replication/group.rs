@@ -159,6 +159,8 @@ impl Group {
                 | Output::Retire
                 | Output::Lease { .. }
                 | Output::HandOver(_)
+                | Output::Rejoining
+                | Output::Rejoined { .. }
                 | Output::Event(_) => {}
             }
         }

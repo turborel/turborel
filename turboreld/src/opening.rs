@@ -18,6 +18,7 @@ use turborel::db::{Database, OpenOptions};
 use turborel_server::cluster::{self, Role};
 use turborel_server::replication::{self, Replication};
 
+use crate::ranges::RangeDatabases;
 use crate::signals::Members;
 use crate::{Config, Store, config_file, users};
 
@@ -62,16 +63,22 @@ pub(crate) struct Node {
 impl Node {
     /// \[EXTENSION\] What tells whether it writes its database's log, if
     /// another may write it. That is a replica, which writes once it serves
-    /// as primary, and a follower, which writes once it takes its range as a
-    /// standby (RULES.md D57, D4070). A compute node writes from its start.
+    /// as primary (RULES.md D57). A compute node's or follower's own
+    /// database is in memory and its own, each range's a database beside it
+    /// that waits on its own (`ranges.rs`, RULES.md D4125).
     fn writing(&self) -> Option<users::Writing> {
-        if let Some(replica) = &self.replica {
-            return Some(users::Writing::of_replica(replica));
-        }
-        if let Some(cluster::Node::Follower(follower)) = &self.cluster {
-            return Some(users::Writing { writes: Box::new(follower.writing()), tick: follower.tick() });
-        }
-        None
+        self.replica.as_ref().map(users::Writing::of_replica)
+    }
+
+    /// \[EXTENSION\] Has a compute node or a follower serve its ranges'
+    /// databases beside the default through `databases` (RULES.md D4120).
+    ///
+    /// # Errors
+    ///
+    /// Why a range could not be served, for the operator.
+    pub(crate) fn serve(&self, databases: &turborel_server::databases::Databases) -> Result<(), String> {
+        let served = self.cluster.as_ref().map_or(Ok(()), |node| node.serve(databases));
+        served.map_err(|e| format!("cannot serve the node's ranges: {e}"))
     }
 }
 
@@ -178,7 +185,9 @@ pub(crate) fn read_as_opened(db: &Database, name: &str) -> bool {
 /// directory has not. Its group is new if `--owner` was given (`new_group`) and the
 /// database is created in `dir`. A database opened as itself by a server
 /// may be made a group in place, its node kept in the `Grown` given back
-/// (RULES.md D2930).
+/// (RULES.md D2930). A compute node's or follower's default range takes
+/// the database's settings of `given`, those given at start (RULES.md
+/// D4262).
 ///
 /// # Errors
 ///
@@ -189,14 +198,15 @@ pub(crate) fn opened(
     db: &Database,
     dir: &Path,
     hearing: Option<(&Runtime, &crate::signals::Retaken)>,
-    new_group: bool,
+    (config, given): (&Config, &[config_file::Given]),
 ) -> Result<(Node, Grown), String> {
+    let new_group = config.owner.is_some();
     let failed = |e: turborel::error::SqlError| format!("cannot open {}: {e}", dir.display());
     // A host plug-in's file system, if PLUGINS.HOST started one (RULES.md D251).
     let fs = db.file_system().map_err(failed)?;
     let grown = Grown::default();
     if cluster::clustered(db) {
-        return Ok((clustered(db, dir, hearing.map(|(runtime, _)| runtime))?, grown));
+        return Ok((clustered(db, dir, hearing, (config, given))?, grown));
     }
     let Some((runtime, retaken)) = hearing else {
         if replication::replicated(db) {
@@ -219,14 +229,21 @@ pub(crate) fn opened(
 
 /// \[EXTENSION\] Opens `db` as the node of a cluster its settings name
 /// (RULES.md D3104). A log or page node's own database is opened from
-/// `dir` as itself, and its node started on `runtime`. A compute node's
-/// database is the range's, opened by its node, `dir` unused, and so is a
-/// follower's (RULES.md D3606).
+/// `dir` as itself, and its node started on `hearing`'s runtime. A compute
+/// node's or a follower's own database is kept in memory, `dir` unused, and
+/// each of its ranges is a database of its own, made as `config` says,
+/// the default range given the database's settings of `given` (`ranges.rs`,
+/// RULES.md D3606, D4120, D4262).
 ///
 /// # Errors
 ///
 /// Why it could not be opened or started, for the operator.
-fn clustered(db: &Database, dir: &Path, runtime: Option<&Runtime>) -> Result<Node, String> {
+fn clustered(
+    db: &Database,
+    dir: &Path,
+    hearing: Option<(&Runtime, &crate::signals::Retaken)>,
+    (config, given): (&Config, &[config_file::Given]),
+) -> Result<Node, String> {
     let failed = |e: turborel::error::SqlError| format!("cannot open {}: {e}", dir.display());
     let role = cluster::role(db);
     let ranged = matches!(role, Role::Compute | Role::Follower);
@@ -234,7 +251,7 @@ fn clustered(db: &Database, dir: &Path, runtime: Option<&Runtime>) -> Result<Nod
         let fs = db.file_system().map_err(failed)?;
         db.open_files(&fs, dir, &OpenOptions::default()).map_err(failed)?;
     }
-    let Some(runtime) = runtime else {
+    let Some((runtime, retaken)) = hearing else {
         if ranged {
             return Err(
                 "the database is a compute node's or a follower's: it is managed through the node, by SQL, not by a command on its directory"
@@ -243,6 +260,8 @@ fn clustered(db: &Database, dir: &Path, runtime: Option<&Runtime>) -> Result<Nod
         }
         return Ok(Node::default());
     };
-    let node = cluster::start(db, dir, runtime.handle()).map_err(|e| format!("cannot start the cluster node: {e}"))?;
+    let databases: Vec<config_file::Given> = given.iter().filter(|g| !crate::of_the_node(db, &g.name)).cloned().collect();
+    let maker = Arc::new(RangeDatabases::new(config, runtime.handle().clone(), retaken, databases));
+    let node = cluster::start_making(db, dir, (runtime.handle(), maker)).map_err(|e| format!("cannot start the cluster node: {e}"))?;
     Ok(Node { replica: None, cluster: node })
 }

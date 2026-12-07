@@ -111,8 +111,17 @@ impl Vr {
     }
 
     /// An ASKCHANGE, answered. The asker counts as willing toward this
-    /// replica's own asking for the same view.
+    /// replica's own asking for the same view. \[DESIGN\] One asking for a
+    /// view past the next is itself in a view later than this replica's,
+    /// as a replica asks only for the view after its own. A primary normal
+    /// in an earlier view gives its view up to the asker's, as it does on
+    /// that view's STARTVIEWCHANGE, so a member left in a later view, its
+    /// change never formed, rejoins the group (RULES.md D4184).
     pub(super) fn on_ask_change(&mut self, m: AskChange, out: &mut Vec<Output>) {
+        let later = m.view.saturating_sub(1);
+        if later > self.view && self.status == Status::Normal && self.is_primary() {
+            self.start_view_change(later, out);
+        }
         let willing = m.view > self.view && !self.holds_view();
         if willing && m.view == self.asking.view {
             self.asking.willing.insert(m.replica);

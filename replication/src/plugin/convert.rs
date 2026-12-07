@@ -22,8 +22,8 @@ pub fn configuration_from(members: Vec<WireMember>) -> Configuration {
     members.into_iter().map(|(id, address)| Member { id: ReplicaId(id), address }).collect()
 }
 
-/// What a journal held, as OPEN answers it, `durable` of the journal. The
-/// delivered position is not carried (RULES.md D1413).
+/// What a journal held, as OPEN answers it, `durable` of the journal, its
+/// delivered position among it (RULES.md D1413, D4146).
 pub fn recovered_to(recovered: &Recovered, durable: bool) -> Held {
     let marks = recovered.marks.iter().map(|(at, m)| (at.0, m.epoch, configuration_to(&m.configuration))).collect();
     Held {
@@ -32,16 +32,19 @@ pub fn recovered_to(recovered: &Recovered, durable: bool) -> Held {
         first: recovered.first.0,
         records: recovered.records.iter().map(|r| r.to_vec()).collect(),
         marks,
+        delivered: recovered.delivered.0,
     }
 }
 
-/// What a journal's OPEN answered, as the crate recovers from it. A host
-/// journal keeps no delivered position, so it is 0 (RULES.md D1413).
+/// What a journal's OPEN answered, as the crate recovers from it. Its
+/// delivered position reaches no further than the records it holds
+/// (`Recovered::delivered`, RULES.md D1413, D4146).
 pub fn recovered_from(held: Held) -> Recovered {
     let marks: BTreeMap<Lsn, Mark> =
         held.marks.into_iter().map(|(at, epoch, members)| (Lsn(at), Mark { epoch, configuration: configuration_from(members) })).collect();
+    let held_through = held.first.saturating_add(u64::try_from(held.records.len()).unwrap_or(u64::MAX));
     let records = held.records.into_iter().map(Record::from).collect();
-    Recovered { state: held.state, first: Lsn(held.first), records, marks, delivered: Lsn(0) }
+    Recovered { state: held.state, first: Lsn(held.first), records, marks, delivered: Lsn(held.delivered.min(held_through)) }
 }
 
 /// An input, as STEP carries it.
@@ -99,6 +102,8 @@ pub fn output_to(output: Output) -> WireOutput {
         Output::Retire => WireOutput::Retire,
         Output::Lease { ticks } => WireOutput::Lease(ticks),
         Output::HandOver(answer) => handed_to(answer),
+        Output::Rejoining => WireOutput::Rejoining,
+        Output::Rejoined { through } => WireOutput::Rejoined(through.0),
         Output::Event(event) => WireOutput::Event(event_to(event)),
     }
 }
@@ -126,6 +131,8 @@ pub fn output_from(output: WireOutput) -> Output {
         WireOutput::Retire => Output::Retire,
         WireOutput::Lease(ticks) => Output::Lease { ticks },
         WireOutput::Handed(answer, view) => Output::HandOver(handed_from(answer, view)),
+        WireOutput::Rejoining => Output::Rejoining,
+        WireOutput::Rejoined(through) => Output::Rejoined { through: Lsn(through) },
         WireOutput::Event(event) => Output::Event(event_from(event)),
     }
 }

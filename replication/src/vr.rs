@@ -57,6 +57,7 @@ mod lease;
 mod normal;
 mod reconfigure;
 mod recovery;
+mod rejoin;
 mod standing;
 mod transfer;
 mod view_change;
@@ -179,6 +180,9 @@ struct Lead {
     handing: Option<hand_over::Handing>,
     /// The tick it entered the view at (`vr/asking.rs`).
     began: u64,
+    /// \[DESIGN\] The beat a quorum echoed as last seen, and the ticks
+    /// taken in time since it moved or the view began (RULES.md D4182).
+    unanswered: (Option<u64>, u64),
 }
 
 /// \[EXTENSION\] Viewstamped Replication, one replica's state machine.
@@ -224,6 +228,8 @@ pub struct Vr {
     reopening: bool,
     /// What its recovery has gathered, while recovering.
     recovering: Recovering,
+    /// \[DESIGN\] Its rejoining, once made again (`vr/rejoin.rs`).
+    rejoin: rejoin::Rejoin,
     /// Whether its view-number is not yet in its journal. A replica of a
     /// new group writes it as it is opened, so a journal holding records
     /// holds the state too.
@@ -288,6 +294,7 @@ impl Vr {
             asked: None,
             reopening: false,
             recovering: Recovering::default(),
+            rejoin: rejoin::Rejoin::default(),
             unwritten: true,
             epoch_began: 0,
             started: BTreeSet::new(),
@@ -315,6 +322,7 @@ impl Vr {
     /// As `new`, and SQLCODE -916 if the state is malformed.
     pub fn restart(configuration: &[Member], me: ReplicaId, options: VrOptions, recovered: Recovered, nonce: u64) -> Result<Vr> {
         let mut vr = Vr::new(configuration, me, options)?;
+        vr.rejoin = rejoin::Rejoin::made_again();
         let marks = recovered.marks.iter().map(|(at, c)| (at.0, c.clone())).collect();
         vr.log = Window::new(recovered.first.0, recovered.records, marks);
         // Every record let go was committed and applied, so its database

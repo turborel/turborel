@@ -22,7 +22,8 @@ impl State {
     /// schema `names`, to base table `qn`, with the index of a unique one.
     /// The index is `made`'s, if given. Else it is made and filled with the
     /// rows transaction `tx` sees, or, without one (making the change again
-    /// from the log), with its table's.
+    /// from the log), with its table's. \[EXTENSION\] A UNIQUE constraint
+    /// held over ranges is given its entries (RULES.md D3784).
     pub(in crate::db) fn add_constraint(
         &mut self,
         (qn, names): (&QualifiedName, &str),
@@ -37,11 +38,8 @@ impl State {
         let (constraints, pending) = (added.constraints, added.pending);
         self.constraint_schemas(qn, (&constraints, &pending))?;
         let unique = constraints.iter().find_map(|k| {
-            if let ConstraintKind::Unique { columns, period, .. } = &k.kind {
-                Some(desc.key_columns(columns, period.as_deref()))
-            } else {
-                None
-            }
+            let ConstraintKind::Unique { columns, period, .. } = &k.kind else { return None };
+            Some(desc.key_columns(columns, period.as_deref()))
         });
         desc.constraints.extend(constraints);
         crate::db::constraints::periods::keyed_periods(&desc).and_then(|()| self.check_connections(&desc, &[]))?;
@@ -80,6 +78,7 @@ impl State {
         let mut with_checks = self.catalog.duplicate();
         with_checks.replace_table(checked);
         self.catalog = Arc::from(with_checks);
+        built.tables = self.entries_added(qn, (made, tx))?;
         Ok(built)
     }
 
@@ -195,6 +194,10 @@ impl State {
         let removed = crate::db::constraints::periods::removed_constraint(&mut desc, at)?;
         let mut dropped = Dropped::default();
         let mut catalog = self.catalog.duplicate();
+        // [EXTENSION] Its entries, if it held over ranges (RULES.md D3784).
+        if let Some(base) = before.catalog.table(qn) {
+            self.drop_entries(&mut *catalog, base, Some(&named), &mut dropped);
+        }
         if let ConstraintKind::Unique { columns, period, .. } = &removed.kind {
             let dependent = |kind: &ConstraintKind| {
                 if let ConstraintKind::ForeignKey(fk) = kind {

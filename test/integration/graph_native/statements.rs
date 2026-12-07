@@ -73,15 +73,16 @@ fn a_node_deleted_takes_or_keeps_its_edges_r12_1() {
     a.commit().unwrap();
 }
 
-/// Verifies: [EXTENSION] §4.2. No statement gives a node or edge its
-/// identity by INSERT or UPDATE, though INSERT may give DEFAULT. MERGE's
+/// Verifies: [EXTENSION] §4.2, RULES.md D4179. No statement gives a node
+/// or edge its identity by UPDATE, and INSERT gives one only DEFAULT or,
+/// by OVERRIDING SYSTEM VALUE, one of the table's own. MERGE's
 /// INSERT draws one as INSERT does. An edge's endpoints are given by name
 /// alone. LIKE copies no pseudo-column.
 #[test]
 fn identities_are_the_tables_own_4_2() {
     let db = social();
     let a = db.session("A");
-    refused(&a, "INSERT INTO PERSON ($NODE_ID, NAME) VALUES ('X', 'ANN')", (-103, "given only DEFAULT"));
+    refused(&a, "INSERT INTO PERSON ($NODE_ID, NAME) VALUES ('X', 'ANN')", (-103, "only with OVERRIDING SYSTEM VALUE"));
     a.run("INSERT INTO PERSON ($NODE_ID, NAME) VALUES (DEFAULT, 'ANN')").unwrap();
     a.run("MERGE INTO PERSON USING (VALUES ('BOB')) AS S (N) ON PERSON.NAME = S.N WHEN NOT MATCHED THEN INSERT (NAME) VALUES (S.N)")
         .unwrap();

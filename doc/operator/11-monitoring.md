@@ -234,9 +234,13 @@ the clock no more often than a query of one row. The statement read is chosen by
 count of statements, its mean from the session's rate over the last
 16 seconds, so every statement is as likely to be read and an idle
 spell does not change which. CPU_MICROS scales the time read to every
-call. It is an estimate, within a quarter of the CPU run over a mixed
-workload of 400 calls read or more, and closer as CPU_CALLS grows. CPU_MICROS divided by CALLS is a call's
-mean. PLAN_ID of a statement whose plan is not kept is that of its
+call. A call read leaves out what its reads of the clock cost, so the
+time is that of a call that reads none. It is an estimate, within a
+quarter of the CPU run over a mixed workload of 400 calls read or more
+once the calls read have run for a thousand of the scheduler's ticks,
+and closer as CPU_CALLS grows, since the scheduler counts a call far
+shorter than a tick whole or not at all. CPU_MICROS divided by CALLS is
+a call's mean. PLAN_ID of a statement whose plan is not kept is that of its
 first call in a session or its last call read, and of a prepared
 statement that of its plan. A new session begins at the rate the
 database's sessions last learnt, so its first statements are read as
@@ -410,7 +414,7 @@ summed as SERVER is read, so no statement waits on another to count.
 | SERVER_COUNTING_SINCE | when the server's own counts began, as it started |
 | BACKUP_TARGETS | the node's BACKUP.TARGETS as it holds now, after any SIGHUP, empty if every target is allowed ([Backups](10-backups.md#where-backups-may-go)), or NULL to a reader who neither owns the database nor holds BACKUP |
 | MEMORY_LIMIT | the memory limit the database follows, or NULL for none ([Following a memory limit](04-settings.md#following-a-memory-limit)) |
-| MEMORY_LIMIT_SOURCE | where the limit is read from, SETTING for MEMORY.LIMIT_BYTES, CONTAINER, PROGRAM, or NONE |
+| MEMORY_LIMIT_SOURCE | where the limit is read from, SETTING for MEMORY.LIMIT_BYTES, CONTAINER, MEMORY for the machine's physical memory, PROGRAM, or NONE |
 | MEMORY_BUDGET | the budget's bytes now, MEMORY.BUDGET_BYTES held to the limit |
 | MEMORY_RESERVED | the bytes reserved of the budget now, as MEMORY_RESERVATIONS lists them |
 | POOL_BYTES | the buffer pool's bytes now, STORAGE.POOL_BYTES held to the budget |
@@ -424,6 +428,10 @@ summed as SERVER is read, so no statement waits on another to count.
 | CLIENT_CA_AUTHORITIES | the authorities that file holds, or NULL |
 | CLIENT_CA_TAKEN | when the file was taken, as the server started or on a reload, or NULL |
 | CPU_MICROS | the microseconds of CPU the database's own threads spent since it was made, or NULL where the system tells no thread's CPU time |
+| MAX_CONNECTIONS | SERVER.MAX_CONNECTIONS |
+| CONNECTIONS_CHARGED | the bytes the connections logged in to the database hold of its budget, their floors and their threads' copies of pages ([Connections and memory](04-settings.md#connections-and-memory)) |
+| COPIES_PER_THREAD | the copies of pages each connection's thread may keep now, 384 at most, fewer as the connections' memory runs short |
+| REFUSED_OVER_MEMORY | the logins refused as the budget could not hold another connection's floor once the copies and the pool gave way, counted in REFUSED too |
 
 The counts of rows, pages, the pool and the log begin at 0 as the
 database is made, and count on when it is opened again in place, as

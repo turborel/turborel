@@ -74,7 +74,8 @@ ends and marks    commit, abort, a statement undone, a branch
                   let go
 checkpoints       a checkpoint, an index entry gone stale
 targets, groups   a restore point, a replica group's new members, a
-                  cluster's range restored in place
+                  cluster's range restored in place, a range's
+                  bounds, a catalog a range took
 ```
 
 A row change names its table, the generation of the table's storage and
@@ -606,6 +607,18 @@ of it (D1597). Only a restore or a copy begins a timeline, so SET
 DATABASE refuses ARCHIVE.TIMELINE. A refusal is kept up a round each,
 told once as an event, and shown in ARCHIVE_STATUS (D1615).
 
+A clean stop archives every durable record the archive lacks before the
+database reports closed, by the forced round `archive_now` takes, after
+the closing checkpoint, so the records short of a segment go as one of
+their own (D4150). The next round, as the database runs again, lists
+the archive and begins past that segment's last record, so a restore
+reads each record once. A target out of reach is tried again for no
+longer than ARCHIVE.TIMEOUT_MS, and SERVER.SHUTDOWN_TIMEOUT_MS where a
+server sets it, and the stop then tells the archive behind at its last
+record (D4151). A replica group's primary archives so as its node
+stops, before it is deposed, as a deposed database archives nothing
+(D4152).
+
 ## 8.12 Replicas
 
 Replication moves the log, the catalog and the durable files as bytes
@@ -647,14 +660,19 @@ point up to the mark are undone. A read of records for a copy or a
 restore that crosses a mark, and a point the mark undid, are refused
 (D3751, 14.12).
 
+A range's bounds are records too. Each change a hand-off makes to them
+is logged, and a range made new logs the catalog it takes from the range
+handing it keys as one record, so a crash or a standby promoted finds
+both again by replay (D3791, D4190, 14.6).
+
 ## See also
 
 - Decisions D25, D30, D31, D38, D48, D57, D62, D160, D163, D164, D165,
   D441, D470, D475, D530, D533, D590, D740, D921, D1137, D1146,
   D1147, D1235, D1250, D1258, D1537 to D1545, D1590 to D1594, D1597
   to D1599, D1615, D1618, D1628, D1629, D1641, D1643, D1644, D2791,
-  D2793 to D2798, D3022, D3410, D3412, D3591, D3776, D3777, D3830 and
-  D3831 in RULES.md.
+  D2793 to D2798, D3022, D3410, D3412, D3591, D3776, D3777, D3791, D3830,
+  D3831 and D4190 in RULES.md.
 - The contracts `Log`, `LogStorage`, `TableStorage` and `Standby`.
 - The modules `src/log`, `src/txn`, `src/db/checkpoint`,
   `src/db/recovery`, `src/db/standby`, `src/db/backup`, `src/backup`,

@@ -18,6 +18,7 @@
 //!              6 state        state bytes                         -> (nothing), durable with every write before
 //!              7 sync         (nothing)                           -> positions
 //!              8 flush        (nothing)                           -> positions, every write durable
+//!              9 delivered    through u64                         -> (nothing), durable with the next sync, flush or state
 //! TRANSFER     1 begin        from u32                            -> fetch u64 | request
 //!              2 take         fetch u64 | frame bytes             -> done u8 | request
 //!              3 fetched      fetch u64                           -> manifest
@@ -27,7 +28,7 @@
 //! configuration: count u32 | (id u32 | address str)...
 //! members, positions: count u32 | u32... or u64...
 //! mark: epoch u64 | configuration
-//! held: durable u8 | state (u8 0, or 1 and bytes) | first u64 | count u32 | record bytes... | count u32 | (at u64 | mark)...
+//! held: durable u8 | state (u8 0, or 1 and bytes) | first u64 | count u32 | record bytes... | count u32 | (at u64 | mark)... | delivered u64
 //! request: u8 0, or 1 and frame bytes
 //! manifest: image bytes | count u32 | (within str | length u64 | owner str)...
 //! given: u8 0, or 1 and file u32 | at u64 | bytes
@@ -36,7 +37,11 @@
 //!
 //! SYNC and FLUSH answer the positions of the records made durable since
 //! either last answered. Each is named once, in the order persisted. The
-//! host acknowledges a record only once one of them has named it. A
+//! host acknowledges a record only once one of them has named it.
+//! DELIVERED tells through where the replica's database may be given the
+//! records, which OPEN answers as `delivered` once a SYNC, FLUSH or STATE
+//! after it has answered, and 0 if none was told (RULES.md D4146). The
+//! host gives its database the records through it only then. A
 //! chunk's digest is `chunk_digest` of its bytes, which the host checks
 //! before it stages them. SERVE answers a request out of the export that
 //! EXPORT told the program. It asks the host for the pieces of files it
@@ -89,6 +94,9 @@ pub const JOURNAL_STATE: u8 = 6;
 pub const JOURNAL_SYNC: u8 = 7;
 /// Every write made durable, and the records so.
 pub const JOURNAL_FLUSH: u8 = 8;
+/// \[DESIGN\] Through where the database may be given the records, durable
+/// with the next sync, flush or state (RULES.md D4146).
+pub const JOURNAL_DELIVERED: u8 = 9;
 
 /// A fetch begun.
 pub const TRANSFER_BEGIN: u8 = 1;
@@ -127,6 +135,9 @@ pub struct Held {
     pub records: Vec<Vec<u8>>,
     /// The marks, each its record's position, its epoch and its members.
     pub marks: Vec<(u64, u64, Vec<Member>)>,
+    /// \[DESIGN\] The last DELIVERED a sync, flush or state made durable,
+    /// and 0 if none was (RULES.md D4146).
+    pub delivered: u64,
 }
 
 /// An export's manifest. It holds its image, and each file's path within
@@ -277,6 +288,7 @@ pub fn put_held(out: &mut Vec<u8>, held: &Held) {
         out.put_u64(*at);
         put_mark(out, *epoch, members);
     }
+    out.put_u64(held.delivered);
 }
 
 /// What `put_held` wrote.
@@ -296,7 +308,7 @@ pub fn held(r: &mut Reader<'_>) -> Result<Held> {
             Ok((at, epoch, members))
         })
         .collect::<Result<Vec<_>>>()?;
-    Ok(Held { durable, state, first, records, marks })
+    Ok(Held { durable, state, first, records, marks, delivered: r.u64()? })
 }
 
 /// An export's manifest.

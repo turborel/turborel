@@ -548,7 +548,9 @@ impl State {
         // [EXTENSION] A node or edge table's own indexes (RULES.md D143).
         let kept = |name: &str| made.and_then(|m| m.indexes.iter().find(|(n, _)| n == name)).map(|(_, s)| Arc::clone(s));
         indexes.extend(self.pseudo_indexes(catalog, d, &kept)?);
-        Ok(Made { storage: Some(storage), indexes, tables: Vec::new() })
+        // [EXTENSION] The entries of its UNIQUE constraints over ranges (RULES.md D3784).
+        let tables = self.make_entries(catalog, d, made)?;
+        Ok(Made { storage: Some(storage), indexes, tables })
     }
 }
 
