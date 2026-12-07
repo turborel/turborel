@@ -76,9 +76,6 @@ fn every_message_of_a_branch_reads_back_as_written() {
         Message::Decided(Decision::Committed(u64::MAX)),
         Message::Decided(Decision::Aborted),
         Message::Decided(Decision::Undecided),
-        Message::Define(Define { sql: "CREATE TABLE T (K INTEGER)".into(), schema: "APP".into(), tags: vec![(table(), 1_u64 << 40_u32)] }),
-        Message::Define(Define { sql: String::new(), schema: String::new(), tags: Vec::new() }),
-        Message::Defined(0, 3),
     ];
     for message in &all {
         let (bytes, back) = again(message);
@@ -90,6 +87,28 @@ fn every_message_of_a_branch_reads_back_as_written() {
         (failed.code, failed.state, failed.msg.as_str()),
         (Code::Constraint, Some(SqlState::INTEGRITY_CONSTRAINT_VIOLATION), "a second key")
     );
+}
+
+/// Verifies: [EXTENSION] RULES.md D3786. A definition sent to a branch,
+/// with its span tags or none, in a transaction or alone, and its answer
+/// read back as written; a definition marked 2 is refused as malformed,
+/// SQLCODE -919.
+#[test]
+fn a_definition_and_its_answer_read_back_as_written() {
+    let tags = vec![(table(), 1_u64 << 40_u32)];
+    let all = [
+        Message::Define(Define { sql: "CREATE TABLE T (K INTEGER)".into(), schema: "APP".into(), tags, alone: false }),
+        Message::Define(Define { sql: String::new(), schema: String::new(), tags: Vec::new(), alone: true }),
+        Message::Defined(0, 3),
+    ];
+    for message in &all {
+        let (bytes, back) = again(message);
+        assert_eq!(back.encode(), bytes, "{message:?}");
+    }
+    let mut marked = all[1].encode();
+    let at = marked.len() - 5;
+    marked[at] = 2;
+    assert_eq!(Message::decode(&marked, &TypeRegistry::builtin()).unwrap_err().code, Code::Connection);
 }
 
 /// Verifies: [EXTENSION] RULES.md D3788. A kind no message has, an

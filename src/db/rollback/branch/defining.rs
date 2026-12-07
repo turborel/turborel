@@ -14,25 +14,41 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use super::mixing;
-use crate::ast::SqlStatement;
+use crate::ast::{SqlStatement, UserStatement};
 use crate::db::{Completion, Session, State};
 use crate::error::Result;
-use crate::span::branches::Spanned;
+use crate::span::branches::{Batch, Spanned};
 use crate::span::wire::{Define, Message};
 
 /// \[EXTENSION\] Whether `stmt` changes what every range of a spanning
 /// database holds alike: its definitions, its privileges, its users and
-/// roles, its indexes, or its own settings (RULES.md D3786).
+/// roles, its indexes, or its own settings (RULES.md D3786). A statement
+/// of a range's own or of its node's, such as a backup, a copy or a
+/// change of its ranges or its replica group, runs where it is run.
 pub(in crate::db) fn spreads(stmt: &SqlStatement) -> bool {
-    matches!(
-        stmt,
-        SqlStatement::Schema { .. }
-            | SqlStatement::AlterTable { .. }
-            | SqlStatement::Drop { .. }
-            | SqlStatement::Index(_)
-            | SqlStatement::User(_)
-            | SqlStatement::SetDatabase { .. }
-    )
+    if let SqlStatement::User(user) = stmt {
+        matches!(
+            user,
+            UserStatement::Create { .. }
+                | UserStatement::Alter { .. }
+                | UserStatement::SignIn { .. }
+                | UserStatement::RoleCreator { .. }
+                | UserStatement::Protected { .. }
+                | UserStatement::Properties { .. }
+                | UserStatement::Cutoff { .. }
+                | UserStatement::StatementLog { .. }
+                | UserStatement::Drop { .. }
+        )
+    } else {
+        matches!(
+            stmt,
+            SqlStatement::Schema { .. }
+                | SqlStatement::AlterTable { .. }
+                | SqlStatement::Drop { .. }
+                | SqlStatement::Index(_)
+                | SqlStatement::SetDatabase { .. }
+        )
+    }
 }
 
 impl Session {
@@ -56,7 +72,8 @@ impl Session {
         let staged = self.staged_count();
         let done = run()?;
         let Err(refused) = self.spread_definition(st, sql) else { return Ok(done) };
-        if let Some(tx) = self.inner.borrow().tx.clone() {
+        let tx = self.inner.borrow().tx.clone();
+        if let Some(tx) = tx {
             let cancelled = if self.staged_count() > staged { self.cancel_definitions(&tx, staged) } else { Ok(()) };
             tx.undo_spanned().and(cancelled)?;
         }
@@ -82,17 +99,33 @@ impl Session {
     pub(in crate::db) fn spread_definition(&self, st: &Arc<State>, sql: &str) -> Result<()> {
         let ranging = st.jobs.ranging();
         let Some(own) = ranging.bounds().filter(|_| ranging.spans()) else { return Ok(()) };
-        let Some(tx) = self.inner.borrow().tx.clone() else { return Ok(()) };
+        let chain = (own.range, own.below, own.above);
+        let tx = self.inner.borrow().tx.clone();
+        let Some(tx) = tx else { return self.spread_alone(st, sql, chain) };
         let seen = self.definitions(Arc::clone(st))?;
         // The tags of the tables it made, and of any made before in the
         // transaction, which the branches take again alike.
         let tables = seen.catalog.tables();
         let made = tables.iter().filter(|t| t.span != 0 && st.catalog.table(&t.name).is_none_or(|p| p.span != t.span));
-        let tags = made.map(|t| (t.name.clone(), t.span)).collect();
-        let define = Message::Define(Define { sql: sql.to_owned(), schema: self.schema.borrow().clone(), tags });
-        tx.spanned(|spanned| {
-            spanned.as_mut().map_or(Ok(()), |spanned| defined_on_chain(spanned, (own.range, own.below, own.above), &define))
-        })?
+        let tags: Vec<_> = made.map(|t| (t.name.clone(), t.span)).collect();
+        // Made again here, as it may be at the commit, they take the same.
+        ranging.give(tags.clone());
+        let define = Message::Define(Define { sql: sql.to_owned(), schema: self.schema.borrow().clone(), tags, alone: false });
+        tx.spanned(|spanned| spanned.as_mut().map_or(Ok(()), |spanned| defined_on_chain(spanned, chain, &define)))?
+    }
+
+    /// \[EXTENSION\] `spread_definition` of a statement that ran outside a
+    /// transaction, as an index's or a user's does: each range runs it in
+    /// a branch opened for it alone, which then ends. It is done on each
+    /// range as it runs there, so one refused leaves it on those before.
+    fn spread_alone(&self, st: &Arc<State>, sql: &str, chain: (u64, u64, u64)) -> Result<()> {
+        let Some(ranger) = st.jobs.ranging().get() else { return Ok(()) };
+        let mut spanned = Spanned::new(ranger, self.open_template(), (st.types.clone(), Batch::of(&st.settings)));
+        let define = Message::Define(Define { sql: sql.to_owned(), schema: self.schema.borrow().clone(), tags: Vec::new(), alone: true });
+        let defined = defined_on_chain(&mut spanned, chain, &define);
+        let types = spanned.types.clone();
+        let ended = spanned.branches.values().map(|branch| branch.ask(&Message::Abort, &types).map(drop)).fold(Ok(()), Result::and);
+        defined.and(ended)
     }
 }
 

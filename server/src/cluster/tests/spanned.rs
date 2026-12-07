@@ -191,7 +191,7 @@ fn defined(ranges: &Spanning, two: &Database) {
     let branch = opened(ranges, b"third");
     let u = QualifiedName { auth: "APP".into(), ident: "U".into() };
     let sql = "CREATE TABLE U (K INTEGER NOT NULL PRIMARY KEY)".to_owned();
-    let define = Define { sql, schema: "APP".into(), tags: vec![(u.clone(), (1_u64 << 40_u32) + 77_u64)] };
+    let define = Define { sql, schema: "APP".into(), tags: vec![(u.clone(), (1_u64 << 40_u32) + 77_u64)], alone: false };
     let answer = asked(&*branch, &Message::Define(define));
     assert!(matches!(answer, Message::Defined(..)), "{answer:?}");
     assert_eq!(two.span_tag(&u).unwrap(), None, "made once the branch commits");

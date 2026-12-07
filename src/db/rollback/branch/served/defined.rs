@@ -4,7 +4,7 @@
 //! tables taking the span tags they took there, so every range holds the
 //! same catalog. It answers with the ranges next to its own.
 
-use super::super::mixing;
+use super::super::wrote_into;
 use crate::db::Session;
 use crate::error::Result;
 use crate::span::wire::{Define, Message};
@@ -21,12 +21,21 @@ impl Session {
         let ranging = {
             let call = self.enter()?;
             let st = call.state();
-            if self.inner.borrow().tx.as_ref().is_some_and(|tx| !tx.written_tables().is_empty()) {
-                return Err(mixing());
+            let tx = self.inner.borrow().tx.clone();
+            if let Some(table) = tx.and_then(|tx| self.wrote_rows(st, &tx)) {
+                return Err(wrote_into(&table));
             }
             st.jobs.ranging().give(define.tags.clone());
             st.jobs.ranging().bounds()
         };
+        // One that runs outside a transaction ends the branch's, which did
+        // nothing else; the branch's end then finds none.
+        if define.alone {
+            if self.inner.borrow().staged.is_some() {
+                return Err(super::super::mixing());
+            }
+            self.rollback()?;
+        }
         let schema = self.schema.replace(define.schema.clone());
         let ran = self.direct(&define.sql);
         self.schema.replace(schema);
