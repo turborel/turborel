@@ -181,8 +181,8 @@ fn a_definition_runs_on_every_range_of_the_chain() {
     s.commit().unwrap();
     assert_eq!(rows(&s, "SELECT K, V FROM U ORDER BY K").unwrap(), ["1,10", "2,20"]);
     assert_eq!(rows(&dbs[1].session("APP"), "SELECT COUNT(*) FROM U").unwrap(), ["2"], "range 2 holds U's keys");
-    exec(&s, "CREATE INDEX UV ON U (V)").unwrap();
     s.commit().unwrap();
+    exec(&s, "CREATE INDEX UV ON U (V)").unwrap();
     for db in &dbs[1..] {
         let sql = "SELECT INDEX_NAME FROM INFORMATION_SCHEMA.INDEXES WHERE INDEX_NAME = 'UV'";
         assert_eq!(rows(&db.session("APP"), sql).unwrap(), ["UV"]);

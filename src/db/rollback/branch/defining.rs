@@ -17,7 +17,7 @@ use super::mixing;
 use crate::ast::SqlStatement;
 use crate::db::{Completion, Session, State};
 use crate::error::Result;
-use crate::span::branches::Spanned;
+use crate::span::branches::{Batch, Spanned};
 use crate::span::wire::{Define, Message};
 
 /// \[EXTENSION\] Whether `stmt` changes what every range of a spanning
@@ -83,7 +83,9 @@ impl Session {
     pub(in crate::db) fn spread_definition(&self, st: &Arc<State>, sql: &str) -> Result<()> {
         let ranging = st.jobs.ranging();
         let Some(own) = ranging.bounds().filter(|_| ranging.spans()) else { return Ok(()) };
-        let Some(tx) = self.inner.borrow().tx.clone() else { return Ok(()) };
+        let chain = (own.range, own.below, own.above);
+        let tx = self.inner.borrow().tx.clone();
+        let Some(tx) = tx else { return self.spread_alone(st, sql, chain) };
         let seen = self.definitions(Arc::clone(st))?;
         // The tags of the tables it made, and of any made before in the
         // transaction, which the branches take again alike.
@@ -92,10 +94,22 @@ impl Session {
         let tags: Vec<_> = made.map(|t| (t.name.clone(), t.span)).collect();
         // Made again here, as it may be at the commit, they take the same.
         ranging.give(tags.clone());
-        let define = Message::Define(Define { sql: sql.to_owned(), schema: self.schema.borrow().clone(), tags });
-        tx.spanned(|spanned| {
-            spanned.as_mut().map_or(Ok(()), |spanned| defined_on_chain(spanned, (own.range, own.below, own.above), &define))
-        })?
+        let define = Message::Define(Define { sql: sql.to_owned(), schema: self.schema.borrow().clone(), tags, alone: false });
+        tx.spanned(|spanned| spanned.as_mut().map_or(Ok(()), |spanned| defined_on_chain(spanned, chain, &define)))?
+    }
+
+    /// \[EXTENSION\] `spread_definition` of a statement that ran outside a
+    /// transaction, as an index's or a user's does: each range runs it in
+    /// a branch opened for it alone, which then ends. It is done on each
+    /// range as it runs there, so one refused leaves it on those before.
+    fn spread_alone(&self, st: &Arc<State>, sql: &str, chain: (u64, u64, u64)) -> Result<()> {
+        let Some(ranger) = st.jobs.ranging().get() else { return Ok(()) };
+        let mut spanned = Spanned::new(ranger, self.open_template(), (st.types.clone(), Batch::of(&st.settings)));
+        let define = Message::Define(Define { sql: sql.to_owned(), schema: self.schema.borrow().clone(), tags: Vec::new(), alone: true });
+        let defined = defined_on_chain(&mut spanned, chain, &define);
+        let types = spanned.types.clone();
+        let ended = spanned.branches.values().map(|branch| branch.ask(&Message::Abort, &types).map(drop)).fold(Ok(()), Result::and);
+        defined.and(ended)
     }
 }
 

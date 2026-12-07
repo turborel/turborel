@@ -12,6 +12,7 @@ mod served;
 
 use std::sync::Arc;
 
+use crate::catalog::QualifiedName;
 use crate::db::{Database, Session, State};
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::settings::COMMIT_SYNC;
@@ -52,8 +53,9 @@ impl Session {
         // A branch kept again after a crash makes its rows again before
         // its definitions are published, so one does not change both
         // (RULES.md D3780).
-        let mixed = self.inner.borrow().staged.is_some() && self.wrote_rows(st, &tx);
-        let checked = checked.and_then(|()| if mixed { Err(mixing()) } else { Ok(()) });
+        let defining = self.inner.borrow().staged.is_some();
+        let mixed = if defining { self.wrote_rows(st, &tx) } else { None };
+        let checked = checked.and_then(|()| mixed.map_or(Ok(()), |table| Err(wrote_into(&table))));
         if let Err(e) = checked {
             // [ISO/IEC 9075:1992 §14.3 GR5a] its changes canceled.
             self.rollback_in(st)?;
@@ -77,22 +79,33 @@ impl Session {
 const SCHEMA_AND_DATA_MIXING: SqlState = SqlState::of_bytes(*b"25007");
 
 impl Session {
-    /// Whether `tx` wrote rows of a table as `st` publishes it, not of one
-    /// its staged definitions made or gave new storage, whose rows they
-    /// carry (RULES.md D3780).
-    pub(in crate::db) fn wrote_rows(&self, st: &Arc<State>, tx: &Txn) -> bool {
+    /// A table as `st` publishes it whose rows `tx` wrote, not one its
+    /// staged definitions made or gave new storage, whose rows they carry
+    /// (RULES.md D3780). None if it wrote none.
+    pub(in crate::db) fn wrote_rows(&self, st: &Arc<State>, tx: &Txn) -> Option<QualifiedName> {
         let defining = self.inner.borrow().staged.is_some();
         let seen = if defining { self.definitions(Arc::clone(st)).ok() } else { None };
-        tx.written_tables().iter().any(|t| match (st.catalog.table(t), seen.as_ref().map_or(st.catalog.table(t), |s| s.catalog.table(t))) {
-            (Some(published), Some(staged)) => published.generation == staged.generation,
-            (Some(_), None) => true,
-            (None, _) => false,
+        tx.written_tables().into_iter().find(|t| {
+            match (st.catalog.table(t), seen.as_ref().map_or(st.catalog.table(t), |s| s.catalog.table(t))) {
+                (Some(published), Some(staged)) => published.generation == staged.generation,
+                (Some(_), None) => true,
+                (None, _) => false,
+            }
         })
     }
 }
 
 /// \[EXTENSION\] SQLSTATE 25007, of a transaction over ranges that
-/// changed both definitions and rows (RULES.md D3780).
+/// changed both definitions and rows (RULES.md D3780), its branch here
+/// having written rows of `table`.
+pub(in crate::db) fn wrote_into(table: &QualifiedName) -> SqlError {
+    let msg = format!(
+        "[EXTENSION] RULES.md D3780: a transaction over ranges changes definitions or rows, not both, and it wrote rows of {table}"
+    );
+    SqlError::new(Code::Unsupported, msg).with_state(SCHEMA_AND_DATA_MIXING)
+}
+
+/// \[EXTENSION\] SQLSTATE 25007, as `wrote_into`, of no one table.
 pub(in crate::db) fn mixing() -> SqlError {
     SqlError::new(Code::Unsupported, "[EXTENSION] RULES.md D3780: a transaction over ranges changes definitions or rows, not both")
         .with_state(SCHEMA_AND_DATA_MIXING)

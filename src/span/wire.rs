@@ -27,7 +27,8 @@
 //!   savepoints (11): ids (count u32, each u64)
 //!   rollback to (12): id u64
 //!   outcome (13): name bytes | the asking range u64
-//!   define (14):  text | default schema | span tags (count u32, each a
+//!   define (14):  text | default schema | u8 1 if it runs outside a
+//!                 transaction, else 0 | span tags (count u32, each a
 //!                 table and its tag u64)
 //!   hand (15):    what a hand-off asks (`wire/hand.rs`)
 //! from the branch:
