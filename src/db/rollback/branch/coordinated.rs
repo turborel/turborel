@@ -48,7 +48,7 @@ impl Session {
     /// What each branch of its transaction opens with but the name: its
     /// authorization identifier and role, and its transaction's isolation
     /// level.
-    fn open_template(&self) -> Open {
+    pub(super) fn open_template(&self) -> Open {
         Open {
             name: Vec::new(),
             auth: self.auth.borrow().clone(),
