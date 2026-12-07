@@ -33,12 +33,12 @@ const DEFINITIONS: [&str; 3] = [
 /// with schema APP.
 fn linked(range: u64, (log_nodes, page, link): (&LogNodes, &str, &str), runtime: &tokio::runtime::Runtime) -> (ComputeNode, Database) {
     let db = configured(&[(REPLICATION_TLS, "OFF")]);
-    db.schema("CREATE SCHEMA AUTHORIZATION APP").unwrap();
     let mut config = compute_config(range, log_nodes, page);
     config.link = listening_at(link);
     let links = Links::listen(&db, &config, runtime.handle()).unwrap();
     let node = ComputeNode::start(&db, &config).unwrap();
     node.linked(links);
+    db.schema("CREATE SCHEMA AUTHORIZATION APP").unwrap();
     (node, db)
 }
 
