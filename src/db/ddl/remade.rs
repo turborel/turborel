@@ -5,10 +5,11 @@
 
 use std::sync::Arc;
 
-use super::super::State;
 use super::super::alter::Made;
 use super::super::sequences::Epochs;
+use super::super::{State, api};
 use super::Staged;
+use crate::ast::SqlStatement;
 use crate::binder::making_typed;
 use crate::error::Result;
 use crate::log::record::Change;
@@ -47,8 +48,11 @@ impl State {
         }
         if let Change::Defined { auth, role, schema, now, sql, placed, epochs, typed, numbered } = change {
             let _typed = making_typed(*typed);
+            let SqlStatement::Schema { statement, .. } = Parser::for_stored(sql)?.sql_statement()? else {
+                return Err(api(format!("[DESIGN] {sql} is not a schema statement")));
+            };
             let defined = (placed.as_ref(), None, &mut Epochs::logged(epochs, *numbered));
-            return Ok(self.redefine(((auth, role.as_deref()), schema, *now), sql, defined)?.made);
+            return Ok(self.define(((auth, role.as_deref()), schema, *now), &statement, defined)?.made);
         }
         self.apply_change(change, None).map(|_| None)
     }

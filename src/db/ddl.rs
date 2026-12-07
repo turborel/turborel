@@ -176,9 +176,8 @@ impl State {
                 Ok(self.alter_table((table, schema, *zone), &action, (made, None, &mut Epochs::logged(epochs, false)))?.0)
             }
             Change::Defined { auth, role, schema, now, sql, placed, epochs, typed, numbered } => {
-                let defined = (placed.as_ref(), made, &mut Epochs::logged(epochs, *numbered));
                 let _typed = making_typed(*typed);
-                self.redefine(((auth, role.as_deref()), schema, *now), sql, defined).map(|d| d.dropped)
+                self.redefine(((auth, role.as_deref()), schema, *now), sql, (placed.as_ref(), made, &mut Epochs::logged(epochs, *numbered)))
             }
             Change::Schema { sql, owner, engines, now, epochs, typed, numbered } => {
                 let _typed = making_typed(*typed);
