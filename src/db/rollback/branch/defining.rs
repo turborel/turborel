@@ -22,21 +22,32 @@ use crate::span::wire::{Define, Message};
 
 /// \[EXTENSION\] Whether `stmt` changes what every range of a spanning
 /// database holds alike: its definitions, its privileges, its users and
-/// roles, its indexes, or its own settings (RULES.md D3786). ALTER RANGE
-/// is no such statement: a hand-off or a restore of a range runs once,
-/// where its range is written (RULES.md D3793, D3750).
+/// roles, its indexes, or its own settings (RULES.md D3786). A statement
+/// of a range's own or of its node's, such as a backup, a copy or a
+/// change of its ranges or its replica group, runs where it is run.
 pub(in crate::db) fn spreads(stmt: &SqlStatement) -> bool {
-    match stmt {
-        SqlStatement::User(UserStatement::HandRange { .. } | UserStatement::RestoreRange { .. }) => false,
-        other => matches!(
-            other,
+    if let SqlStatement::User(user) = stmt {
+        matches!(
+            user,
+            UserStatement::Create { .. }
+                | UserStatement::Alter { .. }
+                | UserStatement::SignIn { .. }
+                | UserStatement::RoleCreator { .. }
+                | UserStatement::Protected { .. }
+                | UserStatement::Properties { .. }
+                | UserStatement::Cutoff { .. }
+                | UserStatement::StatementLog { .. }
+                | UserStatement::Drop { .. }
+        )
+    } else {
+        matches!(
+            stmt,
             SqlStatement::Schema { .. }
                 | SqlStatement::AlterTable { .. }
                 | SqlStatement::Drop { .. }
                 | SqlStatement::Index(_)
-                | SqlStatement::User(_)
                 | SqlStatement::SetDatabase { .. }
-        ),
+        )
     }
 }
 

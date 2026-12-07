@@ -42845,9 +42845,9 @@ changes, so recovery and a promoted standby keep a branch left prepared
 again with its definitions staged anew from those records. A branch
 changes definitions or rows, not both, as one kept again makes its rows
 again before its definitions would be published, and they could not
-refer to each other. The rows a definition carries into a table it made
-or gave new storage are its own, and only rows written to a table as
-published count. A branch that wrote rows is refused a definition,
+refer to each other. The rows a definition carries into a table it made,
+gave new storage or gave columns are its own, and only rows written to a
+table as published count. A branch that wrote rows is refused a definition,
 and one that changed definitions is refused rows, with SQLSTATE 25007,
 which ISO/IEC 9075-2:2023 §9.17 GR11 gives a transaction that mixes
 schema and data statements where an implementation does not support it
@@ -42872,7 +42872,11 @@ definition's CURRENT_TIMESTAMP is read on each range. An index's or a
 user's statement runs outside a transaction, so each range runs it in a
 branch opened for it alone, and it holds there as it runs, a range that
 refuses it leaving it on those before. SET DATABASE likewise applies on
-each range as it runs there. A
+each range as it runs there. A backup, a copy, a restore point, a rescan
+or a change of the database's ranges, owner or replica group is the
+range's own or its node's, and runs where it is run. The rows a
+definition carries into a table it made, gave new storage or gave
+columns are its own (D3780). A
 catalog held by one range alone was ruled out, as every statement would
 then wait on that range. `src/db/rollback/branch/defining.rs`,
 `src/db/rollback/branch/served/defined.rs`, `src/span/wire/define.rs`.
