@@ -32,6 +32,7 @@ mod frames;
 mod grouped;
 mod hand_over;
 mod installing;
+mod killed;
 mod lease;
 mod leaving;
 mod limits;
