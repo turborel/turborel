@@ -154,10 +154,9 @@ impl Session {
                         return Err(e);
                     }
                 };
-                let (sql, placed, epochs) = (text.to_owned(), defined.placed, epochs.given());
+                let (sql, placed, epochs, tags) = (text.to_owned(), defined.placed, epochs.given(), Vec::new());
                 let typed = making_typed_now();
-                let change =
-                    Change::Defined { auth: auth.clone(), role: role.clone(), schema, now, sql, placed, epochs, typed, numbered: true };
+                let change = Change::Defined { auth, role, schema, now, sql, placed, epochs, typed, numbered: true, tags };
                 self.stage(&fresh, tx, Changed { next, change, made: defined.made })?;
                 // [§14.11 GR3] No row inserted is no data.
                 let completion = if filled == Some(0) { Completion::NoData } else { defined.completion };

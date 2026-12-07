@@ -302,6 +302,7 @@ fn recovery_undoes_and_redoes_what_the_pages_need() {
             epochs: vec![],
             typed: false,
             numbered: true,
+            tags: vec![],
         },
     );
     record(10, Change::Insert { table: table.clone(), generation: 0, row: 6, after: row(60) });

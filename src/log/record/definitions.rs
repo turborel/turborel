@@ -121,10 +121,44 @@ pub enum DropTarget {
     Extension(QualifiedName),
 }
 
+/// Writes a schema's, a schema statement's or an ALTER TABLE's record
+/// body, `change`, the span tags of the tables it made last (RULES.md
+/// D4234).
+pub(super) fn put_definition(out: &mut Vec<u8>, change: &Change) {
+    let tags = if let Change::Schema { sql, owner, engines, now, epochs, typed, numbered, tags } = change {
+        put_schema(out, (owner, sql, *now), (engines, epochs), (*typed, *numbered));
+        tags
+    } else if let Change::Defined { auth, role, schema, now, sql, placed, epochs, typed, numbered, tags } = change {
+        put_defined(out, ((auth, role.as_deref()), schema, sql, *now), placed.as_ref(), epochs, (*typed, *numbered));
+        tags
+    } else if let Change::AlterTable { table, action, schema, zone, epochs, typed, tags } = change {
+        put_altered(out, (table, action, schema, *zone), epochs, *typed);
+        tags
+    } else {
+        return;
+    };
+    out.put_u32(u32::try_from(tags.len()).unwrap_or(u32::MAX));
+    for (name, tag) in tags {
+        put_table(out, name);
+        out.put_u64(*tag);
+    }
+}
+
+/// What `put_definition` wrote after a definition's body, the span tags of
+/// the tables it made.
+fn tags(r: &mut Reader<'_>) -> Result<Vec<(QualifiedName, u64)>> {
+    let count = r.u32()?;
+    let mut tags = Vec::new();
+    for _ in 0..count {
+        tags.push((table(r)?, r.u64()?));
+    }
+    Ok(tags)
+}
+
 /// Writes a schema's text, the engine of each table it created, its
 /// CURRENT_TIMESTAMP, the epochs it gave, and its flags, whether it was
 /// typed statically and whether its epochs number its routines.
-pub(super) fn put_schema(
+fn put_schema(
     out: &mut Vec<u8>,
     (owner, sql, now): (&str, &str, Now),
     (engines, epochs): (&[(String, String)], &[u64]),
@@ -152,14 +186,14 @@ pub(super) fn schema(r: &mut Reader<'_>) -> Result<Change> {
     }
     let (now, epochs) = (now(r)?, epochs(r)?);
     let (typed, numbered) = flags(r)?;
-    Ok(Change::Schema { sql, owner, engines, now, epochs, typed, numbered })
+    Ok(Change::Schema { sql, owner, engines, now, epochs, typed, numbered, tags: tags(r)? })
 }
 
 /// Writes a schema statement's authorizer and its role (u8 1 and str, or u8 0 for
 /// none), default schema, text, created table's engine and generation,
 /// CURRENT_TIMESTAMP, the epochs it gave, and its flags, whether it was
 /// typed statically and whether its epochs number its routines.
-pub(super) fn put_defined(
+fn put_defined(
     out: &mut Vec<u8>,
     ((auth, role), schema, sql, now): ((&str, Option<&str>), &str, &str, Now),
     placed: Option<&(String, u32)>,
@@ -185,12 +219,7 @@ pub(super) fn put_defined(
 
 /// Writes an ALTER TABLE's table, action as written, default schema,
 /// displacement, the epochs it gave, and whether it was typed statically.
-pub(super) fn put_altered(
-    out: &mut Vec<u8>,
-    (table, action, schema, zone): (&QualifiedName, &str, &str, i16),
-    epochs: &[u64],
-    typed: bool,
-) {
+fn put_altered(out: &mut Vec<u8>, (table, action, schema, zone): (&QualifiedName, &str, &str, i16), epochs: &[u64], typed: bool) {
     put_table(out, table);
     out.put_str(action);
     out.put_str(schema);
@@ -202,7 +231,8 @@ pub(super) fn put_altered(
 /// What `put_altered` wrote, as a change.
 pub(super) fn altered(r: &mut Reader<'_>) -> Result<Change> {
     let (table, action, schema, zone) = (table(r)?, r.str()?, r.str()?, super::zone(r)?);
-    Ok(Change::AlterTable { table, action, schema, zone, epochs: epochs(r)?, typed: r.u8()? != 0 })
+    let (epochs, typed) = (epochs(r)?, r.u8()? != 0);
+    Ok(Change::AlterTable { table, action, schema, zone, epochs, typed, tags: tags(r)? })
 }
 
 /// What `put_defined` wrote, as a change.
@@ -213,7 +243,7 @@ pub(super) fn defined(r: &mut Reader<'_>) -> Result<Change> {
     let placed = if r.u8()? == 0 { None } else { Some((r.str()?, r.u32()?)) };
     let (now, epochs) = (now(r)?, epochs(r)?);
     let (typed, numbered) = flags(r)?;
-    Ok(Change::Defined { auth, role, schema, now, sql, placed, epochs, typed, numbered })
+    Ok(Change::Defined { auth, role, schema, now, sql, placed, epochs, typed, numbered, tags: tags(r)? })
 }
 
 /// Writes the epochs of sequence generators' counters, a count u32 and then each.

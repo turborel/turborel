@@ -1631,6 +1631,7 @@ as the core of its verification approach (§8).
 | D4231 | Transactions over ranges are swept in the simulated cluster by seed, through coordinators and participants killed, range links cut and log primaries changed, and checked serializable, whole on every range and decided on every range |
 | D4232 | A branch whose prepare record failed to sync waits for its decision as one prepared, and an anchor's rolls back with the rest |
 | D4233 | A branch kept again holds the tables and views its definitions make, alter or drop, as it held them first |
+| D4234 | A definition's record keeps the span tag of each spanning table it made, and a definition made again from the log takes them |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -49542,6 +49543,31 @@ branch kept again on a range whose node was restarted while the
 definition of a spanning table was prepared. The regression test crashes
 a branch that made a table and makes one of its name while the branch
 waits (`replicated_state/branches/republished.rs`).
+
+#### D4234. A definition's record keeps the span tag of each spanning table it made, and a definition made again from the log takes them
+
+A spanning table's tag leads the keys of its rows on every range, so
+each range's copy of the table must hold the same tag (D3771). The tag
+is drawn by the node's ranger as the table is made, or given by the
+coordinator that runs the definition on every range (D3786). Neither is
+there when the definition is made again from the log. Recovery replays
+before any ranger is told, a standby replays its primary's records, and
+a branch kept again makes its definitions anew (D3780). Before this rule
+a table made again so took tag 0, or a tag drawn afresh, and its range
+refused every piece its coordinator sent of it, as of another table.
+The simulated sweep (D4231) found it as a range whose node was rebuilt
+from its log after its tables were made. Now the records of a schema, a
+schema statement and an ALTER TABLE end in the tags of the spanning
+tables they made, taken from the definitions as they stand once the
+statement ran, when each tag is drawn or given. Before such a record is
+made again, the database is given its tags, as a branch is given its
+coordinator's, so the tables take them and draw none. This changes the
+three records' layout in place, in format version 1. It is the rule of
+the log that a record holds what replaying its text alone would not
+know, as a created table's engine and generation are kept (D25). The
+regression tests rebuild a database from its log after a crash and by
+a standby's promotion, and compare each table's tag
+(`replicated_state/branches/tagged.rs`).
 
 
 ## 2. Project layout

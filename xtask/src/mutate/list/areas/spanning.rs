@@ -12,8 +12,9 @@
 //! each other, an index join asking no range for a key of one column, a
 //! branch whose prepare record failed to sync left with no one to decide
 //! it on either side (D4232), a coordinator's prepared point untold
-//! (D4230), and a branch kept again holding no table its definitions make
-//! (D4233), each broken.
+//! (D4230), a branch kept again holding no table its definitions make
+//! (D4233), and a definition made again drawing its tables' span tags
+//! anew (D4234), each broken.
 
 use super::super::{Mutation, Package};
 
@@ -45,6 +46,7 @@ const COORDINATED: &str = "replicated_state::branches::spanned::a_transaction_co
 const ANCHOR_UNSYNCED: &str = "replicated_state::branches::unsynced::an_anchor_whose_prepare_record_failed_to_sync_rolls_its_branch_back";
 const BRANCH_UNSYNCED: &str = "replicated_state::branches::unsynced::a_branch_whose_prepare_record_failed_to_sync_learns_the_rollback";
 const KEPT_HELD: &str = "replicated_state::branches::republished::a_branch_kept_again_holds_the_table_it_made_through_another_crash";
+const TAGGED: &str = "replicated_state::branches::tagged::a_table_made_again_after_a_crash_keeps_its_span_tag";
 const POINTS: &str = "cluster::tests::swept::a_coordinator_killed_at_each_point_of_its_commit_leaves_one_decision";
 /// An index join's test.
 const JOINED: &str = "replicated_state::branches::reached::a_join_asks_each_range_its_keys_together";
@@ -325,6 +327,16 @@ pub const SPANNING: [Mutation; 24] = [
         original: "                st.acquire_name(&tx, &name, LockMode::Exclusive)?;\n",
         replacement: "",
         integration: &[KEPT_HELD],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-tags-not-given-back",
+        package: Package::Core,
+        breaks: "a definition made again from the log draws its tables' span tags anew, or takes 0 with no ranger",
+        file: "src/db/ddl/tagged.rs",
+        original: "            self.jobs.ranging().give(tags.clone());\n",
+        replacement: "",
+        integration: &[TAGGED],
         unit: &[],
     },
     Mutation {

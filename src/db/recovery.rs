@@ -438,8 +438,9 @@ impl Database {
     /// logging it. It is recorded among the definitions.
     pub(super) fn replay_definition(&self, change: &Change) -> Result<()> {
         self.change(|st| {
+            st.give_tags(change);
             match change {
-                Change::Schema { sql, owner, engines, now, epochs, typed, numbered } => {
+                Change::Schema { sql, owner, engines, now, epochs, typed, numbered, .. } => {
                     let _typed = crate::binder::making_typed(*typed);
                     st.reschema((sql, owner, *now), engines, None, &mut super::sequences::Epochs::logged(epochs, *numbered))?.discard();
                 }

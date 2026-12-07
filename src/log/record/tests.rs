@@ -186,6 +186,7 @@ fn definitions() -> Vec<Change> {
             zone: -779,
             epochs: vec![],
             typed: true,
+            tags: vec![],
         },
         Change::AlterTable {
             table: table(),
@@ -194,6 +195,7 @@ fn definitions() -> Vec<Change> {
             zone: 0,
             epochs: vec![3, u64::MAX],
             typed: false,
+            tags: vec![(table(), 1 << 40), (table(), u64::MAX)],
         },
         Change::Schema {
             sql: "CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER)".into(),
@@ -203,6 +205,7 @@ fn definitions() -> Vec<Change> {
             epochs: vec![1, u64::MAX],
             typed: true,
             numbered: true,
+            tags: vec![(table(), (2 << 40) + 1)],
         },
     ]);
     all.extend(defined());
@@ -222,6 +225,7 @@ fn defined() -> [Change; 2] {
             epochs: vec![7],
             typed: true,
             numbered: false,
+            tags: vec![(table(), 3 << 40)],
         },
         Change::Defined {
             auth: String::new(),
@@ -233,6 +237,7 @@ fn defined() -> [Change; 2] {
             epochs: vec![],
             typed: false,
             numbered: true,
+            tags: vec![],
         },
     ]
 }
@@ -288,8 +293,8 @@ fn the_format_is_fixed() {
     );
 }
 
-/// Verifies: [DESIGN] RULES.md D3412. A schema statement's record ends in
-/// its flags byte, bit 0 typed statically and bit 1 its epochs numbering
+/// Verifies: [DESIGN] RULES.md D3412. A schema statement's record holds
+/// its flags byte before its span tags, bit 0 typed statically and bit 1 its epochs numbering
 /// its routines, each read back as written. An older record, whose byte is
 /// 1 or 0, reads as typed as it says and numbering none.
 #[test]
@@ -304,16 +309,19 @@ fn a_definitions_flags_byte_keeps_older_records() {
         epochs: vec![4],
         typed,
         numbered,
+        tags: vec![],
     };
+    // The flags byte comes before the span tags' count u32, 0.
+    let flags = |bytes: &[u8]| bytes.len() - 5;
     for (typed, numbered, byte) in [(false, false, 0_u8), (true, false, 1), (false, true, 2), (true, true, 3)] {
         let bytes = Record { tx: 1, change: defined(typed, numbered) }.encode();
-        assert_eq!(bytes.last(), Some(&byte), "typed {typed}, numbered {numbered}");
+        assert_eq!(bytes.get(flags(&bytes)), Some(&byte), "typed {typed}, numbered {numbered}");
         let read = Record::decode(&bytes, &TypeRegistry::default()).unwrap();
         assert_eq!(format!("{:?}", read.change), format!("{:?}", defined(typed, numbered)), "read back");
     }
     let mut older = Record { tx: 1, change: defined(true, true) }.encode();
-    let last = older.len() - 1;
-    older[last] = 1;
+    let at = flags(&older);
+    older[at] = 1;
     let read = Record::decode(&older, &TypeRegistry::default()).unwrap();
     assert_eq!(format!("{:?}", read.change), format!("{:?}", defined(true, false)));
 }
@@ -349,12 +357,13 @@ fn what_is_not_a_record_is_refused() {
     insert[tag] = 77;
     assert_eq!(corrupt(&insert), Some(Code::Corrupt), "an unknown kind of value");
     let (sql, owner, now) = ("ab".into(), String::new(), Now::default());
-    let change = Change::Schema { sql, owner, engines: vec![], now, epochs: vec![], typed: false, numbered: false };
+    let change = Change::Schema { sql, owner, engines: vec![], now, epochs: vec![], typed: false, numbered: false, tags: vec![] };
     let schema = Record { tx: 1, change }.encode();
     let refused = |bytes: &[u8]| Record::decode(bytes, &TypeRegistry::default()).unwrap_err();
     // After "ab" come its engines' count u32, its displacement and instant,
-    // each an i128, its epochs' count u32, and its flags, a u8.
-    let tail = 4 + 16 + 16 + 4 + 1;
+    // each an i128, its epochs' count u32, its flags, a u8, and its span
+    // tags' count u32.
+    let tail = 4 + 16 + 16 + 4 + 1 + 4;
     let mut not_utf8 = schema.clone();
     let last = not_utf8.len() - tail - 1;
     not_utf8[last] = 0xFF;
