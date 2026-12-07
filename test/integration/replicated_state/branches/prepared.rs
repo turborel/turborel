@@ -132,6 +132,26 @@ fn a_branch_prepared_keeps_what_it_read_and_wrote() {
     assert_eq!(table(&db), ["1,99", "2,20", "3,33"]);
 }
 
+/// Verifies: [EXTENSION] RULES.md D3776, D4296. The anchor of a
+/// transaction over ranges that read row 1 here and wrote nothing, once
+/// it commits, holds the row no more, and a transaction writing row 1
+/// commits. Regression test (R-TEST-7). A commit that wrote nothing was
+/// not validated again, so the anchor's place stayed prepared and every
+/// later writer of what it read was refused with SQLSTATE 40001 until the
+/// table closed, a hand-off of those rows among them.
+#[test]
+fn an_anchor_that_only_read_holds_nothing_once_it_commits() {
+    let db = database();
+    let s = db.session("APP");
+    exec(&s, "SELECT V FROM T WHERE K = 1").unwrap();
+    s.prepare_branch(b"anchor", 5, &[2]).unwrap();
+    let refused = Err((Code::Conflict, Some(SqlState::SERIALIZATION_FAILURE)));
+    assert_eq!(committed(&db, &["UPDATE T SET V = 98 WHERE K = 1"]), refused, "held while prepared");
+    db.commit_branch(b"anchor", 6).unwrap();
+    assert_eq!(committed(&db, &["UPDATE T SET V = 99 WHERE K = 1"]), Ok(()), "let go once committed");
+    assert_eq!(table(&db), ["1,99", "2,20", "3,30"]);
+}
+
 /// Verifies: [EXTENSION] RULES.md D3776. A branch preparing is refused if
 /// it read what a branch prepared beside it writes, or wrote what it read,
 /// and rolled back, its session holding no transaction.

@@ -159,7 +159,7 @@ fn client(port: u16, pki: &Pki) -> Ranges {
 
 /// `step` run again while it fails as a conflict, as the client is told
 /// to run one again, until it succeeds.
-fn again(what: &str, step: impl Fn() -> Result<(), RangeError>) {
+fn again(step: impl Fn() -> Result<(), RangeError>) {
     let last = std::cell::RefCell::new(None);
     let done = || {
         let outcome = step();
@@ -167,33 +167,31 @@ fn again(what: &str, step: impl Fn() -> Result<(), RangeError>) {
         *last.borrow_mut() = outcome.err();
         !conflict
     };
-    assert!(eventually(done) && last.borrow().is_none(), "{what}: {:?}", last.borrow());
+    assert!(eventually(done) && last.borrow().is_none(), "{:?}", last.borrow());
 }
 
-/// Makes RANGES.KV by `ranges` and moves the boundary of range 1 to its
-/// key `n` by the client's call, the keys between going with it.
-fn client_moves(ranges: &Ranges) {
+/// Writes keys `a`, `n` and `z` to RANGES.KV by `ranges`, then moves the
+/// boundary of range 1 to `n` by the client's call, which leaves `a` at
+/// range 1 and `n` and `z` at range 2, whichever end of range 1 the key
+/// lies past.
+fn client_moves(ranges: &Arc<Ranges>, nodes: &[Compute]) {
     ranges.prepare().unwrap();
-    again("the move", || ranges.move_boundary(1, "n"));
-}
-
-/// Writes keys `a`, `n` and `z` by `ranges` once range 1 holds every key
-/// again, and reads one back where it lies, on range 1 at `node`.
-fn client_writes(ranges: &Arc<Ranges>, node: &Compute) {
-    again("the writes", || {
+    again(|| {
         let mut txn = ranges.begin();
         for key in ["a", "n", "z"] {
             txn.put(key, "1");
         }
         txn.commit()
     });
-    assert_eq!(held_of(node, 1, ("OPS", "SELECT COUNT(*) FROM RANGES.KV")), ["3"], "every key at range 1");
+    again(|| ranges.move_boundary(1, "n"));
+    let kv = |node: &Compute, range| held_of(node, range, ("OPS", "SELECT COUNT(*) FROM RANGES.KV"));
+    assert_eq!((kv(&nodes[0], 1), kv(&nodes[1], 2)), (vec!["1".to_owned()], vec!["2".to_owned()]), "moved by the client");
     let mut txn = ranges.begin();
     assert_eq!(txn.get("z").unwrap().as_deref(), Some("1"), "read where it lies");
     txn.commit().unwrap();
 }
 
-/// Verifies: [EXTENSION] RULES.md R-DOC-8, D3610, D3614, D3615, D3618, D3792,
+/// Verifies: [EXTENSION] RULES.md R-DOC-8, D3610, D3614, D3615, D3618, D3792, D4296,
 /// D3793. The chapter's sessions of `turborel range` run as printed, over
 /// TLS that verifies each node for its own host, OPS proved by password:
 /// range 1, holding 200 rows of APP.T, given every key and split at key
@@ -201,9 +199,8 @@ fn client_writes(ranges: &Arc<Ranges>, node: &Compute) {
 /// range 2 merged back at compute node 2, which reaches range 1 over its
 /// range link. The rows go with the keys, half to range 2 and back. In
 /// between the ranges client, reaching compute node 1 as the command
-/// does, makes RANGES.KV and moves the boundary of range 1 by ALTER RANGE
-/// (D3792), and once range 1 holds every key again it writes three keys
-/// there and reads one back.
+/// does, writes three keys of RANGES.KV and moves the boundary of range 1
+/// by ALTER RANGE (D3792), the keys going with it.
 #[test]
 fn the_range_examples_run_as_printed() {
     let scratch = Scratch::new("manual-ranges");
@@ -245,11 +242,9 @@ fn the_range_examples_run_as_printed() {
     assert_eq!(sessions.len(), 2, "the chapter shows two sessions of turborel range");
     run(&sessions[0], ports, &pki);
     assert_eq!((held(&nodes[0], 1), held(&nodes[1], 2)), (vec!["100".to_owned()], vec!["100".to_owned()]), "split at 100");
-    let ranges = Arc::new(client(ports[0], &pki));
-    client_moves(&ranges);
+    client_moves(&Arc::new(client(ports[0], &pki)), &nodes);
     run(&sessions[1], ports, &pki);
     assert_eq!((held(&nodes[0], 1), held(&nodes[1], 2)), (vec!["200".to_owned()], vec!["0".to_owned()]), "merged back");
-    client_writes(&ranges, &nodes[0]);
     // Each node is stopped before the runtime its services run on.
     stopped(nodes, pages, logs);
 }

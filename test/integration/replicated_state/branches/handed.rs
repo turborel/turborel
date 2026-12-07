@@ -183,6 +183,27 @@ fn transfers_go_on_while_keys_are_handed_off() {
     assert_eq!(all, [format!("{ROWS},{ROWS},{}", ROWS * 100)]);
 }
 
+/// Verifies: [EXTENSION] RULES.md D3789, D3790, D4296. A SERIALIZABLE
+/// transaction on range 1's node writes a row range 2 holds, range 1 its
+/// anchor, and commits; range 2 then merges into range 1, the anchor,
+/// and the merge commits at once, the row written among those handed.
+/// Regression test (R-TEST-7). The anchor read the row's key where it ran
+/// and wrote nothing there, and its commit left that read held as if
+/// still prepared, so the merge's branch writing the row was refused with
+/// SQLSTATE 40001 every time it was run.
+#[test]
+fn rows_a_transaction_over_ranges_wrote_are_handed_to_its_anchor() {
+    let (dbs, _views) = ranges(2);
+    ran(&dbs[0], "ALTER RANGE 1 SPLIT AT APP.T (100) INTO RANGE 2");
+    let s = dbs[0].session("APP");
+    exec(&s, "SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").unwrap();
+    exec(&s, "UPDATE T SET V = 7 WHERE K = 150").unwrap();
+    s.commit().unwrap();
+    ran(&dbs[0], "ALTER RANGE 2 MERGE INTO RANGE 1");
+    assert_eq!((held(&dbs[0]), held(&dbs[1])), (keys(0, ROWS), Vec::new()));
+    assert_eq!(rows(&dbs[0].session("APP"), "SELECT V FROM T WHERE K = 150").unwrap(), ["7"]);
+}
+
 /// Verifies: [EXTENSION] RULES.md D3791, D4190. A database made new that
 /// takes another range's catalog, and then its bounds, holds both after a
 /// crash, recovery making the catalog and the bounds again from their
