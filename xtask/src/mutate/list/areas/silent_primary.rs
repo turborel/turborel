@@ -91,7 +91,7 @@ pub const SILENT_PRIMARY: [Mutation; 7] = [
         breaks: "a member left in a later view asks forever, the primary of the earlier view never giving its view up",
         file: "replication/src/vr/asking.rs",
         original: "if later > self.view && self.status == Status::Normal && self.is_primary() {",
-        replacement: "if later > self.view && self.status == Status::Normal && !self.is_primary() {",
+        replacement: "if false {",
         integration: &[REJOINS],
         unit: &[GIVES_WAY],
     },
