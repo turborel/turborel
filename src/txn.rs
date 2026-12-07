@@ -74,6 +74,7 @@ mod begin;
 mod capabilities;
 mod clock;
 mod collect;
+mod defining;
 mod durable;
 mod end;
 pub(crate) mod escrow;
@@ -228,6 +229,9 @@ pub(crate) struct Transactions {
     waits_for: Mutex<WaitsFor>,
     /// Taken by every change a checkpoint writes (`db/checkpoint.rs`).
     pub(crate) gate: Gate,
+    /// \[DESIGN\] Whether a definition is logged and not yet published
+    /// (`txn/defining.rs`, RULES.md D4147).
+    defining: AtomicBool,
     /// The position of the first record of each open transaction that
     /// logged one. Recovery from a checkpoint begins reading there.
     firsts: Mutex<BTreeMap<TxId, First>>,
@@ -349,6 +353,7 @@ impl Default for Transactions {
             clock: Clock::new(FIRST_TRANSACTION),
             waits_for: Mutex::new(HashMap::new()),
             gate: Gate::default(),
+            defining: AtomicBool::new(false),
             firsts: Mutex::new(BTreeMap::new()),
             logged: Alone(AtomicU64::new(0)),
             pending: Pending::default(),
