@@ -52,7 +52,8 @@ const BRANCH_UNSYNCED: &str = "replicated_state::branches::unsynced::a_branch_wh
 const KEPT_HELD: &str = "replicated_state::branches::republished::a_branch_kept_again_holds_the_table_it_made_through_another_crash";
 const REMADE_TAGS: &str = "replicated_state::branches::tagged::a_table_made_again_after_a_crash_keeps_its_span_tag";
 const UNWRITTEN: &str = "replicated_state::branches::unwritten::a_coordinator_whose_commit_record_was_not_written_keeps_no_decision";
-const UNSYNCED_TOLD: &str = "replicated_state::branches::unwritten::a_coordinator_whose_commit_record_failed_to_sync_tells_no_branch_to_roll_back";
+const UNSYNCED_TOLD: &str =
+    "replicated_state::branches::unwritten::a_coordinator_whose_commit_record_failed_to_sync_tells_no_branch_to_roll_back";
 const REFUSED_KEPT: &str = "replicated_state::branches::unwritten::a_branch_whose_commit_record_was_refused_stays_to_be_decided";
 const ASKED_KEPT: &str = "replicated_state::branches::prepared::an_anchor_keeps_its_decision_until_the_branch_asking_has_committed";
 const POINTS: &str = "cluster::tests::swept::a_coordinator_killed_at_each_point_of_its_commit_leaves_one_decision";
