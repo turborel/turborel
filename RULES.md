@@ -48917,8 +48917,10 @@ estimate by a sixth on hosted runners, where a read costs more. The
 test of D2547 hid it, since its calls read paid for their reads in the
 thread's CPU too, and the two offsets cancelled at the share it read.
 Under load the share moved with the machine's speed between learning
-the rate and running, and the test failed in one run in fifty to one in
-seven, a third of the share above or below.
+the rate and running, so the offsets no longer cancelled and the share
+itself passed a half, and the test failed in one run in sixty on hosted
+runners beside the other tests and one in seven on a bench lane loaded
+by other work.
 
 So each thread learns, as it opens its clock, what a read costs it, the
 median of nine reads timed by the monotonic clock, and a span read
