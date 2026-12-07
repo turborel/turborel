@@ -121,7 +121,8 @@ fn typed() -> Database {
 
 /// Verifies: [EXTENSION] RULES.md D4172, D4173. The script of a database
 /// holding every kind of the family makes a copy that holds the same, as
-/// the Information Schema shows it. Each sequence generator of the copy
+/// the Information Schema shows it, its domains' constraints and its
+/// types among it. Each sequence generator of the copy
 /// gives next the value the original would, after values drawn, at its
 /// start if none was, at its restart value, and in its next cycle, and
 /// one that has given its last value gives none.
@@ -130,6 +131,13 @@ fn types_and_sequences_are_made_again() {
     let db = typed();
     let copy = copied(&db);
     same(&db, &copy, &[OWNER]);
+    for defined in ["DOMAIN_CONSTRAINTS", "USER_DEFINED_TYPES"] {
+        let read = format!("SELECT * FROM INFORMATION_SCHEMA.{defined}");
+        let (mut was, mut is) = (rows(&db.session(OWNER), &read).unwrap(), rows(&copy.session(OWNER), &read).unwrap());
+        was.sort();
+        is.sort();
+        assert_eq!(was, is, "{defined}");
+    }
     let was = next_values(&db.session(OWNER), &SEQUENCES);
     assert_eq!(was.iter().map(|v| v.trim()).collect::<Vec<_>>(), ["17", "-4", "1", "none", "50"]);
     assert_eq!(next_values(&copy.session(OWNER), &SEQUENCES), was, "each generator goes on from its next value");
