@@ -244,20 +244,26 @@ fn a_branch_asked_before_it_prepared_is_refused_and_its_transaction_rolls_back()
 }
 
 /// Verifies: [EXTENSION] RULES.md D4253, D4254. The views show their rows
-/// to the owner, a user granted MONITOR and a holder of OPERATOR, as the
-/// cluster's views do, and none to another user. Neither can be written.
+/// to the owner and a user granted MONITOR, as the cluster's views do, and
+/// none to another user. Neither can be written. The grant runs on every
+/// range before the transaction left prepared on range 2, as a commit
+/// there after it would wait for its decision (RULES.md D3777).
 #[test]
 fn the_views_show_their_rows_as_the_cluster_views_do() {
     let (_scratch, dir) = scratch("fellows-seen");
     let (dbs, ranges, _) = three(&dir);
-    committed_but_range_two(&dbs, &ranges);
-    for user in ["WATCHER", "STRANGER"] {
-        dbs[1].create_user(user, b"x").unwrap();
+    for db in &dbs {
+        for user in ["WATCHER", "STRANGER"] {
+            db.create_user(user, b"x").unwrap();
+        }
     }
     let app = dbs[1].session("APP");
     exec(&app, "GRANT MONITOR TO WATCHER").unwrap();
     app.commit().unwrap();
-    assert_eq!(standing(&dbs[1], "WATCHER").len(), 1);
+    committed_but_range_two(&dbs, &ranges);
+    let watched = standing(&dbs[1], "WATCHER");
+    assert!(!watched.is_empty());
+    assert_eq!(watched, standing(&dbs[1], "APP"), "a monitor sees what the owner sees");
     assert!(standing(&dbs[1], "STRANGER").is_empty());
     assert!(rows(&dbs[1].session("STRANGER"), "SELECT * FROM RANGES.TXNS").unwrap().is_empty());
     assert!(exec(&app, "DELETE FROM RANGES.TXNS").is_err(), "a system table is not written");
