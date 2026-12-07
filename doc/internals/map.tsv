@@ -664,7 +664,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	tree	src/disk/shadow	0b508c136bcbab20	
 09-storage	tree	src/files	94aa289a52c5b41d	a service opens its files through a view that makes none of the database own files once the service ended, which the log chapter tells; the account of the file manager stays true
 09-storage	tree	src/hash	3e4c3bbc1dafa1ec	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-10-runtime	chapter	-	8532654ebf8bedf4	
+10-runtime	chapter	-	be11c891b17b744f	
 10-runtime	decision	D1159	f300b252b1473303	
 10-runtime	decision	D1246	5c90a414a00969e1	
 10-runtime	decision	D1472	1dd0b5bd2666755a	D1472 now runs each stack case in a process of its own; one builder still gives every thread one measured stack
