@@ -633,6 +633,42 @@ restarted while the group moved on finds the group's view. The asking
 changes no replica's view or status, so the view change after it is
 the paper's, and the lease's argument above is unchanged.
 
+The asking alone leaves one stall. A primary that reaches too few
+members to keep its lease would still keep a backup it reaches from
+being willing, and then a member that reaches a quorum may find too few
+willing members to form a view. So a primary that no quorum has
+answered for two view timeouts of its own ticks taken in time falls
+silent, one as long as a link may stay silent before it is made again
+(D4060) and one for it to be made. It sends no heartbeat and no record until a quorum's echo comes
+again or it leaves its view, as a leader steps down in Ongaro's
+thesis when a majority has not answered within an election timeout
+(D4182). The backup replica that heard only it then stops hearing it and
+becomes willing. Silence only withholds frames, so the lease's argument
+is unchanged, and a primary a quorum answers never falls silent, so one
+member cut off alone still moves nothing. Howard and Abraham (2020) show
+that asking first without such a step down leaves exactly this stall.
+
+A replica sends its DOVIEWCHANGE once f others have started the view
+change, f being the threshold of the paper's quorums, the group's size
+less a quorum (D4183). In a group of an even size that is one fewer than
+a quorum's other members, so a member that reaches only one other still
+takes part, and a view forms wherever a new primary reaches a quorum
+that each reach f others. The new primary still takes a view only from
+a quorum's DOVIEWCHANGEs, which is what carries every committed record
+into it.
+
+A member may be left in a view later than the group's, its change never
+formed, as when its STARTVIEWCHANGE reaches no one before the others
+hear their primary again, or when it is made again in the view it
+wrote first. It then asks for the view after its own, which no member of
+the earlier view is willing to give. As a replica asks only for the view
+after its own, an ask for a view past the next comes from a member in a
+later view, and a primary normal in an earlier view gives its view up to
+the asker's on it, as it does on that view's STARTVIEWCHANGE, much as a
+leader learns of a later term from a server's answer in Ongaro's thesis
+(D4184). Its backups join the change their primary starts, and the
+member rejoins.
+
 A link between two members is a connection one makes and the other
 takes, and each end hears the other's heartbeats (D1621). Each end
 drops a link it has heard nothing on for a few of its own ticks,

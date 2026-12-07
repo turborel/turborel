@@ -80,6 +80,7 @@ fn of(replicas: u32) -> Plan {
         deaf: 0,
         deaf_moments: 1,
         whole: 0,
+        parting: (0, 0),
     };
     Plan {
         replicas,
@@ -132,6 +133,7 @@ pub fn storm() -> Plan {
         deaf: 0,
         deaf_moments: 1,
         whole: 0,
+        parting: (0, 0),
     };
     storm
 }
@@ -163,6 +165,7 @@ pub fn retaining() -> Plan {
         deaf: 0,
         deaf_moments: 1,
         whole: 0,
+        parting: (0, 0),
     };
     Plan { replicas: 3, spares: 0, faulty: 3000, calm: 3000, append: 300, tick_moments: 5, retain_bytes: 200, faults, spread: 0, plain: 0 }
 }
@@ -193,6 +196,7 @@ pub fn losing() -> Plan {
         deaf: 0,
         deaf_moments: 1,
         whole: 0,
+        parting: (0, 0),
     };
     Plan { replicas: 3, spares: 0, faulty: 3000, calm: 3000, append: 300, tick_moments: 5, retain_bytes: 200, faults, spread: 0, plain: 0 }
 }
@@ -225,6 +229,7 @@ pub fn databases() -> Plan {
         deaf: 0,
         deaf_moments: 1,
         whole: 0,
+        parting: (0, 0),
     };
     Plan { replicas: 3, spares: 0, faulty: 2000, calm: 2000, append: 200, tick_moments: 5, retain_bytes: 4096, faults, spread: 0, plain: 0 }
 }
@@ -275,6 +280,7 @@ pub fn filling() -> Plan {
         deaf: 0,
         deaf_moments: 1,
         whole: 0,
+        parting: (0, 0),
     };
     Plan {
         replicas: 5,
@@ -413,7 +419,7 @@ pub fn lapsing(elders: u32) -> Plan {
 }
 
 /// Three replicas of which the last `elders` speak none of the links'
-/// capabilities, one member at a time deaf at 2 moments in a thousand, for
+/// capabilities, one backup at a time deaf at 2 moments in a thousand, for
 /// up to 300 moments, six view timeouts, so a deaf backup times out and
 /// asks again and again (RULES.md D1620, D1682). Frames take up to 10
 /// moments, and none is lost. There is no partition, crash or failing
@@ -442,5 +448,30 @@ pub fn silencing(elders: u32) -> Plan {
     (plan.faults.crash, plan.faults.down_moments) = (2, 600);
     (plan.faults.deaf, plan.faults.deaf_moments) = (2, 300);
     plan.plain = elders;
+    plan
+}
+
+/// \[DESIGN\] `replicas` replicas whose links are cut both ways at random,
+/// each pair by an even chance, at 3 moments in a thousand while none is
+/// cut, for up to `moments` (RULES.md D4182, D4183). Short cuts flap the
+/// links, and long ones stand while one member may reach a quorum the
+/// primary does not. Frames take up to 10 moments, and none is lost.
+/// Nothing else goes wrong.
+pub fn parting(replicas: u32, moments: u64) -> Plan {
+    let mut plan = of(replicas);
+    plan.faults.weather = Weather { drop: 0, duplicate: 0, delay: 10, late: 0, late_delay: 1 };
+    (plan.faults.partition, plan.faults.crash, plan.faults.disk_error) = (0, 0, 0);
+    (plan.faults.parting, plan.faults.partition_moments) = ((3, 0), moments);
+    plan
+}
+
+/// \[DESIGN\] `replicas` replicas one member of which, never the last
+/// primary, is cut off alone both ways at 3 moments in a thousand while
+/// none is, for up to `moments` (RULES.md D4182). Frames take up to 10
+/// moments, and none is lost. Nothing else goes wrong, so the group has no
+/// reason to change views.
+pub fn isolating(replicas: u32, moments: u64) -> Plan {
+    let mut plan = parting(replicas, moments);
+    plan.faults.parting = (0, 3);
     plan
 }

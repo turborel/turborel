@@ -179,7 +179,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	tree	src/parser	cae2f4c9d10d1193	COMMENT ON is one more schema statement parsed and bound the way the chapter describes
 03-statements	tree	src/physical	8234aff63e52ef71	What it rests on changed in wording or by a merge alone, and nothing the chapter says changed
 03-statements	tree	src/stats	f80cd331506849b1	
-04-execution	chapter	-	a97682b63c625a10	
+04-execution	chapter	-	9018ce5e0ac56b90	
 04-execution	decision	D104	cae35370174551e9	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D1072	e3627ca14cec9af9	
 04-execution	decision	D1181	136208760eee1346	
@@ -235,6 +235,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D379	ed0d499e48ef3e33	D379 states the late share as a third, measured, and the chapter states no share
 04-execution	decision	D38	2274628ff1bacfe1	
 04-execution	decision	D389	5168a4495ffd458c	
+04-execution	decision	D4215	aafa4315c07348cb	D4215 is newly mapped, and the text already tells that the session lists progress only while the statement holds it
 04-execution	decision	D44	b9b90085ec7f7425	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D460	073e3b1a27e53ee4	
 04-execution	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -824,7 +825,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	945204e2529a9c1b	
 11-server	tree	server/src/native	0a22c7b215cc4c4d	
-12-replication	chapter	-	1801913258602916	
+12-replication	chapter	-	cffd8fef0a235afc	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
@@ -969,6 +970,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D4040	dac9d7938b93ca1f	the capture order is the storage chapter's matter; a follower records its images as any database does
 12-replication	decision	D4060	d8839e7d7dcff2a4	
 12-replication	decision	D4061	becedf1f718a10be	
+12-replication	decision	D4182	3b5ee3db07e2a840	
+12-replication	decision	D4183	5c69bc6cdf3094d9	
+12-replication	decision	D4184	785b0011f33419f9	
 12-replication	decision	D4200	fcb00e6bfe684479	
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	
@@ -984,7 +988,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	tree	replication/src	a3df365d013e8854	
 12-replication	tree	replication/src/driver	e1f2ad7acc6cd801	
-12-replication	tree	replication/src/vr	3fbde9c68d6b4e2f	
+12-replication	tree	replication/src/vr	a5fb36b86375587c	
 12-replication	tree	src/db/standby	f640ed3f1785db83	
 12-replication	tree	src/parts	c941f5511cb2cc35	
 12-replication	tree	src/spread	18603e9d526c8590	
@@ -1051,7 +1055,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-14-cluster	chapter	-	86d898741fbfbfe2	
+14-cluster	chapter	-	3847762262b96779	
 14-cluster	decision	D1550	b31008321c8e36b4	
 14-cluster	decision	D1551	8200dc6887d10a6f	
 14-cluster	decision	D1621	6217a09a0a92a91a	
@@ -1145,6 +1149,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D4126	468fe914472e244e	
 14-cluster	decision	D4127	376874988a3a8635	
 14-cluster	decision	D4128	65c25ac9fbda1e7c	
+14-cluster	decision	D4210	9c02c9fe0345f04b	
+14-cluster	decision	D4211	4fa2b560a031f53d	
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	
 14-cluster	tree	client/src/ranges	d64f285c47d3aa9e	the client waits on held steps and hops back until its wait limit, which this chapter states only as asking again, so it stays true

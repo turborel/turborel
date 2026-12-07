@@ -30,7 +30,7 @@ use super::{Completion, Database, State};
 use crate::binder::OutColumn;
 use crate::catalog::QualifiedName;
 use crate::error::{Code, Result, SqlError, fail};
-use crate::exec::progress::Watched;
+use crate::exec::progress::Held;
 use crate::exec::{Db, HeldIter, HeldRows, RowIter, Slots, execute};
 use crate::logical::LogicalPlan;
 use crate::physical::Plan;
@@ -58,7 +58,7 @@ pub(super) struct Stream {
     space: ListSpace,
     /// \[EXTENSION\] Its statement's progress, listed by its session while
     /// it is held (RULES.md D2641).
-    _watched: Option<Arc<Watched>>,
+    _watched: Option<Held>,
 }
 
 impl Stream {
