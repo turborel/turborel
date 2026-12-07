@@ -15,18 +15,16 @@ use crate::error::Result;
 
 /// Writes `message`, a PREPARE, a PREPARED? or a REFUSED.
 pub(super) fn put(out: &mut Vec<u8>, message: &Message) {
-    match message {
-        Message::Prepare(seen, ranges) => {
-            out.put_u8(PREPARE);
-            out.put_u64(*seen);
-            put_ids(out, ranges);
-        }
-        Message::AskPrepared(name, range) => {
-            out.put_u8(ASK_PREPARED);
-            out.put_bytes(name);
-            out.put_u64(*range);
-        }
-        _ => out.put_u8(REFUSED),
+    if let Message::Prepare(seen, ranges) = message {
+        out.put_u8(PREPARE);
+        out.put_u64(*seen);
+        put_ids(out, ranges);
+    } else if let Message::AskPrepared(name, range) = message {
+        out.put_u8(ASK_PREPARED);
+        out.put_bytes(name);
+        out.put_u64(*range);
+    } else {
+        out.put_u8(REFUSED);
     }
 }
 

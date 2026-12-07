@@ -15,11 +15,21 @@ impl Session {
         Ok(())
     }
 
-    /// Notes the branch `name` ended before it prepared, `committed` in one
-    /// phase as the only branch of its transaction, or rolled back.
+    /// Ends the branch `name` before it prepared, `committed` in one phase
+    /// as the only branch of its transaction, or rolled back, and notes it
+    /// so.
+    ///
+    /// # Errors
+    ///
+    /// As `commit`'s or `rollback`'s.
     pub(super) fn branch_ended(&self, name: &[u8], committed: bool) -> Result<()> {
-        let st = self.db.snapshot()?;
-        if committed { st.tx.branches.prepared_now(name) } else { st.tx.branches.not_prepared(name) }
+        if committed {
+            self.commit()?;
+            self.db.snapshot()?.tx.branches.prepared_now(name);
+        } else {
+            self.rollback()?;
+            self.db.snapshot()?.tx.branches.not_prepared(name);
+        }
         Ok(())
     }
 }

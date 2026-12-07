@@ -211,21 +211,15 @@ fn answered(
             session.branch_undo(named)?;
             link.send(Message::Done(0).encode()).map(|()| Next::On)
         }
-        Message::Prepare(seen, ranges) => {
+        Message::Prepare(seen, told) => {
             ranger.saw(seen);
             let time = ranger.now();
-            session.branch_fellows(&open.name, ranges)?;
+            session.branch_fellows(&open.name, told)?;
             session.prepare_branch(&open.name, time, &[])?;
             link.send(Message::Prepared(time).encode()).map(|()| Next::Prepared)
         }
-        Message::Commit(_) => {
-            session.commit()?;
-            session.branch_ended(&open.name, true)?;
-            link.send(Message::Done(0).encode()).map(|()| Next::Ended)
-        }
-        Message::Abort => {
-            session.rollback()?;
-            session.branch_ended(&open.name, false)?;
+        ending @ (Message::Commit(_) | Message::Abort) => {
+            session.branch_ended(&open.name, matches!(ending, Message::Commit(_)))?;
             link.send(Message::Done(0).encode()).map(|()| Next::Ended)
         }
         Message::Define(define) => {
