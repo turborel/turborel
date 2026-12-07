@@ -707,7 +707,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D3858	e95538547f62fc20	D3858 now names the module its test is in, which the chapter does not tell
 10-runtime	decision	D40	073ebb54372ea65e	D40 says a setting change is told once, a fact of the events the chapter does not state
 10-runtime	decision	D405	e3f01a47c7bf4bba	
-10-runtime	decision	D4265	10d83cba10cc9e1e	
+10-runtime	decision	D4265	f9eed3cfa63b6ba0	D4265 now also tells how the policy test asks by a batch, and the chapter still says a stopped maintenance thread leaves a noted table due
 10-runtime	decision	D44	b9b90085ec7f7425	
 10-runtime	decision	D54	e092ec8323932f02	
 10-runtime	decision	D55	1f02fdd3cdc4d082	
