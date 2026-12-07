@@ -11,7 +11,7 @@ use turborel::db::{Database, SignIn, UserLimits};
 use turborel::value::Value;
 use turborel_cli::{Command, Dialer, PASSWORD_VARIABLE};
 use turborel_client::agent::Agent;
-use turborel_client::ranges::{Ranges, SCHEMA_DEFAULT};
+use turborel_client::ranges::{RangeError, Ranges, SCHEMA_DEFAULT};
 use turborel_server::auth::Authenticator;
 use turborel_server::cluster::ranged::Plain;
 use turborel_server::password::Pbkdf2;
@@ -157,18 +157,33 @@ fn client(port: u16, pki: &Pki) -> Ranges {
     Ranges::new(Arc::new(move || Ok(turborel_cli::connect(&options, || Ok(String::new())).unwrap())), SCHEMA_DEFAULT)
 }
 
+/// `step` run again while it fails as a conflict, as the client is told
+/// to run one again, until it succeeds.
+fn again(step: impl Fn() -> Result<(), RangeError>) {
+    let last = std::cell::RefCell::new(None);
+    let done = || {
+        let outcome = step();
+        let conflict = matches!(outcome, Err(RangeError::Conflict(_)));
+        *last.borrow_mut() = outcome.err();
+        !conflict
+    };
+    assert!(eventually(done) && last.borrow().is_none(), "{:?}", last.borrow());
+}
+
 /// Writes keys `a`, `n` and `z` to RANGES.KV by `ranges`, then moves the
 /// boundary of range 1 to `n` by the client's call, which leaves `a` at
 /// range 1 and `n` and `z` at range 2, whichever end of range 1 the key
 /// lies past.
 fn client_moves(ranges: &Arc<Ranges>, nodes: &[Compute]) {
     ranges.prepare().unwrap();
-    let mut txn = ranges.begin();
-    for key in ["a", "n", "z"] {
-        txn.put(key, "1");
-    }
-    txn.commit().unwrap();
-    ranges.move_boundary(1, "n").unwrap();
+    again(|| {
+        let mut txn = ranges.begin();
+        for key in ["a", "n", "z"] {
+            txn.put(key, "1");
+        }
+        txn.commit()
+    });
+    again(|| ranges.move_boundary(1, "n"));
     let kv = |node: &Compute, range| held_of(node, range, ("OPS", "SELECT COUNT(*) FROM RANGES.KV"));
     assert_eq!((kv(&nodes[0], 1), kv(&nodes[1], 2)), (vec!["1".to_owned()], vec!["2".to_owned()]), "moved by the client");
     let mut txn = ranges.begin();
