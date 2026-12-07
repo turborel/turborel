@@ -46,7 +46,7 @@ const COORDINATED: &str = "replicated_state::branches::spanned::a_transaction_co
 const ANCHOR_UNSYNCED: &str = "replicated_state::branches::unsynced::an_anchor_whose_prepare_record_failed_to_sync_rolls_its_branch_back";
 const BRANCH_UNSYNCED: &str = "replicated_state::branches::unsynced::a_branch_whose_prepare_record_failed_to_sync_learns_the_rollback";
 const KEPT_HELD: &str = "replicated_state::branches::republished::a_branch_kept_again_holds_the_table_it_made_through_another_crash";
-const TAGGED: &str = "replicated_state::branches::tagged::a_table_made_again_after_a_crash_keeps_its_span_tag";
+const REMADE_TAGS: &str = "replicated_state::branches::tagged::a_table_made_again_after_a_crash_keeps_its_span_tag";
 const POINTS: &str = "cluster::tests::swept::a_coordinator_killed_at_each_point_of_its_commit_leaves_one_decision";
 /// An index join's test.
 const JOINED: &str = "replicated_state::branches::reached::a_join_asks_each_range_its_keys_together";
@@ -58,7 +58,7 @@ const ANCHORED: &str = "replicated_state::branches::prepared::an_anchor_keeps_it
 
 /// Each mechanism of the keyspace, the map and the clock taken away, which
 /// its tests must then fail.
-pub const SPANNING: [Mutation; 24] = [
+pub const SPANNING: [Mutation; 29] = [
     Mutation {
         name: "span-key-tag",
         package: Package::Core,
@@ -336,7 +336,7 @@ pub const SPANNING: [Mutation; 24] = [
         file: "src/db/ddl/tagged.rs",
         original: "            self.jobs.ranging().give(tags.clone());\n",
         replacement: "",
-        integration: &[TAGGED],
+        integration: &[REMADE_TAGS],
         unit: &[],
     },
     Mutation {
