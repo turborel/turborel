@@ -1132,11 +1132,11 @@ and runs it once the compute node shows the range SERVING. A
 connection naming the range meanwhile is refused with SQLSTATE 08004
 and tried again ([Sending clients to their range](#sending-clients-to-their-range)).
 
-A split or a merge changes a range's bounds, and a restore across it
-would leave the range holding keys another range holds now, or lacking
-keys it holds now. So a restore is refused with SQLSTATE TBB02 when the
-rows of a table BOUNDS of any schema differ at the point from the rows
-as the restore begins, and the message names the position of the change.
+A split, a merge or a move of a boundary changes a range's bounds, and
+a restore across it would leave the range holding keys another range
+holds now, or lacking keys it holds now. So a restore is refused with
+SQLSTATE TBB02 when the range's bounds changed past the point, and the
+message names the position of the change.
 A restore as of that position or later is restored. A point an earlier
 restore of the range undid, or one reached only by reading across that
 restore's mark, is refused too.

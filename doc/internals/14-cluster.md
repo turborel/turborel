@@ -574,10 +574,10 @@ the kept checkpoint at or before the point, puts the records from it to
 the point as the object `-j`, pins the checkpoint at the directory's
 `-i`, and puts the intent, the object `-i`, last, the order kept in it.
 The intent is the one write that decides, as a shadow page table's
-switch is (D3752). Before it the range stands unchanged. It also
-compares the rows of each BOUNDS table at the branch with those at the
-claim, by the records between, and refuses a restore across a split or
-a merge (D3754).
+switch is (D3752). Before it the range stands unchanged. It also reads
+the records between the branch and the claim, and refuses a restore
+past which a record of the range's bounds lies, as of a split, a merge
+or a move of a boundary (D3754, D4190).
 
 The rest is redone by the range's opening (`finish_restore` of
 `cluster/pages/restored.rs`), whether the node runs on or started again

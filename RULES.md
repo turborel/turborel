@@ -42280,23 +42280,24 @@ undone only in the range restored.
 
 #### D3754. A restore across a change of the range's bounds is refused, naming the change
 
-A split or a merge changes the range's row of a table BOUNDS (D3612). A
+A hand-off, of a split, a merge or a move of a boundary, changes the
+range's bounds by a record of their own in its log (D3789, D4190). A
 restore to before it would leave the range holding keys another range
 holds now, or lacking keys it holds now, and carrying the bounds over
 would keep rows the range no longer holds. So the page node reads the
-log from the branch to the claim and compares the rows of each table
-BOUNDS, of any schema, at the point with the rows as the restore
-begins, by committed changes alone. If any differ the restore is
-refused with SQLSTATE TBB02, the message naming the table and the
-position of the last change, the newest point that can be restored. The
-test `a_restore_across_a_change_of_bounds_is_refused` refuses a restore
-to before a split and restores one to after it.
+log from the branch to the claim, and a record of the range's bounds
+past the point refuses the restore with SQLSTATE TBB02, the message
+naming the position of the last one, the newest point that can be
+restored. `Database::bounds_logged_since` finds it, and the unit test
+`bounds_logged_past_a_point_are_a_change` checks it. The test
+`a_restore_across_a_change_of_bounds_is_refused` refuses a restore to
+before a change of a range's bounds and restores one to after it, the
+bounds as the change left them.
 
-A hand-off changes the range's own bounds by a record of their own
-(D4190), so a record of them past the point refuses the restore too,
-with the same SQLSTATE, the message naming the last one's position.
-`Database::bounds_logged_since` finds it, and the test
-`bounds_logged_past_a_point_are_a_change` checks it.
+Rows of a table BOUNDS, which the ranges client kept bounds in before
+the server moved keys itself, were compared at the point with the rows
+as the restore began. The client keeps no bounds now (D3792), so the
+records of the bounds are what a restore reads.
 
 #### D3755. A restore in place ends the space's journal before its intent is put, and the space put back names none
 

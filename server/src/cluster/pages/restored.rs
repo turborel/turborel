@@ -58,10 +58,6 @@ use super::super::roles::ordered::{UNCHANGED, nonce_of};
 use super::seeded::appended;
 use super::{PageNode, Range, Ranges, range_path};
 
-/// The table the ranges client's moves keep a range's bounds in, in its
-/// schema (RULES.md D3612).
-const BOUNDS: &str = "BOUNDS";
-
 /// \[DESIGN\] The most ticks a restore decided waits for its range to
 /// open again before it answers, as the opening finishes it.
 const OPEN_TICKS: u32 = 3000;
@@ -82,21 +78,14 @@ fn target_of(point: &CopyPoint) -> RecoveryTarget {
 }
 
 /// Refuses a restore of range `range` of `db`, as of the branch
-/// `branch`, if a hand-off changed the range's own bounds since, or a
-/// split or a merge of the ranges client changed them as the rows of a
-/// table BOUNDS of any schema hold them (RULES.md D3754).
+/// `branch`, if a hand-off changed the range's own bounds since, as the
+/// records of its bounds logged past the branch tell (RULES.md D3754,
+/// D4190).
 fn bounds_kept(db: &Database, range: u64, branch: Lsn) -> Result<()> {
-    if let Some(at) = db.bounds_logged_since(branch)? {
-        let msg = format!(
-            "[EXTENSION] RULES.md D3754: the bounds of range {range} were changed by a hand-off at position {}, past the point at position {}, so the range is restored as of position {} or later, or not at all",
-            at.0, branch.0, at.0
-        );
-        return Err(SqlError::new(Code::Api, msg).with_state(SqlState::RECOVERY_TARGET_NOT_REACHED));
-    }
-    let Some((at, table)) = db.rows_changed_since(branch, BOUNDS)? else { return Ok(()) };
+    let Some(at) = db.bounds_logged_since(branch)? else { return Ok(()) };
     let msg = format!(
-        "[EXTENSION] RULES.md D3754: the bounds of range {range}, as {}.{} holds them, were changed by a split or a merge committed at position {}, past the point at position {}, so the range is restored as of position {} or later, or not at all",
-        table.auth, table.ident, at.0, branch.0, at.0
+        "[EXTENSION] RULES.md D3754: the bounds of range {range} were changed by a hand-off at position {}, past the point at position {}, so the range is restored as of position {} or later, or not at all",
+        at.0, branch.0, at.0
     );
     Err(SqlError::new(Code::Api, msg).with_state(SqlState::RECOVERY_TARGET_NOT_REACHED))
 }
