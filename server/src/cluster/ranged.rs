@@ -284,9 +284,9 @@ impl RangesNode {
             }
         })?;
         if let (Role::Follower, Some(listen)) = (role(home), &follow.listen) {
-            let hub = shown::parts_hub(home, (listen, node.ranged.tick), &node.ranged, runtime)?;
+            let parts = shown::parts_hub(home, (listen, node.ranged.tick), &node.ranged, runtime)?;
             // Set once, as the node is made.
-            let _first = node.ranged.hub.set(hub);
+            let _first = node.ranged.hub.set(parts);
         }
         node.opened_all()?;
         Ok(node)
