@@ -24,13 +24,19 @@ struct Share {
 
 impl LimitSource for Share {
     fn limit(&self) -> Result<Option<usize>> {
-        let whole = self.source.limit()?;
-        let served = self.registry.upgrade().map_or(1, |registry| Databases(registry).served_beside().len().saturating_add(1));
-        Ok(whole.map(|bytes| bytes.checked_div(served).unwrap_or(bytes)))
+        self.bound().map(|(limit, _)| limit)
     }
 
     fn kind(&self) -> &'static str {
         self.source.kind()
+    }
+
+    /// The share of the source's limit, shown as what bounds the whole
+    /// (RULES.md D3700).
+    fn bound(&self) -> Result<(Option<usize>, &'static str)> {
+        let (whole, kind) = self.source.bound()?;
+        let served = self.registry.upgrade().map_or(1, |registry| Databases(registry).served_beside().len().saturating_add(1));
+        Ok((whole.map(|bytes| bytes.checked_div(served).unwrap_or(bytes)), kind))
     }
 
     fn give_back(&self) {

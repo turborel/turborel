@@ -62,7 +62,7 @@ mod held;
 mod here;
 pub(crate) mod hints;
 mod inner;
-mod leaves;
+pub(crate) mod leaves;
 mod levels;
 mod load;
 mod merge;

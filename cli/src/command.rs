@@ -116,6 +116,9 @@ pub enum Command {
     Import(Vec<String>),
     /// `\export {TABLE | (QUERY)} FILE [OPTION...]`.
     Export(Vec<String>),
+    /// \[EXTENSION\] `\dump FILE [OPTION...]` writes the database's script
+    /// (`dump.rs`).
+    Dump(Vec<String>),
     /// `\conninfo` shows the connection, its server and user.
     ConnInfo,
     /// `\c [SERVER [USER]]` connects anew, the old connection ended.

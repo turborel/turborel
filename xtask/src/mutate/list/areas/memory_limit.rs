@@ -13,6 +13,8 @@
 
 use super::super::{Mutation, Package};
 
+pub mod connections_memory;
+pub mod machine_fit;
 pub mod replica_memory;
 
 /// The limit read and what is sized of it.
@@ -21,6 +23,8 @@ const LIMIT: &str = "src/memory/limit.rs";
 const FOLLOW: &str = "src/db/settings/memory.rs";
 /// The unit test of what is sized of a limit.
 const SIZED: &str = "memory::limit::tests::what_follows_the_limit_is_sized_of_it";
+/// The unit test that a value set is held to the limit.
+const HELD: &str = "memory::limit::tests::a_value_set_is_held_to_the_limit";
 /// The integration test of what is sized of a limit.
 const FOLLOWED: &str = "memory_limit::what_follows_a_limit_is_sized_of_it";
 /// The integration test of the grace.
@@ -61,14 +65,14 @@ pub const MEMORY_LIMIT: [Mutation; 20] = [
         original: "pool: set.pool.min(cap),",
         replacement: "pool: set.pool,",
         integration: &[FOLLOWED],
-        unit: &[SIZED],
+        unit: &[HELD],
     },
     Mutation {
         name: "memory-budget-default-unfollowed",
         package: Package::Core,
         breaks: "the budget's default follows the limit as it changes (RULES.md D2961)",
         file: FOLLOW,
-        original: "        self.settings.set_default(MEMORY_BUDGET_BYTES, &whole(budget))?;\n",
+        original: "        self.settings.set_default(MEMORY_BUDGET_BYTES, &whole(defaults.budget))?;\n",
         replacement: "",
         integration: &[FOLLOWED],
         unit: &[],

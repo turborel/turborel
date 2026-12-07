@@ -49,6 +49,7 @@ pub fn parse(name: &str, args: Vec<String>, rest: &str) -> Result<Command, Strin
         "format" => Ok(Command::Format(format(args))),
         "import" => Ok(Command::Import(args)),
         "export" => Ok(Command::Export(export(rest, args))),
+        "dump" => Ok(Command::Dump(args)),
         "c" | "connect" => Ok(connect(args)),
         "password" => Ok(Command::Password(args.into_iter().next())),
         "tee" => one(name, args).map(|p| Command::Tee(PathBuf::from(p))),

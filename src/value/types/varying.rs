@@ -24,7 +24,7 @@
 
 use std::cmp::Ordering;
 
-use super::character::{chars, count, cut, octets_of, put_units, read_units, string, unwarned, written_as};
+use super::character::{chars, count, cut, literal, octets_of, put_units, read_units, string, unwarned, written_as};
 use super::{Descriptor, SqlType, malformed, take};
 use crate::bytes::{Put, Reader};
 use crate::error::{Code, Result, SqlError, SqlState, fail_with};
@@ -218,7 +218,7 @@ impl SqlType for Varying {
     }
 
     fn literal(&self, v: &Value) -> String {
-        string(v).map_or_else(|| v.to_string(), |s| format!("'{}'", s.replace('\'', "''")))
+        string(v).map_or_else(|| v.to_string(), literal)
     }
 
     fn text(&self, v: &Value) -> String {

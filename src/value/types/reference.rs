@@ -112,10 +112,14 @@ impl SqlType for ReferenceKind {
 
     /// [ISO/IEC 9075-2:2023 §6.13 GR4a] The value itself, of the target's
     /// scope, to a reference type of a compatible referenced type.
+    /// \[EXTENSION\] A binary string of at most `REF_OCTETS` octets is the
+    /// reference of its octets, as a script writes a reference, which no
+    /// `<literal>` is (RULES.md D4179).
     fn cast(&self, v: Value, t: &DataType) -> Result<Value> {
-        match (&v, ref_type(t)) {
-            (Value::Reference(_), Some(_)) | (Value::Null, _) => Ok(v),
-            _ => uncastable(&v, t),
+        match (v, ref_type(t)) {
+            (v @ (Value::Reference(_) | Value::Null), Some(_)) | (v @ Value::Null, None) => Ok(v),
+            (Value::Binary(b), Some(_)) if b.bytes().len() <= REF_OCTETS => Ok(Value::Reference(b)),
+            (v, _) => uncastable(&v, t),
         }
     }
 

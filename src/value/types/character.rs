@@ -63,6 +63,19 @@ pub(super) fn octets_of(length: u32, units: CharUnits) -> usize {
     usize::try_from(length).unwrap_or(usize::MAX).saturating_mul(per)
 }
 
+/// `s` written as a `<character string literal>`, its quotes doubled, or,
+/// where it holds a line break, which no quoted part holds [X3.135-1986
+/// §5.1 SR1], as a `<Unicode character string literal>` [ISO/IEC
+/// 9075-2:2023 §5.3], a line feed `\000A`, a carriage return `\000D` and
+/// a backslash `\\`.
+pub(super) fn literal(s: &str) -> String {
+    if !s.contains(['\n', '\r']) {
+        return format!("'{}'", s.replace('\'', "''"));
+    }
+    let escaped = s.replace('\\', "\\\\").replace('\'', "''").replace('\n', "\\000A").replace('\r', "\\000D");
+    format!("U&'{escaped}'")
+}
+
 /// The value's string, if it is one.
 pub(super) fn string(v: &Value) -> Option<&str> {
     if let Value::Char(s) = v { Some(s) } else { None }
@@ -203,7 +216,7 @@ impl SqlType for Character {
     }
 
     fn literal(&self, v: &Value) -> String {
-        string(v).map_or_else(|| v.to_string(), |s| format!("'{}'", s.replace('\'', "''")))
+        string(v).map_or_else(|| v.to_string(), literal)
     }
 
     fn text(&self, v: &Value) -> String {
