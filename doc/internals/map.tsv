@@ -267,7 +267,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	tree	src/spill	e9014e051e39935d	
 04-execution	tree	src/storage	ad2f3702b76011d5	
 04-execution	tree	src/threads	885f7c9812b60586	src/threads gains the clocks that sum the CPU of a database's threads, which chapter 10 tells, and the telling of lock waits and of waits for another transaction's sync to the host, the outermost of nested waits alone, so a server gives its worker up (D3830, D3832); nothing this chapter says changes
-05-catalog	chapter	-	8f5920e28a0ebea8	
+05-catalog	chapter	-	f115b5106272ab6e	
 05-catalog	decision	D25	fb05accf539590b7	
 05-catalog	decision	D27	aab6135718f39d8d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	decision	D33	6821cc69cec538d2	
@@ -285,7 +285,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	decision	D39	3f7a3ce993de1b04	
 05-catalog	decision	D41	bdc5b861300a643d	
 05-catalog	decision	D4104	1a648afc9b3f2222	
-05-catalog	decision	D4234		
+05-catalog	decision	D4234	89f521a5c8de12f2	
 05-catalog	decision	D47	fa678de7cafbcff0	
 05-catalog	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	decision	D57	87f1e2e2a0d31475	a database whose log was lost now keeps its files and awaits its group state, and Standby gained a checkpoint asked and a test of that wait (D3805, D3806), which this chapter does not describe
@@ -412,7 +412,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	tree	src/engine/tree	21035bcdb0d80eb8	a B-link tree may now hold back the taking out of leaves its deletes leave sparse until one thread takes them out, which the tables chapter does not describe, so it stays true
 06-tables	tree	src/index	edebb08417905864	Rank's statistics moved to a capability an index hands out, in a module of its own, and what the chapter says of indexes and Rank stays true
 06-tables	tree	src/storage	ad2f3702b76011d5	A table storage now gives its history through a trait of its own, which chapter 12 covers, and no table layout changed
-07-transactions	chapter	-	d5556db97c089059	
+07-transactions	chapter	-	3d4077bcd6b8effe	
 07-transactions	decision	D1236	7604e29620c090f5	
 07-transactions	decision	D1259	e3568c0d929a50d5	
 07-transactions	decision	D1505	cda210a8e974e931	
@@ -436,8 +436,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	decision	D3777	4f15471f7fbbdc78	
 07-transactions	decision	D3780	97dc57c4ead2b3ed	
 07-transactions	decision	D38	2274628ff1bacfe1	
-07-transactions	decision	D4232		
-07-transactions	decision	D4233		
+07-transactions	decision	D4232	093a73262d2e2607	
+07-transactions	decision	D4233	85a75e1c61cf50b0	
 07-transactions	decision	D44	b9b90085ec7f7425	
 07-transactions	decision	D440	7a57da8141f71faa	
 07-transactions	decision	D441	3b308dd343859def	
@@ -480,7 +480,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	7be6e8f101ee9aba	src/txn gains a commit wait that gives its worker up, the hints its index entries carry, a service end kept with its transactions that its files watch, and a session that makes each transaction in the object of its last, and the end of a transaction over ranges and the decisions its anchor keeps (D3777); the log, storage, index and session texts tell each, and the transaction rules this chapter tells are unchanged
-08-log	chapter	-	d18042453fa12641	
+08-log	chapter	-	cb5833967a19118e	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -563,7 +563,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D4150	ca683460128302d9	D4150 gains that a restore or a copy closes the database it made with no archive, which this chapter does not describe
 08-log	decision	D4151	bc73f2fa9a8f7b0e	
 08-log	decision	D4152	4448d4355b6b7b61	
-08-log	decision	D4234		
+08-log	decision	D4234	89f521a5c8de12f2	
 08-log	decision	D441	3b308dd343859def	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D470	7d0c387cd246d57f	
 08-log	decision	D475	f72aea03d174303e	
@@ -578,7 +578,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 08-log	item	src/db/stores.rs#LogStorage	6d7b16bf3e069bff	
 08-log	item	src/log.rs#Log	c4c0f054503450a3	
-08-log	item	src/log/record.rs#Change	18e59349c184787d	
+08-log	item	src/log/record.rs#Change	3731acce9480ade1	
 08-log	item	src/storage/table.rs#TableStorage::apply	80f5658502b11b5d	
 08-log	item	src/storage/table.rs#TableStorage::durable_through	d4e00e3da775e2ca	
 08-log	item	src/txn/capabilities.rs#Persistence	c0441cf8bbb737a8	
