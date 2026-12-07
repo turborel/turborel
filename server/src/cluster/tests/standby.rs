@@ -63,7 +63,7 @@ impl Cluster {
 /// What a session reading in parts of few morsels sets, so even a small
 /// table is read in many morsels on two threads, its links counted as
 /// costing nothing, so its parts spread, each member asked for two threads.
-const PARTS: [&str; 5] = [
+pub(super) const PARTS: [&str; 5] = [
     "SET EXECUTOR.MORSEL_ROWS = 64",
     "SET EXECUTOR.PARALLEL_MIN_ROWS = 0",
     "SET EXECUTOR.DEGREE = 2",
@@ -72,11 +72,11 @@ const PARTS: [&str; 5] = [
 ];
 
 /// The query compared, spread and not.
-const QUERY: &str = "SELECT G, COUNT(*), SUM(V) FROM R WHERE V < 900 GROUP BY G ORDER BY G";
+pub(super) const QUERY: &str = "SELECT G, COUNT(*), SUM(V) FROM R WHERE V < 900 GROUP BY G ORDER BY G";
 
 /// A session of APP on `db` reading in parts, spread over at most
 /// `members` members.
-fn reader(db: &Database, members: usize) -> turborel::db::Session {
+pub(super) fn reader(db: &Database, members: usize) -> turborel::db::Session {
     let s = db.session("APP");
     for set in PARTS {
         s.run(set).unwrap();
@@ -86,7 +86,7 @@ fn reader(db: &Database, members: usize) -> turborel::db::Session {
 }
 
 /// The lines `explain` gives in `s`, run as a direct statement.
-fn shown(s: &turborel::db::Session, explain: &str) -> String {
+pub(super) fn shown(s: &turborel::db::Session, explain: &str) -> String {
     let Direct::Rows(mut c) = s.direct(explain).unwrap() else { return String::new() };
     let mut lines = Vec::new();
     while let Some(r) = c.fetch().unwrap() {
