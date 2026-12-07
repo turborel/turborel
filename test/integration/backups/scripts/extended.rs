@@ -8,6 +8,7 @@ use turborel::db::Database;
 
 use super::database::{people, run};
 use super::{OWNER, owned, replay, same, script_rows};
+use crate::common::rows;
 
 /// The kinds of the script's statements this family and the database's
 /// write, and those that change whom the script acts as.
@@ -55,7 +56,8 @@ fn objects(db: &Database) {
 /// reference systems and linear referencing method defined, with and
 /// without an organization, the columns registered with them, and the
 /// remarks on objects of a schema, are made again by the script, as the
-/// owner and each user see them.
+/// owner and each user see them, and as the views of privileges and of
+/// spatial definitions show them.
 #[test]
 fn grants_spatial_definitions_and_remarks_are_made_again() {
     let db = owned();
@@ -101,4 +103,22 @@ fn grants_spatial_definitions_and_remarks_are_made_again() {
     objects(&copy);
     replay(&copy, &statements);
     same(&db, &copy, &[OWNER, "ANN", "BOB", "CAROL"]);
+    for defined in [
+        "TABLE_PRIVILEGES",
+        "COLUMN_PRIVILEGES",
+        "USAGE_PRIVILEGES",
+        "ROUTINE_PRIVILEGES",
+        "FUTURE_PRIVILEGES",
+        "ST_INFORMTN_SCHEMA.ST_SPATIAL_REFERENCE_SYSTEMS",
+        "ST_INFORMTN_SCHEMA.ST_LRMS",
+    ] {
+        let read =
+            if defined.contains('.') { format!("SELECT * FROM {defined}") } else { format!("SELECT * FROM INFORMATION_SCHEMA.{defined}") };
+        for user in [OWNER, "ANN", "BOB"] {
+            let (mut was, mut is) = (rows(&db.session(user), &read).unwrap(), rows(&copy.session(user), &read).unwrap());
+            was.sort();
+            is.sort();
+            assert_eq!(was, is, "{defined} as {user} sees it");
+        }
+    }
 }
