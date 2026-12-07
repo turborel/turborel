@@ -169,13 +169,32 @@ fn the_cpu_clock_is_read_of_few_statements() {
     assert_eq!(spent(&s, "CPU_CALLS < 50, CALLS", "SELECT K AS C"), "TRUE,200", "few of many");
 }
 
-/// The CPU time this thread has run, in microseconds, as the scheduler
+/// The CPU time this thread has run, in nanoseconds, as the scheduler
 /// counts it, on Linux.
 fn thread_cpu() -> i64 {
     let line = std::fs::read_to_string("/proc/thread-self/schedstat").unwrap();
-    let nanos = line.split_whitespace().next().unwrap().parse::<i64>().unwrap();
-    nanos.checked_div(1_000).unwrap()
+    line.split_whitespace().next().unwrap().parse::<i64>().unwrap()
 }
+
+/// The scheduler's tick, in nanoseconds, the most the thread's CPU time
+/// moves by at once while it spins reading it, of `TICK_MOVES` moves. The
+/// scheduler adds a running thread's time at its tick and as it switches
+/// the thread out, so no move is longer, and a thread that runs a whole
+/// tick moves by one.
+fn tick() -> i64 {
+    let (mut last, mut most, mut moves) = (thread_cpu(), 0, 0);
+    while moves < TICK_MOVES {
+        let now = thread_cpu();
+        if now != last {
+            most = most.max(now - last);
+            (last, moves) = (now, moves + 1);
+        }
+    }
+    most
+}
+
+/// The moves of the thread's CPU time `tick` reads.
+const TICK_MOVES: u32 = 16;
 
 /// The most the estimate may differ from the thread's CPU by, in
 /// hundredths of it.
@@ -184,16 +203,20 @@ const ESTIMATE_PERCENT: i64 = 25;
 /// The fewest calls the estimate rests on.
 const ESTIMATE_READ: i64 = 400;
 
-/// The time the workload runs.
-const ESTIMATE_RUN: Duration = Duration::from_secs(4);
-
-/// The time a database of its own runs the workload first, to learn how
-/// long a statement of it takes on this build and machine.
-const ESTIMATE_LEARN: Duration = Duration::from_millis(500);
+/// The ticks the CPU of the calls read must span. The scheduler counts a
+/// call far shorter than a tick whole or not at all, so the time read of
+/// calls of `d` in all differs from their CPU by a share of about the
+/// square root of a tick over `d`, a 32nd of it at 1,024 ticks, and 25% is
+/// eight times that.
+const READ_TICKS: i64 = 1_024;
 
 /// The statements in the mean of the countdown to each call read, so
-/// about a quarter of the calls are read.
-const ESTIMATE_EVERY: u32 = 4;
+/// about a third of the calls are read.
+const ESTIMATE_EVERY: u32 = 3;
+
+/// The rounds of the workload run beside the one read, between the rounds
+/// of the one read, and the rounds of that.
+const ROUNDS: (u32, u32) = (64, 192);
 
 /// A database of a table T of 512 rows, its sessions reading the CPU
 /// clock once in each `every`, on average, and a session of it.
@@ -211,48 +234,72 @@ fn metered(every: Duration) -> (Database, Session) {
     (db, s)
 }
 
-/// Runs the workload through `s` for `run`, a query of one row and a
-/// query of every row in turn, and gives the statements it ran.
-fn workload(s: &Session, run: Duration) -> u32 {
-    let (began, mut ran) = (Instant::now(), 0_u32);
-    while began.elapsed() < run {
+/// Runs `rounds` rounds of the workload through `s`, a query of one row
+/// and a query of every row in turn, and gives the statements it ran.
+fn workload(s: &Session, rounds: u32) -> u32 {
+    for _ in 0..rounds {
         rows(s, "SELECT V FROM T WHERE K = 7").unwrap();
         rows(s, "SELECT SUM(V * V) FROM T WHERE V > -1").unwrap();
-        ran = ran.saturating_add(2);
     }
-    ran
+    rounds * 2
 }
 
-/// Verifies: [EXTENSION] RULES.md D2546, D2547. Of a workload alternating
-/// a query of one row with a query of every row, its session reading the
-/// clock for some statements alone, at least `ESTIMATE_READ` of them and
-/// fewer than half, the sum of CPU_MICROS, each statement's sampled time
-/// scaled by its calls, is within `ESTIMATE_PERCENT` of the CPU the thread
-/// ran, as the scheduler counts it. A sampling biased to one kind of
-/// statement would miss it by that kind's share. The clock is read about
-/// once in `ESTIMATE_EVERY` statements, by the time a statement took in a
-/// run before, so the time read is a share of the run however fast the
-/// build is, and spans many of the scheduler's ticks.
+/// The sums of CPU_MICROS, CPU_CALLS and CALLS of the workload's
+/// statements, as `s` reads them.
+fn estimated(s: &Session) -> [i64; 3] {
+    let read = "SELECT SUM(CPU_MICROS), SUM(CPU_CALLS), SUM(CALLS) FROM INFORMATION_SCHEMA.STATEMENT_STATISTICS \
+                WHERE STATEMENT_TEXT LIKE 'SELECT V FROM T WHERE K%' OR STATEMENT_TEXT LIKE 'SELECT SUM(V%'";
+    let counts: Vec<i64> = one(s, read).split(',').map(|n| n.parse().unwrap()).collect();
+    counts.try_into().unwrap()
+}
+
+/// Verifies: [EXTENSION] RULES.md D2546, D2547, D4220. Of a workload
+/// alternating a query of one row with a query of every row, its session
+/// reading the clock for some statements alone, at least `ESTIMATE_READ`
+/// of them and fewer than half, CPU_MICROS of a call, the sum of each
+/// statement's sampled time scaled by its calls, is within
+/// `ESTIMATE_PERCENT` of the CPU the thread ran for each call of the same
+/// workload run beside it by a session that reads no clock, as the
+/// scheduler counts it. A sampling biased to one kind of statement would
+/// miss it by that kind's share, and a call read that counted its reads'
+/// cost would miss it by that cost. The CPU of the session read is not the
+/// measure, as its calls read pay for their reads, which the estimate
+/// leaves out. The two run in turns, so each meets the load the other
+/// does. Before each turn of the session read, the clock is set to be
+/// read about once in `ESTIMATE_EVERY` statements, by the time a statement
+/// took in the turn beside it, so a machine loaded unevenly reads a share
+/// of it near that however fast the build is. The run lasts until the
+/// time read spans `READ_TICKS` of the scheduler's ticks, so the estimate
+/// is as close on a loaded machine as on an idle one, the thread's CPU and
+/// not the wall's time being what it counts.
+/// Regression test (R-TEST-7). A call read counted what its reads of the
+/// clock cost, and the test compared the estimate with the thread's CPU
+/// of a run of a fixed time, so it failed where load moved its share.
 #[test]
 fn the_cpu_estimate_tracks_the_threads_cpu() {
     if !cfg!(target_os = "linux") {
         return;
     }
-    let learnt = {
-        let (_db, s) = metered(ESTIMATE_LEARN);
-        ESTIMATE_LEARN / workload(&s, ESTIMATE_LEARN).max(1)
+    let tick = tick();
+    let (read_db, read) = metered(Duration::from_millis(1));
+    let (_beside_db, beside) = metered(Duration::from_secs(3_600));
+    let (mut ran, mut statements) = (0_i64, 0_i64);
+    let [estimate, sampled, calls] = loop {
+        let (began, before) = (Instant::now(), thread_cpu());
+        let n = workload(&beside, ROUNDS.0);
+        ran += thread_cpu() - before;
+        statements += i64::from(n);
+        read_db.set_cpu_every(began.elapsed() * ESTIMATE_EVERY / n).unwrap();
+        workload(&read, ROUNDS.1);
+        let [estimate, sampled, calls] = estimated(&read);
+        if sampled >= ESTIMATE_READ && estimate * sampled / calls * 1_000 >= READ_TICKS * tick {
+            break [estimate, sampled, calls];
+        }
     };
-    let (_db, s) = metered(learnt * ESTIMATE_EVERY);
-    let before = thread_cpu();
-    workload(&s, ESTIMATE_RUN);
-    let ran = thread_cpu() - before;
-    let read = "SELECT SUM(CPU_MICROS), SUM(CPU_CALLS), SUM(CALLS) FROM INFORMATION_SCHEMA.STATEMENT_STATISTICS \
-                WHERE STATEMENT_TEXT LIKE 'SELECT V FROM T WHERE K%' OR STATEMENT_TEXT LIKE 'SELECT SUM%'";
-    let shown = one(&s, read);
-    let counts: Vec<i64> = shown.split(',').map(|n| n.parse().unwrap()).collect();
-    let [estimate, sampled, calls]: [i64; 3] = counts.try_into().unwrap();
-    assert!(sampled >= ESTIMATE_READ && sampled * 2 < calls, "enough calls read, not most: {shown}, {ran} µs run");
-    assert!((estimate - ran).abs() * 100 <= ran * ESTIMATE_PERCENT, "estimated {estimate} µs of {ran} µs run, {shown}");
+    let shown = format!("{estimate} µs of {calls} calls, {sampled} read, {ran} ns of {statements} beside, a tick of {tick} ns");
+    assert!(sampled * 2 < calls, "fewer than half read: {shown}");
+    let (estimate, ran) = (estimate * 1_000 * statements, ran * calls);
+    assert!((estimate - ran).abs() * 100 <= ran * ESTIMATE_PERCENT, "estimated {shown}");
 }
 
 /// The times, as text, of when the counts of STATEMENT_STATISTICS's

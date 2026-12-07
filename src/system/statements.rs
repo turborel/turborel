@@ -296,10 +296,12 @@ fn micros(n: u64) -> u64 {
 
 /// \[DESIGN\] The microseconds of CPU the calls of `t` ran, estimated from
 /// `cpu` nanoseconds of the calls that read the clock, scaled by its calls
-/// over those (RULES.md D2547).
-fn estimated(cpu: u64, t: &Tally) -> u64 {
-    let scaled = u128::from(cpu).saturating_mul(u128::from(t.calls)).checked_div(u128::from(t.cpu_calls)).unwrap_or(0);
-    micros(u64::try_from(scaled).unwrap_or(u64::MAX))
+/// over those (RULES.md D2547). The calls read leave out what their reads
+/// cost, so their sum may be below 0 of a few short calls, and it is shown
+/// as 0 then (RULES.md D4220).
+fn estimated(cpu: i64, t: &Tally) -> u64 {
+    let scaled = i128::from(cpu).saturating_mul(i128::from(t.calls)).checked_div(i128::from(t.cpu_calls)).unwrap_or(0);
+    micros(u64::try_from(scaled.max(0)).unwrap_or(u64::MAX))
 }
 
 /// The row of `t`, its text shown if `shown`, the tallies begun at `since`.
