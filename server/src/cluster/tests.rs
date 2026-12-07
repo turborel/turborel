@@ -34,6 +34,7 @@ mod nodes;
 mod ranged;
 mod ranged_failover;
 mod ranged_followed;
+mod ranged_linked;
 mod ranges;
 mod restarted;
 mod restored;
