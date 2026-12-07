@@ -1,29 +1,27 @@
 //! Mutations of the cluster cover the relay's fence, by position and by
 //! nonce, its refusal of a claim not committed, a sync of another
 //! view refused as in doubt, a read giving a client's records as written, a
-//! following database's kept checkpoints, and the steps of a transaction
-//! over ranges, its reads past a later write, its prepares past a later
-//! read, the deadline of a record left PENDING and each step's isolation,
-//! a sync answered short taken as committed, a group a peer's link opens,
-//! its refusal told at each try, a record of an ended view taken as
-//! committed by a later view's commit, a writer promoted short of its
-//! claim, an append whose answer was lost or whose member failed part way
-//! told failed or left in doubt for
-//! its own sync alone, a writer that
-//! does not serve again after a failed try or stops on a node behind, a whole number given a text setting on the command line, a
-//! node serving a range it does not write, or not one it writes now as a
-//! standby that took it, or one it restores (D4100), a range attribute read
-//! without its capability, a refusal not followed to the writer, a range
-//! serving keys past its bounds or while they move, a split copying
-//! before it narrows the source, a batch copied twice, a range merged
-//! away left unforwarded, and the range above a move left untold
-//! (RULES.md R-TEST-9, D3101, D3102, D3103, D3106, D3109, D3110, D3114,
-//! D3115, D3116, D3610, D3611, D3612, D3613, D3614, D3615, D3616).
+//! following database's kept checkpoints, a sync answered short taken as
+//! committed, a group a peer's link opens, its refusal told at each try, a
+//! record of an ended view taken as committed by a later view's commit, a
+//! writer promoted short of its claim, an append whose answer was lost or
+//! whose member failed part way told failed or left in doubt for its own
+//! sync alone, a writer that does not serve again after a failed try or
+//! stops on a node behind, a whole number given a text setting on the
+//! command line, a node serving a range it does not write, or not one it
+//! writes now as a standby that took it, or one it restores (D4100), a
+//! range attribute read without its capability, a refusal not followed to
+//! the writer, a split copying before it narrows the source, a batch copied
+//! twice, a range merged away left unforwarded, the range above a move left
+//! untold, a move's waits and batches, and the ranges client's commit, its
+//! writes, its isolation and its reads of its own writes (RULES.md R-TEST-9,
+//! D3101, D3102, D3103, D3106, D3110, D3114, D3115, D3116, D3610, D3611,
+//! D3614, D3615, D3792, D3924, D3925).
 
 use super::{Mutation, Package};
 
 /// Each mechanism of the cluster broken alone, and the tests that fail.
-pub const CLUSTER: [Mutation; 41] = [
+pub const CLUSTER: [Mutation; 28] = [
     Mutation {
         name: "cluster-relay-fence",
         package: Package::Replication,
@@ -63,46 +61,6 @@ pub const CLUSTER: [Mutation; 41] = [
         replacement: "        let start = { drop((files, image)); through };",
         integration: &[],
         unit: &["cluster::tests::nodes::compute_nodes_write_ranges_kept_by_a_page_node"],
-    },
-    Mutation {
-        name: "cluster-read-later-write",
-        package: Package::Server,
-        breaks: "a transaction over ranges reads a key written after its timestamp",
-        file: "client/src/ranges/steps.rs",
-        original: "            if written > at {",
-        replacement: "            if false {",
-        integration: &["ranges::transactions_over_ranges_are_serializable"],
-        unit: &[],
-    },
-    Mutation {
-        name: "cluster-prepare-later-read",
-        package: Package::Server,
-        breaks: "a transaction over ranges writes a key read after its timestamp, unpushed",
-        file: "client/src/ranges/steps.rs",
-        original: "                if rts > at {",
-        replacement: "                if false {",
-        integration: &["ranges::transactions_over_ranges_are_serializable", "ranges::concurrent_transfers_over_ranges_keep_the_total"],
-        unit: &[],
-    },
-    Mutation {
-        name: "cluster-pending-deadline",
-        package: Package::Server,
-        breaks: "a record left PENDING is never aborted, so a dead coordinator blocks its readers",
-        file: "client/src/ranges/steps.rs",
-        original: "                if deadline >= now {",
-        replacement: "                if true {",
-        integration: &["ranges::a_dead_coordinators_transaction_is_aborted_past_its_deadline"],
-        unit: &[],
-    },
-    Mutation {
-        name: "cluster-step-read-committed",
-        package: Package::Server,
-        breaks: "a step's read and write on a range are not one serializable act, so a write slips past a read",
-        file: "client/src/ranges/steps.rs",
-        original: "    run(c, \"SET TRANSACTION ISOLATION LEVEL SERIALIZABLE\")?;",
-        replacement: "    run(c, \"SET TRANSACTION ISOLATION LEVEL READ COMMITTED\")?;",
-        integration: &["ranges::concurrent_transfers_over_ranges_keep_the_total"],
-        unit: &[],
     },
     Mutation {
         name: "cluster-claim-nonce",
@@ -247,7 +205,7 @@ pub const CLUSTER: [Mutation; 41] = [
         file: "server/src/cluster/routing.rs",
         original: "    if db.written_range() == Some(range) {",
         replacement: "    if db.written_range().is_some() {",
-        integration: &["cluster::routed::any_node_sends_a_client_to_its_range_as_ranges_split_and_merge"],
+        integration: &["cluster::routed::any_node_sends_a_client_to_its_range"],
         unit: &[],
     },
     Mutation {
@@ -277,18 +235,8 @@ pub const CLUSTER: [Mutation; 41] = [
         file: "server/src/native/routed.rs",
         original: "    if !capabilities.iter().any(|asked| asked == RANGE) {",
         replacement: "    if false {",
-        integration: &["ranges::moves::a_server_of_no_cluster_refuses_a_connection_naming_a_range"],
+        integration: &["ranges::named::a_server_of_no_cluster_refuses_a_connection_naming_a_range"],
         unit: &["native::routed::tests::a_hello_names_a_range_only_asking_for_range"],
-    },
-    Mutation {
-        name: "cluster-unread-served",
-        package: Package::Turboreld,
-        breaks: "a range that keeps bounds serves a client that does not read them, which writes keys the range gave away",
-        file: "server/src/cluster/routing.rs",
-        original: "    if !holds_a_range(db) || !db.holds_rows_named(BOUNDS)? {",
-        replacement: "    if true {",
-        integration: &["cluster::routed::any_node_sends_a_client_to_its_range_as_ranges_split_and_merge"],
-        unit: &[],
     },
     Mutation {
         name: "cluster-refusal-not-followed",
@@ -311,133 +259,53 @@ pub const CLUSTER: [Mutation; 41] = [
         unit: &["failover::sent::tests::a_connection_is_sent_on_through_a_change_of_two_claims"],
     },
     Mutation {
-        name: "cluster-bounds-ignored",
+        name: "cluster-client-key-unquoted",
         package: Package::Client,
-        breaks: "a range serving runs a step on a key past its bounds",
-        file: "client/src/ranges/bounds.rs",
-        original: "            let Some(key) = key.filter(|key| !bounds.takes(key)) else { return Ok(None) };",
-        replacement: "            let Some(key) = key.filter(|_| false) else { return Ok(None) };",
+        breaks: "a ranges client's hand-off names its key unquoted, so a key of a quote names no row of KV",
+        file: "client/src/ranges/moves.rs",
+        original: "        format!(\"{}.KV ({})\", self.schema, quoted(key))",
+        replacement: "        format!(\"{}.KV ('{key}')\", self.schema)",
         integration: &[],
-        unit: &["ranges::bounds::tests::a_step_runs_where_the_bounds_take_its_key"],
+        unit: &["ranges::moves::tests::a_key_named_is_a_row_of_kv"],
     },
     Mutation {
-        name: "cluster-moving-served",
+        name: "cluster-commit-lost-failed",
         package: Package::Client,
-        breaks: "a range keys move to or from serves steps on them",
-        file: "client/src/ranges/bounds.rs",
-        original: "        State::Incoming | State::Merging => Ok(Some(Away::Moving)),",
-        replacement: "        State::Incoming | State::Merging => Ok(None),",
-        integration: &[],
-        unit: &["ranges::bounds::tests::a_step_runs_where_the_bounds_take_its_key"],
-    },
-    Mutation {
-        name: "cluster-split-unnarrowed",
-        package: Package::Server,
-        breaks: "a split copies keys while the source still serves them, then removes them from it",
-        file: "client/src/ranges/moves.rs",
-        original: "                    self.split_ends((source, &from), (at, target), &to)?;",
-        replacement: "                    let _ = (&from, at, target);",
-        integration: &["ranges::moves::ranges_split_and_merge_under_transfers_losing_and_doubling_no_row"],
-        unit: &[],
-    },
-    Mutation {
-        name: "cluster-copy-twice",
-        package: Package::Server,
-        breaks: "a batch of a move copied again is refused for the rows it copied before",
-        file: "client/src/ranges/moves.rs",
-        original: "            run(c, &removed)?;",
-        replacement: "            let _ = &removed;",
-        integration: &["ranges::moves::a_move_cut_off_is_finished_by_running_it_again"],
-        unit: &[],
-    },
-    Mutation {
-        name: "cluster-merge-unforwarded",
-        package: Package::Server,
-        breaks: "a range merged away is left merging, holding every step on it back",
-        file: "client/src/ranges/moves.rs",
-        original: "                let forwarded = Bounds { state: State::Forwarded, ..given.clone() };",
-        replacement: "                let forwarded = Bounds { state: State::Merging, ..given.clone() };",
-        integration: &["ranges::moves::ranges_split_and_merge_under_transfers_losing_and_doubling_no_row"],
-        unit: &[],
-    },
-    Mutation {
-        name: "cluster-above-untold",
-        package: Package::Server,
-        breaks: "a move leaves the range above naming the range below it before",
-        file: "client/src/ranges/moves.rs",
-        original: "        if above.below != was {",
-        replacement: "        if true {",
-        integration: &["ranges::moves::a_move_tells_the_range_above_it"],
-        unit: &[],
-    },
-    Mutation {
-        name: "cluster-wait-backoff-flat",
-        package: Package::Client,
-        breaks: "a step waiting on another tries again every millisecond, its waits never doubling",
-        file: "client/src/ranges/patience.rs",
-        original: "    Some(pause(before, Duration::ZERO).min(left))",
-        replacement: "    Some(Duration::from_millis(1).min(left))",
-        integration: &[],
-        unit: &["ranges::patience::tests::waits_double_from_a_millisecond_within_the_limit"],
-    },
-    Mutation {
-        name: "cluster-wait-unlimited",
-        package: Package::Client,
-        breaks: "a step waiting on another waits again past its wait limit",
-        file: "client/src/ranges/patience.rs",
-        original: "    if left.is_zero() {",
+        breaks: "a ranges client's commit whose answer was lost is told failed, rolled back, though it may have committed",
+        file: "client/src/ranges/sql.rs",
+        original: "    if committing && failure.sqlstate.starts_with(\"08\") {",
         replacement: "    if false {",
         integration: &[],
-        unit: &["ranges::patience::tests::waits_double_from_a_millisecond_within_the_limit"],
+        unit: &["ranges::sql::tests::failures_are_conflicts_unknowns_or_as_told"],
     },
     Mutation {
-        name: "cluster-hop-back-unlimited",
-        package: Package::Client,
-        breaks: "a step sent back to a range it met goes on past its wait limit",
-        file: "client/src/ranges/route.rs",
-        original: "        self.met.insert(next) || self.patience.wait()",
-        replacement: "        self.met.insert(next) || true",
-        integration: &[],
-        unit: &["ranges::route::tests::hops_back_and_steps_held_back_wait_within_the_limit"],
-    },
-    Mutation {
-        name: "cluster-hold-keeps-met",
-        package: Package::Client,
-        breaks: "a step a merge held back and sent back to the range it came from is refused once the hold took the limit",
-        file: "client/src/ranges/route.rs",
-        original: "        self.met.clear();",
-        replacement: "        self.met.retain(|_| true);",
-        integration: &[],
-        unit: &["ranges::route::tests::hops_back_and_steps_held_back_wait_within_the_limit"],
-    },
-    Mutation {
-        name: "cluster-batch-width-ignored",
-        package: Package::Client,
-        breaks: "a move reads its batch bytes as rows, whatever their width",
-        file: "client/src/ranges/moves.rs",
-        original: "        self.bytes.checked_div(mean).unwrap_or(1).max(1)",
-        replacement: "        self.bytes",
-        integration: &[],
-        unit: &["ranges::moves::tests::a_batch_is_its_bytes_of_rows"],
-    },
-    Mutation {
-        name: "cluster-push-unlimited",
+        name: "cluster-put-never-inserts",
         package: Package::Server,
-        breaks: "a transaction is pushed again past its client's wait limit",
-        file: "client/src/ranges.rs",
-        original: "            if !matches!(pass, Pass::Prepared) && !patience.within() {",
-        replacement: "            if false {",
-        integration: &["ranges::a_clients_steps_wait_on_others_for_its_wait_limit"],
+        breaks: "a ranges client's write of a key with no row makes none",
+        file: "client/src/ranges/sql.rs",
+        original: "        Outcome::Done(done) => Ok(done.sqlcode != NO_DATA),",
+        replacement: "        Outcome::Done(_) => Ok(true),",
+        integration: &["ranges::concurrent_transfers_over_ranges_keep_the_total"],
         unit: &[],
     },
     Mutation {
-        name: "cluster-resolved-not-read",
-        package: Package::Client,
-        breaks: "a step that resolved an intent as its wait limit ended is refused, not read once more",
-        file: "client/src/ranges/patience.rs",
-        original: "        !std::mem::replace(&mut self.spent, true)",
-        replacement: "        false",
-        integration: &[],
-        unit: &["ranges::patience::tests::waits_double_from_a_millisecond_within_the_limit"],
+        name: "cluster-txn-read-committed",
+        package: Package::Server,
+        breaks: "a ranges client's transaction runs at the session's READ COMMITTED, so a write slips past a read",
+        file: "client/src/ranges.rs",
+        original: "            sql::begin(&mut c)?;",
+        replacement: "            let _ = sql::begin;",
+        integration: &["ranges::transactions_over_ranges_are_serializable"],
+        unit: &[],
+    },
+    Mutation {
+        name: "cluster-txn-own-write-unread",
+        package: Package::Server,
+        breaks: "a ranges client's transaction reads a key it wrote as the key held before",
+        file: "client/src/ranges.rs",
+        original: "        if let Some(value) = self.writes.get(key) {",
+        replacement: "        if let Some(value) = None::<&String> {",
+        integration: &["ranges::a_transaction_reads_its_writes_and_a_stale_one_is_refused"],
+        unit: &[],
     },
 ];

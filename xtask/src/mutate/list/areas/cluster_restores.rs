@@ -2,13 +2,13 @@
 //! D3754). A time to come taken, a replay that runs past a mark, a point
 //! an earlier restore undid taken, an intent passed over by the opening, a
 //! compute node that never joins the restored range, sessions kept over
-//! it, a change of bounds unseen, changed back or undone, a page node's
-//! claim taken without its order, a journal kept over the decision or
-//! named by the space put back, the restored range's records let go, and
-//! a range shown other than RESTORING while it is restored (D4101), a
-//! compute node taking statements as it follows the log before it writes
-//! the restored range (D4210), and its join refused as the call's change
-//! (D4211), each broken.
+//! it, a change of bounds unseen, a page node's claim taken without its
+//! order, a journal kept over the decision or named by the space put
+//! back, the restored range's records let go, and a range shown other
+//! than RESTORING while it is restored (D4101), a compute node taking
+//! statements as it follows the log before it writes the restored range
+//! (D4210), and its join refused as the call's change (D4211), each
+//! broken.
 
 use super::super::{Mutation, Package};
 
@@ -20,8 +20,6 @@ const CUT: &str = "cluster::tests::restored::a_restore_cut_short_is_finished_who
 const BOUNDS: &str = "cluster::tests::restored::a_restore_across_a_change_of_bounds_is_refused";
 /// The unit test of a page node's claim by an order.
 const ORDERED: &str = "cluster::roles::ordered::tests::a_page_node_claims_a_range_only_by_its_order";
-/// The unit test of the changes of rows a restore compares.
-const CHANGES: &str = "db::backup::in_place::tests::only_a_committed_difference_is_a_change";
 /// The test of a page node showing a restore RESTORING whole.
 const SHOWN: &str = "cluster::tests::restored::a_page_node_shows_its_range_restoring_until_it_opens_again";
 /// The test of a compute node opened again to write the restored range.
@@ -29,7 +27,7 @@ const TO_WRITE: &str = "cluster::tests::restored::a_range_opened_again_to_write_
 
 /// Each mechanism of a restore in place taken away, which its tests must
 /// then fail.
-pub const CLUSTER_RESTORES: [Mutation; 19] = [
+pub const CLUSTER_RESTORES: [Mutation; 17] = [
     Mutation {
         name: "restore-time-to-come",
         package: Package::Server,
@@ -93,32 +91,12 @@ pub const CLUSTER_RESTORES: [Mutation; 19] = [
     Mutation {
         name: "restore-bounds-unseen",
         package: Package::Server,
-        breaks: "a restore across a split is taken, the range's bounds put back to before it",
+        breaks: "a restore across a hand-off is taken, the range's bounds put back to before it",
         file: "server/src/cluster/pages/restored.rs",
-        original: "db.rows_changed_since(branch, BOUNDS)?",
-        replacement: "db.rows_changed_since(branch, \"\")?",
+        original: "    let Some(at) = db.bounds_logged_since(branch)? else { return Ok(()) };",
+        replacement: "    let Some(at) = db.bounds_logged_since(Lsn(u64::MAX))? else { return Ok(()) };",
         integration: &[],
         unit: &[BOUNDS],
-    },
-    Mutation {
-        name: "restore-bounds-changed-back",
-        package: Package::Core,
-        breaks: "a row of BOUNDS changed and changed back is a change, refusing restores the bounds allow",
-        file: "src/db/backup/in_place.rs",
-        original: "!same(first.as_ref(), now.as_ref())",
-        replacement: "true",
-        integration: &[],
-        unit: &[CHANGES],
-    },
-    Mutation {
-        name: "restore-bounds-statement-undone",
-        package: Package::Core,
-        breaks: "a statement undone still counts its changes of BOUNDS",
-        file: "src/db/backup/in_place.rs",
-        original: "held.retain(|(by, ..)| *by < from);",
-        replacement: "held.retain(|_| true);",
-        integration: &[],
-        unit: &[CHANGES],
     },
     Mutation {
         name: "restore-order-unchecked",

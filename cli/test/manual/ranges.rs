@@ -11,6 +11,7 @@ use turborel::db::{Database, SignIn, UserLimits};
 use turborel::value::Value;
 use turborel_cli::{Command, Dialer, PASSWORD_VARIABLE};
 use turborel_client::agent::Agent;
+use turborel_client::ranges::{RangeError, Ranges, SCHEMA_DEFAULT};
 use turborel_server::auth::Authenticator;
 use turborel_server::cluster::ranged::Plain;
 use turborel_server::password::Pbkdf2;
@@ -128,21 +129,81 @@ fn run(session: &str, ports: [u16; 2], pki: &Pki) {
 /// The rows of APP.T the database of range `range` at `node` holds
 /// itself, read with its ranges let go a moment.
 fn held(node: &Compute, range: u64) -> Vec<String> {
+    held_of(node, range, ("APP", "SELECT COUNT(*) FROM T"))
+}
+
+/// What `sql`, a count, finds in the rows the database of range `range`
+/// at `node` holds itself, as `user`, read with its ranges let go a
+/// moment.
+fn held_of(node: &Compute, range: u64, (user, sql): (&str, &str)) -> Vec<String> {
     let db = &node.started.range(range);
     let ranger = db.ranger();
     db.set_ranger(None).unwrap();
-    let count = turborel_test_support::database::rows(&db.session("APP"), "SELECT COUNT(*) FROM T");
+    let count = turborel_test_support::database::rows(&db.session(user), sql);
     db.set_ranger(ranger).unwrap();
     count.unwrap_or_default()
 }
 
-/// Verifies: [EXTENSION] RULES.md R-DOC-8, D3610, D3614, D3615, D3618,
+/// A ranges client whose connections reach compute node 1 at `port` over
+/// TLS of `pki`'s authority, OPS proved by the password from the
+/// environment, as `turborel range` reaches it.
+fn client(port: u16, pki: &Pki) -> Ranges {
+    let authority = pki.authority.display().to_string();
+    let words = ["range", "-h", "localhost", "-p", &port.to_string(), "-U", "ops", "--tls", &authority, "bound", "1"];
+    let words: Vec<String> = words.iter().map(|w| (*w).to_owned()).collect();
+    let env = |name: &str| (name == PASSWORD_VARIABLE).then(|| PASSWORD.to_owned());
+    let Ok(Command::Range(invocation)) = turborel_cli::parse(&words, &env) else { panic!("{words:?}") };
+    let options = invocation.options;
+    Ranges::new(Arc::new(move || Ok(turborel_cli::connect(&options, || Ok(String::new())).unwrap())), SCHEMA_DEFAULT)
+}
+
+/// `step` run again while it fails as a conflict, as the client is told
+/// to run one again, until it succeeds.
+fn again(what: &str, step: impl Fn() -> Result<(), RangeError>) {
+    let last = std::cell::RefCell::new(None);
+    let done = || {
+        let outcome = step();
+        let conflict = matches!(outcome, Err(RangeError::Conflict(_)));
+        *last.borrow_mut() = outcome.err();
+        !conflict
+    };
+    assert!(eventually(done) && last.borrow().is_none(), "{what}: {:?}", last.borrow());
+}
+
+/// Makes RANGES.KV by `ranges` and moves the boundary of range 1 to its
+/// key `n` by the client's call, the keys between going with it.
+fn client_moves(ranges: &Ranges) {
+    ranges.prepare().unwrap();
+    again("the move", || ranges.move_boundary(1, "n"));
+}
+
+/// Writes keys `a`, `n` and `z` by `ranges` once range 1 holds every key
+/// again, and reads one back where it lies, on range 1 at `node`.
+fn client_writes(ranges: &Arc<Ranges>, node: &Compute) {
+    again("the writes", || {
+        let mut txn = ranges.begin();
+        for key in ["a", "n", "z"] {
+            txn.put(key, "1");
+        }
+        txn.commit()
+    });
+    assert_eq!(held_of(node, 1, ("OPS", "SELECT COUNT(*) FROM RANGES.KV")), ["3"], "every key at range 1");
+    let mut txn = ranges.begin();
+    assert_eq!(txn.get("z").unwrap().as_deref(), Some("1"), "read where it lies");
+    txn.commit().unwrap();
+}
+
+/// Verifies: [EXTENSION] RULES.md R-DOC-8, D3610, D3614, D3615, D3618, D3792,
 /// D3793. The chapter's sessions of `turborel range` run as printed, over
 /// TLS that verifies each node for its own host, OPS proved by password:
 /// range 1, holding 200 rows of APP.T, given every key and split at key
 /// 100 into range 2 at compute node 1, and the boundary moved to 50 and
 /// range 2 merged back at compute node 2, which reaches range 1 over its
-/// range link. The rows go with the keys, half to range 2 and back.
+/// range link. The rows go with the keys, half to range 2 and back. In
+/// between the ranges client, reaching compute node 1 as the command
+/// does, makes RANGES.KV and moves the boundary of range 1 by ALTER RANGE
+/// (D3792), and once range 1 holds every key again it writes three keys
+/// there and reads one back.
 #[test]
 fn the_range_examples_run_as_printed() {
     let scratch = Scratch::new("manual-ranges");
@@ -184,9 +245,17 @@ fn the_range_examples_run_as_printed() {
     assert_eq!(sessions.len(), 2, "the chapter shows two sessions of turborel range");
     run(&sessions[0], ports, &pki);
     assert_eq!((held(&nodes[0], 1), held(&nodes[1], 2)), (vec!["100".to_owned()], vec!["100".to_owned()]), "split at 100");
+    let ranges = Arc::new(client(ports[0], &pki));
+    client_moves(&ranges);
     run(&sessions[1], ports, &pki);
     assert_eq!((held(&nodes[0], 1), held(&nodes[1], 2)), (vec!["200".to_owned()], vec!["0".to_owned()]), "merged back");
+    client_writes(&ranges, &nodes[0]);
     // Each node is stopped before the runtime its services run on.
+    stopped(nodes, pages, logs);
+}
+
+/// Stops `nodes`, then `pages` and `logs`.
+fn stopped(nodes: Vec<Compute>, pages: Started, logs: Vec<Started>) {
     for node in nodes {
         node.server.stop();
         node.started.node.stop(&node.started.db).unwrap();

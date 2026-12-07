@@ -826,11 +826,11 @@ SELECT COUNT(*) AS KEPT FROM RANGES.TXNS;
 ## Sending clients to their range
 
 A client need not know which compute node writes which range. A
-connection that names its range, by the connection setting `range` or
-through the ranges client, may be made to any compute node. A compute
-node that writes that range serves it, entering the connection into the
-range's database, and so does a standby follower once it has taken the
-range. A node serves the range by what it does
+connection that names its range, by the connection setting `range`,
+may be made to any compute node. A compute node that writes that range
+serves it, entering the connection into the range's database, and so
+does a standby follower once it has taken the range. A node serves the
+range by what it does
 now, not by the role it was started in, so a compute node fenced by
 another or restoring its range sends the client on as any other node
 does. Any other, or a follower, asks the log nodes
@@ -849,10 +849,7 @@ A server that is no node of a cluster refuses a connection naming a
 range with SQLSTATE 08004. A connection that does not name a range is
 served by any server as before. On a compute node or a follower it
 enters the database it names, or the node's default range if it names
-none ([Several ranges on one node](#several-ranges-on-one-node)). A
-client that does not
-ask for ranges and names a range's database that keeps bounds is
-refused with SQLSTATE 08T04, as it would read rows outside them.
+none ([Several ranges on one node](#several-ranges-on-one-node)).
 
 ## Splitting and merging ranges
 
@@ -927,11 +924,9 @@ SQLSTATE 40001. A split run again into a range made new by a hand-off
 cut short, whose catalog is no longer the chain's, is refused with
 SQLSTATE 0A000, and its keys are given to another range made new.
 
-Every client of ranges that keep bounds must be of a release that reads
-them. A compute node or a follower whose range keeps bounds refuses a
-client of an earlier release that enters the range's database before
-sign-in with SQLSTATE 08T04, as it would write keys the range no longer
-holds. A range that keeps none serves it as before.
+A client of any release is served by a range that keeps bounds, as by
+any other, since the node a client reached writes each row on the range
+that holds its key.
 
 ## When a node fails
 
@@ -943,7 +938,7 @@ holds. A range that keeps none serves it as before.
 | A compute node | its ranges take no writes until a compute node is started for them, anywhere, or a standby follower takes each within twice the log's view timeout; either claims the range, which fences the one before, and serves every commit that was answered |
 | The links of a compute node | as a compute node lost, for its range, while they stay cut; joined again, it serves on if no other claimed its range, and stops if one did |
 | A follower | its clients connect to another follower or to the compute node; nothing else changes |
-| A client during a transaction over ranges | its transaction holds its rows until another client meets them after the deadline and aborts it, unless it had committed |
+| A client during a transaction over ranges | the node running it rolls it back on every range, unless its commit was asked, which commits on every range or on none |
 
 A compute node whose commit could not be confirmed refuses changes for
 a moment, claims its range again and serves on. Its client is told the
@@ -1226,11 +1221,11 @@ and runs it once the compute node shows the range SERVING. A
 connection naming the range meanwhile is refused with SQLSTATE 08004
 and tried again ([Sending clients to their range](#sending-clients-to-their-range)).
 
-A split or a merge changes a range's bounds, and a restore across it
-would leave the range holding keys another range holds now, or lacking
-keys it holds now. So a restore is refused with SQLSTATE TBB02 when the
-rows of a table BOUNDS of any schema differ at the point from the rows
-as the restore begins, and the message names the position of the change.
+A split, a merge or a move of a boundary changes a range's bounds, and
+a restore across it would leave the range holding keys another range
+holds now, or lacking keys it holds now. So a restore is refused with
+SQLSTATE TBB02 when the range's bounds changed past the point, and the
+message names the position of the change.
 A restore as of that position or later is restored. A point an earlier
 restore of the range undid, or one reached only by reading across that
 restore's mark, is refused too.
