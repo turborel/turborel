@@ -478,7 +478,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	29a5eb9e8872801b	src/txn gains the note of a definition in flight, which the commit section already tells (D4147), and the end of a transaction over ranges and the decisions its anchor keeps (D3777)
-08-log	chapter	-	d18042453fa12641	
+08-log	chapter	-	5d5af6ea79748a55	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -1081,7 +1081,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-14-cluster	chapter	-	2c39afb0e67d2e01	
+14-cluster	chapter	-	2bfd59abcce54847	
 14-cluster	decision	D1550	b31008321c8e36b4	
 14-cluster	decision	D1551	8200dc6887d10a6f	
 14-cluster	decision	D1621	6217a09a0a92a91a	
