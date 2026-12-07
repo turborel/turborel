@@ -38,7 +38,7 @@ const HAND_OVER: u32 = 5;
 /// for the nodes to meet them and then converge.
 const FAULTY_CALM: (u64, u64) = (20_000, 600_000);
 
-/// The simulator's run: the log groups, the seed's draws, and the time.
+/// The simulator's run, its log groups, the seed's draws, and the time.
 pub(super) struct World {
     /// Each range's group, in the order of `RANGES`.
     groups: Vec<Mutex<Runner<Relays>>>,
@@ -54,7 +54,7 @@ pub(super) fn lost(what: &str) -> SqlError {
     SqlError::new(Code::Connection, format!("[TOOL] {what}")).with_state(SqlState::CONNECTION_FAILURE)
 }
 
-/// A member's consensus, as the simulator makes it: VR with quick ticks.
+/// A member's consensus, as the simulator makes it, VR with quick ticks.
 fn make_vr(members: &[Member], me: ReplicaId, recovered: Option<Recovered>) -> Box<dyn Consensus> {
     let options = VrOptions { heartbeat_ticks: 2, view_timeout_ticks: 10, resend_records: 8, lease_ticks: 5 };
     Box::new(match recovered {
@@ -168,7 +168,7 @@ impl SimMember {
 }
 
 impl Ask for SimMember {
-    /// Asked once, a sync held as a member holds it: answered once it is
+    /// Asked once, a sync held as a member holds it, answered once it is
     /// committed or a hundred ticks of the simulator passed.
     fn ask(&self, request: &Request) -> Result<Answer> {
         let began = self.world.now();

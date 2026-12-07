@@ -23,7 +23,7 @@ use super::world::RANGES;
 /// The most octets a list's text holds.
 pub(super) const LIST_TEXT: u32 = 32_767;
 
-/// A session's transaction: the node it began on, and its session there.
+/// A session's transaction, as the node it began on and its session there.
 type Open = (u64, Session);
 
 /// \[TOOL\] The cluster as a store of histories.

@@ -30,7 +30,7 @@ use super::world::{TICK, World, lost};
 
 /// How long a sender waits before it looks again whether the branch's
 /// thread waits for another branch's decision. It is how often it looks,
-/// and decides nothing: what it then does follows from the database's
+/// and decides nothing, as what it then does follows from the database's
 /// branches alone.
 const LOOK: Duration = Duration::from_millis(1);
 /// The ticks a branch prepared with no link waits at most before it asks

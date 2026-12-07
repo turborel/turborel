@@ -1608,6 +1608,9 @@ as the core of its verification approach (§8).
 | D4100 | A node serves a connection naming a range by whether it writes the range now, as its writer tells, not by the role it was started in |
 | D4101 | A page node shows a range restored in place RESTORING from the decision until the restored range is open again |
 | D4102 | A statement on a compute node whose range is restored in place is answered from what the node holds until it opens the restored range, refused while it does, and never held |
+| D4230 | A coordinator tells its node's ranger each point of its commit it reaches, so a simulated cluster kills it there |
+| D4231 | Transactions over ranges are swept in the simulated cluster by seed, through coordinators and participants killed, range links cut and log primaries changed, and checked serializable, whole on every range and decided on every range |
+| D4232 | A branch whose prepare record failed to sync waits for its decision as one prepared, and an anchor's rolls back with the rest |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -48834,6 +48837,77 @@ short for RESTORING (D4101), not a refusal of the restore. The test
 reads the compute node through a restore and finds every read answered
 or refused with a connection's failure, and the view showing SERVING,
 RESTORING and SERVING (`cluster/tests/restored.rs`).
+
+#### D4230. A coordinator tells its node's ranger each point of its commit it reaches, so a simulated cluster kills it there
+
+Two-phase commit is safe only if every participant learns one decision
+however the coordinator fails between its steps, and it blocks only while
+the coordinator is lost there, as Gray and Lamport show in "Consensus on
+Transaction Commit" (ACM TODS 31(1), 2006). A test of those failures must
+stop the coordinator at each step. The coordinator of a transaction over
+ranges (D3777) tells `Ranger::reached` of four points, before each PREPARE it
+sends, after its own prepare record is synced, after its commit record,
+the decision, and before each COMMIT it sends (`span/points.rs`). The
+seam is the ranger, which a server gives and which already carries every
+link of the commit, so the core gains no switch of its own and a server's
+ranger does nothing at a point. A simulated node killed at a point stops
+there as a crash would, nothing it does after reaching a log, the page
+node or a link (D4231). Points read from the wire alone could not name
+the step between the anchor's prepare and its decision, which sends no
+message.
+
+#### D4231. Transactions over ranges are swept in the simulated cluster by seed, through coordinators and participants killed, range links cut and log primaries changed, and checked serializable, whole on every range and decided on every range
+
+The simulator of the cluster (D3113) runs three log groups, a page node
+and three compute nodes of one spanning database, its registers and lists
+split over the three ranges by key. The history workloads of D1888, list
+append, a bank and registers, run as SQL sessions on nodes the seed
+draws, so most transactions have branches on two or three ranges, after
+Kingsbury and Alvaro, "Elle: Inferring Isolation Anomalies from
+Experimental Observations" (VLDB 2020), whose list append makes every
+version order known. The seed kills coordinators at the points of D4230,
+kills a node as its branch answers PREPARED, cuts range links as a
+message or an answer crosses, and the log groups hand their primacy over
+through crashes and partitions. A node killed is started again in its
+place, claiming its range and taking up its log as a writer does.
+
+The run is deterministic, as FoundationDB's simulation is (Zhou et al.,
+"FoundationDB: A Distributed Unbundled Transactional Key Value Store",
+SIGMOD 2021). One thread drives it, and the thread serving a branch runs
+only while the node that sent it a message waits, until it waits for the
+next message or ends. While it waits inside its database for another
+branch's decision (D3777), the sender moves the world on a step at a time
+and looks again after each, which the database's branches alone decide.
+
+Once the faults stop and every range has a node and no branch prepared,
+the final reads run and the checks follow. The history shows nothing
+SERIALIZABLE excludes (D1885). A transaction whose commit was answered
+holds each of its appends on every range, one rolled back holds none, and
+one in doubt holds all or none. The bank's committed audits and its final
+reads find its total. Every link that was asked a question answered it,
+and the log groups stay safe. TURBOREL_SPAN_SEEDS gives the seeds as a
+count or a range; the regular run takes two, and a sweep runs more on
+hosted runners (`cluster/tests/swept.rs`).
+
+#### D4232. A branch whose prepare record failed to sync waits for its decision as one prepared, and an anchor's rolls back with the rest
+
+A prepare whose record's sync failed keeps its branch prepared, as the
+record may stand in the log (D3776). Before this rule the branch so kept
+had no one to decide it. A participant answered FAILED and ended its
+link's service, so it neither heard the coordinator's ABORT nor asked its
+anchor, and an anchor's own branch stayed prepared when the coordinator
+told the others to roll back. Each held its locks on a node that went on
+serving, refusing every writer of its rows. The simulated sweep (D4231)
+found it as a definition whose anchor's prepare met a log member down,
+after which the table's lock refused every later definition. Now a
+participant whose prepare failed so answers FAILED and waits for its
+decision as a prepared branch does, rolling back as the coordinator tells
+it or, its link lost, as its anchor answers. A coordinator whose own
+prepare failed so rolls back the anchor's branch after telling the
+others. Under presumed abort (D3777) a prepare record with no commit
+record is a rollback, so a crash after either reads the same. The
+regression tests fail a range's log syncs as the commit prepares
+(`replicated_state/branches/unsynced.rs`).
 
 
 ## 2. Project layout

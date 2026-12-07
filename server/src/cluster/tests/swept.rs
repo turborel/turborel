@@ -47,7 +47,7 @@ const SESSIONS: u64 = 4;
 const KEYS: u64 = 6;
 /// The keys ranges 2 and 3 begin at, so each range holds two.
 const CUTS: [i128; 2] = [2, 4];
-/// The faults of the sweep: per mille of messages and answers cut, of a
+/// The faults of the sweep, per mille of messages and answers cut, of a
 /// coordinator's points it is killed at, and of branches whose node is
 /// killed as they answer PREPARED.
 const SWEPT: Faults = Faults { cut: 3, coordinator: 15, participant: 10, at: None };
@@ -99,7 +99,25 @@ fn committed(cluster: &Cluster, sql: &[String], last: &mut String) -> bool {
     done.is_ok()
 }
 
-/// Makes the spanning database of `workload` on `cluster`: a node on each
+/// What each range's node does with a row of its own of R and of L, for
+/// a check that fails.
+fn probed(cluster: &Cluster) -> String {
+    let mut told = String::new();
+    for (range, key) in RANGES.iter().zip([0, CUTS[0], CUTS[1]]) {
+        let Some(node) = cluster.node(*range) else { continue };
+        for sql in
+            [format!("INSERT INTO R VALUES ({key}, NULL, 0)"), format!("INSERT INTO L VALUES ({key}, '')"), "SELECT COUNT(*) FROM L".into()]
+        {
+            let s = node.db.session("APP");
+            let done = s.run(&sql).map(drop);
+            drop(s.rollback());
+            told.push_str(&format!("range {range} {sql} {:?}\n", done.err().map(|e| e.msg)));
+        }
+    }
+    told + &cluster.describe()
+}
+
+/// Makes the spanning database of `workload` on `cluster`, a node on each
 /// range, schema APP on each, the chain of their bounds, R and L made
 /// over it from range 1, the bounds then split at the workload's keys,
 /// and its keys' rows written. Each step under the log groups' faults is
@@ -134,7 +152,8 @@ fn made(cluster: &Cluster, workload: &Workload) {
     let count = format!("{}", workload.keys().len());
     let all = || reads(&first.db, "SELECT COUNT(*) FROM R", &count) && reads(&first.db, "SELECT COUNT(*) FROM L", &count);
     let mut last = String::new();
-    assert!(cluster.eventually(|| all() || committed(cluster, &inserts, &mut last)), "every key's rows are written: {last}");
+    let written = cluster.eventually(|| all() || committed(cluster, &inserts, &mut last));
+    assert!(written, "every key's rows are written: {last}\n{}", probed(cluster));
 }
 
 /// The run of `workload` from `seed` through `faults`, its history and
@@ -184,7 +203,7 @@ fn checked(cluster: &Cluster, workload: &Workload, history: &History) {
 }
 
 /// Checks that each transaction of a list-append history holds all its
-/// appends in the final lists or none: all if its commit was answered,
+/// appends in the final lists or none, all if its commit was answered,
 /// none if it rolled back.
 fn whole(history: &History) {
     let finals = history.txns.last().unwrap();

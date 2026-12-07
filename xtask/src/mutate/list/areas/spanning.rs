@@ -9,8 +9,10 @@
 //! commit record without its global timestamp, a branch's failed write
 //! kept in part, a branch reading past its user's privileges, a writer's
 //! claim naming no link address (D3788), branches kept again refusing
-//! each other, and an index join asking no range for a key of one column,
-//! each broken.
+//! each other, an index join asking no range for a key of one column, a
+//! branch whose prepare record failed to sync left with no one to decide
+//! it on either side (D4232), and a coordinator's prepared point untold
+//! (D4230), each broken.
 
 use super::super::{Mutation, Package};
 
@@ -36,6 +38,11 @@ const OWN_USER: &str = "replicated_state::branches::served::a_branch_reads_and_w
 const LINKED: &str = "cluster::tests::spanned::a_writer_opens_branches_on_another_over_range_links";
 const TAGGED: &str = "replicated_state::branches::spanned::a_base_table_takes_a_span_tag_of_its_anchor";
 const COORDINATED: &str = "replicated_state::branches::spanned::a_transaction_commits_and_rolls_back_with_its_branches";
+/// The tests of prepare records that failed to sync, and of the
+/// coordinator's points.
+const ANCHOR_UNSYNCED: &str = "replicated_state::branches::unsynced::an_anchor_whose_prepare_record_failed_to_sync_rolls_its_branch_back";
+const BRANCH_UNSYNCED: &str = "replicated_state::branches::unsynced::a_branch_whose_prepare_record_failed_to_sync_learns_the_rollback";
+const POINTS: &str = "cluster::tests::swept::a_coordinator_killed_at_each_point_of_its_commit_leaves_one_decision";
 /// An index join's test.
 const JOINED: &str = "replicated_state::branches::reached::a_join_asks_each_range_its_keys_together";
 /// A transaction of its own range alone's test.
@@ -276,5 +283,35 @@ pub const SPANNING: [Mutation; 23] = [
         replacement: "            Some(Probe::Compare { op: CompOp::Eq, value: _ }) => return Ok(None),\n",
         integration: &[JOINED],
         unit: &[],
+    },
+    Mutation {
+        name: "span-anchor-unsynced-kept",
+        package: Package::Core,
+        breaks: "an anchor whose prepare record failed to sync keeps its branch prepared, and its locks, with no one to decide it",
+        file: "src/txn/spanned/commit.rs",
+        original: "            drop(st.rollback_prepared(&spanned.name));\n",
+        replacement: "",
+        integration: &[ANCHOR_UNSYNCED],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-branch-unsynced-ended",
+        package: Package::Core,
+        breaks: "a branch whose prepare record failed to sync ends its link's service, so it hears no decision and asks for none",
+        file: "src/db/rollback/branch/served.rs",
+        original: "                return Ok(Next::Prepared);\n",
+        replacement: "                return Ok(Next::Ended);\n",
+        integration: &[BRANCH_UNSYNCED],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-point-prepared-untold",
+        package: Package::Server,
+        breaks: "a coordinator tells no ranger its prepare record synced, so no simulated node is killed there",
+        file: "src/txn/spanned/commit.rs",
+        original: "    spanned.ranger.reached(Point::Prepared);\n",
+        replacement: "",
+        integration: &[],
+        unit: &[POINTS],
     },
 ];

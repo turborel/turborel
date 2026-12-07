@@ -440,13 +440,21 @@ prepared asks the anchor, which answers from the decision kept, not yet
 decided while the transaction is committing there, and else rolled
 back, as it commits nothing it keeps no record of.
 
+A prepare whose record's sync failed keeps its branch all the same, as
+the record may stand in the log (D4232). A branch kept so waits for its
+decision as any prepared one does, and the coordinator, told it failed,
+decides a rollback. A coordinator whose own prepare failed so rolls back
+its anchor's branch as it tells the others to, since no commit record
+follows. No branch is then left holding its locks with no one to decide
+it.
+
 ## See also
 
 - Decisions D19, D25, D28, D29, D31, D33, D38, D44, D49, D79, D88,
   D224, D296, D440, D441, D442, D443, D445, D448, D450, D451,
   D452, D453, D454, D455, D456, D470, D533, D743, D746, D747, D844,
-  D851, D920, D925, D1236, D1259, D1886, D1889, D3775, D3776, D3777 and
-  D3780 in RULES.md.
+  D851, D920, D925, D1236, D1259, D1886, D1889, D3775, D3776, D3777,
+  D3780 and D4232 in RULES.md.
 - The contracts `TableStorage`, `StorageEngine`, `Index` and `Log`.
 - The modules `src/txn`, `src/storage`, `src/engine/rows`,
   `src/engine/columns`, `src/db` and `test/integration`.

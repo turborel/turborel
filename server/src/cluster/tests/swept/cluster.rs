@@ -1,5 +1,5 @@
 //! The simulated cluster of one spanning database (RULES.md D3105, D3107,
-//! D3788, D4231): a page node keeping three ranges and a compute node
+//! D3788, D4231), a page node keeping three ranges and a compute node
 //! writing each, over the world's log groups. A node killed stops at
 //! once. Nothing it does after reaches a log, the page node or a range
 //! link, and the run starts a node in its place, which claims its range
@@ -188,7 +188,7 @@ impl Cluster {
         locked(&self.nodes).get(&range).filter(|n| n.alive.load(Ordering::Acquire)).cloned()
     }
 
-    /// Kills node `id`: nothing it does from now reaches anything.
+    /// Kills node `id`, so nothing it does from now reaches anything.
     fn kill(&self, id: u64) {
         let node = locked(&self.nodes).values().find(|n| n.id == id).cloned();
         if let Some(node) = node.filter(|n| n.alive.swap(false, Ordering::AcqRel)) {
@@ -417,7 +417,7 @@ impl Cluster {
         }
     }
 
-    /// Stops the faults and waits until the cluster settles: the log
+    /// Stops the faults and waits until the cluster settles, the log
     /// groups calm, every range's node alive, and no branch prepared on
     /// any. Whether it settled within `PATIENCE` turns.
     pub(super) fn settle(&self) -> bool {
