@@ -174,7 +174,12 @@ impl IvfEngine {
 
     /// The lists a search of `ask` probes, its own count, else the least
     /// the index measured for its accuracy (RULES.md D1580), else the
-    /// index's NPROBE, else one in eight.
+    /// index's NPROBE, else one in eight. A search within a radius by a
+    /// metric that meets no triangle inequality probes at least the
+    /// index's NPROBE or one in eight where it takes an accuracy's count,
+    /// as the index measures the ten nearest and no range. By any other
+    /// metric it reads the lists its covering radii leave open, as
+    /// `Ask::reach` asks (RULES.md D3930).
     ///
     /// # Errors
     ///
@@ -185,7 +190,11 @@ impl IvfEngine {
             0 => lists.div_ceil(AUTO_PROBE_SHARE),
             set => set,
         };
-        Ok(ask.probes(lists, own, &|accuracy| self.ivf.probes_for(accuracy)))
+        let measured = |accuracy: u8| self.ivf.probes_for(accuracy);
+        Ok(match ask.radius {
+            None => ask.probes(lists, own, &measured),
+            Some(_) => ask.probes(lists, own, &|accuracy| measured(accuracy).map(|probes| probes.max(own))),
+        })
     }
 }
 
@@ -216,7 +225,7 @@ impl EngineRounds for IvfEngine {
 /// What a search of `ask` finds, every row within its radius or its rows
 /// wanted nearest.
 fn wanted(ask: &Ask) -> Wanted {
-    ask.radius.map_or(Wanted::Nearest(ask.wanted), |radius| Wanted::Within(single(radius)))
+    ask.radius.map_or(Wanted::Nearest(ask.wanted), |radius| Wanted::Within(single(radius), ask.reach()))
 }
 
 impl Engine for IvfEngine {
@@ -281,7 +290,7 @@ impl Engine for IvfEngine {
     fn search(&self, query: &[f32], ask: &Ask, filter: Option<&mut dyn FnMut(u64) -> bool>) -> Result<Vec<(f32, u64)>> {
         let s = Search { ef: None, probes: Some(self.probed(ask)?), filter, exact: None };
         match ask.radius {
-            Some(radius) => self.ivf.range(query, single(radius), s),
+            Some(radius) => self.ivf.range(query, (single(radius), ask.reach()), s),
             None => self.ivf.nearest(query, ask.wanted, s),
         }
     }
@@ -360,3 +369,6 @@ impl Engine for IvfEngine {
         self.probes.store(o.config.probes, Ordering::Relaxed);
     }
 }
+
+#[cfg(test)]
+mod tests;

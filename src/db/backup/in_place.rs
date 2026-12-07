@@ -130,7 +130,9 @@ impl Database {
     }
 
     /// \[EXTENSION\] Restores range `range` in place as of `target` through
-    /// the restorer set (RULES.md D3750), as ALTER RANGE does.
+    /// the restorer set (RULES.md D3750), as ALTER RANGE does. The node's
+    /// joining of the restored range is the database's own work, not the
+    /// calling session's (RULES.md D4211).
     ///
     /// # Errors
     ///
@@ -138,6 +140,11 @@ impl Database {
     /// `RangeRestorer::restore`.
     pub fn restore_range(&self, range: u64, target: &RecoveryTarget) -> Result<CopyReport> {
         let restorer = read(self.restorer_slot())?.clone().ok_or_else(|| no_restorer(range))?;
+        // [EXTENSION] RULES.md D4211. The node joins the restored range
+        // within the call, opening the database again, which ends the
+        // service the call was admitted under, so the joining is the
+        // database's own work and refused by nothing.
+        let _own = Database::unadmitted();
         restorer.restore(range, target)
     }
 
@@ -252,11 +259,11 @@ impl Database {
             // that keeps the record.
             record_member_file(&**fs, dir, MEMBER)?;
             self.checkpoint()?;
-            self.close()
+            self.close_made()
         })();
         if finished.is_err() {
             // The failure is what is told; the restore stays decided.
-            let _ = self.close();
+            let _ = self.close_made();
         }
         finished?;
         Ok((kept.end(), kept.read_from(Lsn(0)).collect::<Result<KeptRecords>>()?, intent))

@@ -313,6 +313,19 @@ fn within(config: &Config, hearing: Option<(&Runtime, &Retaken)>, work: impl FnO
     within_begun(config, (hearing, None), |server, _| work(server))
 }
 
+/// A setting fixed as a database is created in its directory, refused
+/// for a database kept in memory, which is created in no directory
+/// (RULES.md D36).
+fn refuse_fixed_in_memory(db: &Database, config: &Config, early: &[&config_file::Given]) -> Result<(), String> {
+    let fixed = early.iter().find(|g| effect_of(db, &g.name) == Some(Effect::Creation)).filter(|_| config.store == Store::Memory);
+    match fixed {
+        Some(g) => {
+            Err(format!("cannot set {}: it is fixed when a database is created in its directory, and --memory keeps it in memory", g.name))
+        }
+        None => Ok(()),
+    }
+}
+
 /// Does `work` as `within` does, handing it too the work the program does
 /// on the database once the server serves it, if it has any (`settled`).
 /// The store journal `discard` names, if it names one, is given up as the
@@ -346,6 +359,8 @@ fn within_begun(
     // replica's are read before the database is opened (RULES.md D57).
     settings::declare(&db).map_err(|e| e.to_string())?;
     turborel_server::databases::declare(&db).map_err(|e| e.to_string())?;
+    // The node's own certificates, before any value given stands over them.
+    certificates::taken(&db, config)?;
     let given = config_file::given(&db, config, entries)?;
     // Those read as the database is created or opened are set before it is.
     // So are the files a replica presents (RULES.md D57), set again after
@@ -353,27 +368,23 @@ fn within_begun(
     let (early, late): (Vec<_>, Vec<_>) = given.iter().partition(|g| read_as_opened(&db, &g.name));
     let presented: Vec<&config_file::Given> = given.iter().filter(|g| before_open(&g.name) && !read_as_opened(&db, &g.name)).collect();
     let set = |g: &&config_file::Given| g.set(&db);
-    // A database kept in memory is created in no directory (RULES.md D36).
-    let fixed = early.iter().find(|g| effect_of(&db, &g.name) == Some(Effect::Creation)).filter(|_| config.store == Store::Memory);
-    if let Some(g) = fixed {
-        return Err(format!(
-            "cannot set {}: it is fixed when a database is created in its directory, and --memory keeps it in memory",
-            g.name
-        ));
-    }
+    refuse_fixed_in_memory(&db, config, &early)?;
     early.iter().try_for_each(set)?;
     hosted::start(&db, config, &host_keys, false)?;
     if adopted(&db, config)? || turborel_server::cluster::clustered(&db) {
         presented.iter().try_for_each(set)?;
     }
+    // Its limit read as it opens, so its pool is sized of it (RULES.md D3913).
+    db.follow_memory_on_opening(memory::machine()).map_err(|e| e.to_string())?;
     let (node, grown) = match &config.store {
-        Store::Dir(dir) => opened(&db, dir, hearing, config.owner.is_some())?,
+        Store::Dir(dir) => opened(&db, dir, hearing, config)?,
         Store::Memory => (Node::default(), Grown::default()),
     };
     if let Some((_, retaken)) = hearing {
         heard(retaken, &db, node.replica.as_ref(), config);
     }
     let outcome = Server::new(db.clone()).map_err(|e| e.to_string()).and_then(|server| {
+        node.serve(&server.databases())?;
         let begin = settled(config, &db, (&node, hearing.map(|(runtime, _)| runtime)), &late)?;
         work(server, begin)
     });
@@ -440,12 +451,13 @@ pub(crate) fn of_the_node(db: &Database, name: &str) -> bool {
 }
 
 /// Serves `server` where its settings say, until `stop`, hurried at
-/// `hurry`. `ready` is told where it listens. The program's work on the
-/// database, if any, begins once the server follows the memory limit, as
-/// that changes the definitions and the work holds their turn until its
-/// group commits it (RULES.md D1619, D3450). Its TLS, if any, and its
-/// databases are put in `retaken`, for SIGHUP to take again, and its
-/// databases are taken out once it stops (RULES.md D2766).
+/// `hurry`. `ready` is told where it listens. The server follows the
+/// machine's memory. The program's work on the database, if any, begins
+/// once the server follows the memory limit, as that changes the
+/// definitions and the work holds their turn until its group commits it
+/// (RULES.md D1619, D3450). Its TLS, if any, and its databases are put in
+/// `retaken`, for SIGHUP to take again, and its databases are taken out
+/// once it stops (RULES.md D2766).
 async fn serve(
     server: Server,
     (ready, begin): (impl FnOnce(&[String]), Option<Begin<'_>>),
@@ -456,7 +468,7 @@ async fn serve(
     let endpoints = listening::bind(server.database(), &native).await.map_err(|e| e.to_string())?;
     *retaken.tls.lock().unwrap_or_else(PoisonError::into_inner) = endpoints.iter().find_map(|e| e.tls.clone());
     *retaken.databases.lock().unwrap_or_else(PoisonError::into_inner) = Some(server.databases());
-    server.databases().follow_memory(memory::container()).map_err(|e| e.to_string())?;
+    server.databases().follow_memory(memory::machine()).map_err(|e| e.to_string())?;
     if let Some(begin) = begin {
         begin();
     }
@@ -497,6 +509,7 @@ mod member;
 mod memory;
 mod opening;
 mod password_file;
+mod ranges;
 mod rekey;
 mod reseal;
 mod served;

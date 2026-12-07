@@ -84,6 +84,23 @@ fn delimited_fields_read_back_as_written() {
     assert_eq!(String::from_utf8(out).unwrap(), "K\r\n,\"\",01FF\r\n");
 }
 
+/// Verifies: [DESIGN] RULES.md D4169. Text escaped writes a backslash, a
+/// tab and a line break by a backslash and a letter, so the text `\N` is
+/// not its null and an empty string is an empty field. It refuses only a
+/// delimiter other than a tab.
+#[test]
+fn escaped_text_holds_every_value() {
+    let field = |how: &Delimited, s: &str| {
+        let mut buf = Vec::new();
+        how.text_field(&mut buf, s).map(|()| String::from_utf8(buf).unwrap())
+    };
+    let escaped = Delimited { quoting: Quoting::Escaped, null: "\\N".to_owned(), ..Delimited::text() };
+    assert_eq!(field(&escaped, "a\tb\nc\rd\\").unwrap(), "a\\tb\\nc\\rd\\\\");
+    assert_eq!(field(&escaped, "\\N").unwrap(), "\\\\N", "the text \\N is not the null");
+    assert_eq!(field(&escaped, "").unwrap(), "");
+    assert!(field(&Delimited { delimiter: ',', ..escaped }, "a,b").is_err(), "a delimiter but a tab is refused");
+}
+
 /// Verifies: [DESIGN] RULES.md D975. A large object sent by its locator
 /// is written as its value, a chunk at a time. A character one's text goes
 /// in quotes, its quotes doubled, and a chunk that ends within a character

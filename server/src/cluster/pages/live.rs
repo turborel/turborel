@@ -214,6 +214,9 @@ impl PageNode {
             // which the drop removes too (RULES.md D4090).
             self.ranges.store.remove_emptied(&space_name(&path))?;
         }
+        // A copy as the range left by a node gone for good is cleared with
+        // it (RULES.md D4082).
+        self.ranges.disown_copy(range)?;
         #[cfg(test)]
         super::drops::cut::here(range);
         let whole = client.drop_group()?;

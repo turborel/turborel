@@ -27,7 +27,7 @@ use crate::memory::MemoryBudget;
 use crate::optimizer::prepared;
 use crate::physical::{JoinProbe, Plan, Preserved, Spatial, Telling};
 use crate::storage::{self, Row, RowId, TableStorage};
-use crate::txn::{Stop, TxId, checked};
+use crate::txn::{Stop, TxId};
 use crate::value::Value;
 
 mod adaptive;
@@ -107,6 +107,7 @@ pub(in crate::exec) fn projected_over(plan: Plan, (output, read): (Option<Column
                     routes,
                     using: Using::of(db.uses_of(&index)),
                     told: Telling::of(&watch),
+                    unlooked: 0,
                 },
                 budget: prepared::budget(db).filter(|_| matches!(probe, JoinProbe::Predicate { .. })).map(Arc::clone),
                 remote: spanned::Remote::of(db, tx, (&table, &probe, located)),
@@ -186,16 +187,23 @@ struct Probed {
     /// \[EXTENSION\] The entries its probes gave, told its node's count
     /// by batch (RULES.md D2642).
     told: Telling,
+    /// \[DESIGN\] The entries read since the stop was last looked at
+    /// (`LOOK_EVERY`, RULES.md D3963).
+    unlooked: usize,
 }
+
+/// \[DESIGN\] The most entries a probe's join reads between two looks at
+/// its statement's stop, a batch's rows (RULES.md D3963). A stream read by
+/// batch looks once a batch (D44), so a cancel waits no longer here than
+/// it does there. Each probe looks as it begins too.
+const LOOK_EVERY: usize = storage::BATCH_ROWS;
 
 impl Probed {
     /// Binds the outer row and records the comparison read, or for a
     /// spatial predicate the region the index reads, or else the whole
     /// table (`exec/read.rs`). A NULL operand selects no entries.
     fn entries(&mut self, binding: &JoinProbe, row: &Row) -> Result<Entries> {
-        if let Some(stop) = &self.stop {
-            stop.check()?;
-        }
+        self.look()?;
         let Some(probe) = binding.bind(row, self.ix.columns.len())? else {
             return Ok(Box::new(std::iter::empty()));
         };
@@ -206,13 +214,23 @@ impl Probed {
             Some(routes) => routes.search(&probe),
             None => Arc::clone(&self.index).search(&probe, KeyOrder::Ascending),
         };
-        Ok(Box::new(checked(entries, self.stop.clone())))
+        Ok(entries)
+    }
+
+    /// Looks at the statement's stop, and counts the entries read anew.
+    fn look(&mut self) -> Result<()> {
+        self.unlooked = 0;
+        self.stop.as_deref().map_or(Ok(()), Stop::check)
     }
 
     /// The row of the entry `(key, id)`, if the version `tx` sees has it,
     /// followed by its id if located.
     fn row(&mut self, entry: Result<(Key, RowId)>) -> Result<Option<Row>> {
         let (key, id) = entry?;
+        self.unlooked = self.unlooked.saturating_add(1);
+        if self.unlooked >= LOOK_EVERY {
+            self.look()?;
+        }
         self.using.gave(1);
         self.told.add(1);
         let found = fetch(&*self.storage, &self.ix, &mut self.reading, (self.tx, id), &key)?;

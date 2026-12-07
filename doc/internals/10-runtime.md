@@ -149,12 +149,17 @@ definitions lie outside it, and a server bounds each connection's memory
 by settings of its own (D233). The core installs no allocator of its
 own, so it could not count at the allocator if it wanted to.
 
-The budget follows the memory limit its program gives it, a container's
-on Linux (D2960). A `LimitSource` gives the limit, and the job
-`turborel-memory` reads it again each second while one is followed. The
+The budget follows the memory limit its program gives it (D2960). A
+`LimitSource` gives the limit, and the job `turborel-memory` reads it
+again each second while one is followed. The server gives the
+machine's, the least of its container's limit and its physical memory,
+and a source of several bounds tells which one bounds it at each read, so one
+program fits a small virtual machine and a large host alike (D3700). The
 node setting MEMORY.LIMIT_BYTES stands over it. Under a limit the defaults
-of the budget, the buffer pool and a store's cache are shares of it, and
-a value set is held to them (D2961). The quarter left is the process's
+of the budget, the buffer pool, a store's cache, an operator's work area
+and the system's cache the planner prices are shares of it, the pool
+derived from the budget so the budget always admits it, and a value set
+is held to them (D2961, D3701). The quarter left is the process's
 own, its threads, its connections and what the allocator keeps, which
 the budget does not count. A library follows nothing until its program
 asks, so a test's sizes stay its own. Those defaults are in no image nor
@@ -177,6 +182,17 @@ statement's speed, never its result. SERVER shows the limit, its source
 and the sizes held to it (D2963). A server divides one limit equally
 among the databases it serves, each with a budget of its own (D2965).
 
+A server's connections are a class of their own in the budget (D3910).
+Each is charged a floor, what it holds however little it does, as it
+logs in, and stands as a pool does. The copies of pages its thread
+keeps are elastic. The work grants share half of what the standing
+reservations leave, and every thread may keep as many copies as are free
+of the other half. The copies of a database's connections are one
+reservation, sized again as each comes and goes. A login whose floor
+does not fit takes the copies' room first, then the pool's, which is
+held beside the floors down to a work area's sixteenth of the budget.
+Only a floor that still does not fit after both is refused.
+
 ## 10.4 The program's allocator
 
 Which allocator serves the process is the program's choice, not the
@@ -190,8 +206,10 @@ may build the program on the system's allocator instead. The library
 crates set none and leave the choice to whoever links them.
 
 jemalloc keeps the pages a free leaves for reuse and gives them back as
-they decay. The crate's `purge` asks every arena to give them back at
-once, which the server does as its limit falls (D2964).
+they decay, over a second, by one thread of its own serving every arena,
+so they leave even while nothing allocates and few threads wake under a
+quota (D765, D3910). The crate's `purge` asks every arena to give them
+back at once, which the server does as its limit falls (D2964).
 
 That crate is one of two allowed unsafe code, each block one call of
 jemalloc (R-SAFE-1). An allocator only makes allocation cheaper, and the
@@ -324,7 +342,8 @@ and the pool's calls into its eviction policy all keep that rule.
 
 - Decisions D3, D19, D29, D38, D40, D44, D54, D55, D56, D57, D164, D222,
   D233, D247, D290, D298, D683, D746, D765, D972, D1159, D1246, D1472,
-  D1486, D2960, D2961, D2962, D2963, D2964, D2965, D3460 and D3858, and
+  D1486, D2960, D2961, D2962, D2963, D2964, D2965, D3460, D3700,
+  D3701, D3858 and D3910, and
   rules R-ERR-1, R-ERR-4, R-SAFE-1 and R-SAFE-5, in RULES.md.
 - The contracts `BackgroundJob`, `Clock`, `Diagnostics`, `LimitSource` and `Spill`.
 - The modules `src/threads`, `src/memory`, `src/clock`,

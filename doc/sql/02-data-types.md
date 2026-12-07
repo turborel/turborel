@@ -685,7 +685,9 @@ the attribute `a` of the row `r` identifies, `r -> m()` invokes a
 method of it, and `DEREF(r)` gives the row as a value of `t`, each a
 null value if no row is identified. A reference without a scope is not
 dereferenced (SQLSTATE 42000). References compare for equality alone,
-and may be elements of arrays and multisets.
+and may be elements of arrays and multisets. *(extension)* No literal is
+of a reference type, so `CAST(X'...' AS REF(t))` gives the reference of
+those octets, at most 1,024 of them, as a database's script writes one.
 
 ## XML
 

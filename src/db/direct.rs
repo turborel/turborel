@@ -15,6 +15,8 @@ use crate::lexer::{Lexed, Tok, Token, lex, lex_head, lexed};
 use crate::params::Params;
 use crate::parser::{CANCEL, Parser, begins_word_statement, explained};
 
+mod script;
+
 /// The tokens that tell a statement apart, at most (`explained`).
 const HEAD: usize = 4;
 
@@ -79,6 +81,11 @@ impl Session {
             let rest = format!("{}{}", " ".repeat(at), sql.chars().skip(at).collect::<String>());
             let rows = if analyze { self.analyze_rows(&rest) } else { self.explain_rows(&rest) };
             return rows.map(Direct::Rows);
+        }
+        // [EXTENSION] SCRIPT DATABASE gives its statements as rows, as a
+        // query does (RULES.md D4160).
+        if crate::parser::begins_script_statement(first, second) {
+            return self.script_rows(sql).map(Direct::Rows);
         }
         // [EXTENSION] EXECUTE GQL, and each statement of a GQL session.
         if let Some(done) = self.gql_direct(sql, first)? {

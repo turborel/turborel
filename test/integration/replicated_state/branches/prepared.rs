@@ -153,9 +153,12 @@ fn branches_prepared_side_by_side_are_ordered() {
 /// hybrid time below it that is undecided, so no snapshot sees it
 /// meanwhile; once that one is decided at an earlier global timestamp,
 /// that one commits first, and then it does. One decided at a later
-/// global timestamp waits for it in turn. Regression test (R-TEST-7). A
-/// branch decided first committed first, so a snapshot saw a transaction
-/// over ranges without one before it in the global order.
+/// global timestamp waits for it in turn, so once its own commit returns
+/// the earlier one's rows are seen. The order promised is that of the
+/// commits, not of the calls returning, since the earlier one's call
+/// goes on past its commit. Regression test (R-TEST-7). A branch decided
+/// first committed first, so a snapshot saw a transaction over ranges
+/// without one before it in the global order.
 #[test]
 fn branches_commit_in_global_order() {
     let db = database();
@@ -180,23 +183,16 @@ fn branches_commit_in_global_order() {
     prepared(&db, "b", 10, &["UPDATE T SET V = 20 WHERE K = 2"]);
     let (told, done) = mpsc::channel();
     let b = {
-        let (db, told) = (db.clone(), told.clone());
+        let db = db.clone();
         thread::spawn(move || {
             db.commit_branch(b"b", 11).unwrap();
-            told.send("b").unwrap();
+            told.send(()).unwrap();
         })
     };
     assert!(done.recv_timeout(Duration::from_millis(200)).is_err(), "b waits for a, undecided");
-    let a = {
-        let db = db.clone();
-        thread::spawn(move || {
-            db.commit_branch(b"a", 12).unwrap();
-            told.send("a").unwrap();
-        })
-    };
-    let order = [done.recv_timeout(Duration::from_secs(30)).unwrap(), done.recv_timeout(Duration::from_secs(30)).unwrap()];
-    assert_eq!(order, ["b", "a"], "a, decided later in the global order, waits for b");
-    a.join().unwrap();
+    db.commit_branch(b"a", 12).unwrap();
+    assert_eq!(table(&db), ["1,19", "2,20", "3,30"], "a, decided later in the global order, commits after b");
+    done.recv_timeout(Duration::from_secs(30)).unwrap();
     b.join().unwrap();
     assert_eq!(db.greatest_global(), 12);
 }

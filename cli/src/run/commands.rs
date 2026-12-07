@@ -79,6 +79,7 @@ impl<S: Statements + ?Sized, C: FnMut() -> Duration> Shell<'_, S, C> {
             Command::Describe(name, pattern) => self.describe(&name, pattern.as_deref()),
             Command::Import(args) => self.import_command(&args),
             Command::Export(args) => self.export(&args),
+            Command::Dump(args) => self.dump(&args),
             Command::ConnInfo => self.conninfo(),
             Command::Connect(server, user) => self.reconnect(server.as_deref(), user.as_deref()),
             Command::Password(user) => self.password(user.as_deref()),

@@ -159,11 +159,29 @@ fn index_unfollowed(json: &mut Json, index: &str, at: u64) {
     json.number("at", at);
 }
 
-/// The connections not taken, `failures` in a row, and why, written to
-/// `json`.
+/// The logins refused for memory, the bytes charged and the budget (RULES.md D3910).
+fn over_memory(json: &mut Json, [refused, charged, budget]: [u64; 3]) {
+    counts(json, "connections_over_memory", &[("refused", refused), ("charged", charged), ("budget", budget)]);
+}
+
+/// The connections not taken, `failures` in a row, and why, to `json`.
 fn accept_failed(json: &mut Json, failures: u64, message: &str) {
     counts(json, "accept_failed", &[("failures", failures)]);
     json.text("message", message);
+}
+
+/// \[EXTENSION\] What a clean stop archived, the last record's position
+/// `through`, null for none, and why the archive stays behind, if it does
+/// (RULES.md D4150, D4151).
+fn archived_at_stop(json: &mut Json, through: Option<u64>, behind: Option<&str>) {
+    json.text("event", if behind.is_some() { "archive_behind" } else { "archived_at_stop" });
+    match through {
+        Some(at) => json.number("through", at),
+        None => json.raw("through", "null"),
+    }
+    if let Some(why) = behind {
+        json.text("message", why);
+    }
 }
 
 /// `event`'s kind and fields, written to `json`.
@@ -171,6 +189,8 @@ fn fields(json: &mut Json, event: &Event) {
     match event {
         Event::Opened(how) => opened(json, how),
         Event::Closed => json.text("event", "closed"),
+        Event::ArchivedAtStop { through } => archived_at_stop(json, *through, None),
+        Event::ArchiveBehind { through, error } => archived_at_stop(json, *through, Some(&error.to_string())),
         Event::CheckpointTaken { taken, took } => checkpoint_taken(json, *taken, took),
         Event::SettingChanged { name, value } => setting_changed(json, name, value.as_ref()),
         Event::UserChanged { name, dropped } => user_changed(json, name, *dropped),
@@ -209,9 +229,10 @@ fn fields(json: &mut Json, event: &Event) {
         Event::LoginFailed { user, peer, mechanism, message } => login(json, "login_failed", [user, peer, mechanism], Some(message)),
         Event::Login { user, peer, mechanism } => login(json, "login", [user, peer, mechanism], None),
         Event::ConnectionsRefused { refused, limit } => counts(json, "connections_refused", &[("refused", *refused), ("limit", *limit)]),
+        Event::ConnectionsOverMemory { refused, charged, budget } => over_memory(json, [*refused, *charged, *budget]),
         Event::Database { name, change } => database(json, name, change),
-        Event::MemoryLimit { limit, source, budget, pool, refused } => {
-            memory_limit(json, (*limit, source), (*budget, *pool), refused.as_deref());
+        Event::MemoryLimit { limit, source, budget, pool, work, system_cache, refused } => {
+            memory_limit(json, (*limit, source), [*budget, *pool, *work, *system_cache], refused.as_deref());
         }
         // An event of a later database than this sink knows is kept whole.
         other => json.texts(&[("event", "other"), ("debug", &format!("{other:?}"))]),
@@ -243,17 +264,19 @@ fn database(json: &mut Json, name: &str, change: &DatabaseChange) {
 }
 
 /// \[DESIGN\] The memory limit the budgets follow, `limit` and where it is
-/// read from, null for none, the budget and pool sized of it, and why it
-/// could not be read, if it could not (RULES.md D2963).
-fn memory_limit(json: &mut Json, (limit, source): (Option<u64>, &str), (budget, pool): (u64, u64), refused: Option<&str>) {
+/// read from, null for none, the budget, pool, work area and system's
+/// cache sized of it, and why it could not be read, if it could not
+/// (RULES.md D2963, D3701).
+fn memory_limit(json: &mut Json, (limit, source): (Option<u64>, &str), sized: [u64; 4], refused: Option<&str>) {
     json.text("event", "memory_limit");
     match limit {
         Some(bytes) => json.number("limit", bytes),
         None => json.raw("limit", "null"),
     }
     json.text("source", source);
-    json.number("budget", budget);
-    json.number("pool", pool);
+    for (name, bytes) in ["budget", "pool", "work", "system_cache"].into_iter().zip(sized) {
+        json.number(name, bytes);
+    }
     if let Some(why) = refused {
         json.text("message", why);
     }

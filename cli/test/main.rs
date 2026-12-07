@@ -36,6 +36,7 @@ mod args;
 mod commands;
 mod common;
 mod connections;
+mod dumped;
 mod edits;
 mod exported;
 mod extensions;

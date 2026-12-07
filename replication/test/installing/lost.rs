@@ -9,7 +9,7 @@ use std::sync::Arc;
 use turborel::db::{Database, OpenOptions, Standby};
 use turborel::disk::io::{FileSystem, OpenMode};
 use turborel::disk::memory::MemoryFileSystem;
-use turborel::error::{Code, Result};
+use turborel::error::{Code, Result, SqlState};
 use turborel::files::REMADE;
 use turborel::log::{Log, Lsn, MemoryLog};
 use turborel::threads::JobPolicy;
@@ -123,8 +123,9 @@ fn lost_log(fs: &Arc<dyn FileSystem>, source: &Database) -> (Fetcher, Vec<Vec<u8
 /// journal was lost, as when `log/` was removed, keeps its files as they
 /// were, its catalog unchanged and its directory not marked made again. It
 /// holds the log through 0, awaits its group's state, and refuses a read
-/// (SQLCODE -917) rather than answer it empty. It then installs the group's
-/// state whole and holds every row. Regression test (R-TEST-7): its files
+/// (SQLCODE -917) rather than answer it empty, and a login as one to make
+/// again (SQLSTATE 08T02, RULES.md D4200). It then installs the group's
+/// state whole, holds every row and takes logins. Regression test (R-TEST-7): its files
 /// were removed as it opened and an empty database made in their place,
 /// which answered reads empty, its table gone.
 #[test]
@@ -138,10 +139,12 @@ fn a_database_whose_log_was_lost_keeps_its_files_and_takes_the_state() {
     assert_eq!(catalogs(&node), kept, "its catalog is kept as it was");
     assert!(!node.exists(&Path::new("/db").join(REMADE)).unwrap());
     assert_eq!(rows(&f.db.session("APP"), "SELECT COUNT(*) FROM T"), Err(Code::TransactionState), "a read is refused");
+    assert_eq!(f.db.login_service().unwrap_err().sqlstate(), SqlState::REOPENING, "a login is refused");
     f.fetch(&mut *source.export().unwrap());
     f.driver.carry_out(&f.db).unwrap();
     assert!(f.driver.failed().is_none(), "{:?}", f.driver.failed());
     assert!(!Standby::awaits_state(&f.db));
+    assert!(f.db.login_service().is_ok(), "a login is taken");
     assert_eq!(rows(&f.db.session("APP"), "SELECT COUNT(*) FROM T"), Ok(vec!["150".to_owned()]));
 }
 

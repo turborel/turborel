@@ -318,7 +318,7 @@ impl Ivf {
             // Its lists' first pages are fixed now; nothing shares the
             // shape yet, so it is changed in place.
             if let Some(shape) = Arc::get_mut(&mut state.shape) {
-                shape.heads = state.lists.iter().map(|l| l.head).collect();
+                shape.headed(state.lists.iter().map(|l| l.head).collect());
             }
             state.directory = lists::write_directory(pool, file, &state.shape.layout, &state.lists)?;
             self.fill(&mut state, source)?;
@@ -419,7 +419,8 @@ impl Ivf {
             }
             return Ok(());
         }
-        state.append_new(pages, (row, count, hash), (payload, stored), at)
+        let reach = state.shape.reach(&inner.metric, at, stored);
+        state.append_new(pages, (row, count, hash), (payload, stored, reach), at)
     }
 
     /// Makes `built` the index's state. Its memory is reserved, and the
@@ -554,7 +555,7 @@ fn untrained((live, trained_on): (u64, u64)) -> bool {
 }
 
 /// The vector an entry's stored bytes stand for in `state`, into `out`.
-fn decoded(state: &Shape, bytes: &[u8], out: &mut [f32]) {
+pub(super) fn decoded(state: &Shape, bytes: &[u8], out: &mut [f32]) {
     match &state.codec {
         Some(codec) => codec.decode(bytes, out),
         None => floats_of(bytes, out),

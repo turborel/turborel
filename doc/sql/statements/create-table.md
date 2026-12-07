@@ -350,8 +350,10 @@ Schema](../07-information-schema.md) shows each with IS_HIDDEN YES.
 Each row of a node table is given an identity in `$NODE_ID` as it is
 inserted, and each edge one in `$EDGE_ID`. The identity is the text
 `{"type":"node","schema":"S","table":"T","id":N}`, N counting from 0 in
-each table. No INSERT or UPDATE writes it. A number once given is not
-given again, but numbers may be skipped after the database reopens.
+each table. No UPDATE writes it, nor an INSERT but one OVERRIDING SYSTEM
+VALUE gives it, as [INSERT](insert.md) tells. A number once given is not
+given again, unless ALTER TABLE restarts the generator, but numbers may
+be skipped after the database reopens.
 
 An edge is inserted with the identities of the two nodes it joins, in
 `$FROM_ID` and `$TO_ID`, written as text or read by a subquery. Each is

@@ -57,6 +57,7 @@ mod node_settings;
 mod open_time;
 mod outside_bounds;
 mod pinned_users;
+mod ranged_nodes;
 mod row_hints;
 mod spanned_constraints;
 mod spanning;
@@ -124,6 +125,7 @@ mod liveness;
 mod load_limits;
 mod logins;
 mod long_values;
+mod made_anew;
 mod mark_joins;
 mod member_tls;
 mod miss_path;
@@ -159,6 +161,8 @@ mod review_fixes;
 mod rewrites;
 mod row_path;
 mod scan_cuts;
+mod script;
+mod script_kinds;
 mod scrolled_wire;
 mod semi_joins;
 mod served_databases;
@@ -167,6 +171,7 @@ mod set_types;
 mod shared_chunks;
 mod shared_lines;
 mod shared_work;
+mod silent_primary;
 mod similar;
 mod single_spread;
 mod skipping;
@@ -314,7 +319,7 @@ fn second() -> [&'static [Mutation]; 48] {
 
 /// The planner's newest areas, in the order they run, then the statistics
 /// views' later ones, as `last` holds no more.
-fn planner() -> [&'static [Mutation]; 20] {
+fn planner() -> [&'static [Mutation]; 22] {
     [
         &super::workers::WORKERS,
         &join_estimates::JOIN_ESTIMATES,
@@ -330,6 +335,8 @@ fn planner() -> [&'static [Mutation]; 20] {
         &write_costs::WRITE_COSTS,
         &fetch_path::FETCH_PATH,
         &explain_unrun::EXPLAIN_UNRUN,
+        &script::SCRIPT,
+        &script_kinds::SCRIPT_KINDS,
         &shared_work::SHARED_WORK,
         &planning_statistics::PLANNING_STATISTICS,
         &implied_edges::IMPLIED_EDGES,

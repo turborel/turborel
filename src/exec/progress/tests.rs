@@ -40,3 +40,29 @@ fn a_plan_not_hashed_is_named_by_the_walk_that_counts_it() {
     let named = watched(&scan(100), 9, || 7, None).unwrap();
     assert_eq!(named.progress()[0].plan, Some(9));
 }
+
+/// Verifies: [EXTENSION] RULES.md D4215, D2641. A statement's progress is
+/// listed while its hold is held, and not once the hold is let go, though
+/// a count of it is still held elsewhere, as a spread part's feeder holds
+/// its scan's count a moment past the statement. A regression test, as
+/// the listing followed the counts' life, so a statement ended and its
+/// transaction rolled back showed a row while a feeder ran on.
+#[test]
+fn a_statement_let_go_shows_no_progress_while_its_counts_live_on() {
+    let activity = crate::txn::Activity::default();
+    let plan = scan(100);
+    let held = activity.watch(&plan, &Paced::default()).unwrap();
+    let Plan::SeqScan { watch, .. } = &plan else { panic!("a scan") };
+    let feeder = watch.counted().cloned().unwrap();
+    feeder.add(5);
+    assert_eq!(activity.progress().iter().map(|p| p.rows).collect::<Vec<_>>(), [Some(5)], "held");
+    drop(held);
+    feeder.add(5);
+    assert_eq!(activity.progress(), [], "let go");
+    let load = activity.watch_one(LOAD, (Some(10), 1), &Paced::default());
+    let writer = load.first().unwrap();
+    assert_eq!(activity.progress().len(), 1, "only the load is listed");
+    drop(load);
+    writer.add(1);
+    assert_eq!(activity.progress(), [], "a load let go");
+}

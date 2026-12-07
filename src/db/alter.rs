@@ -39,6 +39,8 @@ mod storage;
 mod truncate;
 mod versioning;
 
+pub(in crate::db) use identity::restart_alone;
+
 pub(super) use depending::{Cause, Dependent, depends};
 pub(super) use renamed::{logged_rename, renamed_by, renamed_to};
 pub(super) use storage::value_of;

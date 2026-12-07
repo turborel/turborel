@@ -12,7 +12,8 @@ use std::path::Path;
 use std::process::Child;
 use std::time::Duration;
 
-use turborel_client::connection::{self, Connection, Trust};
+use turborel_client::connection::{Connection, Trust};
+use turborel_client::told::Offer;
 use turborel_test_support::Scratch;
 use turborel_test_support::client::rows;
 use turborel_test_support::tls::{Pki, pki};
@@ -103,12 +104,14 @@ impl Dropping {
         self.page_node = Some(spawn(&words));
     }
 
-    /// A connection to the node whose SQL port is `port`, as `user`, once
-    /// it takes one.
-    fn connected(&self, port: u16, user: &str) -> Connection<std::net::TcpStream> {
+    /// A connection to the node whose SQL port is `port`, as `user`,
+    /// offering `offer`, once it takes one. A compute node's range is its
+    /// database, entered by naming the range (RULES.md D4122).
+    fn connected(&self, port: u16, user: &str, offer: &Offer) -> Connection<std::net::TcpStream> {
         let mut last = None;
         let reached = eventually(|| {
-            last = connection::connect(("127.0.0.1", port), user, &mut Trust).ok();
+            let stream = std::net::TcpStream::connect(("127.0.0.1", port)).ok();
+            last = stream.and_then(|stream| Connection::open_offering(stream, (user, &mut Trust), offer.clone()).ok());
             last.is_some()
         });
         assert!(reached, "the node at {port} takes a connection:\n{}", self.told());
@@ -117,7 +120,7 @@ impl Dropping {
 
     /// The rows of `sql` the page node's owner reads, none if it fails.
     fn pages_rows(&self, sql: &str) -> Vec<String> {
-        let mut c = self.connected(self.pages.1, OWNER);
+        let mut c = self.connected(self.pages.1, OWNER, &Offer::default());
         let read = c.query(sql).map(|o| rows(&o)).unwrap_or_default();
         drop(c.query("COMMIT WORK"));
         drop(c.terminate());
@@ -126,7 +129,7 @@ impl Dropping {
 
     /// Has the page node's owner run `set`, a `SET DATABASE`, and commit.
     fn pages_set(&self, set: &str) {
-        let mut c = self.connected(self.pages.1, OWNER);
+        let mut c = self.connected(self.pages.1, OWNER, &Offer::default());
         c.query(set).unwrap_or_else(|e| panic!("{set}: {e:?}\n{}", self.told()));
         c.query("COMMIT WORK").unwrap();
         drop(c.terminate());
@@ -179,7 +182,7 @@ impl Dropping {
         turborel_test_support::ports::release(port);
         let more = [("CLUSTER.RANGES", "2".into()), ("CLUSTER.ADDRESS", format!("localhost:{port}")), ("SERVER.PORT", port.to_string())];
         let mut node = spawn(&line(&self.scratch, &self.pki, (&name, "COMPUTE"), (&self.logs, self.pages.0), &more));
-        let mut c = self.connected(port, "X");
+        let mut c = self.connected(port, "X", &Offer::default().range(2));
         let mut last = Vec::new();
         for statement in sql {
             let outcome = c.query(statement).unwrap_or_else(|e| panic!("{statement}: {e:?}\n{}", self.told()));

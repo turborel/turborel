@@ -71,8 +71,10 @@ the server's, be used before it is replaced. Certificates past their
 last day are refused by every client, so they are made new before it,
 by removing DB/tls and running `tls init` again. It writes the
 authority's certificate, the server's and the server's key into DB/tls,
-the key readable by its owner alone on Unix, and sets SERVER.TLS ON, SERVER.TLS_CERTIFICATE and
-SERVER.TLS_KEY to them. The authority's key signs once and is never
+the key readable by its owner alone on Unix. The server takes them as it
+starts, SERVER.TLS ON by default with SERVER.TLS_CERTIFICATE and
+SERVER.TLS_KEY naming them, unless `--set` or the configuration file
+gives another value. The authority's key signs once and is never
 written. A client trusting DB/tls/ca.pem then verifies the server by
 name or by address. Each certificate names its key by a Subject Key
 Identifier, and names the authority's by an Authority Key Identifier, so
@@ -280,6 +282,15 @@ its TLS, if any, is begun.
 
 ```
 turborel: SQLCODE -919 (SQLSTATE 08004): the server has as many connections as it takes
+```
+
+A login whose connection the budget of its database cannot hold, once
+the copies of pages and the buffer pool gave way, is refused so too,
+after its user is authenticated
+([Connections and memory](04-settings.md#connections-and-memory)).
+
+```
+turborel: SQLCODE -919 (SQLSTATE 08004): the server has as many connections as its memory holds; connection needs 524288 bytes, but 100401152 of the memory budget's 100663296 are reserved
 ```
 
 A login past its user's CONNECTION LIMIT is refused so too, once the
