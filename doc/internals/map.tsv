@@ -685,6 +685,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D2545	1e1c5672bd49cb41	What it rests on changed in wording or by a merge alone, and nothing the chapter says changed
 10-runtime	decision	D2546	83c55e0b566d7272	
 10-runtime	decision	D2547	bf31c84e1d619f8b	
+10-runtime	decision	D2810	f8b6629dd576810f	
 10-runtime	decision	D2892	ccf03ec5a05cc486	
 10-runtime	decision	D29	aba464feceebeae1	
 10-runtime	decision	D290	2fb0af2eee26e4f5	
@@ -711,6 +712,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D40	073ebb54372ea65e	D40 says a setting change is told once, a fact of the events the chapter does not state
 10-runtime	decision	D405	e3f01a47c7bf4bba	
 10-runtime	decision	D4220	43f5538ebb203bdc	D4220 changed only in how often its test failed under load
+10-runtime	decision	D4265	f9eed3cfa63b6ba0	D4265 now also tells how the policy test asks by a batch, and the chapter still says a stopped maintenance thread leaves a noted table due
 10-runtime	decision	D44	b9b90085ec7f7425	
 10-runtime	decision	D54	e092ec8323932f02	
 10-runtime	decision	D55	1f02fdd3cdc4d082	

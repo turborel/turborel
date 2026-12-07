@@ -1659,6 +1659,7 @@ as the core of its verification approach (§8).
 | D4260 | A session naming no range and no database enters the node's default range, the one CLUSTER.DEFAULT_RANGE names or else the only range CLUSTER.RANGES names |
 | D4261 | A node of several ranges and no default refuses a session naming nothing with SQLSTATE 08T05, naming its ranges, and its own database is entered by naming NODE |
 | D4262 | The database settings given a node at start reach its default range, those read as it opens before it opens and the others once the node writes it |
+| D4265 | The maintenance job whose thread is stopped is due while a table is noted, as its thread would have looked again |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -39277,6 +39278,35 @@ ask. Work an end notes meanwhile waits for that second at most, which no
 transaction waits on. The pass collecting garbage is asked for as before
 (D920, D925). Under JOBS.POLICY MANUAL the round does not count as asked,
 as no thread looks again by itself.
+
+#### D4265. The maintenance job whose thread is stopped is due while a table is noted, as its thread would have looked again
+
+A round of the maintenance job that did no work while a table is still
+due counts as asked until its thread looks again a second later, so no
+end of a transaction asks for it meanwhile (D2810). Setting JOBS.POLICY
+to PAUSED or MANUAL, or closing the database, stops and joins the
+thread (D55). So it never looked again, and the job still counted as
+asked. No end asked for it, its table noted, and it stayed idle. Under
+PAUSED it showed no work due, under MANUAL `Database::run_due` did none,
+and back under AUTOMATIC no thread started, as only a job due gets one.
+A close that failed left it so too.
+
+So when the job had a thread and the policy or a close stopped it, a
+table still noted asks for the job (`Database::maintenance_stopped`).
+It is due with no thread, as work asked for under PAUSED is, and it
+counts as asked in truth, until a run takes the tables. A thread started
+again takes it at once. A job with no thread is not asked so, as under
+MANUAL no round counts as asked by itself. The other jobs are left as
+they are, as none counts as asked in the meantime. A unit test puts
+the job in that state, its thread idle, and pauses, and a mutation that
+asks for nothing as the thread stops fails it.
+
+The policy's own test asked for work under PAUSED by a single row. That
+leaves no maintenance due once the job has done its work, so the job was
+due only when PAUSED cut a round short, and under load the thread was
+done first and the job idle, as it should be. The test now asks by a
+batch that leaves maintenance due either way, and another pauses only
+once the thread is idle.
 
 #### D2831. A free waits out a latch or a pin on its page's frame a bounded while, as another thread may hold either for a moment
 
