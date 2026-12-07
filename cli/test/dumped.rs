@@ -29,7 +29,7 @@ fn database() -> Database {
         "CREATE TABLE S.T (K INTEGER PRIMARY KEY, V VARCHAR(20))",
         "CREATE TABLE S.U (K INTEGER PRIMARY KEY, T INTEGER REFERENCES S.T)",
         "CREATE FUNCTION S.TWICE (N INTEGER) RETURNS INTEGER CONTAINS SQL BEGIN DECLARE M INTEGER; SET M = N * 2; RETURN M; END",
-        "INSERT INTO S.T VALUES (1, 'one, \"1\"'), (2, NULL), (3, ''), (4, 'a\tb\nc \\ d'), (5, '\\N')",
+        "INSERT INTO S.T VALUES (1, 'one, \"1\"'), (2, NULL), (3, ''), (4, U&'a\\0009b\\000Ac \\\\ d'), (5, '\\N')",
         "INSERT INTO S.U VALUES (10, 1), (20, 2)",
     ] {
         s.direct(sql).map(drop).unwrap();
