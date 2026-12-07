@@ -734,6 +734,95 @@ undecided, up to CLUSTER.LOG_WAIT_MS, so many ranges asking after one
 failure do not ask together. A transaction the
 deciding range keeps no record of is told it rolled back.
 
+While that range cannot be reached, as while its writer fails over, a
+branch prepared asks the other ranges of its transaction instead, which
+each branch is told as it prepares and keeps through a restart. A range
+whose branch learned the decision tells it, and one whose branch has not
+yet prepared refuses it for good, so the transaction rolls back. When
+every other branch is prepared too, none can tell, and the branch waits
+for the deciding range's new writer, whose own log keeps the decision.
+
+### Transactions over ranges shown
+
+A compute node taking range links shows the transactions over ranges
+its range takes part in, in INFORMATION_SCHEMA.CLUSTER_TRANSACTIONS, and
+the records its range keeps of them in RANGES.TXNS. Each is read from
+what the node holds, asking no other node, and is seen as the cluster's
+other views are, by the owner, a holder of REPLICATION_ADMIN and a
+holder of MONITOR or OPERATOR, while any other user sees no row.
+
+CLUSTER_TRANSACTIONS has a row for each transaction in flight on the
+range and each it recently decided. TRANSACTION_ID names it, the same on
+every range. ANCHOR_RANGE is the range of the node that runs it and
+decides its commit, and ROLE is ANCHOR on that range and BRANCH on the
+others. STATE is ACTIVE for a branch not yet prepared, REFUSED for one
+another range's question refused, PREPARED for a branch prepared and
+waiting for the decision, COMMITTING for one told to commit and waiting
+for the commits before it, COMMITTED, and ROLLED BACK. PARTICIPANTS
+names its ranges, the anchor first, as far as this range knows them,
+and on the anchor AWAITING names the ranges yet to learn a decision it
+keeps. PREPARE_TIME and PREPARED_AT are when its branch here prepared,
+GLOBAL_TIMESTAMP and DECIDED_AT the time it committed at, each a
+reading of the range's hybrid clock and the wall clock time of that
+reading, and AGE_MS how long it has stood so. A range remembers the
+last few hundred decided, and none after a restart.
+
+RANGES.TXNS has a row for each record the range keeps. TX is the
+transaction's name. STATUS is P for a branch prepared here, C for a
+decision this range keeps as the anchor until each range learned it,
+and R for a branch refused here. G is the global timestamp of one
+committed or told to commit, and PARTICIPANTS its ranges as known here.
+Neither view can be written.
+
+A transaction over ranges 1, 2 and 3 committed from the compute node
+writing range 1, and the COMMIT to range 2 was lost with its link. Run
+by the owner on that node, the decision is kept for range 2.
+
+```sql
+SELECT ANCHOR_RANGE, ROLE, STATE, PARTICIPANTS, AWAITING
+    FROM INFORMATION_SCHEMA.CLUSTER_TRANSACTIONS;
+```
+
+```
+         ANCHOR_RANGE | ROLE   | STATE       | PARTICIPANTS                                                 | AWAITING
+----------------------+--------+-------------+--------------------------------------------------------------+--------------------------------------------------------------
+                    1 | ANCHOR | COMMITTED   | 1,2,3                                                        | 2
+(1 row)
+```
+
+On the compute node writing range 2, its branch is still prepared.
+
+```sql
+SELECT STATUS, PARTICIPANTS FROM RANGES.TXNS;
+```
+
+```
+ STATUS | PARTICIPANTS
+--------+--------------------------------------------------------------
+ P      | 1,2,3
+(1 row)
+```
+
+Once range 2 asked range 1 and committed, it shows the transaction
+committed, and keeps no record of it.
+
+```sql
+SELECT ROLE, STATE, GLOBAL_TIMESTAMP IS NOT NULL AS DECIDED
+    FROM INFORMATION_SCHEMA.CLUSTER_TRANSACTIONS;
+SELECT COUNT(*) AS KEPT FROM RANGES.TXNS;
+```
+
+```
+ ROLE   | STATE       | DECIDED
+--------+-------------+---------
+ BRANCH | COMMITTED   | TRUE
+(1 row)
+                 KEPT
+----------------------
+                    0
+(1 row)
+```
+
 ## Sending clients to their range
 
 A client need not know which compute node writes which range. A

@@ -1,6 +1,6 @@
 //! The bytes of a log record, every kind as `record.rs` lays it out.
 
-use super::definitions::{self, put_altered, put_create_index, put_creator, put_defined, put_dropped, put_schema, put_sequence};
+use super::definitions::{self, put_create_index, put_creator, put_dropped, put_sequence};
 use super::fields::put_row_change;
 use super::lobs::put_lob_change;
 use super::{Change, RECORD_VERSION, Record, batch, groups, images, marks, ranged};
@@ -21,7 +21,7 @@ impl Record {
             }
             Change::Delete { table, generation, row, before } => put_row_change(out, (table, *generation, *row), &[before]),
             Change::Commit { at, wall, floor, global } => marks::put_commit(out, (*at, *wall), *floor, *global),
-            Change::Prepared { name, time, joined, ranges } => marks::put_prepared(out, (name, *time), joined, ranges),
+            Change::Prepared { name, time, joined, ranges, fellows } => marks::put_prepared(out, (name, *time), joined, (ranges, fellows)),
             Change::Forgotten { name } => out.put_bytes(name),
             Change::RestorePoint { name, wall } => marks::put_point(out, name, *wall),
             Change::RangeRestored { branch, wall } => marks::put_restored(out, *branch, *wall),
@@ -30,20 +30,12 @@ impl Record {
             Change::StatementUndone { from } => out.put_u64(from.0),
             Change::Stale { through, index, row, key } => definitions::put_stale(out, *through, index, *row, key),
             Change::LobPut { .. } | Change::LobStale { .. } => put_lob_change(out, &self.change),
-            Change::Schema { sql, owner, engines, now, epochs, typed, numbered } => {
-                put_schema(out, (owner, sql, *now), (engines, epochs), (*typed, *numbered));
-            }
-            Change::Defined { auth, role, schema, now, sql, placed, epochs, typed, numbered } => {
-                put_defined(out, ((auth, role.as_deref()), schema, sql, *now), placed.as_ref(), epochs, (*typed, *numbered));
-            }
+            Change::Schema { .. } | Change::Defined { .. } | Change::AlterTable { .. } => definitions::put_definition(out, &self.change),
             Change::Sequence { name, epoch, resume } => put_sequence(out, name, *epoch, *resume),
             Change::CreateIndex { .. } => put_create_index(out, &self.change),
             Change::AlterIndex { name, options } => definitions::put_index_options(out, name, options),
             Change::DropIndex { name } | Change::Owner { name } | Change::Reconfiguration { members: name } => out.put_str(name),
             Change::Drop { object, cascade } => put_dropped(out, object, *cascade),
-            Change::AlterTable { table, action, schema, zone, epochs, typed } => {
-                put_altered(out, (table, action, schema, *zone), epochs, *typed);
-            }
             Change::Setting { name, value } => definitions::put_setting(out, name, value.as_ref()),
             Change::User { name, verifier, made } => crate::db::put_user(out, name, verifier.as_deref(), made),
             Change::RoleCreator { name, allowed } | Change::UserProtected { name, protected: allowed } => put_creator(out, name, *allowed),

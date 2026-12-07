@@ -132,7 +132,7 @@ fn decided(ranges: &Spanning, two: &Database) {
     let update = Message::Write(table(), vec![Change::Update(vec![int(1)], vec![int(1), int(11)])]);
     let updated = asked(&*second, &update);
     assert!(matches!(updated, Message::Done(1)), "{updated:?}");
-    let Message::Prepared(time) = asked(&*second, &Message::Prepare(ranges.now())) else { panic!("not prepared") };
+    let Message::Prepared(time) = asked(&*second, &Message::Prepare(ranges.now(), vec![])) else { panic!("not prepared") };
     ranges.saw(time);
     assert!(ranges.now() > time, "range 1's clock moved past range 2's prepare time");
     assert_eq!(two.prepared_branches().len(), 1);

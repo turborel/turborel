@@ -17,6 +17,7 @@ use std::sync::Arc;
 use super::super::Txn;
 use crate::db::{Publish, Staged, State};
 use crate::error::{Code, Result, SqlError};
+use crate::span::Point;
 use crate::span::branches::{Answered, Spanned};
 use crate::span::wire::Message;
 
@@ -38,8 +39,12 @@ pub(super) fn committed(
         return Err(e);
     }
     let mut global = 0;
-    for branch in spanned.branches.values() {
-        match branch.ask(&Message::Prepare(spanned.ranger.now()), &spanned.types) {
+    // Each branch is told its fellows, so it can ask them while the anchor
+    // cannot be reached (RULES.md D4250).
+    let ranges: Vec<u64> = spanned.branches.keys().copied().collect();
+    for (at, branch) in spanned.branches.values().enumerate() {
+        spanned.ranger.reached(Point::Preparing(at));
+        match branch.ask(&Message::Prepare(spanned.ranger.now(), ranges.clone()), &spanned.types) {
             Ok(Answered { last: Message::Prepared(time), .. }) => {
                 spanned.ranger.saw(time);
                 global = global.max(time);
@@ -55,18 +60,43 @@ pub(super) fn committed(
         }
     }
     let time = spanned.ranger.now();
-    let ranges: Vec<u64> = spanned.branches.keys().copied().collect();
     if let Err(e) = st.prepare((tx, staged), (&spanned.name, time), &ranges) {
         aborted(spanned);
+        // A prepare record whose sync failed keeps the anchor's branch, as
+        // the record may stand. No commit record follows it, so the
+        // transaction rolled back, as presumed abort reads it, and so does
+        // that branch, its locks let go (RULES.md D4232). An abort record
+        // lost leaves no decision, which is read as a rollback all the same.
+        if st.tx.branches.listed().iter().any(|b| b.name == spanned.name) {
+            drop(st.rollback_prepared(&spanned.name));
+        }
         return Err(e);
     }
+    spanned.ranger.reached(Point::Prepared);
     let global = global.max(time);
-    let (_, ended) = st.commit_prepared((&spanned.name, global), publish)?;
-    // A commit held in doubt tells no branch: each asks, and is answered
-    // as this range's state stands (RULES.md D25).
-    ended?;
+    let (_, ended, recorded) = st.commit_prepared((&spanned.name, global), publish)?;
+    if let Err(e) = ended {
+        // A commit refused before its record was written rolled back, and
+        // so does every branch, told so (RULES.md D4235). One whose record
+        // was appended but not synced is held in doubt and tells no branch,
+        // as each asks and is answered as this range's state stands
+        // (RULES.md D25).
+        if !recorded {
+            aborted(spanned);
+        }
+        return Err(e);
+    }
+    spanned.ranger.reached(Point::Decided);
+    told(st, spanned, global);
+    Ok(())
+}
+
+/// Tells each branch of `spanned` its transaction committed at `global`,
+/// and forgets the decision once every range learned it.
+fn told(st: &State, spanned: &Spanned, global: u64) {
     let mut all = false;
-    for (range, branch) in &spanned.branches {
+    for (at, (range, branch)) in spanned.branches.iter().enumerate() {
+        spanned.ranger.reached(Point::Committing(at));
         if let Ok(Answered { last: Message::Done(_), .. }) = branch.ask(&Message::Commit(global), &spanned.types) {
             all = st.tx.branches.learned(&spanned.name, *range).is_some_and(|(_, every)| every);
         }
@@ -77,7 +107,6 @@ pub(super) fn committed(
         // branch asking it then is answered as it was told.
         drop(st.forgotten(&spanned.name));
     }
-    Ok(())
 }
 
 /// Tells every branch of `spanned` to roll back. A branch not told rolls

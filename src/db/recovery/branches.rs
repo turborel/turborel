@@ -18,20 +18,26 @@
 //! with its locks and versions as a branch prepared is. It prepares at
 //! `KEPT_AGAIN`, so no other branch kept again is refused for it, as the
 //! branches were ordered against each other as they first prepared.
+//!
+//! It holds again, exclusively, each table and view the branch's
+//! definitions make, alter or drop, as the branch held them first, so no
+//! other transaction makes or changes one of those names while it waits
+//! (RULES.md D4233).
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::analysis::Analysis;
 use super::changes::{Changes, RowChange, decode_change};
+use crate::catalog::QualifiedName;
 use crate::db::{Database, Staged};
 use crate::error::{Code, Result, SqlError};
 use crate::index::Probe;
 use crate::log::Lsn;
-use crate::log::record::{Change, Record};
+use crate::log::record::{Change, DropTarget, Record};
 use crate::storage::Condition;
-use crate::txn::TxId;
 use crate::txn::branches::{Left, Redo};
+use crate::txn::{LockMode, TxId};
 
 impl Redo {
     /// `change` made again.
@@ -53,6 +59,17 @@ impl Redo {
             (_, None) => Redo::Delete(table, change.row),
         })
     }
+}
+
+/// The tables and views `change`, a definition a branch logged, makes,
+/// alters or drops, which no other transaction may change while the branch
+/// waits.
+fn defined_names(change: &Change) -> Vec<QualifiedName> {
+    let mut names = crate::db::ddl::renewed_by(change);
+    if let Change::Drop { object: DropTarget::Table(name) | DropTarget::View(name), .. } = change {
+        names.push(name.clone());
+    }
+    names
 }
 
 impl Database {
@@ -78,10 +95,11 @@ impl Database {
                 // An anchor's branch left undecided is rolled back, as its
                 // coordinator is gone, and as an outcome asked of it is
                 // presumed (`txn/branches/decided.rs`, RULES.md D3777).
-                if let Change::Prepared { name, time, joined, ranges } = change
+                if let Change::Prepared { name, time, joined, ranges, fellows } = change
                     && ranges.is_empty()
                 {
-                    Some(Left { tx, name, time, joined, changes: Vec::new(), defined: defined.remove(&tx).unwrap_or_default() })
+                    let defined = defined.remove(&tx).unwrap_or_default();
+                    Some(Left { tx, name, time, joined, fellows, changes: Vec::new(), defined })
                 } else {
                     None
                 }
@@ -120,6 +138,9 @@ impl Database {
             for change in &branch.defined {
                 tx.log_change(change.clone()).and_then(|()| tx.wrote_definitions())?;
             }
+            for name in branch.defined.iter().flat_map(defined_names) {
+                st.acquire_name(&tx, &name, LockMode::Exclusive)?;
+            }
             let staged = if branch.defined.is_empty() { None } else { Some(Staged::logged(&st, branch.defined)?) };
             let seen = staged.as_ref().map_or(&st, Staged::state);
             let mut ids = HashMap::new();
@@ -141,6 +162,9 @@ impl Database {
                     st.storage_of(table)?.read_by_condition(tx.id, &whole)?;
                 }
             }
+            // Kept again with the fellows it was told, so it can ask them
+            // while its anchor cannot be reached (RULES.md D4250).
+            st.tx.branches.fellows(&branch.name, branch.fellows, true);
             st.prepare_again((&tx, staged), (&branch.name, branch.time))?;
             st.tx.branches.unserve(&branch.name);
         }

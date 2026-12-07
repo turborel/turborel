@@ -577,7 +577,7 @@ a login that used it fails. It lives in the process's memory alone.
 `ranges::Ranges` runs transactions over the ranges of a cluster
 ([The Cluster](../operator/14-cluster.md)), whose writers link them into
 one spanning database. Its keys and values are the table KV of the
-schema it is given, RANGES by default, `K VARCHAR(1000) PRIMARY KEY` and
+schema it is given, KV by default, `K VARCHAR(1000) PRIMARY KEY` and
 `V VARCHAR(32000)`, one table over every range, each row on the range
 that holds its key. The node a connection reached coordinates each
 transaction over every range it reaches and commits it on all of them or
@@ -625,7 +625,7 @@ The same transaction is the same SQL from any client. Here a session of
 $ turborel -h compute4 -p 7422 -U ann
 turborel> SET TRANSACTION ISOLATION LEVEL SERIALIZABLE;
 OK
-turborel> INSERT INTO RANGES.KV VALUES ('a', '1'), ('m', '2'), ('x', '3');
+turborel> INSERT INTO KV.KV VALUES ('a', '1'), ('m', '2'), ('x', '3');
 OK
 turborel> COMMIT;
 OK

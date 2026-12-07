@@ -164,7 +164,10 @@ impl Driver {
     /// \[DESIGN\] Its database's STORAGE.MAX_BYTES was raised or lifted
     /// (`DriverJob`). A fetch waiting for room asks again at once rather
     /// than waiting out its wait, so a member catches up as soon as an
-    /// operator gives it room (RULES.md D3660).
+    /// operator gives it room (RULES.md D3660). A refusal of that fetch is
+    /// told at once, not a minute after the last, as the export served
+    /// may have grown past the limit the operator raised it to, and the
+    /// operator needs the limit that admits it now (RULES.md D4270).
     ///
     /// # Errors
     ///
@@ -174,6 +177,7 @@ impl Driver {
         let core = &mut *core;
         let Some((from, fetching)) = core.fetching.as_mut() else { return Ok(()) };
         fetching.room_given();
+        core.refusal_told = None;
         let (from, request) = (*from, fetching.request());
         match request {
             Some(request) => core.send(from, &Record::from(request)),
@@ -451,7 +455,8 @@ impl Core {
     /// would admit it as the files last stood: those of its database with
     /// the reserve, and the export twice, staged and copied into place
     /// (RULES.md D3661). It is told as a fetch is first refused, and at
-    /// most once a minute after.
+    /// most once a minute after, but at once after its limit was raised
+    /// (RULES.md D4270).
     fn tell_refused(&mut self, from: ReplicaId, bytes: u64) {
         let now = Instant::now();
         if self.refusal_told.is_some_and(|told| now.saturating_duration_since(told) < REFUSAL_RETOLD) {

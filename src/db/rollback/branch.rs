@@ -3,6 +3,7 @@
 //! server's range link calls these for the branches its ranges run. No
 //! statement does.
 
+mod cooperative;
 mod coordinated;
 mod defining;
 mod handing;
@@ -97,7 +98,7 @@ impl Database {
     /// failed, so it is held in doubt (RULES.md D25).
     pub fn commit_branch(&self, name: &[u8], global: u64) -> Result<()> {
         let mut taken = Vec::new();
-        let (tx, ended) = self.snapshot()?.commit_prepared((name, global), &mut |staged, at| {
+        let (tx, ended, _) = self.snapshot()?.commit_prepared((name, global), &mut |staged, at| {
             taken = self.published(staged, at)?;
             Ok(())
         })?;
@@ -132,6 +133,13 @@ impl Database {
     /// order of their names (RULES.md D3777).
     pub fn prepared_branches(&self) -> Vec<PreparedBranch> {
         self.snapshot().map(|st| st.tx.branches.listed()).unwrap_or_default()
+    }
+
+    /// \[EXTENSION\] The transactions over ranges this range takes part in,
+    /// in flight or recently decided, in the order of their names, as
+    /// INFORMATION_SCHEMA.CLUSTER_TRANSACTIONS shows them (RULES.md D4252).
+    pub fn transactions_over_ranges(&self) -> Vec<crate::span::TxnShown> {
+        self.snapshot().map(|st| st.tx.branches.shown()).unwrap_or_default()
     }
 
     /// \[EXTENSION\] The greatest global timestamp a branch committed here

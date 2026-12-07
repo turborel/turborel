@@ -65,6 +65,10 @@ pub trait Ranger: Send + Sync {
     /// the least time a range's log commits in, and CLUSTER.LOG_WAIT_MS,
     /// past which a commit on the anchor is itself in doubt.
     fn outcome_waits(&self) -> (Duration, Duration);
+
+    /// Told that a transaction this node coordinates reached `point` of
+    /// its commit (RULES.md D4230). A server does nothing.
+    fn reached(&self, _point: super::Point) {}
 }
 
 /// \[DESIGN\] The ranger registered, if one is, shared by every state of a

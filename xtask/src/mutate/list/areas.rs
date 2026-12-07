@@ -61,6 +61,7 @@ mod outside_bounds;
 mod pinned_users;
 mod ranged_nodes;
 mod row_hints;
+mod span_fellows;
 mod spanned_constraints;
 mod spanning;
 mod storage_bounds;

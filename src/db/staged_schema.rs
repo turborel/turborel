@@ -65,7 +65,8 @@ impl Session {
             made.discard();
             return Err(e);
         }
-        let change = Change::Schema { sql: sql.to_owned(), owner, engines, now, epochs: epochs.given(), typed, numbered: true };
+        let change =
+            Change::Schema { sql: sql.to_owned(), owner, engines, now, epochs: epochs.given(), typed, numbered: true, tags: Vec::new() };
         self.stage(&fresh, tx, Changed { next, change, made: Some(made) })?;
         Ok(schema_done(sql, warned))
     }
@@ -99,11 +100,15 @@ impl Database {
             let read = st.now(&crate::settings::NONE);
             let now = Now { zone: zone.unwrap_or(read.zone), ..read };
             let mut epochs = Epochs::fresh();
+            let before = Arc::clone(&st.catalog);
             let (owner, engines, warned, asserted, _) = st.schema(sql, (implicit, now), (None, &mut epochs))?;
             let checked = st.check_new_assertions(&asserted)?;
             // Logged before it is published (RULES.md D25), and before the
             // totals its assertions keep, whose tables it makes.
-            let change = Change::Schema { sql: sql.into(), owner, engines, now, epochs: epochs.given(), typed, numbered: true };
+            let change =
+                Change::Schema { sql: sql.into(), owner, engines, now, epochs: epochs.given(), typed, numbered: true, tags: Vec::new() };
+            // [EXTENSION] With the tags of the tables it made (RULES.md D4234).
+            let change = super::ddl::with_made(change, &*before, &*st.catalog);
             let logged = st.log_definition(None, change);
             if let Some((probe, tx)) = checked {
                 if logged.is_ok() { probe.commit(&tx)? } else { probe.rollback(&tx)? }

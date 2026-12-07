@@ -9,8 +9,16 @@
 //! commit record without its global timestamp, a branch's failed write
 //! kept in part, a branch reading past its user's privileges, a writer's
 //! claim naming no link address (D3788), branches kept again refusing
-//! each other, and an index join asking no range for a key of one column,
-//! each broken.
+//! each other, an index join asking no range for a key of one column, a
+//! branch whose prepare record failed to sync left with no one to decide
+//! it on either side (D4232), a coordinator's prepared point untold
+//! (D4230), a branch kept again holding no table its definitions make
+//! (D4233), a definition made again drawing its tables' span tags anew
+//! (D4234), an anchor whose commit record was refused keeping a
+//! decision, or one whose record failed to sync telling its branches to
+//! roll back or answering committed (D4235), a prepared branch whose
+//! commit record was refused rolling back alone (D4236), and an anchor
+//! letting go of a decision as a branch asks it (D4237), each broken.
 
 use super::super::{Mutation, Package};
 
@@ -37,6 +45,18 @@ const LINKED: &str = "cluster::tests::spanned::a_writer_opens_branches_on_anothe
 const SEVERAL: &str = "cluster::tests::ranged_linked::a_node_of_several_ranges_takes_each_ranges_links_at_one_hub";
 const TAGGED: &str = "replicated_state::branches::spanned::a_base_table_takes_a_span_tag_of_its_anchor";
 const COORDINATED: &str = "replicated_state::branches::spanned::a_transaction_commits_and_rolls_back_with_its_branches";
+/// The tests of prepare records that failed to sync, and of the
+/// coordinator's points.
+const ANCHOR_UNSYNCED: &str = "replicated_state::branches::unsynced::an_anchor_whose_prepare_record_failed_to_sync_rolls_its_branch_back";
+const BRANCH_UNSYNCED: &str = "replicated_state::branches::unsynced::a_branch_whose_prepare_record_failed_to_sync_learns_the_rollback";
+const KEPT_HELD: &str = "replicated_state::branches::republished::a_branch_kept_again_holds_the_table_it_made_through_another_crash";
+const REMADE_TAGS: &str = "replicated_state::branches::tagged::a_table_made_again_after_a_crash_keeps_its_span_tag";
+const UNWRITTEN: &str = "replicated_state::branches::unwritten::a_coordinator_whose_commit_record_was_not_written_keeps_no_decision";
+const UNSYNCED_TOLD: &str =
+    "replicated_state::branches::unwritten::a_coordinator_whose_commit_record_failed_to_sync_tells_no_branch_to_roll_back";
+const REFUSED_KEPT: &str = "replicated_state::branches::unwritten::a_branch_whose_commit_record_was_refused_stays_to_be_decided";
+const ASKED_KEPT: &str = "replicated_state::branches::prepared::an_anchor_keeps_its_decision_until_the_branch_asking_has_committed";
+const POINTS: &str = "cluster::tests::swept::a_coordinator_killed_at_each_point_of_its_commit_leaves_one_decision";
 /// An index join's test.
 const JOINED: &str = "replicated_state::branches::reached::a_join_asks_each_range_its_keys_together";
 /// A transaction of its own range alone's test.
@@ -47,7 +67,7 @@ const ANCHORED: &str = "replicated_state::branches::prepared::an_anchor_keeps_it
 
 /// Each mechanism of the keyspace, the map and the clock taken away, which
 /// its tests must then fail.
-pub const SPANNING: [Mutation; 24] = [
+pub const SPANNING: [Mutation; 34] = [
     Mutation {
         name: "span-key-tag",
         package: Package::Core,
@@ -287,5 +307,105 @@ pub const SPANNING: [Mutation; 24] = [
         replacement: "            Some(Probe::Compare { op: CompOp::Eq, value: _ }) => return Ok(None),\n",
         integration: &[JOINED],
         unit: &[],
+    },
+    Mutation {
+        name: "span-anchor-unsynced-kept",
+        package: Package::Core,
+        breaks: "an anchor whose prepare record failed to sync keeps its branch prepared, and its locks, with no one to decide it",
+        file: "src/txn/spanned/commit.rs",
+        original: "            drop(st.rollback_prepared(&spanned.name));\n",
+        replacement: "",
+        integration: &[ANCHOR_UNSYNCED],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-branch-unsynced-ended",
+        package: Package::Core,
+        breaks: "a branch whose prepare record failed to sync ends its link's service, so it hears no decision and asks for none",
+        file: "src/db/rollback/branch/served.rs",
+        original: "        return Ok(Next::Prepared);\n",
+        replacement: "        return Ok(Next::Ended);\n",
+        integration: &[BRANCH_UNSYNCED],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-kept-definitions-unheld",
+        package: Package::Core,
+        breaks: "a branch kept again holds no table its definitions make, so another transaction makes one of that name",
+        file: "src/db/recovery/branches.rs",
+        original: "                st.acquire_name(&tx, &name, LockMode::Exclusive)?;\n",
+        replacement: "",
+        integration: &[KEPT_HELD],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-tags-not-given-back",
+        package: Package::Core,
+        breaks: "a definition made again from the log draws its tables' span tags anew, or takes 0 with no ranger",
+        file: "src/db/ddl/tagged.rs",
+        original: "            self.jobs.ranging().give(tags.clone());\n",
+        replacement: "",
+        integration: &[REMADE_TAGS],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-unwritten-decision-kept",
+        package: Package::Core,
+        breaks: "an anchor whose commit record was refused keeps a decision to commit, so a branch asking it commits what was undone",
+        file: "src/txn/branches.rs",
+        original: "        self.tx.branches.ended(name, recorded.then_some(global));\n",
+        replacement: "        self.tx.branches.ended(name, Some(global));\n",
+        integration: &[UNWRITTEN],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-unsynced-commit-aborted",
+        package: Package::Core,
+        breaks: "a coordinator whose commit record failed to sync tells its branches to roll back, though the record may stand",
+        file: "src/txn/spanned/commit.rs",
+        original: "        if !recorded {\n",
+        replacement: "        if true {\n",
+        integration: &[UNSYNCED_TOLD],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-branch-refused-rolled-back",
+        package: Package::Core,
+        breaks: "a prepared branch whose commit record was refused ends rolled back alone, its database taking changes on",
+        file: "src/txn/end.rs",
+        original: "                if kept && !*recorded {\n",
+        replacement: "                if false {\n",
+        integration: &[REFUSED_KEPT],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-asked-decision-learned",
+        package: Package::Core,
+        breaks: "an anchor takes a branch's asking for its having learned the decision, so a branch whose commit failed is answered rolled back",
+        file: "src/txn/branches/decided.rs",
+        original: "        if let Some(global) = lock(&self.decided).ok().and_then(|decided| decided.get(name).map(|d| d.global)) {\n",
+        replacement: "        if let Some((global, _)) = self.learned(name, 2) {\n",
+        integration: &[ASKED_KEPT],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-unsynced-decision-kept",
+        package: Package::Core,
+        breaks: "an anchor whose commit record failed to sync answers committed, though the record may be lost",
+        file: "src/txn/branches.rs",
+        original: "        let in_doubt = recorded && ended.is_err() && self.tx.stopped_by().is_some();\n",
+        replacement: "        let in_doubt = false;\n",
+        integration: &[UNSYNCED_TOLD],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-point-prepared-untold",
+        package: Package::Server,
+        breaks: "a coordinator tells no ranger its prepare record synced, so no simulated node is killed there",
+        file: "src/txn/spanned/commit.rs",
+        original: "    spanned.ranger.reached(Point::Prepared);\n",
+        replacement: "",
+        integration: &[],
+        unit: &[POINTS],
     },
 ];

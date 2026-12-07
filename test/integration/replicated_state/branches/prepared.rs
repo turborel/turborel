@@ -282,17 +282,18 @@ fn an_anchor_keeps_its_decision_until_every_range_learned_it() {
     let db = open();
     assert!(db.prepared_branches().is_empty(), "an anchor's branch undecided is not kept again");
     assert_eq!(table(&db), ["1,11", "2,20", "3,30"]);
-    assert_eq!(db.branch_outcome(b"undecided", 2).unwrap(), Decision::Aborted);
-    assert_eq!(db.branch_outcome(b"decided", 2).unwrap(), Decision::Committed(42));
+    assert_eq!(db.branch_outcome(b"undecided").unwrap(), Decision::Aborted);
+    assert_eq!(db.branch_outcome(b"decided").unwrap(), Decision::Committed(42));
+    db.branch_learned(b"decided", 2).unwrap();
     db.checkpoint().unwrap();
     let again = open();
-    assert_eq!(again.branch_outcome(b"decided", 2).unwrap(), Decision::Committed(42), "asked again, as before");
-    assert_eq!(again.branch_outcome(b"decided", 3).unwrap(), Decision::Committed(42));
+    assert_eq!(again.branch_outcome(b"decided").unwrap(), Decision::Committed(42), "asked again, as before");
+    again.branch_learned(b"decided", 3).unwrap();
     // The end record is not synced, as presumed abort lets it be, so a
     // commit after it makes it durable.
     committed(&again, &["UPDATE T SET V = 33 WHERE K = 3"]).unwrap();
     let last = open();
-    assert_eq!(last.branch_outcome(b"decided", 3).unwrap(), Decision::Aborted, "let go");
+    assert_eq!(last.branch_outcome(b"decided").unwrap(), Decision::Aborted, "let go");
     drop((crashed, db, again));
 }
 
@@ -319,4 +320,23 @@ fn a_promoted_standby_keeps_a_branch_prepared() {
     assert_eq!(table(&standby), ["1,10", "2,20", "3,30"]);
     standby.commit_branch(b"moved", 32).unwrap();
     assert_eq!(table(&standby), ["1,13", "2,20", "3,30"]);
+}
+
+/// Verifies: [EXTENSION] RULES.md D4237, D3777. An anchor keeps its
+/// decision while a branch asks it, and lets it go only once that branch
+/// says it committed. Regression test (R-TEST-7): asking learned the
+/// decision, so a branch whose commit then failed, its range opened
+/// again, asked once more and was answered rolled back, its rows lost
+/// while every other range committed.
+#[test]
+fn an_anchor_keeps_its_decision_until_the_branch_asking_has_committed() {
+    let db = database();
+    let s = db.session("APP");
+    exec(&s, "UPDATE T SET V = 11 WHERE K = 1").unwrap();
+    s.prepare_branch(b"asked", 51, &[2]).unwrap();
+    db.commit_branch(b"asked", 52).unwrap();
+    assert_eq!(db.branch_outcome(b"asked").unwrap(), Decision::Committed(52));
+    assert_eq!(db.branch_outcome(b"asked").unwrap(), Decision::Committed(52), "asked again, as its commit failed");
+    db.branch_learned(b"asked", 2).unwrap();
+    assert_eq!(db.branch_outcome(b"asked").unwrap(), Decision::Aborted, "let go once it committed");
 }

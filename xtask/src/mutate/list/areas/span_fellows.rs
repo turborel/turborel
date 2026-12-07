@@ -1,0 +1,88 @@
+//! The mutations of a branch's fellows and of what a range shows of its
+//! transactions over ranges (RULES.md R-TEST-9, D4250 to D4254). A
+//! PREPARE naming no fellows, a prepare record's fellows lost to a crash,
+//! a branch that asks no fellow, a refusal that does not hold, a range
+//! that remembers nothing ended, a decision kept shown as a branch
+//! prepared, and the views shown to every user, each broken.
+
+use super::super::{Mutation, Package};
+
+/// The tests of a branch's fellows and the views.
+const STATUS: &str = "replicated_state::branches::fellows::a_participant_learns_the_outcome_over_status_after_its_coordinator_dies";
+const FELLOW: &str = "replicated_state::branches::fellows::a_branch_whose_anchor_is_lost_learns_from_a_fellow";
+const REFUSED: &str = "replicated_state::branches::fellows::a_branch_asked_before_it_prepared_is_refused_and_its_transaction_rolls_back";
+const SEEN: &str = "replicated_state::branches::fellows::the_views_show_their_rows_as_the_cluster_views_do";
+
+/// Each mechanism taken away, which its tests must then fail.
+pub const SPAN_FELLOWS: [Mutation; 7] = [
+    Mutation {
+        name: "span-fellows-told",
+        package: Package::Core,
+        breaks: "PREPARE names no fellows, so a branch has none to ask",
+        file: "src/txn/spanned/commit.rs",
+        original: "Message::Prepare(spanned.ranger.now(), ranges.clone())",
+        replacement: "Message::Prepare(spanned.ranger.now(), Vec::new())",
+        integration: &[STATUS, FELLOW],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-fellows-recovered",
+        package: Package::Core,
+        breaks: "a branch kept again after a crash forgets the fellows its prepare record names",
+        file: "src/db/recovery/branches.rs",
+        original: "st.tx.branches.fellows(&branch.name, branch.fellows, true);",
+        replacement: "st.tx.branches.fellows(&branch.name, Vec::new(), true);",
+        integration: &[FELLOW],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-fellows-asked",
+        package: Package::Core,
+        breaks: "a branch whose anchor cannot be reached asks no fellow",
+        file: "src/db/rollback/branch/cooperative.rs",
+        original: "let fellows = self.snapshot()?.tx.branches.fellows_of(name);",
+        replacement: "let fellows: Vec<u64> = Vec::new();",
+        integration: &[FELLOW],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-fellows-refusal",
+        package: Package::Core,
+        breaks: "a branch answered REFUSED still prepares, so its transaction may commit",
+        file: "src/txn/branches/fellows.rs",
+        original: "            noted.refused = true;",
+        replacement: "            noted.refused = false;",
+        integration: &[REFUSED],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-fellows-remembered",
+        package: Package::Core,
+        breaks: "a range remembers no transaction ended, so a fellow asking learns nothing",
+        file: "src/txn/branches/shown.rs",
+        original: "            recent.push_back(ended);",
+        replacement: "            drop(ended);",
+        integration: &[FELLOW, STATUS],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-txns-kept",
+        package: Package::Core,
+        breaks: "RANGES.TXNS shows a decision kept as a branch prepared",
+        file: "src/system/spanned.rs",
+        original: "TxnState::Kept => \"C\",",
+        replacement: "TxnState::Kept => \"P\",",
+        integration: &[STATUS],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-txns-seen",
+        package: Package::Core,
+        breaks: "the views of transactions over ranges show every user their rows",
+        file: "src/system/spanned.rs",
+        original: "seen.administers_replication() || seen.may_monitor() || seen.operates()",
+        replacement: "seen.administers_replication() || seen.may_monitor() || seen.operates() || !seen.auth.is_empty()",
+        integration: &[SEEN],
+        unit: &[],
+    },
+];

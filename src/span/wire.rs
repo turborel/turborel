@@ -20,7 +20,8 @@
 //!                 asking node names it by and a row inserted)
 //!   mark (5)
 //!   undo (6)
-//!   prepare (7):  seen u64
+//!   prepare (7):  seen u64 | the transaction's other ranges but the
+//!                 anchor (count u32, each u64)
 //!   commit (8):   global u64, 0 for a branch not prepared
 //!   abort (9)
 //!   fetch (10):   table | row ids (count u32, each u64)
@@ -34,6 +35,7 @@
 //!   match (18):   table | keys | columns (count u32, each u32) | values
 //!                 a row
 //!   next (19):    sequence generator (schema, name) | values u64
+//!   prepared? (33): name bytes | the asking range u64
 //! from the branch:
 //!   opened (20)
 //!   rows (21):    rows (count u32, each a row)
@@ -45,6 +47,7 @@
 //!                 for rolled back, 3 for not yet decided
 //!   defined (27): below u64 | above u64 | peer u64 (RULES.md D4242)
 //!   handed (28):  bytes a hand-off asked for
+//!   refused (34)
 //! keys:           the least, bytes | the one past the last, u8 1 then its
 //!                 bytes, or 0 for none
 //! ```
@@ -67,9 +70,13 @@
 //! range, the one its name begins with, which answers decided (RULES.md
 //! D3777). A next opens a link of its own too, and is answered with a
 //! rows message of one row, the values given, then done (RULES.md D3787).
+//! A prepared? opens one as well, sent to a fellow branch's range while
+//! the anchor cannot be reached, answered prepared, decided or refused
+//! (`wire/fellows.rs`, RULES.md D4251).
 
 mod constrained;
 mod define;
+mod fellows;
 mod hand;
 mod rows;
 #[cfg(test)]
@@ -147,6 +154,10 @@ pub const DECIDED: u8 = 26;
 pub const DEFINED: u8 = 27;
 /// \[EXTENSION\] HANDED (`wire/hand.rs`, RULES.md D3789).
 pub const HANDED: u8 = 28;
+/// \[EXTENSION\] PREPARED?.
+pub const ASK_PREPARED: u8 = 33;
+/// \[EXTENSION\] REFUSED.
+pub const REFUSED: u8 = 34;
 
 /// What a message is called in an error about it.
 const WHAT: &str = "message of a branch";
@@ -228,8 +239,9 @@ pub enum Message {
     Mark,
     /// The statement failed: what it did since its mark is undone.
     Undo,
-    /// Prepares the branch, the asking node's clock reading given.
-    Prepare(u64),
+    /// Prepares the branch, the asking node's clock reading and the
+    /// transaction's ranges but the anchor given.
+    Prepare(u64, Vec<u64>),
     /// Ends the branch committed, at this global timestamp if prepared.
     Commit(u64),
     /// Ends the branch rolled back.
@@ -278,6 +290,11 @@ pub enum Message {
     Hand(Hand),
     /// What a hand-off asked for, as bytes.
     Handed(Vec<u8>),
+    /// Asks whether the branch of the transaction of this name is
+    /// prepared, for a fellow branch on this range.
+    AskPrepared(Vec<u8>, u64),
+    /// The branch asked was not prepared, and now never will be.
+    Refused,
 }
 
 /// The byte of `level`.
@@ -305,7 +322,7 @@ impl Message {
             Message::Write(table, changes) => return write_bytes(table, changes.iter()),
             Message::Mark => out.put_u8(MARK),
             Message::Undo => out.put_u8(UNDO),
-            Message::Prepare(seen) => put_number(&mut out, PREPARE, *seen),
+            asked @ (Message::Prepare(..) | Message::AskPrepared(..) | Message::Refused) => fellows::put(&mut out, asked),
             Message::Commit(global) => put_number(&mut out, COMMIT, *global),
             Message::Abort => out.put_u8(ABORT),
             Message::Savepoints(ids) => {
@@ -363,7 +380,7 @@ impl Message {
             }
             MARK => Message::Mark,
             UNDO => Message::Undo,
-            PREPARE => Message::Prepare(r.u64()?),
+            kind @ (PREPARE | ASK_PREPARED | REFUSED) => fellows::message(kind, &mut r)?,
             COMMIT => Message::Commit(r.u64()?),
             ABORT => Message::Abort,
             SAVEPOINTS => {

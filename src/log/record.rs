@@ -13,11 +13,11 @@
 //!              the before-image's columns changed (`record/images.rs`)
 //! delete (3):  table | generation u32 | row id u64 | before-image row
 //! commit (4):  commit timestamp u64 | wall time i128 | floor u64
-//! abort (5):   commit timestamp u64 it took and committed nothing at, 0
-//!              for none
+//! abort (5):   commit timestamp u64 it took and committed nothing at, 0 for none
 //! schema (6):  owner | the `<schema>` text | tables (count u32, each:
 //!              identifier, engine) | now | epochs | flags u8, bit 0
-//!              typed statically, bit 1 its epochs numbering its routines
+//!              typed statically, bit 1 its epochs numbering its routines |
+//!              tags
 //! create index (7): name | table | columns (count u32, names) | method |
 //!              options | expressions (count u32, each: place u32, text)
 //! undone (8):  position u64 of the statement's first change
@@ -28,23 +28,22 @@
 //!              schema's, a cast's two types, or a transform's type and
 //!              group u8, 1 for one, then its name | cascade u8
 //! alter table (12): table | the `<alter table action>` text | default
-//!              schema | zone | epochs | typed u8
+//!              schema | zone | epochs | typed u8 | tags
 //! setting (13): name | value, null for its default again
 //! alter index (14): name | options
 //! stale (15):  checkpoint's position u64 | index | row id u64 | key row
 //! user (16):   authorization identifier | kept u8 | verifier bytes, if kept
 //! owner (17):  authorization identifier
 //! defined (18): authorization identifier | role u8, 1 for one, then its
-//!              name | default schema | the
-//!              statement's text | placed u8, 1 for a table created, then
-//!              its engine and its storage's generation u32 | now | epochs |
-//!              flags u8, as a schema's
+//!              name | default schema | the statement's text | placed u8,
+//!              1 for a table created, then its engine and its storage's
+//!              generation u32 | now | epochs | flags u8, as a schema's |
+//!              tags
 //! reconfiguration (19): members
 //! sequence (20): sequence generator, as a table | epoch u64 | resume i128
 //! role creator (21): authorization identifier | allowed u8
 //! large object (22): table | generation u32 | object id u64 | body bytes
-//! stale objects (23): checkpoint's position u64 | table | ids (count
-//!              u32, each u64)
+//! stale objects (23): checkpoint's position u64 | table | ids (count u32, each u64)
 //! spatial (24): a change, as `catalog/codec/spatial.rs` says
 //! ranged (39): as `record/ranged.rs` says
 //! restore point (25): name | wall time i128
@@ -63,6 +62,7 @@
 //! zone:    time zone displacement in minutes, i128
 //! now:     zone | instant, microseconds from 0001-01-01 00:00 UTC, i128
 //! epochs:  count u32, each u64 (RULES.md D62)
+//! tags:    count u32, each: table | span tag u64 (RULES.md D4234)
 //! ```
 //!
 //! A row change's generation is that of its table's storage
@@ -197,6 +197,10 @@ pub enum Change {
         /// ranges its transaction has branches on, whose decision its
         /// commit record makes; none for another branch (RULES.md D3777).
         ranges: Vec<u64>,
+        /// Of a branch on another range, its transaction's ranges but the
+        /// anchor, whose branches it asks while the anchor cannot be
+        /// reached; none for the anchor's (RULES.md D4250).
+        fellows: Vec<u64>,
     },
     /// \[EXTENSION\] Every branch of the transaction over ranges named
     /// `name`, committed on its anchor range, has learned its decision, so
@@ -305,6 +309,8 @@ pub enum Change {
         /// name its routines of no SPECIFIC. An older record's does not
         /// (RULES.md D3410, D3412).
         numbered: bool,
+        /// \[EXTENSION\] The span tag of each spanning table it made (RULES.md D4234).
+        tags: Vec<(QualifiedName, u64)>,
     },
     /// \[EXTENSION\] An index created.
     CreateIndex {
@@ -356,6 +362,8 @@ pub enum Change {
         /// typed statically, as XQUERY.STATIC_TYPING was for it, which
         /// replaying the text alone would not know (RULES.md D106).
         typed: bool,
+        /// \[EXTENSION\] The span tag of each spanning table it made (RULES.md D4234).
+        tags: Vec<(QualifiedName, u64)>,
     },
     /// \[EXTENSION\] [ISO/IEC 9075:1992 §11.2, §11.18, §11.20, §11.27,
     /// §11.35] A table, view, schema, domain or assertion dropped by its
@@ -405,6 +413,8 @@ pub enum Change {
         /// name its routines of no SPECIFIC. An older record's does not
         /// (RULES.md D3410, D3412).
         numbered: bool,
+        /// \[EXTENSION\] The span tag of each spanning table it made (RULES.md D4234).
+        tags: Vec<(QualifiedName, u64)>,
     },
     /// \[DESIGN\] (RULES.md D62) Where the counter of a sequence generator
     /// goes on after a crash. It is logged before the values it reserves

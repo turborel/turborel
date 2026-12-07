@@ -8,7 +8,7 @@
 //! client of the ranges is a client of any node, and coordinates nothing.
 //!
 //! `Ranges` keeps its keys and values in the table KV of the schema it
-//! names, RANGES unless told (`ranges/sql.rs`). A transaction begun reads
+//! names, KV unless told (`ranges/sql.rs`). A transaction begun reads
 //! each key by a SELECT at SERIALIZABLE, holds its writes, and at its
 //! commit writes each by an UPDATE, or an INSERT for a key with no row,
 //! then commits. Holding the writes to the commit keeps a transaction's

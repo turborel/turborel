@@ -23,6 +23,13 @@ fn job(db: &Database, label: &str) -> JobInfo {
 /// rows have maintenance due, its freezing.
 fn written(db: &Database) {
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE C (K INTEGER) USING columnstore WITH (COLUMNSTORE.GROUP_ROWS = 2048)").unwrap();
+    batch(db);
+}
+
+/// 3000 rows more in C, committed, enough to give it maintenance due
+/// whatever the job did before. A single row may leave none due once the
+/// job has done its work.
+fn batch(db: &Database) {
     let a = db.session("A");
     let values: Vec<String> = (0..3000).map(|k| format!("({k})")).collect();
     a.run(&format!("INSERT INTO C VALUES {}", values.join(", "))).unwrap();
@@ -55,7 +62,9 @@ fn manual_work_waits_for_the_program() {
 /// Verifies: [DESIGN] RULES.md D55. Under AUTOMATIC, the default, a job
 /// asked for starts its thread, told as an event; PAUSED stops and joins
 /// it, told too, and work asked for then waits, due, with no thread, until
-/// AUTOMATIC starts one again.
+/// AUTOMATIC starts one again. PAUSED may come while the job still works
+/// or once it is done, so the work asked for then is a batch that leaves
+/// maintenance due either way.
 #[test]
 fn automatic_work_runs_on_threads_paused_waits() {
     let db = Database::new();
@@ -68,9 +77,31 @@ fn automatic_work_runs_on_threads_paused_waits() {
     let told: Vec<String> = kept.taken().into_iter().map(|(_, e)| e).filter(|e| e.contains("Thread")).collect();
     assert_eq!(told.len(), 2, "{told:?}");
     assert!(told[0].contains("Started") && told[1].contains("Stopped"), "{told:?}");
-    let a = db.session("A");
-    a.run("INSERT INTO C VALUES (1)").unwrap();
-    a.commit().unwrap();
+    batch(&db);
+    let paused = job(&db, "turborel-maintenance");
+    assert_eq!((paused.state, paused.threaded), (JobState::Due, false));
+    db.set_job_policy(JobPolicy::Automatic).unwrap();
+    assert!(job(&db, "turborel-maintenance").threaded, "started again for the work due");
+}
+
+/// Verifies: [DESIGN] RULES.md D55. PAUSED taken once the job has done
+/// all its work, its thread idle, stops the thread, and work asked for
+/// then waits, due, with no thread, as when PAUSED cuts the work short.
+#[test]
+fn paused_after_the_work_is_done_waits_due() {
+    let db = Database::new();
+    written(&db);
+    let began = Instant::now();
+    loop {
+        let at = job(&db, "turborel-maintenance");
+        if (at.state, at.threaded) == (JobState::Idle, true) && at.runs >= 1 {
+            break;
+        }
+        assert!(began.elapsed() < Duration::from_secs(30), "{at:?}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    db.set_job_policy(JobPolicy::Paused).unwrap();
+    batch(&db);
     let paused = job(&db, "turborel-maintenance");
     assert_eq!((paused.state, paused.threaded), (JobState::Due, false));
     db.set_job_policy(JobPolicy::Automatic).unwrap();

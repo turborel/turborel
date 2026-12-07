@@ -797,13 +797,44 @@ prepared, publishing them as it commits (D3780). A branch changes
 definitions or rows, not both, so one kept again after a crash makes no
 row its definitions would have to precede.
 
+## 14.14 Fellows and what a range shows of its transactions
+
+Every branch learns the transaction's other ranges as it is told to
+prepare, and its prepare record keeps them, so a branch kept again after
+a crash knows them too (D4250). A branch prepared asks its anchor for the
+decision, and while the anchor cannot be reached it asks each fellow
+instead, over a link that opens with PREPARED? (`branch/cooperative.rs`,
+D4251). This is the cooperative termination protocol of two-phase commit.
+The asked range answers from what it holds (`txn/branches/fellows.rs`).
+A branch prepared there answers with its prepare time and decides
+nothing. One that learned the decision tells it. One served there and
+not yet preparing is marked refused, so its own prepare fails and the
+anchor, whose branch prepares only after every other, never commits,
+and the asker rolls back. A refusal needs no record, as a branch not
+prepared never outlasts its writer. A branch whose fellows are all
+prepared learns nothing and waits for its anchor, whose range fails over
+as any range does, and an anchor that answers not yet decided is asked
+again and its fellows are not.
+
+A range remembers the last transactions whose part on it ended, in
+memory alone (`txn/branches/shown.rs`, D4252), to answer a fellow and to
+show them. A database given its ranges has RANGES.TXNS and
+INFORMATION_SCHEMA.CLUSTER_TRANSACTIONS (`system/spanned.rs`, D4253,
+D4254). The first shows the records the range keeps, a branch prepared,
+a decision kept as the anchor and a branch refused, made from the
+prepare, commit and end records and the refusals as it is read, so it
+is no second record. The second shows each transaction in flight on the
+range or remembered, its anchor, its ranges, how it stands, and its
+prepare time and global timestamp with the wall clock time of each
+reading. Both are seen as the cluster's views are (D3553).
+
 ## See also
 
 - Decisions D25, D1621, D3100 to D3116, D3590, D3600 to D3609, D3642,
   D3670, D3730 to D3739, D3740 to D3745, D3750 to D3755, D3760 to D3763,
   D3772 to D3775, D3777, D3780, D3784 to D3788, D3792, D3880, D3881,
-  D4070, D4100 to D4102, D4120 to D4128, D4240 to D4242 and D4260 to
-  D4262 in RULES.md.
+  D4070, D4100 to D4102, D4120 to D4128, D4240 to D4242, D4250 to D4254
+  and D4260 to D4262 in RULES.md.
 - The contracts `Standby` and `Log`.
 - The modules `replication/src/service` for the member, its relay and
   its wire, `server/src/cluster` for the nodes, `src/db/backup/restore.rs`

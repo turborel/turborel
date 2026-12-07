@@ -50,6 +50,7 @@ mod spanned;
 mod spoken;
 mod standby;
 mod storage;
+mod swept;
 mod tuned;
 mod views;
 

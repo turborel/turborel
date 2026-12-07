@@ -54,13 +54,15 @@ impl Control {
                 | Message::Write(..)
                 | Message::Mark
                 | Message::Undo
-                | Message::Prepare(_)
+                | Message::Prepare(..)
                 | Message::Commit(_)
                 | Message::Abort
                 | Message::Fetch(..)
                 | Message::Savepoints(_)
                 | Message::RollbackTo(_)
                 | Message::Outcome(..)
+                | Message::AskPrepared(..)
+                | Message::Refused
                 | Message::Hand(_)
                 | Message::Opened
                 | Message::Rows(_)
