@@ -60,6 +60,14 @@ pub(super) fn committed(
     let ranges: Vec<u64> = spanned.branches.keys().copied().collect();
     if let Err(e) = st.prepare((tx, staged), (&spanned.name, time), &ranges) {
         aborted(spanned);
+        // A prepare record whose sync failed keeps the anchor's branch, as
+        // the record may stand. No commit record follows it, so the
+        // transaction rolled back, as presumed abort reads it, and so does
+        // that branch, its locks let go (RULES.md D4232). An abort record
+        // lost leaves no decision, which is read as a rollback all the same.
+        if st.tx.branches.listed().iter().any(|b| b.name == spanned.name) {
+            drop(st.rollback_prepared(&spanned.name));
+        }
         return Err(e);
     }
     spanned.ranger.reached(Point::Prepared);

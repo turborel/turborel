@@ -201,7 +201,18 @@ fn answered(
         Message::Prepare(seen) => {
             ranger.saw(seen);
             let time = ranger.now();
-            session.prepare_branch(&open.name, time, &[])?;
+            if let Err(e) = session.prepare_branch(&open.name, time, &[]) {
+                // A prepare whose record's sync failed keeps the branch, as
+                // the record may stand. It then waits for its decision as a
+                // branch prepared does, which the coordinator told FAILED
+                // makes a rollback (RULES.md D4232).
+                let kept = session.db.prepared_branches().iter().any(|b| b.name == open.name);
+                if !kept {
+                    return Err(e);
+                }
+                link.send(Message::Failed(e).encode())?;
+                return Ok(Next::Prepared);
+            }
             link.send(Message::Prepared(time).encode()).map(|()| Next::Prepared)
         }
         Message::Commit(_) => {
