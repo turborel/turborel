@@ -90,7 +90,11 @@ fn committed(cluster: &Cluster, sql: &[String], last: &mut String) -> bool {
     let done = sql.iter().try_for_each(|q| s.run(q).map(drop)).and_then(|()| s.commit());
     drop(s.rollback());
     if let Err(e) = &done {
-        *last = format!("{e:?}");
+        let told = format!("{:?} {}", e.code, e.msg);
+        if !last.contains(&told) {
+            last.push_str(&told);
+            last.push_str("; ");
+        }
     }
     done.is_ok()
 }
