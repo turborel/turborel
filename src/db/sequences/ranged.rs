@@ -153,17 +153,17 @@ impl State {
                     | Message::Opened
                     | Message::Prepared(_)
                     | Message::Decided(_)
-                    | Message::Defined(..)) => {
-                        return Err(SqlError::new(
-                            Code::Connection,
-                            format!("[EXTENSION] RULES.md D3787: a range answered NEXT with {other:?}"),
-                        ));
-                    }
+                    | Message::Defined(..)) => return Err(unasked(&other)),
                 }
             }
         }
         Err(nowhere())
     }
+}
+
+/// The error of an answer to NEXT that is none of its own.
+fn unasked(other: &Message) -> SqlError {
+    SqlError::new(Code::Connection, format!("[EXTENSION] RULES.md D3787: a range answered NEXT with {other:?}"))
 }
 
 impl Database {
