@@ -97,8 +97,8 @@ fn grants_spatial_definitions_and_remarks_are_made_again() {
     );
     run(&db, "ANN", &["GRANT SELECT, UPDATE (V) ON S.T TO BOB"]);
     run(&db, "BOB", &["GRANT SELECT ON FUTURE TABLES IN SCHEMA S TO CLERK", "GRANT USAGE ON SEQUENCE S.Q TO CAROL"]);
-    let rows = script_rows(&db.session(OWNER), "");
-    let statements: Vec<String> = rows.into_iter().filter(|row| KINDS.contains(&row[1].as_str())).map(|mut row| row.remove(4)).collect();
+    let script = script_rows(&db.session(OWNER), "");
+    let statements: Vec<String> = script.into_iter().filter(|row| KINDS.contains(&row[1].as_str())).map(|mut row| row.remove(4)).collect();
     let copy = owned();
     objects(&copy);
     replay(&copy, &statements);

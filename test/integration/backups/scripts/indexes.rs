@@ -52,8 +52,8 @@ fn tables(db: &Database) {
 /// memory, B-tree with an expression, hash, full-text, JSON, XML path and
 /// value, HNSW, IVF, DiskANN, sparse, R-tree and hybrid, each with the
 /// options it sets, is written as the CREATE INDEX that makes it again
-/// after the rows, and the primary key's index is left to its
-/// constraint. The database made of it holds the same indexes, each of
+/// after the rows and a COMMIT, and the primary key's index is left to
+/// its constraint. The database made of it holds the same indexes, each of
 /// the same entries.
 #[test]
 fn every_index_method_is_made_again() {
@@ -79,6 +79,13 @@ fn every_index_method_is_made_again() {
     let statements = of_kinds(&db, &["INDEX"]);
     let written = statements.iter().filter(|s| s.starts_with("CREATE INDEX")).count();
     assert_eq!(written, 12, "every index but the primary key's: {statements:#?}");
+    // Each runs outside a transaction, so the script ends the one open
+    // before it, a default schema set between them aside.
+    let script = script_rows(&db.session(OWNER), "");
+    for (at, row) in script.iter().enumerate().filter(|(_, row)| row[1] == "INDEX") {
+        let before = script[..at].iter().rev().find(|r| r[1] != "SCHEMA").map(|r| r[4].as_str());
+        assert_eq!(before, Some("COMMIT"), "a COMMIT before {}", row[4]);
+    }
     let copy = owned();
     tables(&copy);
     replay(&copy, &statements);

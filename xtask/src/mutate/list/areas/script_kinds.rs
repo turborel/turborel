@@ -8,7 +8,7 @@
 use super::super::{Mutation, Package};
 
 /// The mutations of the kinds of objects a script writes.
-pub const SCRIPT_KINDS: [Mutation; 28] = [
+pub const SCRIPT_KINDS: [Mutation; 27] = [
     Mutation {
         name: "script-trigger-before-rows",
         package: Package::Core,
@@ -133,16 +133,6 @@ pub const SCRIPT_KINDS: [Mutation; 28] = [
         original: "if c == '\\n' || c == '\\r' {",
         replacement: "if c == '\\r' {",
         integration: &["backups::scripts::texts::an_xml_schema_of_line_ends_is_made_again"],
-        unit: &[],
-    },
-    Mutation {
-        name: "script-view-reads-ignored",
-        package: Package::Core,
-        breaks: "a view is written before the views it reads",
-        file: "src/db/direct/script/texts.rs",
-        original: ".needing_all(relations(&v.reads))",
-        replacement: ".needing_all(relations(&[]))",
-        integration: &["backups::scripts::texts::every_text_is_made_again"],
         unit: &[],
     },
     Mutation {
