@@ -720,8 +720,8 @@ a decision kept as the anchor and a branch refused, made from the
 prepare, commit and end records and the refusals as it is read, so it
 is no second record. The second shows each transaction in flight on the
 range or remembered, its anchor, its ranges, how it stands, and its
-prepare time and global timestamp with the wall clock times they were
-read at. Both are seen as the cluster's views are (D3553).
+prepare time and global timestamp with the wall clock time of each
+reading. Both are seen as the cluster's views are (D3553).
 
 ## See also
 

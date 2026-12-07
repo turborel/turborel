@@ -1145,3 +1145,15 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	tree	client/src/ranges	d64f285c47d3aa9e	the client waits on held steps and hops back until its wait limit, which this chapter states only as asking again, so it stays true
 14-cluster	tree	replication/src/service	7a132df295a6e95c	
 14-cluster	tree	server/src/cluster	602de1264bd2d46e	
+07-transactions	decision	D4250		
+07-transactions	decision	D4251		
+07-transactions	decision	D4252		
+08-log	decision	D4250		
+14-cluster	decision	D3553		
+14-cluster	decision	D4250		
+14-cluster	decision	D4251		
+14-cluster	decision	D4252		
+14-cluster	decision	D4253		
+14-cluster	decision	D4254		
+05-catalog	decision	D4253		
+05-catalog	decision	D4254		

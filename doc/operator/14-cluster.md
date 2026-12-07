@@ -622,7 +622,10 @@ SELECT STATUS, PARTICIPANTS FROM RANGES.TXNS;
 ```
 
 ```
-PLACEHOLDER-2
+ STATUS | PARTICIPANTS
+--------+--------------------------------------------------------------
+ P      | 1,2,3
+(1 row)
 ```
 
 Once range 2 asked range 1 and committed, it shows the transaction
