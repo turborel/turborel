@@ -331,7 +331,8 @@ fn a_range_opened_again_to_write_takes_no_statement_until_it_writes() {
     std::thread::scope(|scope| {
         let (reached, go) = join_held::hold(36);
         let asked = scope.spawn(|| restore(&one.1, 36, "RESTORE POINT TWO"));
-        reached.recv_timeout(JOINING).expect("the join is held once the database is opened again");
+        let held_there = reached.recv_timeout(JOINING);
+        assert!(held_there.is_ok(), "the join is held once opened again: {:?}, {}", c.failed(), asked.is_finished());
         assert_eq!(rows(&one.1.session("APP"), "SELECT K FROM T"), Err(Code::Connection), "a read");
         let change = one.1.session("APP").run("INSERT INTO T VALUES (4)").unwrap_err();
         assert_eq!((change.code, change.sqlstate()), (Code::Connection, SqlState::REOPENING), "a change: {change}");
