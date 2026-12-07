@@ -146,7 +146,12 @@ impl Branches {
     /// # Errors
     ///
     /// SQLCODE -910 if a branch of that name is kept.
-    pub(crate) fn hold(&self, name: &[u8], (tx, staged): (Arc<Txn>, Option<Staged>), (time, ranges, fellows): (u64, &[u64], Vec<u64>)) -> Result<()> {
+    pub(crate) fn hold(
+        &self,
+        name: &[u8],
+        (tx, staged): (Arc<Txn>, Option<Staged>),
+        (time, ranges, fellows): (u64, &[u64], Vec<u64>),
+    ) -> Result<()> {
         let mut held = lock(&self.held)?;
         if held.contains_key(name) {
             return Err(SqlError::new(

@@ -539,7 +539,10 @@ checkpoint's image carries the greatest of them, so a range's clock
 reads past them however far back its log is cut (D3777).
 
 The branch on a transaction's anchor range is the coordinator's own,
-and its prepare record names the transaction's other ranges. Its commit
+and its prepare record names the transaction's other ranges. Another
+branch's prepare record names its fellows, the transaction's ranges but
+the anchor, so a branch kept again can ask them while its anchor cannot
+be reached (D4250). Its commit
 record is the transaction's decision, made durable before any other
 branch is told, and the anchor keeps the decision for the branches that
 have not learned it. Replay keeps it again from the two records, and a

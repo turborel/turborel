@@ -122,9 +122,7 @@ impl Branches {
     /// The branches served here, open or refused, for the views: each
     /// name, whether refused, and its fellows.
     pub(crate) fn serving_now(&self) -> Vec<(Vec<u8>, bool, Vec<u64>)> {
-        lock(&self.serving).map_or_else(
-            |_| Vec::new(),
-            |serving| serving.iter().map(|(name, s)| (name.clone(), s.refused, s.fellows.clone())).collect(),
-        )
+        lock(&self.serving)
+            .map_or_else(|_| Vec::new(), |serving| serving.iter().map(|(name, s)| (name.clone(), s.refused, s.fellows.clone())).collect())
     }
 }

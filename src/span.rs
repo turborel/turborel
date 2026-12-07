@@ -31,12 +31,12 @@ pub mod remote;
 pub mod saved;
 pub mod wire;
 
+pub use crate::txn::branches::shown::{TxnShown, TxnState};
 pub use bounds::Bounds;
 pub use clock::Hybrid;
 pub use keys::Interval;
 pub use link::{BranchLink, Ranger};
 pub use map::RangeMap;
-pub use crate::txn::branches::shown::{TxnShown, TxnState};
 
 /// \[EXTENSION\] A branch of a transaction over ranges prepared in a
 /// database, as it lists them (`Database::prepared_branches`, RULES.md

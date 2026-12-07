@@ -89,7 +89,13 @@ pub(crate) fn wall_micros(reading: u64) -> i64 {
 /// The time of the hybrid reading `reading`, or null if none.
 fn when(reading: Option<u64>) -> Value {
     reading.map_or(Value::Null, |r| {
-        Value::Datetime(Datetime { moment: Moment::Timestamp, utc: utc_of_unix(wall_micros(r)), zone: 0, zoned: true, precision: PRECISION })
+        Value::Datetime(Datetime {
+            moment: Moment::Timestamp,
+            utc: utc_of_unix(wall_micros(r)),
+            zone: 0,
+            zoned: true,
+            precision: PRECISION,
+        })
     })
 }
 
@@ -106,7 +112,12 @@ impl SystemTable for RangesTxns {
     }
 
     fn columns(&self) -> Vec<ColumnDesc> {
-        vec![octets("TX", NAME_LENGTH), text_column(("STATUS", 1), true), counted("G", false), text_column(("PARTICIPANTS", RANGES_LENGTH), true)]
+        vec![
+            octets("TX", NAME_LENGTH),
+            text_column(("STATUS", 1), true),
+            counted("G", false),
+            text_column(("PARTICIPANTS", RANGES_LENGTH), true),
+        ]
     }
 
     fn rows(&self, seen: &Seen<'_>) -> Result<Vec<Row>> {

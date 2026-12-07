@@ -1608,6 +1608,11 @@ as the core of its verification approach (§8).
 | D4100 | A node serves a connection naming a range by whether it writes the range now, as its writer tells, not by the role it was started in |
 | D4101 | A page node shows a range restored in place RESTORING from the decision until the restored range is open again |
 | D4102 | A statement on a compute node whose range is restored in place is answered from what the node holds until it opens the restored range, refused while it does, and never held |
+| D4250 | A branch is told its fellow ranges as it is told to prepare, and its prepare record keeps them, so a branch kept again after a crash knows them too |
+| D4251 | A branch prepared whose anchor cannot be reached asks its fellows, and a fellow not yet prepared is refused for good, by the cooperative termination protocol |
+| D4252 | A range remembers the last transactions over ranges whose part on it ended, in memory alone, to show them and to answer a fellow |
+| D4253 | RANGES.TXNS shows the records a range keeps of transactions over ranges, a branch prepared, a decision kept and a branch refused, from what the range keeps and nowhere else |
+| D4254 | INFORMATION_SCHEMA.CLUSTER_TRANSACTIONS shows each transaction over ranges in flight on a range or recently decided there, to those who see the cluster's views |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -42910,7 +42915,8 @@ undone whole if any change fails. A statement's mark and undo span every
 branch it touched. A branch whose link is lost before it prepared rolls
 back, and one prepared waits for its decision link or none (D3776),
 asking its anchor's writer for it over a link that opens with OUTCOME
-and is answered DECIDED (D3777). A
+and is answered DECIDED (D3777), and while the anchor cannot be reached
+its fellows over links that open with PREPARED? (D4251). A
 protocol of requests answered one at a time on the service link was
 ruled out, as a scan streams rows and a branch lives for a transaction.
 `src/span/wire.rs`, `src/db/rollback/branch/served.rs`,
@@ -48834,6 +48840,115 @@ short for RESTORING (D4101), not a refusal of the restore. The test
 reads the compute node through a restore and finds every read answered
 or refused with a connection's failure, and the view showing SERVING,
 RESTORING and SERVING (`cluster/tests/restored.rs`).
+
+#### D4250. A branch is told its fellow ranges as it is told to prepare, and its prepare record keeps them, so a branch kept again after a crash knows them too
+
+Two-phase commit blocks a participant prepared whose coordinator is
+gone, and the termination protocols that shorten the block need each
+participant to know the others (Bernstein, Hadzilacos and Goodman,
+"Concurrency Control and Recovery in Database Systems", Addison-Wesley
+1987, chapter 7). The coordinator knows every branch once the last
+statement ended, so PREPARE names the transaction's ranges but its
+anchor, changed in place within version 1 of the range link (D3788),
+and the branch's prepare record names them beside the anchor's other
+ranges, changed in place within version 1 of the log (D3777). A
+branch kept again after a crash or a promotion takes them from its
+record. The anchor's branch, whose record already names every other
+range, records none. Asking the anchor for them was ruled out, as they
+are wanted exactly when the anchor cannot be reached.
+`src/span/wire/fellows.rs`, `src/log/record/marks.rs`,
+`src/db/recovery/branches.rs`.
+
+#### D4251. A branch prepared whose anchor cannot be reached asks its fellows, and a fellow not yet prepared is refused for good, by the cooperative termination protocol
+
+A branch prepared that asks its anchor for the decision (D3777) and
+cannot reach it asks each fellow (D4250) over a link of its own that
+opens with PREPARED?, the cooperative termination protocol of Bernstein,
+Hadzilacos and Goodman (1987, chapter 7). A fellow prepared answers
+PREPARED with its prepare time, one told to commit or whose branch
+ended answers DECIDED with what it learned while it remembers it
+(D4252), and one whose branch is open and not preparing marks it
+refused and answers REFUSED, after which its PREPARE fails with SQLSTATE
+40001. A fellow preparing, and one that knows nothing of the
+transaction, answers not yet decided, as its branch may have committed
+and been forgotten. The asker commits on a decision committed, and rolls
+back on one rolled back or a refusal, since the anchor's own branch
+prepares only once every other has (D3777), so a branch refused means
+the anchor never commits. Fellows all prepared tell nothing, and the
+branch waits for its anchor, as the protocol must block then (Skeen,
+"Nonblocking Commit Protocols", SIGMOD 1981). An anchor that answers
+not yet decided is alive and decides, so presumed abort keeps it the one
+place a decision is made and its fellows are not asked (Mohan, Lindsay
+and Obermarck, "Transaction Management in the R* Distributed Database
+Management System", ACM TODS 11(4), 1986).
+
+The refusal is kept in memory and is durable all the same. A branch not
+prepared does not outlast its writer, as a crash or a failover closes
+its link and only a prepare record keeps a branch again, so its PREPARE
+can come over no other link and the coordinator rolls back. A refusal
+written to the log was ruled out, as it would sync a record to guard a
+branch that no crash can bring back. Three-phase commit, which never
+blocks, was ruled out too, as it costs every commit a round and assumes
+no partitions (Skeen, 1981), while each range here is a replicated
+group whose writer fails over in seconds, after Gray and Lamport,
+"Consensus on Transaction Commit" (ACM TODS 31(1), 2006), so a
+coordinator's crash blocks a branch only for a failover.
+`src/txn/branches/fellows.rs`, `src/db/rollback/branch/cooperative.rs`,
+`src/db/rollback/branch/served.rs`.
+
+#### D4252. A range remembers the last transactions over ranges whose part on it ended, in memory alone, to show them and to answer a fellow
+
+As a branch prepared ends, a decision kept lets go of its branch, or a
+branch served ends before it prepared, the range remembers its name,
+its ranges, its prepare time and global timestamp if it had them, and
+how it ended, the last few hundred, the oldest forgotten first. They
+show what the range recently decided (D4254) and answer a fellow that
+asks (D4251). A fellow asks only while an anchor's failover lasts, so
+the few hundred cover what a busy range commits then, and a transaction
+forgotten is answered not yet decided, which is safe. Nothing of it is
+logged, as the prepare, commit and end records are the transaction's
+record (D3777), and after a crash a range remembers nothing. A decision
+the anchor keeps again after a crash knows the ranges yet to learn it
+alone, as its checkpoint image and replay keep no more (D3777).
+`src/txn/branches/shown.rs`.
+
+#### D4253. RANGES.TXNS shows the records a range keeps of transactions over ranges, a branch prepared, a decision kept and a branch refused, from what the range keeps and nowhere else
+
+A database given its ranges (`Database::set_ranger`) has the system
+table RANGES.TXNS, of a row for each transaction over ranges the range
+holds a record of. TX is its name, sixteen octets, the anchor range and
+the anchor's clock reading (D3773). STATUS is P for a branch prepared
+here, C for a decision kept here as the anchor until every branch has
+learned it, and R for a branch refused here (D4251). G is the global
+timestamp of one decided or told to commit, else NULL. PARTICIPANTS
+names the anchor and the ranges known here, by commas. The rows are
+made from what the range keeps as it reads them, its prepare, commit and
+end records and the refusals in memory (D3777, D4251), so the table is
+no second record to keep in step. A record kept as rows of a table, as
+the design first had it, was ruled out once the commit was built on
+those records, as the rows would double each commit's log and could
+disagree with them. It is read only, as every system table is, and is
+shown as the cluster's views are (D3553).
+`src/system/spanned.rs`.
+
+#### D4254. INFORMATION_SCHEMA.CLUSTER_TRANSACTIONS shows each transaction over ranges in flight on a range or recently decided there, to those who see the cluster's views
+
+A database given its ranges has INFORMATION_SCHEMA.CLUSTER_TRANSACTIONS,
+of a row for each transaction over ranges its range takes part in. A
+branch served here and not prepared is ACTIVE, or REFUSED (D4251). One
+prepared is PREPARED, and COMMITTING once told to commit while it waits
+for those before it (D3777). A decision kept here as the anchor is
+COMMITTED with the ranges yet to learn it, and one remembered (D4252) is
+COMMITTED or ROLLED BACK. A row names the transaction, its anchor
+range, whose node coordinates it, whether this range is its anchor, its
+ranges, its prepare time here and its global timestamp, each a hybrid
+reading (D3779) and the wall clock time it was read at, and how long it
+has stood so. A view reads no other node, as the cluster's views read
+none (D3551). It is shown as they are (D3553), to the database's owner,
+a holder of REPLICATION_ADMIN, a user granted MONITOR and a holder of
+OPERATOR, and to no other user, who sees no row, as it names no address
+to keep from a monitor.
+`src/system/spanned.rs`, `src/txn/branches/shown.rs`.
 
 
 ## 2. Project layout
