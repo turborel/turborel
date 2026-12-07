@@ -14,11 +14,11 @@
 //! it on either side (D4232), a coordinator's prepared point untold
 //! (D4230), a branch kept again holding no table its definitions make
 //! (D4233), a definition made again drawing its tables' span tags anew
-//! (D4234), and an anchor whose commit record was refused keeping a
+//! (D4234), an anchor whose commit record was refused keeping a
 //! decision, or one whose record failed to sync telling its branches to
-//! roll back or answering committed (D4235), and a prepared branch whose commit record was
-//! refused rolling back alone (D4236), and an anchor letting go of a
-//! decision as a branch asks it (D4237), each broken.
+//! roll back or answering committed (D4235), a prepared branch whose
+//! commit record was refused rolling back alone (D4236), and an anchor
+//! letting go of a decision as a branch asks it (D4237), each broken.
 
 use super::super::{Mutation, Package};
 
