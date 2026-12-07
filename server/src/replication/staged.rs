@@ -10,6 +10,9 @@
 //!   it caught up. The node has the group's primary log the change
 //!   (`replication/owner.rs`).
 //! * `alone` asks the node to start as a new group of one (`Vr::taken_out`).
+//! * `replica-closed` is left by the node itself as it stops cleanly, and
+//!   taken as it next starts, so its replica made again is not held while
+//!   it rejoins (RULES.md D4144).
 //!
 //! A request is written whole beside its name, synced, then renamed into
 //! place and the directory synced, so a crash leaves it whole or not
@@ -25,7 +28,7 @@ use turborel::error::Result;
 /// \[DESIGN\] The request of an owner recovery, and the request to start
 /// as a new group of one, in a member's directory. Each is the node's own,
 /// so an export leaves it behind (RULES.md D3510).
-pub use turborel::db::export::{ALONE_REQUEST, OWNER_RECOVERY_REQUEST};
+pub use turborel::db::export::{ALONE_REQUEST, CLOSED_MARK, OWNER_RECOVERY_REQUEST};
 /// \[DESIGN\] What a request is written as before it is renamed into place.
 const WRITING: &str = ".writing";
 /// \[DESIGN\] The format of an owner recovery's request, its first byte.

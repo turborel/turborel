@@ -82,6 +82,7 @@ impl Database {
         let service = self.service();
         self.refuse_while_reopening()?;
         self.refuse_awaiting_state()?;
+        self.refuse_while_rejoining()?;
         Ok(service)
     }
 
@@ -103,6 +104,18 @@ impl Database {
         Ok(())
     }
 
+    /// \[DESIGN\] Refuses a login while its log, a group's, holds it as its
+    /// replica, made again after a crash, rejoins the group (RULES.md
+    /// D4144). Its users and rows may then be older than those it served.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -919 (SQLSTATE 08T02) while the replica rejoins.
+    fn refuse_while_rejoining(&self) -> Result<()> {
+        let log = self.snapshot().ok().and_then(|st| st.log.clone());
+        log.map_or(Ok(()), |log| log.refuse_logins())
+    }
+
     /// \[DESIGN\] Refuses a login begun in service `of` that the database was
     /// opened again since, or is being opened again (RULES.md D1427). Its
     /// exchange may have read the users of the state a reopen begins from,
@@ -117,7 +130,8 @@ impl Database {
             let msg = "[DESIGN] RULES.md D1427: the database was opened again while the login was checked, so connect again";
             return Err(SqlError::new(Code::Connection, msg).with_state(SqlState::REOPENING));
         }
-        self.refuse_while_reopening()
+        self.refuse_while_reopening()?;
+        self.refuse_while_rejoining()
     }
 
     /// The service begun by `restart_service` opened, so logins are taken

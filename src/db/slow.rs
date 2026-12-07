@@ -112,7 +112,9 @@ impl Metering {
         self.metered = self.metered.wrapping_plus(meter::now());
         let read = std::mem::take(&mut self.spans.1);
         if read {
-            self.cpu = self.cpu.and_then(|c| meter::cpu_nanos().map(|now| c.wrapping_add(now)));
+            // [DESIGN] The span's time less what one read of the clock costs, which it counted beside its work (RULES.md D4220).
+            let cost = meter::cpu_read_cost();
+            self.cpu = self.cpu.and_then(|c| meter::cpu_nanos().map(|now| c.wrapping_add(now).wrapping_sub(cost)));
             self.read = self.read.saturating_add(took);
         }
     }
@@ -121,7 +123,7 @@ impl Metering {
     fn spent(&self, busy: Duration) -> Spent {
         let m = self.metered;
         Spent {
-            cpu: self.cpu.map(|cpu| scaled(cpu, self.read, busy)),
+            cpu: self.cpu.map(|cpu| scaled(cpu.cast_signed(), self.read, busy)),
             bytes: (m.bytes_read, m.bytes_written),
             pool: (m.pool_hits, m.pool_misses),
             waits: [0, 0, self.worker],
@@ -132,13 +134,17 @@ impl Metering {
 
 /// The CPU time `cpu` of parts of a run's work that took `read`, scaled to
 /// all its parts, which took `busy` (RULES.md D2901). It is `cpu` itself if
-/// every part was read, or none took any time.
-fn scaled(cpu: u64, read: Duration, busy: Duration) -> u64 {
+/// every part was read, or none took any time. It is below 0 when the reads
+/// of the clock it left out cost more than the clock counted of the parts,
+/// as it counts a short part's time whole or not at all (RULES.md D4220).
+fn scaled(cpu: i64, read: Duration, busy: Duration) -> i64 {
     if read.is_zero() || busy <= read {
         return cpu;
     }
-    let scaled = u128::from(cpu).saturating_mul(busy.as_nanos()).checked_div(read.as_nanos()).unwrap_or(0);
-    u64::try_from(scaled).unwrap_or(u64::MAX)
+    let busy = i128::try_from(busy.as_nanos()).unwrap_or(i128::MAX);
+    let read = i128::try_from(read.as_nanos()).unwrap_or(i128::MAX);
+    let scaled = i128::from(cpu).saturating_mul(busy).checked_div(read).unwrap_or(0);
+    i64::try_from(scaled).unwrap_or(if scaled < 0 { i64::MIN } else { i64::MAX })
 }
 
 impl Session {
@@ -297,6 +303,35 @@ mod tests {
         assert_eq!(scaled(300, ms(3), ms(9)), 900, "three times the time");
         assert_eq!(scaled(300, ms(3), ms(3)), 300, "every part read");
         assert_eq!(scaled(300, Duration::ZERO, ms(3)), 300, "no time read");
-        assert_eq!(scaled(u64::MAX, ms(1), ms(2)), u64::MAX, "held at the most");
+        assert_eq!(scaled(i64::MAX, ms(1), ms(2)), i64::MAX, "held at the most");
+        assert_eq!(scaled(-300, ms(3), ms(9)), -900, "below 0 likewise");
+        assert_eq!(scaled(i64::MIN, ms(1), ms(2)), i64::MIN, "held at the least");
+    }
+
+    /// Verifies: [DESIGN] RULES.md D4220. Of a clock each read of which
+    /// costs 4,000 nanoseconds, so it moves by that from what each read
+    /// takes, a sampled run's part of 25,000 nanoseconds of work counts
+    /// 25,000 and not the 29,000 between its reads. Parts of no work count
+    /// 0, and two parts count their work summed.
+    /// Regression test (R-TEST-7). Each part counted a read's cost beside
+    /// its work, so a call read counted more than one not read ran, and
+    /// CPU_MICROS scaled that to every call.
+    #[test]
+    fn a_span_leaves_out_what_its_reads_of_the_clock_cost() {
+        let activity = Activity::default();
+        let ran = |work: &[u64]| {
+            meter::fake_cpu(Some((1_000_000, 4_000)));
+            let mut sampled = Metering::new(true);
+            for &w in work {
+                sampled.resumed(&activity);
+                meter::fake_work(w);
+                sampled.paused(Duration::from_micros(10));
+            }
+            meter::fake_cpu(None);
+            sampled.spent(Duration::from_micros(10).saturating_mul(u32::try_from(work.len()).unwrap())).cpu
+        };
+        assert_eq!(ran(&[25_000]), Some(25_000), "the work alone");
+        assert_eq!(ran(&[0, 0, 0]), Some(0), "no work");
+        assert_eq!(ran(&[25_000, 1_000]), Some(26_000), "two parts");
     }
 }

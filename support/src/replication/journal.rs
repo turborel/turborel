@@ -145,6 +145,12 @@ impl Journal {
         self.waiting.push_back(Write::Delivered(through.0));
     }
 
+    /// Through where the delivered entries made durable reach, as the file
+    /// journal tells it (`Journal::delivered_durable`).
+    pub fn delivered_durable(&self) -> Lsn {
+        self.durable.delivered
+    }
+
     /// `PersistState`, the state written, and it and every write before it
     /// made durable at once. The `Persisted` the records are answered with are
     /// still owed.

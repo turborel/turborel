@@ -46,6 +46,7 @@ configuration file ([Running the Server](02-turboreld.md)).
 | CLUSTER.BATCH_BYTES | compute nodes, a session's own | the most octets a transaction sends another range in one message, 1 MiB by default |
 | CLUSTER.BATCH_CHANGES | compute nodes, a session's own | the most changes or keys in one such message, 16384 by default |
 | CLUSTER.RANGES | page and compute nodes and followers | the ranges a page node keeps, a compute node writes or a follower serves, by commas, taken while it runs |
+| CLUSTER.DEFAULT_RANGE | compute nodes and followers | the range a client naming no range and no database enters, taken while it runs; 0, the default, the only range CLUSTER.RANGES names ([Several ranges on one node](#several-ranges-on-one-node)) |
 | CLUSTER.DROP_RANGES | page nodes | the ranges a page node drops, by commas, taken while it runs |
 | CLUSTER.SEED_BACKUP | page nodes | the backup target whose newest backup a range made new is restored from; empty, the default, a range is made empty |
 | CLUSTER.SEED_ARCHIVE | page nodes | the archive a range made new is recovered through past its backup, to its end; empty, the backup alone |
@@ -279,17 +280,78 @@ turboreld --dir /srv/compute1 \
 
 The node's own database holds no range. It is kept in memory, and holds
 the node's settings, those its `--set` and configuration file give, and
-its owner. A session that names no range and no database enters it, as
-an operator's does, and reads there the cluster's views of every range
-the node writes ([What a node shows](#what-a-node-shows)). A setting of
-the database given at start, by `--set` or the file, is the node's own
-database's, and never a range's. Each range's settings are held by its
-log, set in SQL in a session of the range by a user allowed to, so every
-node of the range has the same. Each range is given the node's own
-settings, those marked *node* in
-[Appendix C](../appendix/c-settings.md), and the settings that secure
-its links. A node that trusts the clients of its machine
-(SERVER.TRUST_LOCAL) trusts them in each range too.
+its owner. A session enters it by naming the database NODE, as an
+operator's does, and reads there the cluster's views of every range the
+node writes ([What a node shows](#what-a-node-shows)). The name NODE
+always enters the node's own database there, so a database such a node
+lists in SERVER.DATABASES is given another.
+
+A session that names no range and no database enters the node's default
+range. That is the range CLUSTER.DEFAULT_RANGE names, or, while it is 0,
+the only range CLUSTER.RANGES names. So a client that names nothing, as
+one behind a proxy that adds nothing to its connection, reaches the one
+range of a node. A node of several ranges and no
+default refuses such a session with SQLSTATE 08T05, its message naming
+the ranges the node serves, so that no client signs in by mistake to the
+node's own database, which holds none of its data. A node whose default
+range is not served now, as one let go or fenced, refuses it with
+SQLSTATE 08004, and a client tries again or tries its next host. A node
+started with CLUSTER.DEFAULT_RANGE naming a range CLUSTER.RANGES does not
+name exits at start. The setting is taken while the node runs, by SET
+DATABASE on the node's own database or a SIGHUP of its file.
+
+```sh
+turboreld --dir /srv/compute1 \
+  --set CLUSTER.ROLE=COMPUTE --set CLUSTER.RANGES=1,2 --set CLUSTER.DEFAULT_RANGE=2 \
+  --set CLUSTER.ADDRESS=compute1:7422 \
+  --set CLUSTER.LOG_NODES=1=log1:7430,2=log2:7430,3=log3:7430 \
+  --set CLUSTER.PAGE_NODES=pages:7431 --owner ann ...
+```
+
+Here a compute node of range 1 alone shows that it has no default set,
+its one range the default.
+
+```sql
+SELECT SETTING_NAME, SETTING_VALUE FROM INFORMATION_SCHEMA.SETTINGS
+    WHERE SETTING_NAME IN ('CLUSTER.RANGES', 'CLUSTER.DEFAULT_RANGE') ORDER BY SETTING_NAME;
+```
+
+```
+ SETTING_NAME                                                 | SETTING_VALUE
+--------------------------------------------------------------+--------------------------------------------------------------
+ CLUSTER.DEFAULT_RANGE                                        | 0
+ CLUSTER.RANGES                                               | 1
+(2 rows)
+```
+
+A setting of the database given at start, by `--set` or the file, is
+the node's own database's, and the default range's too, each the range
+declares. Those read as a database opens, as MEMORY.BUDGET_BYTES and
+STORAGE.POOL_BYTES, are set as the node opens the range, and the others,
+as SERVER.WORKERS and SERVER.SHUTDOWN_TIMEOUT_MS, once the node writes
+the range, as they are written into its log. So a follower that
+never writes gives the range none of the latter, and a standby gives
+them once it takes the range. A node of several ranges and no default
+keeps them on its own database alone. No other range takes them. Each
+range's settings are held by its log, set in SQL in a session of the
+range by a user allowed to, so every node of the range has the same.
+Of the settings given at start, those of the node that last took the
+default range to write stand, so a standby is best given the line its
+writer is. Each range is given the node's own
+settings, those marked *node* in [Appendix C](../appendix/c-settings.md),
+and the settings that secure its links. So where the node listens, its
+TLS and its client CA reach every range at once. A node that trusts the
+clients of its machine (SERVER.TRUST_LOCAL) trusts them in each range
+too.
+
+A range made new holds no user, owner or setting of its own. No client
+can sign in to it until its owner is made, which the first node writing
+it with `--owner` does once it writes the range, the default range's
+settings given at start set just before. So its limits and waits are in
+place before any client of its own signs in. For any other range made
+new, the owner sets them in SQL, as `SET DATABASE
+SERVER.SHUTDOWN_TIMEOUT_MS = 5000`, in a session naming the range,
+before making its other users.
 
 A client reaches a range by naming it, as
 [Sending clients to their range](#sending-clients-to-their-range)
@@ -550,13 +612,15 @@ runs with. Each sets the node's settings its `--set` and configuration
 file give as it starts, those marked *node* in
 [Appendix C](../appendix/c-settings.md), on its own database and on each
 range's, and INFORMATION_SCHEMA.SETTINGS shows each with VALUE_SOURCE
-NODE. A database's setting given at its start is its own database's
-([Several ranges on one node](#several-ranges-on-one-node)), and a
-range's database holds the value the range's log holds, the one its
-writer committed. SIGHUP changes the node's own database alone. A
-standby logs nothing of what it was given once it takes the range, and
-the range keeps its settings. A standby started with `--owner` makes
-the range's owner once it takes the range, if it has none.
+NODE. A database's setting given at its start is its own database's,
+and its default range's
+([Several ranges on one node](#several-ranges-on-one-node)). A range's
+database holds the value the range's log holds, the one its writer
+committed, so a follower that only reads sets no such value in its
+range. SIGHUP changes the node's own database alone. A standby that
+takes its default range logs there the database's settings it was given
+once it takes it, and a standby started with `--owner` then makes the
+range's owner, if it has none.
 
 ## Ranges of different owners
 
@@ -641,7 +705,7 @@ the table is empty. A foreign key reads its parent, and a parent's
 delete or update its children, wherever they lie, at every isolation
 level, and a deferred constraint is checked before any range prepares
 to commit. With P's rows keyed below 1000 on range 1 and the rest on
-range 2, a session on range 1 runs
+range 2, a session of APP's on range 1 runs
 
 ```sql
 CREATE TABLE P (K INTEGER NOT NULL PRIMARY KEY, U INTEGER UNIQUE);
@@ -652,7 +716,7 @@ INSERT INTO P VALUES (1500, 5);
 ```
 OK
 OK
-turborel: SQLCODE -201 (SQLSTATE 23000): [ISO/IEC 9075:1992 §11.7 GR2] a second row of APP.P holds a key of a UNIQUE constraint
+turborel: SQLCODE -201 (SQLSTATE 23000): UNIQUE APP.P_UNIQUE1 (U) of APP.P would be violated: a row of these values is there [X3.135-1986 §6.4 GR2]
 ```
 
 A sequence generator gives its values on one range, the one holding its
@@ -694,8 +758,10 @@ connection URI names the range so, `turborel://app@compute1:7422/?range=2`
 
 A server that is no node of a cluster refuses a connection naming a
 range with SQLSTATE 08004. A connection that does not name a range is
-served by any server as before, on a compute node or a follower in the
-node's own database or the database it names. A client that does not
+served by any server as before. On a compute node or a follower it
+enters the database it names, or the node's default range if it names
+none ([Several ranges on one node](#several-ranges-on-one-node)). A
+client that does not
 ask for ranges and names a range's database that keeps bounds is
 refused with SQLSTATE 08T04, as it would read rows outside them.
 
@@ -819,8 +885,9 @@ node, and on a compute node the ranges it writes. A compute node shows
 each other node once, with every range its ranges know it holds.
 
 CLUSTER_RANGES has a row for each range this node logs, keeps or writes.
-A compute node or a follower shows its views in its own database, a row
-of each of its ranges, and each range's database shows its own range's.
+A compute node or a follower shows its views in its own database, which
+a client enters by naming the database NODE, a row of each of its
+ranges, and each range's database shows its own range's.
 WRITER_ADDRESS is where the writer of the claim in force takes clients,
 and CLAIM_EPOCH that claim. LOG_PRIMARY is the log node last seen
 serving as primary of the range's group, and LOG_VIEW_NUMBER that

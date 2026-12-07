@@ -411,7 +411,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	tree	src/engine/tree	21035bcdb0d80eb8	a B-link tree may now hold back the taking out of leaves its deletes leave sparse until one thread takes them out, which the tables chapter does not describe, so it stays true
 06-tables	tree	src/index	edebb08417905864	Rank's statistics moved to a capability an index hands out, in a module of its own, and what the chapter says of indexes and Rank stays true
 06-tables	tree	src/storage	ad2f3702b76011d5	A table storage now gives its history through a trait of its own, which chapter 12 covers, and no table layout changed
-07-transactions	chapter	-	d5556db97c089059	
+07-transactions	chapter	-	a66b0e1465f24a58	
 07-transactions	decision	D1236	7604e29620c090f5	
 07-transactions	decision	D1259	e3568c0d929a50d5	
 07-transactions	decision	D1505	cda210a8e974e931	
@@ -435,6 +435,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	decision	D3777	4f15471f7fbbdc78	
 07-transactions	decision	D3780	97dc57c4ead2b3ed	
 07-transactions	decision	D38	2274628ff1bacfe1	
+07-transactions	decision	D4147	0786199eda8196e1	
 07-transactions	decision	D44	b9b90085ec7f7425	
 07-transactions	decision	D440	7a57da8141f71faa	
 07-transactions	decision	D441	3b308dd343859def	
@@ -476,8 +477,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	item	src/txn/capabilities.rs#Undo	f7ea969ccc0a99d8	
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
-07-transactions	tree	src/txn	7be6e8f101ee9aba	src/txn gains a commit wait that gives its worker up, the hints its index entries carry, a service end kept with its transactions that its files watch, and a session that makes each transaction in the object of its last, and the end of a transaction over ranges and the decisions its anchor keeps (D3777); the log, storage, index and session texts tell each, and the transaction rules this chapter tells are unchanged
-08-log	chapter	-	5d5af6ea79748a55	
+07-transactions	tree	src/txn	29a5eb9e8872801b	src/txn gains the note of a definition in flight, which the commit section already tells (D4147), and the end of a transaction over ranges and the decisions its anchor keeps (D3777)
+08-log	chapter	-	d18042453fa12641	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -674,7 +675,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	tree	src/disk/shadow	0b508c136bcbab20	
 09-storage	tree	src/files	94aa289a52c5b41d	a service opens its files through a view that makes none of the database own files once the service ended, which the log chapter tells; the account of the file manager stays true
 09-storage	tree	src/hash	3e4c3bbc1dafa1ec	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-10-runtime	chapter	-	11847f64fe36722d	
+10-runtime	chapter	-	8532654ebf8bedf4	
 10-runtime	decision	D1159	f300b252b1473303	
 10-runtime	decision	D1246	5c90a414a00969e1	
 10-runtime	decision	D1472	1dd0b5bd2666755a	D1472 now runs each stack case in a process of its own; one builder still gives every thread one measured stack
@@ -694,7 +695,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D2544	bf45583942ea9356	
 10-runtime	decision	D2545	1e1c5672bd49cb41	What it rests on changed in wording or by a merge alone, and nothing the chapter says changed
 10-runtime	decision	D2546	83c55e0b566d7272	
-10-runtime	decision	D2547	24937730db972d46	D2547 changed only in how its test sets the rate of reads
+10-runtime	decision	D2547	bf31c84e1d619f8b	
 10-runtime	decision	D2892	ccf03ec5a05cc486	
 10-runtime	decision	D29	aba464feceebeae1	
 10-runtime	decision	D290	2fb0af2eee26e4f5	
@@ -720,6 +721,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D3910	05a5bc7131f2d314	D3700, D3701 and D3910, which the chapter already tells, are now mapped
 10-runtime	decision	D40	073ebb54372ea65e	D40 says a setting change is told once, a fact of the events the chapter does not state
 10-runtime	decision	D405	e3f01a47c7bf4bba	
+10-runtime	decision	D4220	43f5538ebb203bdc	D4220 changed only in how often its test failed under load
 10-runtime	decision	D44	b9b90085ec7f7425	
 10-runtime	decision	D54	e092ec8323932f02	
 10-runtime	decision	D55	1f02fdd3cdc4d082	
@@ -744,11 +746,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
 10-runtime	tree	src/threads	885f7c9812b60586	src/threads gains the clocks that sum the CPU of a database's threads, which chapter 10 tells, and the telling of lock waits and of waits for another transaction's sync to the host, the outermost of nested waits alone, so a server gives its worker up (D3830, D3832); nothing this chapter says changes
-11-server	chapter	-	3029aa71c23e5000	
+11-server	chapter	-	ad5b569624c5c5b3	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
-11-server	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
+11-server	decision	D1413	f3e01645d1d291e4	
 11-server	decision	D1415	ea2eff7874d0202a	
 11-server	decision	D1417	1ca900e4b9713e98	
 11-server	decision	D1427	ed29674c4f48e354	
@@ -820,6 +822,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D4103	3a97e8f892781e2b	D4103 lists TRUST_LOCAL and SCRAM_WITHOUT_TLS among the database's settings, which the chapter does not name
 11-server	decision	D4104	1a648afc9b3f2222	
 11-server	decision	D4105	a739464068c95f18	
+11-server	decision	D4144	ed7bb3daed412bc4	
 11-server	decision	D42	cc8e00fdc785667a	
 11-server	decision	D43	f433c9d056d11390	D43 now names the ALTER USER record and the drop that takes the leave to create roles, facts of the log chapter, and what this chapter says of users and the owner stays true
 11-server	decision	D44	b9b90085ec7f7425	
@@ -839,10 +842,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	945204e2529a9c1b	
 11-server	tree	server/src/native	0a22c7b215cc4c4d	
-12-replication	chapter	-	cffd8fef0a235afc	
+12-replication	chapter	-	0b9b1d1d5b609567	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
-12-replication	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
+12-replication	decision	D1413	f3e01645d1d291e4	
 12-replication	decision	D1417	1ca900e4b9713e98	
 12-replication	decision	D1421	1886db26d69c0a6d	
 12-replication	decision	D1423	3a6da16065830b69	
@@ -984,10 +987,19 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D4040	dac9d7938b93ca1f	the capture order is the storage chapter's matter; a follower records its images as any database does
 12-replication	decision	D4060	d8839e7d7dcff2a4	
 12-replication	decision	D4061	becedf1f718a10be	
+12-replication	decision	D4140	d5e5f7bff043c6e9	
+12-replication	decision	D4141	0c0df42267ed11d5	
+12-replication	decision	D4142	cc247a46beb1f492	D4142 now syncs only when an entry written is not yet durable, which the chapter does not state; it says a deposed primary makes its journal durable before it is opened again, still true
+12-replication	decision	D4143	deef08d3eb4db232	
+12-replication	decision	D4144	ed7bb3daed412bc4	
+12-replication	decision	D4145	686c0ddaa5ce6441	
+12-replication	decision	D4146	d614cd0a97f4dc71	
+12-replication	decision	D4147	0786199eda8196e1	
 12-replication	decision	D4182	3b5ee3db07e2a840	
 12-replication	decision	D4183	5c69bc6cdf3094d9	
 12-replication	decision	D4184	785b0011f33419f9	
-12-replication	decision	D4200	fcb00e6bfe684479	
+12-replication	decision	D4200	be65b69754a6daaf	
+12-replication	decision	D4201	8abaf8186ea705f8	
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	
 12-replication	decision	D57	87f1e2e2a0d31475	
@@ -1001,8 +1013,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	item	src/storage/table.rs#TableStorage::kept_elsewhere	a3bcb862847b1d2c	
 12-replication	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	tree	replication/src	a3df365d013e8854	
-12-replication	tree	replication/src/driver	e1f2ad7acc6cd801	
-12-replication	tree	replication/src/vr	a5fb36b86375587c	
+12-replication	tree	replication/src/driver	9b0d0acdf781ee20	
+12-replication	tree	replication/src/vr	d4d6c17e607aaf50	
 12-replication	tree	src/db/standby	f640ed3f1785db83	
 12-replication	tree	src/parts	c941f5511cb2cc35	
 12-replication	tree	src/spread	18603e9d526c8590	
@@ -1069,14 +1081,14 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-14-cluster	chapter	-	93c4b7ca556b6aa3	
+14-cluster	chapter	-	2c39afb0e67d2e01	
 14-cluster	decision	D1550	b31008321c8e36b4	
 14-cluster	decision	D1551	8200dc6887d10a6f	
 14-cluster	decision	D1621	6217a09a0a92a91a	
 14-cluster	decision	D25	fb05accf539590b7	
 14-cluster	decision	D2965	a86d6817a41e90a3	
 14-cluster	decision	D3100	02fcb24980f0bc6d	
-14-cluster	decision	D3101	2e6877fb95d84555	
+14-cluster	decision	D3101	ab5a63f62f1196fe	D3101 now says the relay writes its file as the claim or the floor changes and a backup tells no less than its journal holds durably, which the chapter does not describe
 14-cluster	decision	D3102	fb8a5832a0d01297	
 14-cluster	decision	D3103	b37502aaf2b8bb11	
 14-cluster	decision	D3104	86e6183f2fb10d40	
@@ -1172,16 +1184,19 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D4103	3a97e8f892781e2b	D4103 lists TRUST_LOCAL and SCRAM_WITHOUT_TLS among the database's settings, which the chapter does not name
 14-cluster	decision	D4120	675f4739c6a04985	
 14-cluster	decision	D4121	5d28e88739bccea5	
-14-cluster	decision	D4122	7a82645239a1ccaa	
+14-cluster	decision	D4122	4ab7f3beef9e3be4	
 14-cluster	decision	D4123	cf4f2092555a54eb	
 14-cluster	decision	D4124	f39906e0ac6d82e9	
-14-cluster	decision	D4125	5bc7bef106d8aed4	
+14-cluster	decision	D4125	ecf34f4dc8f5c7a3	
 14-cluster	decision	D4126	468fe914472e244e	
 14-cluster	decision	D4127	376874988a3a8635	
 14-cluster	decision	D4128	65c25ac9fbda1e7c	
 14-cluster	decision	D4190	51dd94e677390c92	
 14-cluster	decision	D4210	9c02c9fe0345f04b	
 14-cluster	decision	D4211	4fa2b560a031f53d	
+14-cluster	decision	D4260	ddf51446e50ea622	
+14-cluster	decision	D4261	881fa34adbb1d4d9	
+14-cluster	decision	D4262	5780d7bb746337ee	
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	
 14-cluster	tree	client/src/ranges	d64f285c47d3aa9e	the client waits on held steps and hops back until its wait limit, which this chapter states only as asking again, so it stays true

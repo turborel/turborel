@@ -136,7 +136,17 @@ struct Registry {
     /// The share of the memory limit each database follows, once the
     /// server follows one (`databases/memory.rs`).
     memory: Mutex<Option<Arc<dyn turborel::memory::LimitSource>>>,
+    /// What tells the database a Hello enters by the one it names, if the
+    /// program set it (`Databases::set_entering`).
+    entering: Mutex<Option<Entering>>,
 }
+
+/// \[EXTENSION\] What tells the database a Hello naming no range enters,
+/// by the database it names, none for the default, as a compute node or
+/// follower of several ranges tells it (RULES.md D4260, D4261). It gives
+/// the name of a database served beside the default, or none for the
+/// default.
+pub type Entering = Arc<dyn Fn(Option<&str>) -> Result<Option<String>> + Send + Sync>;
 
 /// \[EXTENSION\] The databases a server serves beside its default, a
 /// handle to them shared with the server (RULES.md D1551).
@@ -174,6 +184,7 @@ impl Databases {
             listed: watch::Sender::new(String::new()),
             runtime: Mutex::default(),
             memory: Mutex::default(),
+            entering: Mutex::default(),
         };
         let databases = Databases(Arc::new(registry));
         home.register_system_table(Box::new(table::Table(Arc::downgrade(&databases.0))))?;
@@ -193,6 +204,25 @@ impl Databases {
 
     fn opener(&self) -> Option<Arc<dyn Opener>> {
         self.0.opener.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// \[EXTENSION\] Sets what tells the database a Hello naming no range
+    /// enters by the one it names (RULES.md D4260). Without it a Hello
+    /// enters the database it names, or the default if it names none.
+    pub fn set_entering(&self, entering: Entering) {
+        *self.0.entering.lock().unwrap_or_else(PoisonError::into_inner) = Some(entering);
+    }
+
+    /// The database a Hello naming no range and naming `named` enters, as
+    /// the program's `Entering` tells, or else the one it names, none for
+    /// the default.
+    ///
+    /// # Errors
+    ///
+    /// As the program's `Entering` refuses the Hello.
+    pub(crate) fn entering(&self, named: Option<&str>) -> Result<Option<String>> {
+        let entering = self.0.entering.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        entering.map_or_else(|| Ok(named.map(str::to_owned)), |entering| entering(named))
     }
 
     /// Fails the database `name`, `db`, once a host plug-in's failure stops

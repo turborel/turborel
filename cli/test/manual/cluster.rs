@@ -120,7 +120,7 @@ pub(super) fn eventually(done: impl Fn() -> bool) -> bool {
 }
 
 /// Verifies: [EXTENSION] RULES.md R-DOC-8, D3550, D3551, D3552, D3553,
-/// D3730, D3760, D4120. The examples of the chapter of the cluster run as
+/// D3730, D3760, D4120, D4260. The examples of the chapter of the cluster run as
 /// printed, by OWNER, each node's owner and range 1's, those of CLUSTER_LOG_GROUPS on log
 /// node 1, once it knows range 1's writer and a primary of its group, and
 /// the views and settings on the compute node's own database, and a copy
@@ -157,6 +157,9 @@ fn the_cluster_examples_run_as_printed() {
     owned(&compute.db);
     let range = compute.range(1);
     owned(&range);
+    // A session of APP's on the range makes the table of its example.
+    range.create_user("APP", b"x").unwrap();
+    range.schema("CREATE SCHEMA AUTHORIZATION APP").unwrap();
     for log in &logs {
         owned(&log.db);
     }
@@ -182,11 +185,12 @@ fn the_cluster_examples_run_as_printed() {
         } else {
             &range
         };
-        let mut client = Client::of(of, "OWNER");
+        let user = if sql.contains("CREATE TABLE") { "APP" } else { "OWNER" };
+        let mut client = Client::of(of, user);
         let shown = client.shown(sql);
         assert_eq!(Some(shown.as_str()), printed.as_deref(), "{page}, example {n}:\n{sql}");
     }
-    assert_eq!(all.iter().filter(|e| matches!(e, Example::Sql { .. })).count(), 7, "it shows its examples' output");
+    assert_eq!(all.iter().filter(|e| matches!(e, Example::Sql { .. })).count(), 9, "it shows its examples' output");
     for each in [compute, pages].into_iter().chain(logs) {
         each.node.stop(&each.db).unwrap();
         drop(each.db.close());

@@ -4,8 +4,14 @@
 //! not yet named, in order. A program naming one it was not given, or out
 //! of the order they were persisted, breaks the protocol and the replica
 //! stops. So no record is acknowledged that the journal was not given, and
-//! a program that ends mid-write acknowledges none. It keeps no delivered
-//! position (`Journal::delivered`'s default, RULES.md D1413).
+//! a program that ends mid-write acknowledges none.
+//!
+//! \[DESIGN\] It keeps a delivered position as the file journal does
+//! (RULES.md D1413, D4146). DELIVERED writes it, and it is durable once a
+//! SYNC, FLUSH or STATE after it has answered, so its database is given
+//! the records through it only then (`Journal::delivered_durable`, D4140).
+//! OPEN answers the last made so. A program asked synchronously, it needs
+//! no sync in flight.
 
 use std::collections::VecDeque;
 
@@ -13,8 +19,8 @@ use turborel::bytes::Put;
 use turborel::error::Result;
 use turborel::plugin::errors::violation;
 use turborel::plugin::payload::replication::{
-    JOURNAL_FLUSH, JOURNAL_MARK, JOURNAL_OPEN, JOURNAL_PERSIST, JOURNAL_RETAIN, JOURNAL_STATE, JOURNAL_SYNC, JOURNAL_TRUNCATE, held,
-    positions, put_mark,
+    JOURNAL_DELIVERED, JOURNAL_FLUSH, JOURNAL_MARK, JOURNAL_OPEN, JOURNAL_PERSIST, JOURNAL_RETAIN, JOURNAL_STATE, JOURNAL_SYNC,
+    JOURNAL_TRUNCATE, held, positions, put_mark,
 };
 
 use super::convert::{configuration_to, recovered_from};
@@ -27,6 +33,9 @@ pub struct PluginJournal {
     durable: bool,
     /// The records persisted and not yet named durable, in order.
     waiting: VecDeque<u64>,
+    /// \[DESIGN\] The delivered position written, and the one a SYNC,
+    /// FLUSH or STATE answered since made durable (RULES.md D4146).
+    delivered: (Lsn, Lsn),
 }
 
 impl PluginJournal {
@@ -39,7 +48,9 @@ impl PluginJournal {
         let pipe = Stopping::new(pipe, "journal");
         let got = pipe.ask(JOURNAL_OPEN, Vec::new(), held)?;
         let durable = got.durable;
-        Ok((PluginJournal { pipe, durable, waiting: VecDeque::new() }, recovered_from(got)))
+        let recovered = recovered_from(got);
+        let delivered = (recovered.delivered, recovered.delivered);
+        Ok((PluginJournal { pipe, durable, waiting: VecDeque::new(), delivered }, recovered))
     }
 
     /// A write, operation `op` of `payload`, answered by nothing.
@@ -58,6 +69,7 @@ impl PluginJournal {
             }
             self.waiting.pop_front();
         }
+        self.delivered.1 = self.delivered.0;
         Ok(named.into_iter().map(Lsn).collect())
     }
 }
@@ -100,7 +112,9 @@ impl Journal for PluginJournal {
     fn persist_state(&mut self, state: &[u8]) -> Result<()> {
         let mut payload = Vec::new();
         payload.put_bytes(state);
-        self.write(JOURNAL_STATE, payload)
+        self.write(JOURNAL_STATE, payload)?;
+        self.delivered.1 = self.delivered.0;
+        Ok(())
     }
 
     fn sync(&mut self) -> Result<Vec<Lsn>> {
@@ -109,5 +123,17 @@ impl Journal for PluginJournal {
 
     fn flush(&mut self) -> Result<Vec<Lsn>> {
         self.named(JOURNAL_FLUSH)
+    }
+
+    fn delivered(&mut self, through: Lsn) -> Result<()> {
+        let mut payload = Vec::new();
+        payload.put_u64(through.0);
+        self.write(JOURNAL_DELIVERED, payload)?;
+        self.delivered.0 = self.delivered.0.max(through);
+        Ok(())
+    }
+
+    fn delivered_durable(&self) -> Option<Lsn> {
+        Some(self.delivered.1)
     }
 }

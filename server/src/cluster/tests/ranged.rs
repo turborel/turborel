@@ -169,14 +169,15 @@ pub(super) fn shown(home: &Database) -> Vec<String> {
     rows(&home.session("OWNER"), "SELECT RANGE_ID, STATE FROM INFORMATION_SCHEMA.CLUSTER_RANGES ORDER BY RANGE_ID").unwrap()
 }
 
-/// Verifies: [EXTENSION] RULES.md D4120, D4122, D4124, D4128, D1550, D1551,
-/// D38. A compute node writing ranges 1 and 2 serves each as a database of
-/// its own. A client naming range 1 writes its table L, and one naming
-/// range 2 its table M, neither seeing the other's, and one naming no
-/// range enters the node's own database, which holds neither. A Hello
-/// naming a range and a database both is refused, SQLSTATE 08004. Range
-/// 2's budget, made smaller than it reserves, refuses its pool's growth
-/// (SQLCODE -918) while range 1 grows its own and makes its table.
+/// Verifies: [EXTENSION] RULES.md D4120, D4122, D4124, D4128, D4261,
+/// D1550, D1551, D38. A compute node writing ranges 1 and 2 serves each as
+/// a database of its own. A client naming range 1 writes its table L, and
+/// one naming range 2 its table M, neither seeing the other's, and one
+/// naming the database NODE enters the node's own database, which holds
+/// neither. A Hello naming a range and a database both is refused,
+/// SQLSTATE 08004. Range 2's budget, made smaller than it reserves,
+/// refuses its pool's growth (SQLCODE -918) while range 1 grows its own
+/// and makes its table.
 /// CLUSTER.RANGES set to 1,2,3 while the node runs takes range 3 on,
 /// served to a client naming it, and set to 2,3 lets range 1 go, a client
 /// naming it then sent on (SQLSTATE 08T03), while range 2 serves
@@ -198,7 +199,7 @@ fn each_range_is_a_database_of_its_own_taken_and_let_go_while_the_node_runs() {
     assert_eq!(ran(&mut c2, "INSERT INTO M VALUES (2)"), None, "range 2 writes M");
     assert!(ran(&mut c1, "INSERT INTO M VALUES (1)").is_some(), "range 1 has no M");
     assert!(ran(&mut c2, "INSERT INTO L VALUES (2)").is_some(), "range 2 has no L");
-    let mut own = connected(&at, Offer::default()).unwrap();
+    let mut own = connected(&at, Offer::default().database("NODE")).unwrap();
     assert!(ran(&mut own, "INSERT INTO L VALUES (3)").is_some(), "the node's own database holds no range's table");
     let both = connected(&at, Offer::default().range(1).database("RANGE_1")).err();
     assert_eq!(both.map(|(state, _)| state), Some("08004".to_owned()), "a range and a database both");
@@ -302,7 +303,8 @@ fn a_range_takes_the_nodes_own_settings_of_how_it_serves() {
     super::super::ranged::given(&home, &range).unwrap();
     assert_eq!(shown(&range, PORT), ("7501".to_owned(), Source::Node));
     assert_eq!(shown(&range, crate::settings::TLS_KEY), ("/node/tls/key.pem".to_owned(), Source::Default));
-    assert_eq!(shown(&range, crate::settings::SHUTDOWN_TIMEOUT_MS).1, Source::Default, "the node's database's alone");
+    let timeout = (crate::settings::DEFAULT_SHUTDOWN_TIMEOUT_MS.to_string(), Source::Default);
+    assert_eq!(shown(&range, crate::settings::SHUTDOWN_TIMEOUT_MS), timeout, "the node's database's alone");
     home.reset_setting(PORT).unwrap();
     super::super::ranged::given(&home, &range).unwrap();
     assert_eq!(shown(&range, PORT), ("7422".to_owned(), Source::Default));

@@ -24,7 +24,7 @@ use turborel_test_support::replication::configuration;
 use crate::common::options;
 
 /// A transport of a group of one. It sends nothing.
-struct Alone;
+pub(crate) struct Alone;
 
 impl Transport for Alone {
     fn send(&self, to: ReplicaId, _frame: &[u8]) -> Result<()> {
@@ -36,7 +36,7 @@ impl Transport for Alone {
 }
 
 /// A sync's wait that moves the driver's inputs on itself.
-struct Stepping;
+pub(crate) struct Stepping;
 
 impl Wait for Stepping {
     fn wait(&self, driver: &Arc<Driver>) -> Result<()> {

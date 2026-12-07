@@ -266,6 +266,21 @@ pub enum Output {
     /// \[EXTENSION\] What became of the last `Input::HandOver` (RULES.md
     /// D1490), answered once for each.
     HandOver(HandOver),
+    /// \[DESIGN\] The replica is made again and has not yet rejoined its
+    /// group, so its database takes no login and serves no read (SQLSTATE
+    /// 08T02) until a `Rejoined` it is told is met (RULES.md D4144) [VRR
+    /// §4.3]. It is told as the replica opens.
+    Rejoining,
+    /// \[DESIGN\] The replica, made again, takes part in its group again,
+    /// normal in a view whose log reaches `through` as it entered it. Every
+    /// record the group committed before is within it, so its database
+    /// serves again once it holds the log through it (RULES.md D4144,
+    /// D4145). It is told again in each later view it enters, the latest
+    /// waited for.
+    Rejoined {
+        /// The position the database must hold the log through.
+        through: Lsn,
+    },
     /// Report to the operator.
     Event(ReplicaEvent),
 }

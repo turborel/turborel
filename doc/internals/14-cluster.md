@@ -245,8 +245,10 @@ A compute node or a follower whose range keeps a row in a table BOUNDS
 of any schema refuses, before sign-in, a Hello that does not ask for
 `range` and enters the range's database, with SQLSTATE 08T04 (D3619).
 The check is of the database the Hello enters, so one naming no
-database enters the node's own, which keeps no range (D4122). Such a client reads no bounds and
-would write keys the range gave away. The node reads its catalog and
+database is checked in the node's default range, which it enters
+(D4260), and one naming the node's own database is not, as it keeps no
+range. Such a client reads no bounds and would write keys the range
+gave away. The node reads its catalog and
 the table's count of rows, so no format changes for it.
 
 A key reaches its range by the ranges' bounds (D3612, D3613). A range
@@ -468,11 +470,13 @@ compute node does, a standby starts only if its own certificate names
 the role compute beside follower (D3761).
 
 The database settings given a follower or a standby at its start are
-its own database's, never its range's (D4070, narrowed by D4125). Its
-range's database is given the node's settings and the member TLS's,
-and holds the values its log holds. What waits until the node writes
-the range, by the wait a replica's program runs until it serves as
-primary, is the range's owner `--owner` names. A standby writes once it
+its own database's and its default range's, never another range's
+(D4070, narrowed by D4125 and D4262). Each range's database is given the
+node's settings and the member TLS's, and holds the values its log
+holds. The default range takes before it opens those read as a database
+opens, and what waits until the node writes it, by the wait a replica's
+program runs until it serves as primary, is the rest of them, logged,
+and then the range's owner `--owner` names. A standby writes once it
 takes the range, and a follower that only reads never does. A reload
 takes the node's settings alone, so it leaves a database's as its log
 holds them (D4103).
@@ -663,9 +667,19 @@ halting of a database stopped fails it alone, its connections ended.
 
 A Hello naming a range is entered into the range's database while that
 database's restorer says it writes the range (`Database::written_range`,
-D4100). One naming no range enters the default or the database it
-names, as before (D1550), and one naming both is refused (D4122,
-`native/routed.rs`).
+D4100). One naming both a range and a database is refused (D4122,
+`native/routed.rs`). One naming no range enters the database the
+server's registry tells (`Databases::entering`), which is what it names
+on a server of no ranges (D1550). A node of ranges sets what tells it as
+it serves them (`cluster/ranged/homed.rs`). A Hello naming no database
+enters the default range, the one CLUSTER.DEFAULT_RANGE names or else
+the only one CLUSTER.RANGES names (D4260), refused while the node does not
+serve it. A node of several ranges and no default refuses it with
+its own SQLSTATE, its message naming the ranges, so that no client signs
+in unseen to the node's own database, and that database is entered by
+the name `NODE` (D4261). The program's maker gives the default range
+the database settings given the node at start, as the range is made and
+once its node writes it (D4262, `turboreld/src/ranges.rs`).
 
 ## 14.14 Range links
 
@@ -789,7 +803,7 @@ row its definitions would have to precede.
 - Decisions D25, D1621, D3100 to D3116, D3590, D3600 to D3609, D3642,
   D3670, D3730 to D3739, D3740 to D3745, D3750 to D3755, D3760 to D3763,
   D3772 to D3775, D3777, D3780, D3784 to D3788, D3880, D3881, D4070,
-  D4100 to D4102 and D4120 to D4128 in RULES.md.
+  D4100 to D4102, D4120 to D4128 and D4260 to D4262 in RULES.md.
 - The contracts `Standby` and `Log`.
 - The modules `replication/src/service` for the member, its relay and
   its wire, `server/src/cluster` for the nodes, `src/db/backup/restore.rs`

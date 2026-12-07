@@ -90,6 +90,7 @@ mod remade;
 mod reopening;
 mod running;
 pub(in crate::db) use remade::mark as mark_remade;
+pub(in crate::db) use remade::unmark as unmark_remade;
 use reopening::{segment_place, undo_log};
 
 const DATA: &str = "data";
@@ -393,6 +394,8 @@ impl Database {
         // [DESIGN] RULES.md D3824. Through files of this service's own.
         let served: Arc<dyn FileSystem> = Arc::new(ServedFiles::new(Arc::clone(fs), self.snapshot()?.tx.files_end()));
         let opened = self.noted(self.open_from(&served, dir, options, mode))?;
+        // [DESIGN] RULES.md D4201. Whether it was made anew holds across a restart.
+        self.settle_mark(&*served, dir, mode)?;
         if matches!(mode, Mode::Serve) {
             self.hybrid_settled()?;
         }

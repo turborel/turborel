@@ -35,13 +35,14 @@ impl ReplicaTransport for Loop {
     }
 }
 
-/// A journal in memory, every write durable at the next sync.
+/// A journal in memory, every write durable at the next sync, its
+/// delivered position written and made durable.
 #[derive(Default)]
-struct Memory(BTreeMap<u64, Vec<u8>>, Vec<u64>);
+struct Memory(BTreeMap<u64, Vec<u8>>, Vec<u64>, (u64, u64));
 
 impl Journal for Memory {
     fn open(&mut self) -> Answer<Held> {
-        Ok(Held { durable: true, records: self.0.values().cloned().collect(), ..Held::default() })
+        Ok(Held { durable: true, records: self.0.values().cloned().collect(), delivered: self.2.1, ..Held::default() })
     }
     fn persist(&mut self, at: u64, record: &[u8]) -> Answer<()> {
         self.0.insert(at, record.to_vec());
@@ -62,10 +63,15 @@ impl Journal for Memory {
         Ok(())
     }
     fn sync(&mut self) -> Answer<Vec<u64>> {
+        self.2.1 = self.2.0;
         Ok(std::mem::take(&mut self.1))
     }
     fn flush(&mut self) -> Answer<Vec<u64>> {
         self.sync()
+    }
+    fn delivered(&mut self, through: u64) -> Answer<()> {
+        self.2.0 = through;
+        Ok(())
     }
 }
 

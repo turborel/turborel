@@ -179,8 +179,8 @@ fn other_payloads_are_read_as_written() {
 #[test]
 fn replication_payloads_cut_short_are_refused() {
     let members_of = vec![(1, "a:1".to_owned()), (2, "b:2".to_owned())];
-    let h =
-        Held { durable: true, state: Some(vec![9]), first: 4, records: vec![vec![1], vec![2, 3]], marks: vec![(5, 2, members_of.clone())] };
+    let marks = vec![(5, 2, members_of.clone())];
+    let h = Held { durable: true, state: Some(vec![9]), first: 4, records: vec![vec![1], vec![2, 3]], marks, delivered: 5 };
     assert_eq!(whole(&written(|out| put_held(out, &h)), held), h);
     let m = Manifest { image: vec![7], files: vec![("f".to_owned(), 3, "d".to_owned())] };
     assert_eq!(whole(&written(|out| put_manifest(out, &m)), manifest).files, m.files);
@@ -201,7 +201,7 @@ fn replication_payloads_cut_short_are_refused() {
 #[test]
 fn consensus_payloads_cut_short_are_refused() {
     let members_of = vec![(1, "a:1".to_owned()), (2, "b:2".to_owned())];
-    let h = Held { durable: false, state: None, first: 1, records: vec![vec![1]], marks: Vec::new() };
+    let h = Held { durable: false, state: None, first: 1, records: vec![vec![1]], marks: Vec::new(), delivered: 1 };
     let opened = written(|out| put_open(out, (3, &members_of), Some(&h), 77));
     assert_eq!(whole(&opened, open), (3, members_of.clone(), Some(h), 77));
     let inputs = [
@@ -235,6 +235,8 @@ fn consensus_payloads_cut_short_are_refused() {
         Output::Epoch(18, members_of),
         Output::Lease(19),
         Output::Handed(0, 20),
+        Output::Rejoining,
+        Output::Rejoined(21),
     ];
     for o in all {
         assert_eq!(whole(&written(|out| put_outputs(out, std::slice::from_ref(&o))), outputs), [o]);

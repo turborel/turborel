@@ -135,6 +135,8 @@ fn carry(node: &mut Node, output: &Output, inputs: &mut VecDeque<Input>) {
         | Output::Retire
         | Output::Lease { .. }
         | Output::HandOver(_)
+        | Output::Rejoining
+        | Output::Rejoined { .. }
         | Output::Event(_) => {}
     }
 }

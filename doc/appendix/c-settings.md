@@ -355,6 +355,7 @@ Each setting from OPTIMIZER.COMPUTE_AFTER_FETCH_FIRST to OPTIMIZER.UNNEST_SUBQUE
 |---|---|---|---|---|
 | CLUSTER.ADDRESS | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
 | CLUSTER.CERTIFICATES | CLOSED | ONE OF CLOSED, OPEN | at the next start | *node* |
+| CLUSTER.DEFAULT_RANGE | 0 | INTEGER FROM 0 TO 9223372036854775807 | at once | *node* |
 | CLUSTER.DROP_RANGES | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at once | *node* |
 | CLUSTER.KEEP_SECONDS | 86400 | INTEGER FROM 1 TO 4294967295 | at the next start | *node* |
 | CLUSTER.LISTEN | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
@@ -423,6 +424,7 @@ Each is described in a sentence.
 
 - CLUSTER.ADDRESS. The host and port a compute node takes clients at, which the log nodes tell clients asking for its range's writer.
 - CLUSTER.CERTIFICATES. CLOSED, a node takes only links secured by certificates that name the role of the node asking, and a compute node's or follower's its ranges too; OPEN, also those whose certificates name no role or no range, and plain links.
+- CLUSTER.DEFAULT_RANGE. The range a session naming no range and no database enters on a compute node or follower, its database RANGE_ and its number; 0, the only range CLUSTER.RANGES names, and with several such a session is refused with SQLSTATE 08T05, naming the ranges. Database settings given at start reach the default range too, and the node's own database is entered by naming the database NODE.
 - CLUSTER.DROP_RANGES. The ranges a page node drops, by commas, each a number from 1. It stops keeping each, removes its pages and their directories from its store and its log from every log node, and then gives the setting its default. A start whose value names only ranges dropped before gives it its default too, and the value --set or the configuration file gave stays there, done. One CLUSTER.RANGES names too is refused.
 - CLUSTER.KEEP_SECONDS. The seconds a page node keeps each checkpoint of a range, so a compute node opened from one reads its pages for that long; the logs keep the records the oldest needs.
 - CLUSTER.LISTEN. The host and port a log or page node takes links at, a compute node its range links, or a follower a part's links of its writer's queries; empty, a log node's own in CLUSTER.LOG_NODES, no range links, and a follower takes no part.

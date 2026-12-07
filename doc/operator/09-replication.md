@@ -1053,9 +1053,11 @@ during an install begins no other fetch until the install ends. A node
 stopped part way through an install, by a crash or a failure, keeps a
 file named `remade` in its directory. As it starts again, or as its
 replica starts again in place, it makes its database anew there,
-holding nothing, and fetches the state again. Until the state is
-installed, or the group's log from its first record replayed, the node
-refuses every login with SQLSTATE 08T02, saying it awaits its group's
+holding nothing, and fetches the state again. The file `remade` stays
+beside the new catalog until the database holds a record of its group's
+log, so a node stopped and started again meanwhile knows its database
+was made anew. Until the state is installed, or the group's log from
+its first record replayed, the node refuses every login with SQLSTATE 08T02, saying it awaits its group's
 state, never as a wrong password, and counts no failed login. A client
 connects again on its own within its connect timeout, as it does while
 a database is opened again, and tries its other hosts meanwhile.

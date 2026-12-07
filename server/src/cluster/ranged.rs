@@ -21,9 +21,16 @@
 //! claims back a range another writer fenced it from (RULES.md D4123).
 //! The watch takes CLUSTER.RANGES within a tick of a change, as SET
 //! DATABASE or SIGHUP gives it (`ranged/watch.rs`, RULES.md D4124).
+//!
+//! A session naming no range and no database enters the node's default
+//! range, and one naming the database NODE the node's own
+//! (`ranged/homed.rs`, RULES.md D4260, D4261).
 
+mod homed;
 mod shown;
 mod watch;
+
+pub use homed::{NODE_DATABASE, default_fits, default_range};
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -337,9 +344,10 @@ impl RangesNode {
     }
 
     /// \[EXTENSION\] Serves each range's database beside the default
-    /// through `databases`, and watches CLUSTER.RANGES from then on, every
-    /// tick, on a thread of its own (RULES.md D4124). A second call serves
-    /// nothing more.
+    /// through `databases`, has a Hello naming none enter the default
+    /// range's (RULES.md D4260), and watches CLUSTER.RANGES from then on,
+    /// every tick, on a thread of its own (RULES.md D4124). A second call
+    /// serves nothing more.
     ///
     /// # Errors
     ///
@@ -348,6 +356,7 @@ impl RangesNode {
         if self.ranged.databases.set(databases.clone()).is_err() {
             return Ok(());
         }
+        databases.set_entering(homed::entering(&self.ranged));
         for range in self.ranges() {
             self.ranged.serve_range(range)?;
         }

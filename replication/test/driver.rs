@@ -28,6 +28,7 @@ use turborel_test_support::replication::configuration;
 use crate::common::options;
 
 mod ended;
+mod lasting;
 mod waiting;
 
 /// A transport of a group of one. It sends nothing.

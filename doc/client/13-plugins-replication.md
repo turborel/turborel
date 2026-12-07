@@ -113,8 +113,9 @@ JOURNAL      1 open         (nothing)                           -> held
              6 state        state bytes                         -> (nothing), durable with every write before
              7 sync         (nothing)                           -> positions
              8 flush        (nothing)                           -> positions, every write durable
+             9 delivered    through u64                         -> (nothing), durable with the next sync, flush or state
 mark: epoch u64 | configuration
-held: durable u8 | state (u8 0, or 1 and bytes) | first u64 | count u32 | record bytes... | count u32 | (at u64 | mark)...
+held: durable u8 | state (u8 0, or 1 and bytes) | first u64 | count u32 | record bytes... | count u32 | (at u64 | mark)... | delivered u64
 positions: count u32 | u64...
 ```
 
@@ -125,6 +126,17 @@ them. The host keeps the positions persisted and not yet named, and a
 position named out of that order, or never given, stops the node. A
 program that ends while appending acknowledges nothing more, and the
 log opened again must hold only what it named.
+
+DELIVERED tells through where the replica's database may be given the
+records committed. The log keeps the last one told, and it is durable
+once a SYNC, FLUSH or STATE after it has answered. OPEN answers the last
+made durable as `delivered`, or 0 if none was. The host gives its
+database the records through a position only once that holds, so a
+database opened again after a crash recovers through it and serves no
+less than it served. A log that answers OPEN with a position no
+SYNC, FLUSH or STATE made durable can open a database through records a
+crash took, and one that keeps no position opens it from its last
+checkpoint alone (RULES.md D4146).
 
 SYNC is called under the driver's lock, as every call of a part is, so
 the replica takes no tick and sends no heartbeat until it answers. The
@@ -204,6 +216,7 @@ output: 1 assigned u64 | 2 persist at u64, record | 3 truncate u64 | 4 retain u6
         | 10 role u8 (0 backup, 1 primary) and a primary's view u64 | 11 fetch from u32 | 12 mark at u64, mark
         | 13 reach configuration | 14 epoch u64, configuration | 15 retire | 16 event | 17 lease u64
         | 18 handed u8 (0 begun, 1 not serving, 2 no member, 3 primary, 4 behind) and a begun's view u64
+        | 19 rejoining | 20 rejoined through u64
 event:  1 view changed view u64, primary u32 | 2 frame refused from u32, why str | 3 append refused
         | 4 recovering | 5 recovered view u64, from u32 | 6 reconfigured epoch u64, configuration | 7 removed
         | 8 foreign at u64
@@ -221,6 +234,16 @@ outputs and the node stops before it acts on anything. The consensus
 made again is opened from the log, which holds everything it made
 durable, so one killed while it changes views recovers as a replica
 that crashed does.
+
+A consensus made again answers REJOINING as it is opened, and its
+replica then takes no login and serves no read (SQLSTATE 08T02). It
+answers REJOINED once it takes part in its group again, with the
+position the group's log reached in the view it rejoined, and the
+replica serves once its database holds the log through it. Each later
+view it enters may answer REJOINED again, and the latest is waited for.
+A consensus that answers neither has its replica serve at once, as
+before it rejoined, which may serve a state older than one it served
+before a crash (RULES.md D4144, D4145).
 
 A plug-in's consensus is not told what each member's link speaks
 (`Consensus::spoken`), which the built-in consensus is told so that it

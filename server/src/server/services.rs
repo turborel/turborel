@@ -80,6 +80,17 @@ impl Services {
         self.server.databases.served(name).map(|served| Services { server: Arc::clone(&self.server), served })
     }
 
+    /// \[EXTENSION\] The database a Hello of the server naming no range
+    /// and naming `named` enters, none for the default, as the program
+    /// tells it (`Databases::entering`, RULES.md D4260).
+    ///
+    /// # Errors
+    ///
+    /// As the program refuses the Hello.
+    pub(crate) fn entering(&self, named: Option<&str>) -> Result<Option<String>> {
+        self.server.databases.entering(named)
+    }
+
     /// The share of the database served.
     pub(crate) fn served(&self) -> &Arc<Served> {
         &self.served

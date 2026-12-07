@@ -198,6 +198,8 @@ impl Driven {
             | Output::Retire
             | Output::Lease { .. }
             | Output::HandOver(_)
+            | Output::Rejoining
+            | Output::Rejoined { .. }
             | Output::Event(ReplicaEvent::ViewChanged { .. })
             | Output::Event(ReplicaEvent::Recovering)
             | Output::Event(ReplicaEvent::Recovered { .. })

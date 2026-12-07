@@ -4,7 +4,10 @@
 //!
 //! A checkpoint shuts the gate (`sync::Gate`), which every change it
 //! writes takes. So no row change, commit, undo, collection or definition
-//! is half done. With the gate shut, it
+//! is half done. A definition logged outside a transaction and not yet
+//! published is waited for, the gate opened meanwhile, so the image never
+//! passes a record its catalog lacks (RULES.md D4147). With the gate shut,
+//! it
 //!
 //! 1. takes the log's end, L, so the checkpoint holds every change logged
 //!    before L;
