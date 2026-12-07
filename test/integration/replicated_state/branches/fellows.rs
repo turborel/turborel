@@ -134,17 +134,17 @@ fn a_participant_learns_the_outcome_over_status_after_its_coordinator_dies() {
     anchor.set_ranger(Some(Arc::new(Counting::new(1)) as Arc<dyn Ranger>)).unwrap();
     // Replay keeps the decision for both other ranges, as which learned it
     // is not logged.
-    assert_eq!(standing(&anchor, "APP"), ["1,ANCHOR,COMMITTED,1,2,3,2,3,false,true,true"]);
-    assert_eq!(records(&anchor), ["C,true,1,2,3"]);
-    assert_eq!(standing(&two, "APP"), ["1,BRANCH,PREPARED,1,2,3,,true,false,false"]);
-    assert_eq!(records(&two), ["P,false,1,2,3"]);
+    assert_eq!(standing(&anchor, "APP"), ["1,ANCHOR,COMMITTED,1,2,3,2,3,FALSE,TRUE,TRUE"]);
+    assert_eq!(records(&anchor), ["C,TRUE,1,2,3"]);
+    assert_eq!(standing(&two, "APP"), ["1,BRANCH,PREPARED,1,2,3,NULL,TRUE,FALSE,FALSE"]);
+    assert_eq!(records(&two), ["P,FALSE,1,2,3"]);
     two.run_due().unwrap();
     assert!(two.prepared_branches().is_empty());
     assert_eq!(tables(&[anchor.clone(), two.clone(), three]), [strings(&["60,1"]), strings(&["1700,2"]), strings(&["8000,3"])]);
-    assert_eq!(standing(&two, "APP"), ["1,BRANCH,COMMITTED,1,2,3,,true,true,true"]);
+    assert_eq!(standing(&two, "APP"), ["1,BRANCH,COMMITTED,1,2,3,NULL,TRUE,TRUE,TRUE"]);
     assert!(records(&two).is_empty(), "nothing kept once committed");
     // A decision kept again knows the ranges yet to learn it alone.
-    assert_eq!(standing(&anchor, "APP"), ["1,ANCHOR,COMMITTED,1,3,3,false,true,true"], "range 3 yet to ask");
+    assert_eq!(standing(&anchor, "APP"), ["1,ANCHOR,COMMITTED,1,3,3,FALSE,TRUE,TRUE"], "range 3 yet to ask");
 }
 
 /// Verifies: [EXTENSION] RULES.md D4250, D4251. Range 2's branch is left
@@ -163,7 +163,7 @@ fn a_branch_whose_anchor_is_lost_learns_from_a_fellow() {
     two.set_job_policy(JobPolicy::Manual).unwrap();
     from_two.release(1);
     two.set_ranger(Some(Arc::<LocalRanges>::clone(&from_two) as Arc<dyn Ranger>)).unwrap();
-    assert_eq!(standing(&two, "APP"), ["1,BRANCH,PREPARED,1,2,3,,true,false,false"], "kept again with its fellows");
+    assert_eq!(standing(&two, "APP"), ["1,BRANCH,PREPARED,1,2,3,NULL,TRUE,FALSE,FALSE"], "kept again with its fellows");
     two.run_due().unwrap();
     assert!(two.prepared_branches().is_empty(), "learned from range 3");
     assert_eq!(tables(&[anchor, two, three]), [strings(&["60,1"]), strings(&["1700,2"]), strings(&["8000,3"])]);
@@ -193,14 +193,16 @@ fn fellows_all_prepared_tell_nothing() {
     from_two.hold(1, &dbs[0]);
     from_three.hold(1, &dbs[0]);
     s.rollback().unwrap();
-    settled(&dbs[1]);
-    settled(&dbs[2]);
+    settled(&dbs[1], &from_two);
+    settled(&dbs[2], &from_three);
 }
 
-/// Runs `db`'s due jobs until it keeps no branch prepared, within 30
-/// seconds, as a round that learns nothing waits a while before the next.
-fn settled(db: &Database) {
+/// Asks `db`, given `ranger`, to ask its branches' decisions and runs its
+/// jobs, until it keeps no branch prepared, within 30 seconds. A round
+/// that learns nothing asks for no other while its jobs run when asked.
+fn settled(db: &Database, ranger: &Arc<LocalRanges>) {
     for _ in 0..3000 {
+        db.set_ranger(Some(Arc::<LocalRanges>::clone(ranger) as Arc<dyn Ranger>)).unwrap();
         db.run_due().unwrap();
         if db.prepared_branches().is_empty() {
             return;
@@ -234,12 +236,12 @@ fn a_branch_asked_before_it_prepared_is_refused_and_its_transaction_rolls_back()
     assert_eq!(shown.iter().map(|t| t.state).collect::<Vec<_>>(), [TxnState::Active]);
     let name = shown[0].name.clone();
     assert!(matches!(asked(&from_two, 3, &name), Message::Refused));
-    assert_eq!(records(&dbs[2]), ["R,false,1"]);
+    assert_eq!(records(&dbs[2]), ["R,FALSE,1"]);
     assert!(matches!(asked(&from_two, 3, &name), Message::Refused), "refused again");
     let refused = s.commit().unwrap_err();
     assert_eq!(refused.state, Some(SqlState::SERIALIZATION_FAILURE), "{refused}");
     assert_eq!(tables(&dbs), [strings(&[]), strings(&[]), strings(&[])]);
-    assert_eq!(standing(&dbs[2], "APP"), ["1,BRANCH,ROLLED BACK,1,,,false,false,false"]);
+    assert_eq!(standing(&dbs[2], "APP"), ["1,BRANCH,ROLLED BACK,1,2,3,NULL,FALSE,FALSE,FALSE"]);
     assert!(matches!(asked(&from_two, 3, &name), Message::Decided(Decision::Aborted)), "remembered rolled back");
 }
 

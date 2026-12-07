@@ -609,7 +609,10 @@ SELECT ANCHOR_RANGE, ROLE, STATE, PARTICIPANTS, AWAITING
 ```
 
 ```
-PLACEHOLDER-1
+         ANCHOR_RANGE | ROLE   | STATE       | PARTICIPANTS                                                 | AWAITING
+----------------------+--------+-------------+--------------------------------------------------------------+--------------------------------------------------------------
+                    1 | ANCHOR | COMMITTED   | 1,2,3                                                        | 2
+(1 row)
 ```
 
 On the compute node writing range 2, its branch is still prepared.
