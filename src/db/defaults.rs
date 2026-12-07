@@ -294,8 +294,12 @@ impl State {
                 ));
             }
         }
+        let family = self.family_restarted(&desc, column, action)?;
         let mut catalog = self.catalog.duplicate();
         catalog.replace_table(desc);
+        for sub in family {
+            catalog.replace_table(sub);
+        }
         self.catalog = Arc::from(catalog);
         Ok(())
     }

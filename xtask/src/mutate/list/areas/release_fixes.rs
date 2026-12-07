@@ -15,15 +15,16 @@
 //! signing in, and a user's flags are checked. An append whose journal
 //! write failed once its record had a position is in doubt, and a commit
 //! so answered is told in doubt, with no abort record after it (D3401).
-//! The program begins its logged work on its database once its server
-//! follows the memory limit, so the first member of a group becomes
-//! ready alone (D3450). A file log syncs a position its truncation
-//! removed as one durable (D3470).
+//! A file log syncs a position its truncation removed as one durable
+//! (D3470). The program's logged work begun before the server follows
+//! the memory limit has no mutation, as the limit is followed as the
+//! database opens (D3913), so the order no longer changes the
+//! definitions.
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const RELEASE_FIXES: [Mutation; 26] = [
+pub const RELEASE_FIXES: [Mutation; 25] = [
     Mutation {
         name: "owner-made-twice",
         package: Package::Turboreld,
@@ -265,16 +266,6 @@ pub const RELEASE_FIXES: [Mutation; 26] = [
         original: "        if (self.reached_log() || named) && !self.written_in_doubt() {",
         replacement: "        if self.reached_log() || named {",
         integration: &["held_records::a_commit_appended_in_doubt_is_answered_in_doubt"],
-        unit: &[],
-    },
-    Mutation {
-        name: "work-begun-before-memory",
-        package: Package::Turboreld,
-        breaks: "the program's logged work begins before the server follows the memory limit, so the first member of a group never becomes ready (D3450)",
-        file: "turboreld/src/lib.rs",
-        original: "    server.databases().follow_memory(memory::container()).map_err(|e| e.to_string())?;\n    if let Some(begin) = begin {\n        begin();\n    }\n",
-        replacement: "    if let Some(begin) = begin {\n        begin();\n    }\n    server.databases().follow_memory(memory::container()).map_err(|e| e.to_string())?;\n",
-        integration: &["first_member::the_first_member_alone_becomes_ready"],
         unit: &[],
     },
     Mutation {

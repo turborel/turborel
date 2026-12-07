@@ -11,7 +11,9 @@ use std::time::Duration;
 use turborel_client::import::{Cause, DEFAULT_BATCH, Delimited, Dialect, Import, ImportError, Imported, Rejected, rows};
 
 use super::{MAX_INCLUDES, Next, Outcome, Shell, Statements, cancelled};
+use crate::dump::{self, Dump};
 use crate::export::{self, Export};
+use crate::vars;
 
 impl<S: Statements + ?Sized, C: FnMut() -> Duration> Shell<'_, S, C> {
     /// Runs the statements of the file at `path`. If it cannot be read,
@@ -95,7 +97,7 @@ impl<S: Statements + ?Sized, C: FnMut() -> Duration> Shell<'_, S, C> {
                 if self.connection.is_lost() {
                     return self.stop(&msg, Outcome::Lost);
                 }
-                if self.vars.on(crate::vars::STOP_ON_ERROR) && !self.typing {
+                if self.vars.on(vars::STOP_ON_ERROR) && !self.typing {
                     return self.stop(&msg, Outcome::Stopped);
                 }
                 self.tell(&msg, if gave_up { Next::Stop } else { Next::Go })
@@ -115,6 +117,7 @@ impl<S: Statements + ?Sized, C: FnMut() -> Duration> Shell<'_, S, C> {
                     "csv" => Dialect::csv(),
                     "tsv" => Dialect::tsv(),
                     "header" => dialect.with_header(),
+                    "escape" => dialect.with_escape(),
                     "delimiter" => dialect.with_delimiter(export::one_char(value()?)?)?,
                     "null" => dialect.with_null(value()?),
                     "batch" => {
@@ -149,6 +152,25 @@ impl<S: Statements + ?Sized, C: FnMut() -> Duration> Shell<'_, S, C> {
                 self.result_line(&said).map_or_else(|e| self.tell(&format!("cannot write: {e}"), Next::Stop), |()| Next::Go)
             }
             Err(e) => self.tell(&format!("\\export: {e}"), Next::Go),
+        }
+    }
+
+    /// \[EXTENSION\] `\dump` writes the database's script to a file, and
+    /// its rows as asked (RULES.md D4169). Each statement after it is its
+    /// own transaction again if AUTOCOMMIT says so.
+    pub(super) fn dump(&mut self, args: &[String]) -> Next {
+        let how = match Dump::parse(args) {
+            Ok(how) => how,
+            Err(e) => return self.tell(&e, Next::Go),
+        };
+        let done = dump::dump(&mut *self.connection, &how);
+        self.connection.set_autocommit(self.vars.on(vars::AUTOCOMMIT));
+        match done {
+            Ok(count) => {
+                let said = format!("OK, {count} statements written");
+                self.result_line(&said).map_or_else(|e| self.tell(&format!("cannot write: {e}"), Next::Stop), |()| Next::Go)
+            }
+            Err(e) => self.tell(&format!("\\dump: {e}"), Next::Go),
         }
     }
 }

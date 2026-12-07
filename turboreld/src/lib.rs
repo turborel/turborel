@@ -375,7 +375,7 @@ fn within_begun(
         presented.iter().try_for_each(set)?;
     }
     // Its limit read as it opens, so its pool is sized of it (RULES.md D3913).
-    db.follow_memory_on_opening(memory::container()).map_err(|e| e.to_string())?;
+    db.follow_memory_on_opening(memory::machine()).map_err(|e| e.to_string())?;
     let (node, grown) = match &config.store {
         Store::Dir(dir) => opened(&db, dir, hearing, config)?,
         Store::Memory => (Node::default(), Grown::default()),
@@ -451,12 +451,13 @@ pub(crate) fn of_the_node(db: &Database, name: &str) -> bool {
 }
 
 /// Serves `server` where its settings say, until `stop`, hurried at
-/// `hurry`. `ready` is told where it listens. The program's work on the
-/// database, if any, begins once the server follows the memory limit, as
-/// that changes the definitions and the work holds their turn until its
-/// group commits it (RULES.md D1619, D3450). Its TLS, if any, and its
-/// databases are put in `retaken`, for SIGHUP to take again, and its
-/// databases are taken out once it stops (RULES.md D2766).
+/// `hurry`. `ready` is told where it listens. The server follows the
+/// machine's memory. The program's work on the database, if any, begins
+/// once the server follows the memory limit, as that changes the
+/// definitions and the work holds their turn until its group commits it
+/// (RULES.md D1619, D3450). Its TLS, if any, and its databases are put in
+/// `retaken`, for SIGHUP to take again, and its databases are taken out
+/// once it stops (RULES.md D2766).
 async fn serve(
     server: Server,
     (ready, begin): (impl FnOnce(&[String]), Option<Begin<'_>>),
@@ -467,7 +468,7 @@ async fn serve(
     let endpoints = listening::bind(server.database(), &native).await.map_err(|e| e.to_string())?;
     *retaken.tls.lock().unwrap_or_else(PoisonError::into_inner) = endpoints.iter().find_map(|e| e.tls.clone());
     *retaken.databases.lock().unwrap_or_else(PoisonError::into_inner) = Some(server.databases());
-    server.databases().follow_memory(memory::container()).map_err(|e| e.to_string())?;
+    server.databases().follow_memory(memory::machine()).map_err(|e| e.to_string())?;
     if let Some(begin) = begin {
         begin();
     }

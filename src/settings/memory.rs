@@ -16,7 +16,7 @@ pub(super) fn definitions() -> [Definition; 1] {
         ..defined(
             ("MEMORY.LIMIT_BYTES", at_least(0), whole(0)),
             DATABASE,
-            "The bytes the process may hold, which MEMORY.BUDGET_BYTES, STORAGE.POOL_BYTES and STORAGE.CACHE_BYTES follow as it changes; zero follows the limit the program reads, as a server reads its container's, or none. Their defaults become three quarters of it for the budget and an eighth of that for the pool and the cache, and a value set is held to that budget, and to half of it for the pool and the cache. A change holds at once.",
+            "The bytes the process may hold; zero follows the limit the program reads, as a server reads the least of its container's and its machine's memory, or none. As it changes the defaults of MEMORY.BUDGET_BYTES become three quarters of it, STORAGE.POOL_BYTES a third of that, STORAGE.CACHE_BYTES a sixth, MEMORY.WORK_BYTES a sixteenth up to 256 MiB and STORAGE.SYSTEM_CACHE_BYTES the rest, and a value set is held to that budget, and to half of it for the pool and the cache. A change holds at once.",
         )
     }]
 }

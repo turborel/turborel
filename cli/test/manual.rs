@@ -32,6 +32,7 @@ mod queries;
 mod ranges;
 mod replication;
 mod routines;
+mod scripts;
 mod spreading;
 mod users;
 mod uuids;
