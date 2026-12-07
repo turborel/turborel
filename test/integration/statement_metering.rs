@@ -292,7 +292,7 @@ fn the_cpu_estimate_tracks_the_threads_cpu() {
         read_db.set_cpu_every(began.elapsed() * ESTIMATE_EVERY / n).unwrap();
         workload(&read, ROUNDS.1);
         let [estimate, sampled, calls] = estimated(&read);
-        if sampled >= ESTIMATE_READ && estimate * sampled / calls * 1_000 >= READ_TICKS * tick {
+        if sampled >= ESTIMATE_READ && estimate * sampled * 1_000 >= READ_TICKS * tick * calls {
             break [estimate, sampled, calls];
         }
     };
