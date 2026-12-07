@@ -277,7 +277,7 @@ mod cpu {
     /// As `cpu_read_cost`.
     pub(super) fn cost() -> u64 {
         let of = |c: &Clock| if let Clock::Open(_, cost) = c { *cost } else { 0 };
-        CLOCK.try_with(|c| c.try_borrow().map(|c| of(&c)).unwrap_or(0)).unwrap_or(0)
+        CLOCK.try_with(|c| c.try_borrow().map_or(0, |c| of(&c))).unwrap_or(0)
     }
 
     /// The clock of `file`, the cost of a read learnt of `LEARNT_OF` reads.
@@ -289,7 +289,8 @@ mod cpu {
             *t = u64::try_from(began.elapsed().as_nanos()).unwrap_or(u64::MAX);
         }
         took.sort_unstable();
-        let cost = took.get(LEARNT_OF / 2).copied().unwrap_or(0);
+        // The middle one, the fifth of nine.
+        let cost = took.get(LEARNT_OF >> 1).copied().unwrap_or(0);
         Clock::Open(file, cost)
     }
 
