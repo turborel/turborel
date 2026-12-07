@@ -123,6 +123,7 @@ mod liveness;
 mod load_limits;
 mod logins;
 mod long_values;
+mod made_anew;
 mod mark_joins;
 mod member_tls;
 mod miss_path;
