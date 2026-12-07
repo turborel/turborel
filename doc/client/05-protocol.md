@@ -382,7 +382,8 @@ be retried. A client gives it as the server told it, its message whole,
 never tries the same server again on its own, and never tries the next
 of several hosts. 08004 and 08006 a client may retry or pass for the next
 host. 08T02 refuses a login while the database is opened again in place,
-and passes once it is open, so a client connects again on its own within
+or while a replica's database made anew awaits its group's state, and
+passes once it is open or the state is installed, so a client connects again on its own within
 its connect timeout, each wait twice the one before, at least as long as
 its round of the hosts took (RULES.md D2918). A login refused with
 53100 while the database waits for room under its STORAGE.MAX_BYTES to
@@ -1441,7 +1442,7 @@ standard's 08007 the meaning below.
 | 01T03 | 0 | the user's default role was passed over as the session began, granted to it or to PUBLIC no more, told as a Notice of severity WARNING before Ready *(extension)* |
 | TBR01 | -920 | the replica had not applied the position of REPLICATION.READ_AFTER in time |
 | 08T01 | -919 | the connection is refused and is not to be retried, at login or at the next request, while the database is held REFUSED |
-| 08T02 | -919 | the login is refused while the database is opened again in place, and passes once it is open; a client connects again on its own within its connect timeout |
+| 08T02 | -919 | the login is refused while the database is opened again in place, or while a replica's database made anew awaits its group's state, and passes once it is open or the state is installed; a client connects again on its own within its connect timeout |
 | 08007 | -922 | the commit is in doubt, and may have committed; never retried on its own, the application decides ([A refusal not to be retried](#a-refusal-not-to-be-retried)) |
 
 A malformed message, a request not granted, a frame too long, or a
