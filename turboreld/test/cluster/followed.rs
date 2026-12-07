@@ -1,12 +1,14 @@
-//! A follower and a standby of range 1 started with database settings
-//! beside the node's (RULES.md D3322, D4070, D4125). The database
-//! settings given at start are the node's own database's, and never its
-//! range's, whose settings its log holds as its writer sets them in SQL.
+//! A writer, a follower and a standby of range 1 started with database
+//! settings beside the node's (RULES.md D3322, D4070, D4125, D4262). Range
+//! 1 is each node's default, so a client naming nothing is served by it
+//! (D4260), and the database settings given at start reach it as they
+//! reach the node's own database, logged once the node writes the range.
 //! The node's own settings, the client CA among them (D4103), are given
-//! to the range's database too, and never logged there. A
-//! reload of the follower's file changes its own database alone. Once the
-//! writer is killed, the standby takes the range and makes its owner, who
-//! sets the range's settings in SQL, which the follower replays.
+//! to the range's database too, and never logged there. A reload of the
+//! follower's file changes its own database alone. Once the writer is
+//! killed, the standby takes the range, logs the settings it was given
+//! and makes its owner, who sets the range's settings in SQL, which the
+//! follower replays.
 
 use std::net::SocketAddr;
 
@@ -65,6 +67,12 @@ fn range_one() -> Offer {
     Offer::default().database("RANGE_1")
 }
 
+/// The node's own database, which a client names NODE on a node of
+/// ranges (RULES.md D4261).
+fn own_one() -> Offer {
+    Offer::default().database("NODE")
+}
+
 /// Whether node `name` of `cluster` says it listens for clients.
 fn listens(cluster: &Cluster, name: &str) -> bool {
     let told = std::fs::read_to_string(cluster.nodes.scratch.path(&format!("{name}.log.err"))).unwrap_or_default();
@@ -97,26 +105,30 @@ fn follower(cluster: &mut Cluster, (name, port): (&str, u16), (more, words): (&[
 }
 
 /// Verifies: [EXTENSION] RULES.md D3322, D3320, D3606, D3743, D4070,
-/// D4125, D4103. Range 1's writer is started with SERVER.SHUTDOWN_TIMEOUT_MS
-/// 3000, its own database's. A follower and a standby of the range are
-/// each started with it at 5000, SERVER.TLS_CLIENT_CA from a file, and
+/// D4125, D4103, D4260, D4262. Range 1's writer is started with
+/// SERVER.SHUTDOWN_TIMEOUT_MS 3000, a database's setting, and its one range
+/// is its default. A client naming nothing is served by range 1, which
+/// shows 3000 as the database's, logged once the writer writes, as a
+/// client naming the range sees, and the node's own database, named NODE,
+/// shows it too. A follower and a standby of the range are each started
+/// with it at 5000, SERVER.TLS_CLIENT_CA from a file, and
 /// STORAGE.MAX_BYTES, the standby with the owner X. Both start and listen.
 /// Each node's own database shows the timeout at 5000 as the database's,
 /// and the client CA and STORAGE.MAX_BYTES as the node's. Each node's
-/// database of range 1 shows the timeout at its default, and the client
-/// CA and STORAGE.MAX_BYTES as the node's, given them too. The writer's
-/// own database keeps its 3000, and its range shows its defaults. On
-/// Unix a SIGHUP of the follower, its file now holding its clients
-/// READ_ONLY, takes the hold on its own database and leaves range 1's
-/// settings, telling no failure. The writer killed, the standby takes the
-/// range and makes X its owner, logged, so the follower holds X as the
-/// range's owner too. X sets the range's timeout to 7000 at the standby,
-/// in a session naming the range, and the follower replays it, while the
+/// database of range 1, which writes nothing yet, shows the writer's 3000
+/// replayed, and the client CA and STORAGE.MAX_BYTES as the node's, given
+/// them too. On Unix a SIGHUP of the follower, its file now holding its
+/// clients READ_ONLY, takes the hold on its own database and leaves range
+/// 1's settings, telling no failure. The writer killed, the standby takes
+/// the range, logs its 5000 and makes X its owner, so the follower holds
+/// both. X sets the range's timeout to 7000 at the standby, in a session
+/// naming the range, and the follower replays it. A client naming nothing
+/// at the standby is served by range 1, seeing the 7000, while the
 /// standby's own database keeps its 5000. Regression test (R-TEST-7). A
-/// follower and a standby given a database's setting exited at start,
-/// refused with SQLCODE -917.
+/// client naming nothing entered the node's own database, kept in memory,
+/// and the settings given at start never reached the range.
 #[test]
-fn a_follower_and_a_standby_leave_the_databases_settings_to_the_log() {
+fn a_follower_and_a_standby_give_their_default_range_the_settings_given_at_start() {
     let mut cluster = Cluster::start();
     Cluster::kill(&mut cluster.compute[0]);
     let mut writer = cluster.nodes.compute_line(1, "compute1-given");
@@ -125,11 +137,12 @@ fn a_follower_and_a_standby_leave_the_databases_settings_to_the_log() {
     cluster.serving[0] = "compute1-given".into();
     cluster.ready();
     let written = cluster.nodes.ports.compute[0];
-    let defaults = shown(("30000", "DEFAULT"), "DEFAULT");
+    let given = shown(("3000", "DATABASE"), "DEFAULT");
     // The writer is given no STORAGE.MAX_BYTES, so its last row is left out.
-    let at_writer = || rows_at(written, Offer::default().range(1), SHOWN).get(..2) == defaults.get(..2);
-    assert!(eventually(at_writer), "range 1's own:\n{}", cluster.told());
-    assert_eq!(rows_at(written, Offer::default(), SHOWN)[0], "SERVER.SHUTDOWN_TIMEOUT_MS,3000,DATABASE", "the writer's own database");
+    let at_writer = |offer: Offer| rows_at(written, offer, SHOWN).get(..2) == given.get(..2);
+    assert!(eventually(|| at_writer(Offer::default())), "a client naming nothing, in range 1:\n{}", cluster.told());
+    assert!(at_writer(Offer::default().range(1)), "a client naming range 1");
+    assert_eq!(rows_at(written, own_one(), SHOWN)[0], "SERVER.SHUTDOWN_TIMEOUT_MS,3000,DATABASE", "the writer's own database");
     let password = cluster.nodes.scratch.path("x.password");
     std::fs::write(&password, "x's\n").unwrap();
     // A password file others may read is refused.
@@ -143,36 +156,46 @@ fn a_follower_and_a_standby_leave_the_databases_settings_to_the_log() {
     follower(&mut cluster, ("standby", standby), (&taking, &owning));
     assert!(eventually(|| listens(&cluster, "follower") && listens(&cluster, "standby")), "both start:\n{}", cluster.told());
     let own = shown(("5000", "DATABASE"), "NODE");
-    let range = shown(("30000", "DEFAULT"), "NODE");
+    let range = shown(("3000", "DATABASE"), "NODE");
     for port in [plain, standby] {
         let mut seen = (Vec::new(), Vec::new());
         let holds = eventually(|| {
-            seen = (rows_at(port, Offer::default(), SHOWN), rows_at(port, range_one(), SHOWN));
+            seen = (rows_at(port, own_one(), SHOWN), rows_at(port, range_one(), SHOWN));
             seen == (own.clone(), range.clone())
         });
         assert!(holds, "the node's own settings, and the range's: {seen:?}\n{}", cluster.told());
     }
     #[cfg(unix)]
-    {
-        let held = format!("[SERVER]\nTLS_CLIENT_CA = '{}'\n[DATABASE]\nHOLD = 'READ_ONLY'\n", cluster.nodes.pki.authority.display());
-        std::fs::write(&file, held).unwrap();
-        assert!(std::process::Command::new("kill").args(["-HUP", &pid.to_string()]).status().unwrap().success());
-        let asked = "SELECT TRIM(SETTING_VALUE) FROM INFORMATION_SCHEMA.SETTINGS WHERE SETTING_NAME = 'DATABASE.HOLD'";
-        assert!(eventually(|| rows_at(plain, Offer::default(), asked) == ["READ_ONLY"]), "the reload takes the hold:\n{}", cluster.told());
-        assert_eq!(rows_at(plain, range_one(), SHOWN), range, "the reload leaves the range's");
-        let log = std::fs::read_to_string(cluster.nodes.scratch.path("follower.log")).unwrap_or_default();
-        assert!(!log.contains("SIGHUP kept the setting"), "the reload refused nothing: {log}");
-    }
+    reloaded(&cluster, (plain, &file, pid), &range);
     #[cfg(not(unix))]
     drop((file, pid));
     Cluster::kill(&mut cluster.compute[0]);
     let owner = "SELECT IS_OWNER FROM INFORMATION_SCHEMA.USERS WHERE USER_NAME = 'X'";
     assert!(eventually(|| rows_at(plain, range_one(), owner) == ["YES"]), "the standby makes X the range's owner:\n{}", cluster.told());
+    let taken = shown(("5000", "DATABASE"), "NODE");
+    assert!(eventually(|| rows_at(plain, range_one(), SHOWN) == taken), "the standby logs its 5000:\n{}", cluster.told());
     let logged = shown(("7000", "DATABASE"), "NODE");
     let set = || {
         set_at(standby, "SET DATABASE SERVER.SHUTDOWN_TIMEOUT_MS = 7000");
         rows_at(plain, range_one(), SHOWN) == logged
     };
     assert!(eventually(set), "X sets the range's timeout, replayed:\n{}", cluster.told());
-    assert_eq!(rows_at(standby, Offer::default(), SHOWN), own, "the standby's own database keeps its own");
+    assert_eq!(rows_at(standby, Offer::default(), SHOWN), logged, "a client naming nothing at the standby, in range 1");
+    assert_eq!(rows_at(standby, own_one(), SHOWN), own, "the standby's own database keeps its own");
+}
+
+/// Reloads the follower listening at `plain`, of process `pid`, its file
+/// `file` now holding its clients READ_ONLY, and finds the hold taken on
+/// its own database and its range 1 still showing `range`, no failure
+/// told.
+#[cfg(unix)]
+fn reloaded(cluster: &Cluster, (plain, file, pid): (u16, &std::path::Path, u32), range: &[String]) {
+    let held = format!("[SERVER]\nTLS_CLIENT_CA = '{}'\n[DATABASE]\nHOLD = 'READ_ONLY'\n", cluster.nodes.pki.authority.display());
+    std::fs::write(file, held).unwrap();
+    assert!(std::process::Command::new("kill").args(["-HUP", &pid.to_string()]).status().unwrap().success());
+    let asked = "SELECT TRIM(SETTING_VALUE) FROM INFORMATION_SCHEMA.SETTINGS WHERE SETTING_NAME = 'DATABASE.HOLD'";
+    assert!(eventually(|| rows_at(plain, own_one(), asked) == ["READ_ONLY"]), "the reload takes the hold:\n{}", cluster.told());
+    assert_eq!(rows_at(plain, range_one(), SHOWN), range, "the reload leaves the range's");
+    let log = std::fs::read_to_string(cluster.nodes.scratch.path("follower.log")).unwrap_or_default();
+    assert!(!log.contains("SIGHUP kept the setting"), "the reload refused nothing: {log}");
 }

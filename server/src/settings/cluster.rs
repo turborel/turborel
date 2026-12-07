@@ -145,7 +145,14 @@ const MOST_REQUEST_BYTES: i128 = 1 << 30;
 
 /// The cluster's settings, as `declare_replication` declares them.
 pub(super) fn definitions() -> impl Iterator<Item = Definition> {
-    nodes().into_iter().chain([requests(), default_range()]).chain(pages()).chain(live()).chain(until()).chain(followers()).chain([certificates()])
+    nodes()
+        .into_iter()
+        .chain([requests(), default_range()])
+        .chain(pages())
+        .chain(live())
+        .chain(until())
+        .chain(followers())
+        .chain([certificates()])
 }
 
 /// The setting of the range a session naming none enters, taken while
