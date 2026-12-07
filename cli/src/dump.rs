@@ -221,15 +221,21 @@ fn written<S: Statements + ?Sized>(connection: &mut S, how: &Dump, rows: &[Row],
         }
         let (schema, name) = (text(row, SCHEMA), text(row, NAME));
         let path = how.rows_file(n, (&schema, &name));
-        let delimiter = if form == Form::Text { '\t' } else { ',' };
-        let export = Export { query: text(row, STATEMENT), file: path.clone(), form, header: true, delimiter, null: String::new() };
+        // Text has no quotes, so its null is written TEXT_NULL, not the
+        // empty field an empty string is.
+        let (delimiter, null, option) = if form == Form::Text { ('\t', TEXT_NULL, "tsv") } else { (',', "", "csv") };
+        let export = Export { query: text(row, STATEMENT), file: path.clone(), form, header: true, delimiter, null: null.to_owned() };
         export::export(connection, &export)?;
         let table = format!("{}.{}", quoted(&schema), quoted(&name));
-        let option = if form == Form::Text { "tsv" } else { "csv" };
-        writeln!(out, "\\import {table} {} {option} header", path_word(&path)).map_err(cannot)?;
+        let nulled = if null.is_empty() { String::new() } else { format!(" null '{null}'") };
+        writeln!(out, "\\import {table} {} {option} header{nulled}", path_word(&path)).map_err(cannot)?;
     }
     Ok(())
 }
+
+/// \[DESIGN\] What a null is written as in a text file of `\dump`, apart
+/// from the empty field of an empty string (RULES.md D4169).
+const TEXT_NULL: &str = "\\N";
 
 /// `name` as a delimited identifier, as `\import` reads a word.
 fn quoted(name: &str) -> String {

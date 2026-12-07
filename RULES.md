@@ -49081,7 +49081,10 @@ So the client runs the file back with `-f` or `\i`. `inserts` writes
 WITH DATA. `csv` and `text` write WITH DATA FILES, each table's rows to
 a file beside the script, named after it, a number and the table, as
 `\export` writes them with a header, and `\import` of each in the
-script. `schema` names the schemas written.
+script. `schema` names the schemas written. A text file has no quotes,
+so it writes a null as `\N`, and an empty string as an empty field, its
+`\import` naming that null. A value that holds a tab or a line break
+or is `\N` is refused there, as text cannot hold it, and CSV holds it.
 
 It runs in a transaction of its own, REPEATABLE READ and READ ONLY
 (D4161), so the script and every file are of one snapshot, and it is

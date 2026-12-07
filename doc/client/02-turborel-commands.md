@@ -462,9 +462,10 @@ routine's body does, is set between `\delimiter` lines. After the file,
 or `text` each table's rows to a file of its own beside it, as
 `\export` writes them with a header, the script importing each by
 `\import`. Each such file is named after the script, a number and the
-table, as `shop.sql.3.SHOP.ITEMS.csv`. A text file cannot hold an empty
-string apart from the null text, so `text` refuses a table that holds
-one, and `csv` writes it. `schema` and names after it
+table, as `shop.sql.3.SHOP.ITEMS.csv`. A text file has no quotes, so
+its null is written `\N` and an empty string as an empty field, and it
+refuses a value that holds a tab or a line break or is `\N`, which a
+CSV file holds. `schema` and names after it
 write those schemas alone. The script and every file are read in one
 transaction, REPEATABLE READ and READ ONLY, so they are of one moment of
 the database while it goes on serving, and `\dump` is refused in a
