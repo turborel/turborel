@@ -78,10 +78,8 @@ impl World {
     pub(super) fn new(seed: u64) -> Arc<World> {
         let make: Make = Arc::new(make_vr);
         let mut rng = Rng::new(seed);
-        let groups = RANGES
-            .iter()
-            .map(|_| Mutex::new(Runner::plugged(rng.bits(), plan(), (&make, Relays::default()), None).unwrap()))
-            .collect();
+        let groups =
+            RANGES.iter().map(|_| Mutex::new(Runner::plugged(rng.bits(), plan(), (&make, Relays::default()), None).unwrap())).collect();
         Arc::new(World { groups, rng: Mutex::new(rng), moments: AtomicU64::new(0), violation: Mutex::default() })
     }
 

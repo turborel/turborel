@@ -355,7 +355,8 @@ impl Cluster {
     /// If the page node keeps none within `PATIENCE` turns.
     pub(super) fn start(&self, range: u64) -> Arc<Node> {
         let alive = Arc::new(AtomicBool::new(true));
-        let asked: Arc<dyn Ask> = Arc::new(Pages { world: Arc::clone(&self.world), node: Arc::clone(&self.pages), alive: Arc::clone(&alive) });
+        let asked: Arc<dyn Ask> =
+            Arc::new(Pages { world: Arc::clone(&self.world), node: Arc::clone(&self.pages), alive: Arc::clone(&alive) });
         let pinned = self.eventually(|| PagesTarget::pin(range, std::slice::from_ref(&asked)).is_ok());
         assert!(pinned, "the page node keeps a checkpoint of range {range}: {:?}", self.pages.failure(range));
         let config = ComputeConfig {
@@ -383,7 +384,13 @@ impl Cluster {
         db.set_lock_wait(LockWait::NoWait).unwrap();
         let id = self.next.fetch_add(1, Ordering::AcqRel);
         let world = Arc::clone(&self.world);
-        let ranger = Arc::new(SimRanger { range, node: AtomicU64::new(id), cluster: Weak::clone(&self.me), world, clock: Hybrid::new(range).unwrap() });
+        let ranger = Arc::new(SimRanger {
+            range,
+            node: AtomicU64::new(id),
+            cluster: Weak::clone(&self.me),
+            world,
+            clock: Hybrid::new(range).unwrap(),
+        });
         let node = Arc::new(Node { id, range, db, compute, alive, ranger });
         if let Some(bounds) = locked(&self.bounds).get(&range).cloned() {
             node.db.set_span_bounds(bounds).unwrap();

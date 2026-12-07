@@ -112,8 +112,11 @@ fn made(cluster: &Cluster, workload: &Workload) {
     let key = |k: i128| first.db.span_key(&table(split), &[Value::Exact(Decimal::new(k, 0))]).unwrap();
     let third = i128::from(KEYS / 3);
     cluster.bound(chain([key(third), key(third * 2)]));
-    let inserts: Vec<String> =
-        workload.initial().iter().flat_map(|(k, a)| [format!("INSERT INTO R VALUES ({k}, NULL, {a})"), format!("INSERT INTO L VALUES ({k}, '')")]).collect();
+    let inserts: Vec<String> = workload
+        .initial()
+        .iter()
+        .flat_map(|(k, a)| [format!("INSERT INTO R VALUES ({k}, NULL, {a})"), format!("INSERT INTO L VALUES ({k}, '')")])
+        .collect();
     let count = format!("{}", workload.keys().len());
     let all = || reads(&first.db, "SELECT COUNT(*) FROM R", &count) && reads(&first.db, "SELECT COUNT(*) FROM L", &count);
     assert!(cluster.eventually(|| all() || committed(cluster, &inserts)), "every key's rows are written");
@@ -125,7 +128,14 @@ fn swept(seed: u64, workload: &Workload, (faults, txns): (Faults, u64)) -> (Hist
     let cluster = Cluster::new(seed, faults);
     made(&cluster, workload);
     cluster.fault(true);
-    let spec = Spec { workload: workload.clone(), sessions: SESSIONS, txns, writers: Level::Serializable, readers: Level::Serializable, rollbacks: 50 };
+    let spec = Spec {
+        workload: workload.clone(),
+        sessions: SESSIONS,
+        txns,
+        writers: Level::Serializable,
+        readers: Level::Serializable,
+        rollbacks: 50,
+    };
     let mut store = Swept::new(&cluster, txns);
     let history = run(&mut store, &spec, seed);
     assert!(store.settled, "the cluster settles once the faults stop: prepared {:?}", cluster.prepared());
@@ -163,9 +173,11 @@ fn checked(cluster: &Cluster, workload: &Workload, history: &History) {
 /// none if it rolled back.
 fn whole(history: &History) {
     let finals = history.txns.last().unwrap();
-    let held: BTreeSet<u64> = finals.ops.iter().flat_map(|o| if let Op::ReadList { saw, .. } = o { saw.clone() } else { Vec::new() }).collect();
+    let held: BTreeSet<u64> =
+        finals.ops.iter().flat_map(|o| if let Op::ReadList { saw, .. } = o { saw.clone() } else { Vec::new() }).collect();
     for txn in &history.txns {
-        let appended: Vec<u64> = txn.ops.iter().filter_map(|o| if let Op::Append { element, .. } = o { Some(*element) } else { None }).collect();
+        let appended: Vec<u64> =
+            txn.ops.iter().filter_map(|o| if let Op::Append { element, .. } = o { Some(*element) } else { None }).collect();
         let kept = appended.iter().filter(|e| held.contains(e)).count();
         let expected = match txn.outcome {
             Outcome::Committed => kept == appended.len(),
@@ -198,7 +210,9 @@ fn transactions_over_ranges_hold_through_faults_in_a_seed_sweep() {
     for seed in seeds {
         for workload in workloads() {
             let outcome = catch_unwind(AssertUnwindSafe(|| swept(seed, &workload, (SWEPT, TXNS))));
-            let Ok(ran) = outcome else { panic!("seed {seed} fails {workload:?}; run it alone with TURBOREL_SPAN_SEEDS={seed}..{}", seed + 1) };
+            let Ok(ran) = outcome else {
+                panic!("seed {seed} fails {workload:?}; run it alone with TURBOREL_SPAN_SEEDS={seed}..{}", seed + 1)
+            };
             if seed == first && workload.lists() {
                 assert_eq!(swept(seed, &workload, (SWEPT, TXNS)), ran, "seed {seed} run again runs alike");
             }

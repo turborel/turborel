@@ -78,7 +78,15 @@ impl Pipe {
     pub(super) fn open(cluster: &Arc<Cluster>, (near, far): (u64, u64), db: &Database, ranger: Arc<SimRanger>) -> Arc<Pipe> {
         let flow = Flow { far_runs: true, ..Flow::default() };
         let (cluster_weak, far_db) = (Arc::downgrade(cluster), db.clone());
-        let pipe = Arc::new(Pipe { flow: Mutex::new(flow), turned: Condvar::new(), near, far, far_db, thread: Mutex::default(), cluster: cluster_weak });
+        let pipe = Arc::new(Pipe {
+            flow: Mutex::new(flow),
+            turned: Condvar::new(),
+            near,
+            far,
+            far_db,
+            thread: Mutex::default(),
+            cluster: cluster_weak,
+        });
         let (served, db) = (Arc::clone(&pipe), db.clone());
         let thread = std::thread::spawn(move || {
             let end = FarEnd(Arc::clone(&served));
