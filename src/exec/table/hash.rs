@@ -87,6 +87,17 @@ impl Seed {
         Seed { seeded: Seeded::new(word), keyed: RandomState::new(), unpadded: None }
     }
 
+    /// \[EXTENSION\] The seed of another node's whose words' seed is
+    /// `word`, its keyed hashes its own (RULES.md D3774).
+    pub(crate) fn of_word(word: u64) -> Seed {
+        Seed { seeded: Seeded::new(word), keyed: RandomState::new(), unpadded: None }
+    }
+
+    /// \[EXTENSION\] Whether a column of a key is grouped unpadded.
+    pub(crate) fn any_unpadded(&self) -> bool {
+        self.unpadded.is_some()
+    }
+
     /// This seed for a grouping whose key's columns are grouped unpadded
     /// where `flags` says, or itself if none is.
     pub(crate) fn unpadded(&self, flags: &[bool]) -> Seed {

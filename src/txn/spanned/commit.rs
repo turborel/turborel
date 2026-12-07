@@ -1,0 +1,90 @@
+//! \[EXTENSION\] (RULES.md D3773, D3777) How a transaction with branches on
+//! other ranges commits, by two-phase commit under presumed abort [Mohan,
+//! Lindsay and Obermarck, "Transaction Management in the R* Distributed
+//! Database Management System", ACM TODS 11(4), 1986]. Every branch
+//! prepares, then the transaction's own branch on its anchor range, and
+//! the greatest of their prepare times is its global timestamp (RULES.md
+//! D3779). The anchor's branch commits first, and its commit record is the
+//! decision, which the anchor keeps for the other branches. Each is then
+//! told to commit. One not told, its link lost, asks the anchor, which
+//! answers from the decision kept (`txn/branches/decided.rs`). Once every
+//! branch has learned it, the anchor lets it go. A refusal before the
+//! anchor's branch committed rolls back every branch, and a branch that
+//! asks then is answered rolled back, as no decision is kept.
+
+use std::sync::Arc;
+
+use super::super::Txn;
+use crate::db::{Publish, Staged, State};
+use crate::error::{Code, Result, SqlError};
+use crate::span::branches::{Answered, Spanned};
+use crate::span::wire::Message;
+
+/// Commits `tx` and every branch of `spanned`, all or none, `tx`'s
+/// definitions, `staged`, published by `publish` as it commits.
+pub(super) fn committed(
+    st: &State,
+    tx: &Arc<Txn>,
+    spanned: &mut Spanned,
+    (staged, publish): (Option<Staged>, &mut Publish<'_>),
+) -> Result<()> {
+    // Held until every branch was told, so none asking is told it rolled
+    // back while it may commit.
+    let _committing = st.tx.branches.coordinating(&spanned.name);
+    if let Err(e) = spanned.flush(st.jobs.ranging()) {
+        aborted(spanned);
+        staged.iter().for_each(Staged::discard);
+        st.rollback(tx)?;
+        return Err(e);
+    }
+    let mut global = 0;
+    for branch in spanned.branches.values() {
+        match branch.ask(&Message::Prepare(spanned.ranger.now()), &spanned.types) {
+            Ok(Answered { last: Message::Prepared(time), .. }) => {
+                spanned.ranger.saw(time);
+                global = global.max(time);
+            }
+            answered => {
+                aborted(spanned);
+                staged.iter().for_each(Staged::discard);
+                st.rollback(tx)?;
+                return Err(answered.err().unwrap_or_else(|| {
+                    SqlError::new(Code::Connection, "[EXTENSION] RULES.md D3788: a branch answered PREPARE with no prepare time")
+                }));
+            }
+        }
+    }
+    let time = spanned.ranger.now();
+    let ranges: Vec<u64> = spanned.branches.keys().copied().collect();
+    if let Err(e) = st.prepare((tx, staged), (&spanned.name, time), &ranges) {
+        aborted(spanned);
+        return Err(e);
+    }
+    let global = global.max(time);
+    let (_, ended) = st.commit_prepared((&spanned.name, global), publish)?;
+    // A commit held in doubt tells no branch: each asks, and is answered
+    // as this range's state stands (RULES.md D25).
+    ended?;
+    let mut all = false;
+    for (range, branch) in &spanned.branches {
+        if let Ok(Answered { last: Message::Done(_), .. }) = branch.ask(&Message::Commit(global), &spanned.types) {
+            all = st.tx.branches.learned(&spanned.name, *range).is_some_and(|(_, every)| every);
+        }
+    }
+    if all {
+        // The transaction committed whatever comes of its end record. One
+        // not written leaves the decision kept again after a crash, and a
+        // branch asking it then is answered as it was told.
+        drop(st.forgotten(&spanned.name));
+    }
+    Ok(())
+}
+
+/// Tells every branch of `spanned` to roll back. A branch not told rolls
+/// back as its link closes if it is not prepared, and else asks the
+/// anchor, which keeps no decision of it.
+pub(super) fn aborted(spanned: &Spanned) {
+    for branch in spanned.branches.values() {
+        drop(branch.ask(&Message::Abort, &spanned.types));
+    }
+}

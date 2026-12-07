@@ -183,6 +183,7 @@ A SIGNAL statement may raise any SQLSTATE a program chooses.
 | 25000 | Invalid transaction state |
 | 25001 | Invalid transaction state: active SQL-transaction, of SET ROLE |
 | 25006 | Invalid transaction state: read-only SQL-transaction, of TRUNCATE TABLE and MERGE, and of every change while DATABASE.READ_ONLY is ON; other changes in a READ ONLY transaction are 25000 |
+| 25007 | Schema and data statement mixing not supported, of a transaction over ranges whose branch on another range would change both definitions and rows |
 | 26000 | Invalid SQL statement name |
 | 27000 | Triggered data change violation: a row changed twice by referential actions |
 | 27001 | Triggered data change violation: modify table modified by data change delta table, a referential action's change of the subject table of a FINAL TABLE |

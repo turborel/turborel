@@ -346,6 +346,7 @@ pub(crate) fn desc_of(table: &dyn SystemTable) -> TableDesc {
         options: Vec::new(),
         generation: 0,
         temporary: None,
+        span: 0,
     }
 }
 

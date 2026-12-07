@@ -24,6 +24,11 @@ use crate::common::{Scratch, after_crash, contents, exec, number, os, rows};
 use crate::file_manager::keeping;
 use crate::table_settings::{Calls, Noted};
 
+/// Transactions with branches on other ranges, whose prepared branches
+/// and decisions are state the log carries (RULES.md D3777), nested here
+/// so the binary's module list keeps its length.
+mod branches;
+
 /// The users whose sessions the state is read through, the schemas'
 /// owners, and the database's owner, once set, who alone sees USERS.
 const READERS: [&str; 3] = ["APP", "B", "U"];
@@ -70,7 +75,7 @@ struct Writer {
 /// For every kind of record, a statement that writes it. Records that are
 /// not synced as written (an abort record) are followed by a commit, whose
 /// sync makes them durable.
-const WRITERS: [Writer; 34] = [
+const WRITERS: [Writer; 36] = [
     Writer { kind: 1, run: |db| committed(db, &["INSERT INTO T VALUES (100, 'new')"]) },
     Writer { kind: 2, run: |db| committed(db, &["UPDATE T SET V = 'changed' WHERE K = 1"]) },
     Writer { kind: 3, run: |db| committed(db, &["DELETE FROM T WHERE K = 2"]) },
@@ -235,6 +240,30 @@ const WRITERS: [Writer; 34] = [
             let s = db.session("I");
             s.run("ROLLBACK").unwrap();
             assert!(s.run("DELETE FROM NOWHERE").is_err(), "refused, and kept");
+        },
+    },
+    // [EXTENSION] RULES.md D3776, D3777. A branch prepared, then committed.
+    Writer {
+        kind: 37,
+        run: |db| {
+            let s = db.session("APP");
+            s.run("INSERT INTO T (K, V) VALUES (106, 'branch')").unwrap();
+            s.prepare_branch(b"branch", 1, &[]).unwrap();
+            db.commit_branch(b"branch", 2).unwrap();
+        },
+    },
+    // [EXTENSION] RULES.md D3777. An anchor's decision, learned by its one other range and let go.
+    Writer {
+        kind: 38,
+        run: |db| {
+            let s = db.session("APP");
+            s.run("INSERT INTO T (K, V) VALUES (107, 'anchor')").unwrap();
+            s.prepare_branch(b"anchor", 1, &[2]).unwrap();
+            db.commit_branch(b"anchor", 2).unwrap();
+            assert_eq!(db.branch_outcome(b"anchor", 2).unwrap(), turborel::span::wire::Decision::Committed(2));
+            // Its end record is not synced, as presumed abort needs it not
+            // to be, so a commit after it makes it durable.
+            committed(db, &["INSERT INTO T (K, V) VALUES (108, 'synced')"]);
         },
     },
 ];

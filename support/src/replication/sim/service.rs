@@ -206,7 +206,9 @@ fn act(runner: &Runner<Relays>, rng: &mut Rng, writer: &mut Writer, told: &mut T
     let Some((nonce, epoch)) = writer.claim.filter(|_| !rng.chance(CLAIMS)) else {
         let nonce = rng.bits();
         let address = format!("writer{}:{nonce}", writer.me);
-        if let Some(Answer::Claimed { at, view }) = ask(runner, rng, index, &Request::Claim { group: GROUP, nonce, address }) {
+        if let Some(Answer::Claimed { at, view }) =
+            ask(runner, rng, index, &Request::Claim { group: GROUP, nonce, address, link: String::new() })
+        {
             (writer.claim, writer.claiming) = (None, Some((nonce, at, view)));
             if writer.hasty {
                 (writer.claim, writer.claiming) = (Some((nonce, at.0)), None);
@@ -268,7 +270,7 @@ fn checked(runner: &mut Runner<Relays>, rng: &mut Rng, told: &Told) -> Result<Se
     let mut data = Vec::new();
     for record in &log {
         match unwrap(record).map_err(|e| runner.world().fail(&format!("a committed record: {e}")))? {
-            Wrapped::Claim(nonce, _) => claimed = Some(nonce),
+            Wrapped::Claim(nonce, _, _) => claimed = Some(nonce),
             Wrapped::Floor(_) => {}
             Wrapped::Data(body) => {
                 let text = String::from_utf8_lossy(body).into_owned();

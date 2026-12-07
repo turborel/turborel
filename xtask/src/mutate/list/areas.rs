@@ -59,6 +59,7 @@ mod outside_bounds;
 mod pinned_users;
 mod ranged_nodes;
 mod row_hints;
+mod spanning;
 mod storage_bounds;
 mod write_costs;
 // The measures of codes' mutations, beside the areas as `list.rs` holds no more modules.

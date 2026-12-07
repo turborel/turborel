@@ -216,14 +216,15 @@ impl LogClient {
     }
 
     /// \[EXTENSION\] Claims the group's log for the writer `nonce` taking
-    /// clients at `address`, and waits for the claim to commit. Returns
-    /// its epoch.
+    /// clients at `address` and range links at `link` (RULES.md D3788),
+    /// and waits for the claim to commit. Returns its epoch.
     ///
     /// # Errors
     ///
     /// As `ask`.
-    pub fn claim(&self, nonce: u64, address: &str) -> Result<u64> {
-        let claimed = self.ask(&Request::Claim { group: self.group, nonce, address: address.to_owned() }, true)?;
+    pub fn claim(&self, nonce: u64, (address, link): (&str, &str)) -> Result<u64> {
+        let request = Request::Claim { group: self.group, nonce, address: address.to_owned(), link: link.to_owned() };
+        let claimed = self.ask(&request, true)?;
         let Answer::Claimed { view, at } = claimed else { return Err(unexpected("a claim", &claimed)) };
         self.sync(at, view)?;
         Ok(at.0)

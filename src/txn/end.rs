@@ -184,13 +184,13 @@ impl State {
 
     /// Phase 1. Asks every participant in `joined` to validate at the
     /// commit timestamp `at`. Nothing has committed if this fails.
-    fn validate_participants(tx: &Txn, joined: &[Joined], at: Timestamp) -> Result<()> {
+    pub(super) fn validate_participants(tx: &Txn, joined: &[Joined], at: Timestamp) -> Result<()> {
         for Joined { table, storage } in joined {
             if let Err(e) = storage.validate(tx.id, at) {
                 // [DESIGN] RULES.md D441. The refusal rests on commits
                 // before it, and is told once they are durable.
                 if e.code == Code::Conflict {
-                    tx.depend(at.saturating_sub(1));
+                    tx.depend(Self::rests_on(tx, at));
                 }
                 // A conflict keeps its code, so the program can tell it to
                 // run the transaction again (RULES.md D29).
@@ -205,6 +205,15 @@ impl State {
             }
         }
         Ok(())
+    }
+
+    /// The last commit a refusal of `tx` validated at `at` rests on, that
+    /// before `at`. \[EXTENSION\] A branch preparing has no commit
+    /// timestamp yet (`PREPARED`, `KEPT_AGAIN`), so its refusal rests on
+    /// the commits taken so far, and not on one never taken (RULES.md
+    /// D3776).
+    fn rests_on(tx: &Txn, at: Timestamp) -> Timestamp {
+        if at >= super::branches::KEPT_AGAIN { tx.origin.shared.clock.latest_commit() } else { at.saturating_sub(1) }
     }
 
     /// [X3.135-1986 §8.9 GR1, GR3] Cancels every change and terminates the transaction.

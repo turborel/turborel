@@ -39,6 +39,7 @@ use tokio::task::JoinHandle;
 use turborel::db::Database;
 use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel::parts::{Member, PartLink, Spreader};
+use turborel::span::BranchLink;
 use turborel_replication::{Capabilities, ReplicaId, VrOptions};
 
 use turborel::memory::MemoryBudget;
@@ -125,7 +126,7 @@ impl Serving {
     }
 
     /// Counts a part begun, unless the node is stopping.
-    fn begin(&self) -> bool {
+    pub(super) fn begin(&self) -> bool {
         let mut served = self.served.lock().unwrap_or_else(PoisonError::into_inner);
         if self.stopping.load(Ordering::Acquire) {
             return false;
@@ -135,7 +136,7 @@ impl Serving {
     }
 
     /// Counts a part ended.
-    fn end(&self) {
+    pub(super) fn end(&self) {
         let mut served = self.served.lock().unwrap_or_else(PoisonError::into_inner);
         *served = served.saturating_sub(1);
         drop(served);
@@ -175,7 +176,7 @@ impl Serving {
 }
 
 /// The error of a part's link lost (SQLCODE -919).
-fn lost(why: &str) -> SqlError {
+pub(super) fn lost(why: &str) -> SqlError {
     SqlError::new(Code::Connection, format!("[EXTENSION] a part's link was lost: {why}")).with_state(SqlState::CONNECTION_FAILURE)
 }
 
@@ -228,8 +229,9 @@ pub(super) fn link<S: AsyncRead + AsyncWrite + Send + 'static>(
 }
 
 /// \[EXTENSION\] A part's link over a connection, its frames read and
-/// written by tasks of the runtime and handed over through queues.
-struct Wire {
+/// written by tasks of the runtime and handed over through queues. A range
+/// link is one too, carrying a branch's messages (`spans.rs`).
+pub(super) struct Wire {
     out: queue::UnboundedSender<Vec<u8>>,
     heard: Mutex<mpsc::Receiver<std::result::Result<Vec<u8>, String>>>,
     tasks: [JoinHandle<()>; 2],
@@ -237,19 +239,26 @@ struct Wire {
     /// \[DESIGN\] What the link speaks, as its hello agreed (RULES.md
     /// D1680).
     spoken: Capabilities,
+    /// Whether a link speaking a set may carry a message, by the kinds of
+    /// its own protocol's messages.
+    carries: fn(Capabilities, &[u8]) -> bool,
 }
 
 impl Wire {
     /// The link over `stream`, kept alive as `timing` says, lost once the
     /// node of `serving` stops.
-    fn over<S: AsyncRead + AsyncWrite + Send + 'static>(stream: S, (runtime, timing): (&Handle, Timing), serving: Arc<Serving>) -> Wire {
+    pub(super) fn over<S: AsyncRead + AsyncWrite + Send + 'static>(
+        stream: S,
+        (runtime, timing): (&Handle, Timing),
+        serving: Arc<Serving>,
+    ) -> Wire {
         Wire::after(stream, (runtime, timing), serving, None)
     }
 
     /// The link over `stream`, as `over` makes it, `first` heard on it
     /// before the rest, a message of an asking member of a build before
     /// offers read with its hello (`net/hello.rs`).
-    fn after<S: AsyncRead + AsyncWrite + Send + 'static>(
+    pub(super) fn after<S: AsyncRead + AsyncWrite + Send + 'static>(
         stream: S,
         (runtime, timing): (&Handle, Timing),
         serving: Arc<Serving>,
@@ -297,7 +306,27 @@ impl Wire {
                 }
             }
         });
-        Wire { out, heard: Mutex::new(heard), tasks: [writer, reader], serving, spoken: Capabilities::built() }
+        let carries = Capabilities::carries_part;
+        Wire { out, heard: Mutex::new(heard), tasks: [writer, reader], serving, spoken: Capabilities::built(), carries }
+    }
+
+    /// \[EXTENSION\] The link, carrying a branch's messages, as a range
+    /// link does (RULES.md D3788).
+    pub(super) fn spanning(mut self) -> Wire {
+        self.carries = Capabilities::carries_span;
+        self
+    }
+
+    /// \[EXTENSION\] Takes no more messages, and waits `wait` at most for
+    /// those queued to be written, so a branch's last answer reaches its
+    /// asker before the connection closes (RULES.md D3788). Dropped, the
+    /// link ends its tasks at once, and a message still queued is lost.
+    pub(super) fn drained(&mut self, runtime: &Handle, wait: Duration) {
+        let (closed, _) = queue::unbounded_channel();
+        drop(std::mem::replace(&mut self.out, closed));
+        let [writer, _] = &mut self.tasks;
+        // The timeout is made within the runtime, whose clock it needs.
+        drop(runtime.block_on(async { tokio::time::timeout(wait, writer).await }));
     }
 
     /// \[DESIGN\] The link, speaking `spoken` (RULES.md D1681).
@@ -311,7 +340,7 @@ impl PartLink for Wire {
     /// \[DESIGN\] Queued to be written, or withheld if the link does not
     /// speak its kind (RULES.md D1681).
     fn send(&self, message: Vec<u8>) -> Result<()> {
-        if !self.spoken.carries_part(&message) {
+        if !(self.carries)(self.spoken, &message) {
             return Ok(());
         }
         self.out.send(message).map_err(|_| lost("the connection closed"))
@@ -328,6 +357,16 @@ impl PartLink for Wire {
             Err(mpsc::RecvTimeoutError::Timeout) => Ok(None),
             Err(mpsc::RecvTimeoutError::Disconnected) => Err(lost("the connection closed")),
         }
+    }
+}
+
+impl BranchLink for Wire {
+    fn send(&self, message: Vec<u8>) -> Result<()> {
+        PartLink::send(self, message)
+    }
+
+    fn recv(&self, wait: Duration) -> Result<Option<Vec<u8>>> {
+        PartLink::recv(self, wait)
     }
 }
 
@@ -375,7 +414,7 @@ mod tests {
     use turborel::memory::MemoryBudget;
     use turborel::parts::PartLink;
 
-    use super::super::net::write_frame;
+    use super::super::net::{read_frame, write_frame};
     use super::{PIECES_RESERVATION, Serving, Timing, Wire};
 
     /// Verifies: [EXTENSION] RULES.md D1512, D1515. A member waits a
@@ -441,6 +480,34 @@ mod tests {
         assert!(beating.is_finished(), "heartbeats keep it until the last: {then:?}");
         let held = runtime.block_on(beating).unwrap();
         assert!(held.is_some(), "the beating side wrote every heartbeat");
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D3788. A range link drained before it
+    /// is dropped writes every message queued before its connection
+    /// closes, so a branch's last answer reaches its asker. Regression test
+    /// (R-TEST-7). A link dropped as its branch ended stopped its writer at
+    /// once, and its asker read the connection closed for its answer.
+    #[test]
+    fn a_range_link_drained_writes_every_message_queued() {
+        const SENT: u32 = 50_000;
+        let runtime = crate::runtime::runtime(Some(1)).unwrap();
+        let timing = Timing::ticking(Duration::from_millis(200), (2, 10));
+        let (near, mut far) = tokio::io::duplex(1_usize << 12);
+        let reading = runtime.spawn(async move {
+            let mut heard = 0_u32;
+            while let Ok(frame) = read_frame(&mut far).await {
+                heard += u32::from(!frame.is_empty());
+            }
+            heard
+        });
+        let mut wire = Wire::over(near, (runtime.handle(), timing), Arc::new(Serving::default())).spanning();
+        let done = turborel::span::wire::Message::Done(0).encode();
+        for _ in 0..SENT {
+            PartLink::send(&wire, done.clone()).unwrap();
+        }
+        wire.drained(runtime.handle(), Duration::from_secs(30));
+        drop(wire);
+        assert_eq!(runtime.block_on(reading).unwrap(), SENT);
     }
 
     /// The bytes `budget` shows the parts' links holding, none if no

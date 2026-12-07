@@ -65,6 +65,7 @@ use super::service_log::{ServiceLog, ServiceLogs};
 use super::shown as cluster_shown;
 use crate::replication::{Ask, RangeParts};
 
+pub mod linked;
 mod restore;
 mod shown;
 
@@ -91,6 +92,10 @@ pub struct ComputeConfig {
     pub page_nodes: Vec<String>,
     /// The address its claim tells clients.
     pub address: String,
+    /// \[EXTENSION\] The address it takes range links at, which its claim
+    /// tells the other writers of its spanning database, CLUSTER.LISTEN,
+    /// empty if it takes none (RULES.md D3788).
+    pub link: String,
     /// The time between its ticks.
     pub tick: Duration,
     /// How long it waits for most log nodes to answer, a commit's sync
@@ -111,6 +116,8 @@ pub struct ComputeNode {
     writer: Arc<Writer>,
     stopping: Arc<AtomicBool>,
     watch: Mutex<Option<JoinHandle<()>>>,
+    /// \[EXTENSION\] Its range links, if it takes any (RULES.md D3788).
+    links: Mutex<Option<linked::Links>>,
 }
 
 /// What a compute node writes as and to, or a standby follower once it
@@ -120,6 +127,8 @@ pub(super) struct Writer {
     log: Arc<ServiceLog>,
     nonce: u64,
     address: String,
+    /// Where it takes range links, empty if nowhere (RULES.md D3788).
+    link: String,
     /// The clock it waits by, its patience and its tick.
     timing: (Arc<dyn Clock>, Duration, Duration),
     /// Whether its database writes, promoted. A try to serve again that
@@ -214,7 +223,7 @@ impl ComputeNode {
         let watch = turborel::threads::builder(format!("turborel-compute-{}", config.range))
             .spawn(move || watcher.watch(&watching, tick))
             .map_err(|e| SqlError::new(Code::Io, format!("[EXTENSION] RULES.md D3107: no thread for the watch: {e}")))?;
-        Ok(ComputeNode { writer, stopping, watch: Mutex::new(Some(watch)) })
+        Ok(ComputeNode { writer, stopping, watch: Mutex::new(Some(watch)), links: Mutex::new(None) })
     }
 
     /// \[EXTENSION\] Starts as `start_over` does, waiting by `clock`, with
@@ -233,7 +242,7 @@ impl ComputeNode {
         let writer = Arc::new(Writer::open(db, config, nodes, clock)?);
         show_cluster(db, &writer)?;
         restorer_of(db, &writer)?;
-        Ok(ComputeNode { writer, stopping: Arc::new(AtomicBool::new(false)), watch: Mutex::new(None) })
+        Ok(ComputeNode { writer, stopping: Arc::new(AtomicBool::new(false)), watch: Mutex::new(None), links: Mutex::new(None) })
     }
 
     /// \[EXTENSION\] Watches its database once, as its watch's thread does
@@ -271,6 +280,15 @@ impl ComputeNode {
             let _ended = watch.join();
         }
         self.writer.unspread();
+        if let Some(links) = self.links.lock().unwrap_or_else(PoisonError::into_inner).take() {
+            links.stop();
+        }
+    }
+
+    /// \[EXTENSION\] Keeps `links`, its range links taken, until it stops
+    /// (RULES.md D3788).
+    pub fn linked(&self, links: Option<linked::Links>) {
+        *self.links.lock().unwrap_or_else(PoisonError::into_inner) = links;
     }
 }
 
@@ -294,7 +312,7 @@ impl Writer {
         let (manifest, through) = patiently(&**clock, timing, || PagesTarget::pin(config.range, &pages))?;
         // Asked again until a primary takes it, as the log nodes may be
         // choosing one; a claim taken twice is the node's own both times.
-        patiently(&**clock, timing, || writer.log.claim(writer.nonce, &writer.address))?;
+        patiently(&**clock, timing, || writer.log.claim(writer.nonce, (&writer.address, &writer.link)))?;
         let local: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
         let wait = (config.log_wait, config.tick);
         let target = Arc::new(PagesTarget::new(config.range, pages, manifest, wait).timed(Arc::clone(clock)));
@@ -320,6 +338,7 @@ impl Writer {
             log,
             nonce: turborel_replication::nonce(),
             address: config.address.clone(),
+            link: config.link.clone(),
             timing: (Arc::clone(clock), config.patience, config.tick),
             serving: AtomicBool::new(false),
             claimed: AtomicU64::new(0),
@@ -336,7 +355,8 @@ impl Writer {
     /// \[EXTENSION\] Takes range `config.range` for `db`, a follower's
     /// database open over `log` and `target`, its checkpoint holding the
     /// log through `through`, and replayed through `replayed` (RULES.md
-    /// D3743). It claims the range, which fences the writer before it,
+    /// D3743), taking range links at `link` if it is not empty. It claims
+    /// the range, which fences the writer before it,
     /// replays from where it stands through its claim and is promoted, as a
     /// compute node is, with nothing opened again. A replay or promotion
     /// that fails leaves it to serve again at its next watch, as a failed
@@ -350,14 +370,14 @@ impl Writer {
         db: &Database,
         config: &ComputeConfig,
         (log, target, through): (Arc<ServiceLog>, Arc<PagesTarget>, u64),
-        (clock, replayed): (&Arc<dyn Clock>, Lsn),
+        (clock, replayed, link): (&Arc<dyn Clock>, Lsn, &str),
     ) -> Result<Arc<Writer>> {
         let writer = Arc::new(Writer::made(db, config, log, clock));
         *writer.pages.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(target);
         writer.pages.1.store(through, Ordering::Release);
-        patiently(&**clock, (config.patience, config.tick), || writer.log.claim(writer.nonce, &writer.address))?;
-        // Set once its claim stands, as the restorer tells the range the
-        // node writes (RULES.md D4100).
+        // Its claim tells where it takes range links (RULES.md D3788), and
+        // the restorer is set once the claim stands (RULES.md D4100).
+        patiently(&**clock, (config.patience, config.tick), || writer.log.claim(writer.nonce, (&writer.address, link)))?;
         restorer_of(db, &writer)?;
         show_cluster(db, &writer)?;
         if let Err(e) = writer.serve_from(replayed) {
@@ -527,7 +547,7 @@ impl Writer {
         }
         Standby::depose(&self.db)?;
         self.log.forget();
-        self.log.claim(self.nonce, &self.address)?;
+        self.log.claim(self.nonce, (&self.address, &self.link))?;
         let holds = Standby::reopen(&self.db)?;
         self.serve_from(holds)
     }

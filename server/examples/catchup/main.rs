@@ -136,7 +136,7 @@ fn log_node(
 
 /// Appends `bytes` of records as one writer, synced. The last position.
 fn filled(writer: &LogClient, bytes: usize) -> Lsn {
-    let epoch = writer.claim(7, "bench:1").unwrap();
+    let epoch = writer.claim(7, ("bench:1", "")).unwrap();
     let records: Vec<Vec<u8>> = (0..APPENDED).map(|n| vec![n as u8; RECORD]).collect();
     let mut last = Lsn(0);
     for _ in 0..bytes.div_ceil(RECORD * APPENDED) {

@@ -55,6 +55,7 @@ pub(super) struct Stream {
 /// rows, if it is a subtree that gives batches.
 pub(in crate::exec) fn layout(plan: &Plan, db: &State) -> Option<(Vec<usize>, usize)> {
     match plan {
+        Plan::SeqScan { table, order, .. } if !order.is_empty() && super::spanned::reaches(db, table) => None, // [EXTENSION] D3774
         Plan::SeqScan { table, columns, located: false, .. } => Some((columns.clone(), db.catalog.table(table)?.columns.len())),
         Plan::Filter { input, .. } => layout(input, db),
         // [EXTENSION] a counted operator's, its input's (RULES.md D378).
@@ -366,7 +367,7 @@ pub(super) fn batches_with(plan: Plan, (db, tx): (&Db, TxId), deferred: &Deferre
 /// The function that gives the batches of a plan of `plan`'s kind.
 fn made_of(plan: &Plan) -> Batched {
     match plan {
-        Plan::SeqScan { .. } => scan_batches,
+        Plan::SeqScan { .. } => super::spanned::scan_batches,
         Plan::Filter { .. } => filter_batches,
         Plan::Product { .. } | Plan::HashJoin { .. } | Plan::OuterJoin { .. } | Plan::SemiJoin(_) | Plan::MarkJoin(_) => {
             joined::batches_with
@@ -468,7 +469,7 @@ fn judged_above(plan: Plan, (db, tx): (&Db, TxId), deferred: &Deferred, here: Ve
 /// # Errors
 ///
 /// As `batches`.
-fn scan_batches(scan: Plan, (db, tx): (&Db, TxId), deferred: &Deferred) -> Result<Batches> {
+pub(super) fn scan_batches(scan: Plan, (db, tx): (&Db, TxId), deferred: &Deferred) -> Result<Batches> {
     let Plan::SeqScan { table, columns, order, watch, .. } = &scan else { return Err(crate::exec::broken("a scan is not one")) };
     if order.is_empty() { scan_of((table, columns, None, watch), deferred, db, tx) } else { ordered_batches(scan, db, tx) }
 }
@@ -488,20 +489,13 @@ fn filter_batches(plan: Plan, (db, tx): (&Db, TxId), deferred: &Deferred) -> Res
     // join of a deep chain adds one call to the stack, not two (RULES.md
     // R-CF-6).
     let said = Arc::new(Said::default());
-    let (inner, columns) = if scanned(&input) {
+    let (inner, columns) = if super::spanned::told_scan(&input, db) {
         told(input, (&cond, &said), (db, tx), &below)?
     } else {
         let columns = layout(&input, db).map(|l| l.0).unwrap_or_default();
         (batches_with(input, (db, tx), &below)?, columns)
     };
     Ok(filtered(inner, (Judging::over_scan(&cond, &columns).hearing(Some(&said)), runner)))
-}
-
-/// Whether `plan`, a filter's input, is one `told` reads: a scan in no
-/// order, which it tells the filter's simple conjuncts, or a counted
-/// operator, whose rows it counts.
-fn scanned(plan: &Plan) -> bool {
-    if let Plan::SeqScan { order, .. } = plan { order.is_empty() } else { matches!(plan, Plan::Counted(_)) }
 }
 
 /// The batches of `inner`, the input of a filter of `cond`, its scans'

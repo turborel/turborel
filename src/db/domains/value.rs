@@ -112,6 +112,7 @@ impl State {
             options: Vec::new(),
             generation: 0,
             temporary: None,
+            span: 0,
         };
         let mut staged = State::clone(self);
         let mut catalog = staged.catalog.duplicate();

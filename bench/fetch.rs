@@ -252,6 +252,7 @@ fn stock(bench: &Bench, rows: u64, frozen: bool) -> Stock {
         generation: 0,
         temporary: None,
         typed: None,
+        span: 0,
     };
     let table: Arc<dyn TableStorage> = store.create_table(&desc).unwrap().into();
     let index: Arc<dyn Index> = Arc::from(BTreeMethod::new(pool, file).create(&[INTEGER, INTEGER]).unwrap());

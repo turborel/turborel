@@ -352,6 +352,7 @@ fn catalog_with_table(engine: &str) -> MemoryCatalog {
         options: Vec::new(),
         generation: 0,
         temporary: None,
+        span: 0,
     };
     let mut catalog = MemoryCatalog::default();
     catalog.create_schema("A", "A", vec![table]);

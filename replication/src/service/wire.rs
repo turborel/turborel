@@ -6,7 +6,7 @@
 //!
 //! ```text
 //! STATUS  group                    CREATE  group
-//! CLAIM   group nonce address      APPEND  group epoch nonce count (record)*
+//! CLAIM   group nonce address link APPEND  group epoch nonce count (record)*
 //! SYNC    group through            READ    group from most
 //! FLOOR   group through            PIN     group holder
 //! UNPIN   group holder             GET     group name offset most
@@ -43,6 +43,7 @@ mod told;
 pub use points::{Copied, CopyPoint};
 use points::{point, put_point};
 use records::{put_records, read_records, records};
+pub use told::Status;
 use told::{put_refusal, put_status, refusal, status};
 
 /// What a message is called in errors.
@@ -69,6 +70,10 @@ pub enum Request {
         nonce: u64,
         /// Where the writer takes clients, for the others to find it.
         address: String,
+        /// \[EXTENSION\] Where the writer takes the range links of the
+        /// other writers of its spanning database, empty if it takes none
+        /// (RULES.md D3788).
+        link: String,
     },
     /// Append `records` to `group`'s log, as the writer `nonce` holding
     /// the claim `epoch`.
@@ -219,26 +224,6 @@ pub enum Request {
     },
 }
 
-/// \[EXTENSION\] What a node of the log service holds of a group.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Status {
-    /// Whether it holds the group at all.
-    pub known: bool,
-    /// Whether it serves as the group's primary.
-    pub serving: bool,
-    /// Through where it knows the log committed.
-    pub committed: Lsn,
-    /// The claim in force, its epoch, and where its writer takes clients.
-    pub epoch: u64,
-    /// Where the writer of the claim takes clients.
-    pub leader: String,
-    /// The nonce of the claim's writer, so a writer knows a claim of its
-    /// own whose answer it never had.
-    pub nonce: u64,
-    /// The floor told it, below which records may go.
-    pub floor: Lsn,
-}
-
 /// \[EXTENSION\] A checkpoint pinned for a compute node (RULES.md D3106).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Pinned {
@@ -384,9 +369,10 @@ impl Request {
         match self {
             Request::Status { .. } | Request::Create { .. } | Request::Drop { .. } => {}
             Request::CreateAt { base, .. } => out.put_u64(base.0),
-            Request::Claim { nonce, address, .. } => {
+            Request::Claim { nonce, address, link, .. } => {
                 out.put_u64(*nonce);
                 out.put_str(address);
+                out.put_str(link);
             }
             Request::Append { epoch, nonce, records, .. } => {
                 out.put_u64(*epoch);
@@ -466,7 +452,7 @@ impl Request {
         let request = match kind {
             kinds::STATUS => Request::Status { group },
             kinds::CREATE => Request::Create { group },
-            kinds::CLAIM => Request::Claim { group, nonce: r.u64()?, address: r.str()? },
+            kinds::CLAIM => Request::Claim { group, nonce: r.u64()?, address: r.str()?, link: r.str()? },
             kinds::APPEND => Request::Append { group, epoch: r.u64()?, nonce: r.u64()?, records: records(&mut r)? },
             kinds::SYNC => Request::Sync { group, through: Lsn(r.u64()?), view: r.u64()? },
             kinds::READ => Request::Read { group, from: Lsn(r.u64()?), most: r.u32()? },

@@ -36,6 +36,8 @@ impl State {
             wall: self.tx.last_wall(),
             covered: self.tx.covered_image(),
             stamped: self.tx.stamped(),
+            global: self.tx.branches.greatest(),
+            decided: self.tx.branches.decisions(),
             snapshot,
             // Only the catalog's indexes, not one whose build failed (`Database::create_index`).
             indexes: self

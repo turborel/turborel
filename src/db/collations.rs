@@ -437,6 +437,7 @@ mod tests {
             options: Vec::new(),
             generation: 0,
             temporary: None,
+            span: 0,
         };
         let st = State::with_builtins(Box::new(MemoryCatalog::default()));
         let index = |at: usize, unique: bool| IndexDesc {

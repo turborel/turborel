@@ -668,12 +668,114 @@ the name `NODE` (D4261). The program's maker gives the default range
 the database settings given the node at start, as the range is made and
 once its node writes it (D4262, `turboreld/src/ranges.rs`).
 
+## 14.14 Range links
+
+The writers of a spanning database link to each other (D3788). A
+compute node whose CLUSTER.LISTEN names an address listens there before
+it claims, and its claim names that address beside CLUSTER.ADDRESS, so
+the relay of every log node keeps both and a status tells both. The
+listener is a hub as a log or page node has, which holds no group and
+takes links whose hello is TBSPAN (`replication/spans.rs`). A link asks
+one range, which must be the writer's own and bound by the certificates
+at both ends (D3590), and the asker's certificate must name the compute
+role (D3761, `Admission::span`). A node of several ranges takes the
+links of each range it writes at one hub, which finds the range's own by
+the range a link asks (`Hub::take_spans`), a compute node's listening
+before any of its ranges claims and a follower's the hub it takes parts
+at (`cluster/ranged.rs`). A standby follower that takes its range
+takes its range links before it claims, at the hub where it took a
+part's links (`cluster/follower.rs`, `Links::on_hub`), and its claim
+names that address.
+
+A link carries one branch. The node running the transaction is the
+database's `Ranger` (`span/link.rs`), which keeps the node's hybrid clock
+and opens a link by asking the range's log nodes where its writer
+listens. The link's frames are a part's link's, kept
+alive by heartbeats and given up after a view timeout, long messages in
+pieces, and the messages are the core's (`span/wire.rs`), carried
+undecoded. The writer serves the branch on a blocking thread
+(`Database::serve_branch`, `db/rollback/branch/served.rs`) in a session
+of its own as the asking session's user and role, at its isolation
+level. A write changes rows found by primary key and their index entries
+alone (`served/keyed.rs`), undone whole if any change fails, since checks
+and triggers run where the statement runs. A mark begins a statement and
+an undo cancels what it did since. A branch whose link is lost before it
+prepared is rolled back, and one prepared answers with its writer's
+clock reading and waits for its decision (D3776). One whose link is lost
+after it prepared asks its anchor range for the decision over a link
+that opens with an outcome asked (`branch/outcome.rs`, D3777).
+
+The node a session reached coordinates the session's transactions
+(D3773). A transaction keeps its branches in its bookkeeping
+(`span/branches.rs`), each opened at its first message
+(`Session::ask_branch`). Its commit (`txn/spanned.rs`) prepares every
+branch and then the transaction itself as a branch of its anchor range,
+and commits each at the greatest prepare time, the anchor's first
+(`txn/spanned/commit.rs`). The anchor's commit record is the decision,
+which it keeps for the branches not yet known to have learned it, and an
+end record lets it go once all have (`txn/branches/decided.rs`). This
+is the presumed abort of two-phase commit (D3777). A refusal or a lost link
+before every branch prepared rolls them all back.
+
+A row whose key another range holds is written there (D3775). The
+database is told its own range's bounds (`Database::set_span_bounds`,
+`span/bounds.rs`) and keeps them beside its ranger with the map of the
+other ranges' bounds it learns (D3772). The coordinator's row writes
+(`txn/write/routed.rs`) route each row of a spanning table by its key
+(`span/keys.rs`). A row of another range is queued for its branch and
+sent in writes bounded by CLUSTER.BATCH_BYTES and
+CLUSTER.BATCH_CHANGES (`settings/cluster.rs`), before anything reads
+the branch and as the statement ends (`span/queued.rs`), and a bulk insert splits
+each batch so (`db/write/bulk/spanning.rs`). The statement is given an
+id for the row that names its branch and the row there
+(`span/remote.rs`), the coordinator naming a row it inserts as it sends
+it, so a later change and a check's read go to that branch. A range
+sent a key it does not hold refuses the write with away, and the
+coordinator learns its bounds and sends each change on. A statement
+marks each branch it reaches, and one that fails is undone on each. A
+savepoint is told to each branch before its next work and taken there,
+and ROLLBACK TO undoes it on each branch that knows it
+(`span/saved.rs`).
+
+A scan of a spanning table reads the rows of every range its keys reach
+(D3774). The executor's scan (`exec/spanned.rs`) reads its own range's
+rows, and sends the same scan as a fragment to each other range holding
+part of its keys (`span/pieces.rs`), which runs it if it holds all of
+the piece's keys and answers away otherwise. Every range is sent its
+piece before any answer is read. The rows come in the order of the
+ranges' keys, so a scan in primary key order keeps it, and the planner
+sorts any other order asked of such a scan.
+
+Whether a read reaches other ranges is judged of its table and its keys
+(`exec/reach.rs`), so a table that spans nothing, and a probe of keys
+the node's own range holds, keep every fast path. A read that does
+reach them takes range-aware paths. A point read asks the owning range
+for a key it does not find here. An index join reads its outer rows
+ahead and sends the remote keys as one GET per range
+(`exec/join/indexed/spanned.rs`, `span/got.rs`). A filter goes whole
+with its piece, and runtime filters travel serialized
+(`exec/table/runtime/shipped.rs`) for each range to judge its rows
+before sending them (`exec/batch/spanned.rs`). A parallel part reads
+the other ranges' rows as more morsels (`exec/parallel/spanned.rs`).
+
+Every range holds the whole catalog, so a definition run on one node
+runs on every range (D3786). Once it ran here, the session sends its
+text with its default schema and the span tags its tables drew as a
+define to its transaction's branch on each other range
+(`branch/defining.rs`). It finds them from its own bounds and the
+neighbours each range answers with, so it walks the whole chain even
+where its map is thin. The branch runs it as the session ran it
+(`served/defined.rs`) and keeps the definitions staged while it is
+prepared, publishing them as it commits (D3780). A branch changes
+definitions or rows, not both, so one kept again after a crash makes no
+row its definitions would have to precede.
+
 ## See also
 
 - Decisions D25, D1621, D3100 to D3116, D3590, D3600 to D3609, D3642,
   D3670, D3730 to D3739, D3740 to D3745, D3750 to D3755, D3760 to D3763,
-  D3880, D3881, D4070, D4100 to D4102, D4120 to D4128 and D4260 to
-  D4262 in RULES.md.
+  D3772 to D3775, D3777, D3780, D3786, D3788, D3880, D3881, D4070,
+  D4100 to D4102, D4120 to D4128 and D4260 to D4262 in RULES.md.
 - The contracts `Standby` and `Log`.
 - The modules `replication/src/service` for the member, its relay and
   its wire, `server/src/cluster` for the nodes, `src/db/backup/restore.rs`

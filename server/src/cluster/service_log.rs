@@ -48,8 +48,9 @@ pub struct ServiceLog {
     epoch: AtomicU64,
     /// The nonce of its writer, as its claim names it.
     nonce: AtomicU64,
-    /// Where its writer takes clients, as its claim names it.
-    address: Mutex<String>,
+    /// Where its writer takes clients and range links, as its claim
+    /// names them.
+    address: Mutex<(String, String)>,
     /// The position after the last record it knows.
     end: AtomicU64,
     /// Through where it knows the group committed.
@@ -146,17 +147,18 @@ impl ServiceLog {
     }
 
     /// \[EXTENSION\] Claims the range's log for the writer `nonce` taking
-    /// clients at `address`, fencing every earlier writer, and gives the
+    /// clients at `address` and range links at `link`, fencing every
+    /// earlier writer, and gives the
     /// claim's epoch. Its appends are then the writer's.
     ///
     /// # Errors
     ///
     /// As `LogClient::claim`.
-    pub fn claim(&self, nonce: u64, address: &str) -> Result<u64> {
-        let epoch = self.client.claim(nonce, address)?;
+    pub fn claim(&self, nonce: u64, (address, link): (&str, &str)) -> Result<u64> {
+        let epoch = self.client.claim(nonce, (address, link))?;
         self.nonce.store(nonce, Ordering::Release);
         self.doubt.store(0, Ordering::Release);
-        address.clone_into(&mut self.address.lock().unwrap_or_else(PoisonError::into_inner));
+        *self.address.lock().unwrap_or_else(PoisonError::into_inner) = (address.to_owned(), link.to_owned());
         self.epoch.store(epoch, Ordering::Release);
         self.end.fetch_max(epoch.saturating_add(1), Ordering::AcqRel);
         self.committed.fetch_max(epoch, Ordering::AcqRel);

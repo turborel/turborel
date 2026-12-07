@@ -54,6 +54,8 @@ impl State {
             temporary: t.temporary,
             typed: None,
             periods: parent.periods.clone(),
+            // [EXTENSION] a tag of its own (RULES.md D3771).
+            span: if t.temporary.is_some() { 0 } else { self.drawn_span(&qn) },
         };
         let mut desc = self.stored(&desc, &t.storage)?;
         desc.generation = placed.map_or_else(|| self.retired.get(&qn).map_or(0, |g| g.saturating_add(1)), |(_, g)| *g);

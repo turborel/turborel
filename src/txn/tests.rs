@@ -37,6 +37,7 @@ fn participants_end_where_they_joined() {
         options: Vec::new(),
         generation: 0,
         temporary: None,
+        span: 0,
     };
     let storage: Arc<dyn crate::storage::TableStorage> = Arc::from(crate::storage::StorageEngine::create_table(&engine, &desc).unwrap());
     let visible = |table: &Arc<dyn crate::storage::TableStorage>| {

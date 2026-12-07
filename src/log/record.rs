@@ -167,6 +167,10 @@ pub enum Change {
         /// before it had ended, so its record is earlier in the log, or it
         /// logged nothing (RULES.md D1500).
         floor: Timestamp,
+        /// \[EXTENSION\] Of a branch of a transaction over ranges, the
+        /// transaction's global timestamp, 0 for a transaction on one range
+        /// (RULES.md D3777).
+        global: Timestamp,
     },
     /// \[EXTENSION\] A restore point, recovery's target by name (RULES.md
     /// D164); replayed as nothing.
@@ -175,6 +179,30 @@ pub enum Change {
         name: String,
         /// When it was made by the database's clock.
         wall: i64,
+    },
+    /// \[EXTENSION\] The transaction, a branch of a transaction over
+    /// ranges, prepared. Its records before this are durable, and it waits
+    /// for its transaction's decision. Recovery and a database promoted
+    /// keep it prepared (RULES.md D3776).
+    Prepared {
+        /// Its branch's name, its transaction's, the same on every range.
+        name: Vec<u8>,
+        /// Its range's hybrid clock reading as it prepared (RULES.md D3779).
+        time: u64,
+        /// The tables it joined. Kept again, it counts as having read each
+        /// whole.
+        joined: Vec<QualifiedName>,
+        /// Of the branch on its transaction's anchor range, the other
+        /// ranges its transaction has branches on, whose decision its
+        /// commit record makes; none for another branch (RULES.md D3777).
+        ranges: Vec<u64>,
+    },
+    /// \[EXTENSION\] Every branch of the transaction over ranges named
+    /// `name`, committed on its anchor range, has learned its decision, so
+    /// the anchor no longer keeps it to answer them (RULES.md D3777).
+    Forgotten {
+        /// The transaction's name.
+        name: Vec<u8>,
     },
     /// \[EXTENSION\] A cluster's range restored in place as of `branch`,
     /// appended by its page node's opening that finishes the restore, so a
@@ -526,7 +554,9 @@ impl Record {
                 images::put_update(out, (table, *generation, *row), before, after);
             }
             Change::Delete { table, generation, row, before } => put_row_change(out, (table, *generation, *row), &[before]),
-            Change::Commit { at, wall, floor } => marks::put_commit(out, *at, *wall, *floor),
+            Change::Commit { at, wall, floor, global } => marks::put_commit(out, (*at, *wall), *floor, *global),
+            Change::Prepared { name, time, joined, ranges } => marks::put_prepared(out, (name, *time), joined, ranges),
+            Change::Forgotten { name } => out.put_bytes(name),
             Change::RestorePoint { name, wall } => marks::put_point(out, name, *wall),
             Change::RangeRestored { branch, wall } => marks::put_restored(out, *branch, *wall),
             Change::Abort { at } => out.put_u64(*at),

@@ -209,11 +209,42 @@ fn put_cuts(out: &mut Vec<u8>, cuts: &Cuts) -> Option<()> {
 /// degree, or if the part names a table, index, function, collation or
 /// domain `db` does not hold.
 pub fn decode(bytes: &[u8], db: &State) -> Result<Fragment> {
+    decoded(bytes, db, checked)
+}
+
+/// \[EXTENSION\] (RULES.md D3774) The part `bytes` hold, sent by another
+/// range of a spanning database to read its table of span tag `tag`.
+/// Generations differ between ranges, so each table it reads must be of
+/// that tag and of the degree it was read at.
+///
+/// # Errors
+///
+/// As `decode`, a table of another tag refused as one of another
+/// generation is.
+pub fn decode_spanned(bytes: &[u8], db: &State, tag: u64) -> Result<Fragment> {
+    decoded(bytes, db, |read, db| {
+        let table = db.catalog.table(&read.name).ok_or_else(|| missing(&format!("table {}", read.name)))?;
+        if table.span != tag || u32::try_from(table.columns.len()).ok() != Some(read.degree) {
+            let message = format!(
+                "[EXTENSION] RULES.md D3774: a piece reads the table {} of span tag {tag} and degree {}, here of tag {} and {} columns",
+                read.name,
+                read.degree,
+                table.span,
+                table.columns.len()
+            );
+            return Err(SqlError::new(Code::Api, message));
+        }
+        Ok(())
+    })
+}
+
+/// `decode`'s work, each table it reads checked by `check`.
+fn decoded(bytes: &[u8], db: &State, check: impl Fn(&Read, &State) -> Result<()>) -> Result<Fragment> {
     let mut r = Reader::received(bytes, WHAT).with_types(built_in_kinds());
     let mut tables = Vec::new();
     for _ in 0..r.u32()? {
         let read = Read { name: qualified(&mut r)?, generation: r.u32()?, degree: r.u32()? };
-        checked(&read, db)?;
+        check(&read, db)?;
         tables.push(read);
     }
     let mut reading = plan::Reading::new(db, &tables);

@@ -42,6 +42,7 @@ fn catalog() -> MemoryCatalog {
         options: Vec::new(),
         generation: 0,
         temporary: None,
+        span: 0,
     };
     let mut catalog = MemoryCatalog::default();
     catalog.create_schema("A", "A", vec![desc]);

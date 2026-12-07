@@ -1,6 +1,10 @@
 //! Rolling back a session's transaction, and ending the session's last
 //! one [X3.135-1986 §7.1 GR2, §8.9].
 
+mod branch;
+
+pub(super) use branch::spreads;
+
 use super::area::commands;
 use super::{Session, State};
 use crate::error::{Result, SqlState};
@@ -76,7 +80,7 @@ impl Session {
         let ending = self.end_transaction();
         let id = ending.as_ref().map(|tx| tx.id);
         let ended = match (ending, self.take_staged()) {
-            (Some(tx), None) => st.rollback(&tx),
+            (Some(tx), None) => st.rollback_spanning(&tx),
             (Some(tx), Some(staged)) => {
                 staged.discard();
                 self.db.snapshot().and_then(|published| published.rollback(&tx))

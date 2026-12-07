@@ -28,7 +28,7 @@ fn a_sync_a_group_cannot_commit_is_answered_short_and_never_taken_as_committed()
     let wait = Duration::from_secs(3);
     let client = LogClient::new(1, &nodes, None, (wait, Duration::from_millis(20)));
     assert!(eventually(|| client.create().unwrap_or(false)), "the group is made");
-    let epoch = client.claim(7, "c1:7400").unwrap();
+    let epoch = client.claim(7, ("c1:7400", "")).unwrap();
     let acked: Vec<Vec<u8>> = (0_u8..5).map(|n| vec![n; 64]).collect();
     let (view, positions) = client.append((epoch, 7), &acked).unwrap();
     client.sync(*positions.last().unwrap(), view).unwrap();
@@ -56,7 +56,7 @@ fn a_sync_a_group_cannot_commit_is_answered_short_and_never_taken_as_committed()
         }
     }
     let after = vec![b"after".to_vec()];
-    let commits = || client.claim(8, "c1:7400").and_then(|e| client.append((e, 8), &after)).and_then(|(v, p)| client.sync(p[0], v));
+    let commits = || client.claim(8, ("c1:7400", "")).and_then(|e| client.append((e, 8), &after)).and_then(|(v, p)| client.sync(p[0], v));
     assert!(eventually(|| commits().is_ok()), "the healed group commits again");
     let (_, read) = client.read(Lsn(0), 1 << 20).unwrap();
     let held: Vec<Vec<u8>> = read.into_iter().map(|(_, r)| r).collect();

@@ -17,7 +17,7 @@ mod tables;
 use std::sync::Arc;
 
 use super::from::{Bounds, From, FromItem, Tree};
-use super::views::{Source, unconstrained};
+use super::views::Source;
 use super::{qualify, rule};
 use crate::ast::{PtfInvocation, PtfTable, TableArgument, TableName};
 use crate::catalog::{ColumnDesc, QualifiedName, TableDesc};
@@ -256,7 +256,7 @@ pub(super) fn ptf_reference(b: Bounds<'_>, t: &PtfTable, start: usize, from: &mu
     let mut offset = start;
     let item = |r: Option<&Range>, columns: Vec<ColumnDesc>, first: usize, source: Source| {
         let table = r.and_then(Range::name).unwrap_or_else(|| QualifiedName { auth: String::new(), ident: String::new() });
-        let desc = TableDesc { columns, ..unconstrained(&table) };
+        let desc = TableDesc { columns, ..TableDesc::bare(&table) };
         FromItem {
             table,
             at: r.map_or(t.at, |r| r.at),

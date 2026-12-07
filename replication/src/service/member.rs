@@ -268,10 +268,10 @@ impl LogMember {
     pub fn status(&self) -> Status {
         self.caught_up();
         let state = self.relay.state();
-        let (epoch, leader) = self.relay.current();
+        let (epoch, leader, link) = self.relay.current();
         let serving = self.driver.serving().is_some();
         let nonce = self.relay.current_nonce();
-        Status { known: true, serving, committed: self.committed(), epoch, leader, nonce, floor: state.floor }
+        Status { known: true, serving, committed: self.committed(), epoch, leader, link, nonce, floor: state.floor }
     }
 
     /// \[EXTENSION\] The answer to `request`, a sync waiting for its
@@ -303,9 +303,9 @@ impl LogMember {
         match request {
             Request::Status { .. } => Ok(Answer::Status(self.status())),
             Request::Create { .. } | Request::CreateAt { .. } | Request::Drop { .. } => Ok(Answer::Done),
-            Request::Claim { nonce, address, .. } => {
+            Request::Claim { nonce, address, link, .. } => {
                 let view = self.driver.serving().ok_or_else(not_serving)?;
-                let at = self.relay.claim(*nonce, address)?;
+                let at = self.relay.claim(*nonce, (address, link))?;
                 Ok(Answer::Claimed { view, at })
             }
             Request::Append { epoch, nonce, records, .. } => {

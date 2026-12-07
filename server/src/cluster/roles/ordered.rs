@@ -75,7 +75,7 @@ pub fn claimed(group: u64, order: &[u8], answer: impl Fn(&Request) -> Answer) ->
     let told = answer(&Request::Status { group });
     let Answer::Status(status) = &told else { return told };
     if status.epoch > 0 && status.leader.is_empty() && status.nonce == nonce {
-        return answer(&Request::Claim { group, nonce, address: String::new() });
+        return answer(&Request::Claim { group, nonce, address: String::new(), link: String::new() });
     }
     Answer::Refused(Refusal::Unbound(format!(
         "[EXTENSION] RULES.md D3750: range {group} was ordered restored by no claim this order made, so a page node claims it only to seed it"
@@ -103,6 +103,7 @@ mod tests {
                     committed,
                     epoch,
                     leader: leader.clone(),
+                    link: String::new(),
                     nonce,
                     floor: Lsn(0),
                 });

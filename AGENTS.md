@@ -98,6 +98,7 @@ its submodules in `foo/`.
 | `engine.rs` | the built-in engines |
 | `index.rs` | index methods (`IndexMethod`, `Index`) |
 | `partition.rs` | partition strategies (D154) |
+| `span.rs` | a database spanning a cluster's ranges, its keys, route map and hybrid clock (D3771) |
 | `disk.rs` | file I/O, blocks, pages, buffer pool, encodings |
 | `hash.rs` | hash functions (`HashFunction`) |
 | `value.rs` | data types, values, arithmetic, comparison |

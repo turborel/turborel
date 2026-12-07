@@ -9,6 +9,7 @@
 mod backup;
 mod builtin;
 mod checkpoint;
+mod cluster;
 mod configurable;
 mod debugger;
 pub(crate) mod escrow;
@@ -55,6 +56,7 @@ pub use builtin::{
     TRANSACTION_STRICT, XQUERY_STATIC_TYPING,
 };
 pub use checkpoint::CHECKPOINT_AFTER_MS;
+pub use cluster::{CLUSTER_BATCH_BYTES, CLUSTER_BATCH_CHANGES};
 pub use configurable::Configurable;
 pub use debugger::DEBUGGER_PAUSE_TIMEOUT_MS;
 pub use executor::{

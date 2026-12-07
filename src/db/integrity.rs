@@ -347,6 +347,8 @@ impl State {
     /// GR4], or 27000 for a triggered data change violation [§11.8 GR7].
     /// The reads' and writes' errors.
     pub(super) fn end_statement(self: &Arc<Self>, tx: &Txn, effects: Effects<'_>) -> Result<()> {
+        // [EXTENSION] Its rows of other ranges are sent first (RULES.md D3775).
+        self.flush_spanned(tx)?;
         // [ISO/IEC 9075:1992 §4.28] The checks are serializable at every level.
         tx.check_reads(true)?;
         let checked = self.checked(tx, effects);
@@ -511,7 +513,7 @@ impl State {
     ) -> Result<()> {
         let table = &desc.name;
         if read.as_ref().is_none_or(|(t, at, _)| t != table || *at != id) {
-            *read = Some((table.clone(), id, self.storage_of(table)?.get(tx.id, id)?));
+            *read = Some((table.clone(), id, self.row_at(tx, table, id)?));
         }
         let Some((_, _, Some(row))) = read.as_ref() else { return Ok(()) };
         self.check_row_values(tx, (desc, c), row, bound)

@@ -403,6 +403,8 @@ fn rows_of(change: Change, table: &str) -> Vec<(RowKey, Option<Row>, Option<Row>
         | Change::Delete { .. }
         | Change::Commit { .. }
         | Change::Abort { .. }
+        | Change::Prepared { .. }
+        | Change::Forgotten { .. }
         | Change::StatementUndone { .. }
         | Change::RestorePoint { .. }
         | Change::RangeRestored { .. }
@@ -468,7 +470,7 @@ mod tests {
     #[test]
     fn only_a_committed_difference_is_a_change() {
         let row = |v: i64| vec![Value::Exact(crate::value::Decimal::new(i128::from(v), 0))];
-        let commit = Change::Commit { at: 1, wall: 0, floor: 0 };
+        let commit = Change::Commit { at: 1, wall: 0, floor: 0, global: 0 };
         let mut back = Changes::default();
         back.take(
             Lsn(1),

@@ -358,17 +358,7 @@ pub(super) fn describe(
             TableElement::Like(_) | TableElement::SelfReferencing(..) | TableElement::Options(_) | TableElement::Period(_) => {}
         }
     }
-    let probe = TableDesc {
-        periods: Vec::new(),
-        typed: None,
-        name: table.clone(),
-        columns: columns.to_vec(),
-        constraints: d.constraints.clone(),
-        engine: String::new(),
-        options: Vec::new(),
-        generation: 0,
-        temporary: None,
-    };
+    let probe = TableDesc { columns: columns.to_vec(), constraints: d.constraints.clone(), ..TableDesc::bare(table) };
     Described::check_unique(&probe)?;
     Ok((d.constraints, d.pending))
 }

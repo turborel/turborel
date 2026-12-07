@@ -1,0 +1,379 @@
+//! \[EXTENSION\] The branches of transactions over ranges prepared in a
+//! database (RULES.md D3776, D3777). A branch is the part of such a
+//! transaction one range runs. It prepares (`State::prepare`). It is
+//! validated at `PREPARED`, which keeps what it read and wrote ordered
+//! against every transaction until it ends, and its records and a prepare
+//! record naming it are synced. Its transaction is then kept here by its
+//! name, with its locks and versions, until it is told its transaction's
+//! decision, over its link or, once that is lost, by asking its anchor
+//! range (`decided.rs`). It commits at a commit timestamp taken as it
+//! commits, its commit record naming the transaction's global timestamp,
+//! or it rolls back.
+//!
+//! Branches commit here in the order of their global timestamps. A branch
+//! told its global timestamp waits for each other branch prepared here at
+//! a hybrid time below it that is not yet decided, or is decided at a
+//! global timestamp before its own and has not yet committed. A branch
+//! that prepares later reads a hybrid time past every global timestamp
+//! committed here (`Branches::greatest`), so it commits after them. So a
+//! snapshot sees the transactions over ranges committed here as a run of
+//! their global order, never one without another before it.
+//!
+//! The wait is for decisions only, which never wait for a commit here, and
+//! for commits ahead in that order. A branch prepared waits for no lock.
+
+mod decided;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+
+use super::{PREPARED, Timestamp, TxId, Txn};
+use crate::catalog::QualifiedName;
+use crate::db::{Publish, Staged, State};
+use crate::error::{Code, Result, SqlError, SqlState};
+use crate::log::Lsn;
+use crate::log::record::{Change, Record};
+use crate::span::PreparedBranch;
+use crate::storage::{Row, RowId};
+use crate::sync::lock;
+
+/// \[EXTENSION\] The timestamp a branch prepared before a crash is
+/// validated at as recovery keeps it again (RULES.md D3776). It is held
+/// as one at `PREPARED` is, but no other kept again is refused for it, as
+/// each read and wrote nothing the other did when they prepared. What a
+/// branch kept again read is the whole of each table it joined, as its
+/// reads are not logged.
+pub(crate) const KEPT_AGAIN: Timestamp = PREPARED - 1;
+
+/// One branch kept.
+struct Branch {
+    tx: Arc<Txn>,
+    time: u64,
+    global: Option<Timestamp>,
+    /// Of the branch on its transaction's anchor range, the other ranges
+    /// its transaction has branches on; none for another.
+    ranges: Vec<u64>,
+    /// The definitions it changed, published as it commits (RULES.md
+    /// D3780).
+    staged: Option<Staged>,
+}
+
+/// \[EXTENSION\] The decision of a transaction over ranges committed on
+/// its anchor range, kept until each other range's branch learned it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Decided {
+    /// Its global timestamp.
+    pub(crate) global: Timestamp,
+    /// The ranges whose branches have not yet learned it.
+    pub(crate) awaiting: BTreeSet<u64>,
+}
+
+/// \[EXTENSION\] A branch prepared that a log read left open, to be kept
+/// again once the database serves (`db/recovery/branches.rs`). Its
+/// transaction, its name, hybrid time and tables joined as its prepare
+/// record names them, the changes of rows it made that stand, in order,
+/// and its changes of definitions as logged, in order (RULES.md D3780).
+pub(crate) struct Left {
+    pub(crate) tx: TxId,
+    pub(crate) name: Vec<u8>,
+    pub(crate) time: u64,
+    pub(crate) joined: Vec<QualifiedName>,
+    pub(crate) changes: Vec<Redo>,
+    pub(crate) defined: Vec<Change>,
+}
+
+/// A row change of a branch left, made again: a row inserted, a row's
+/// new image, or a row deleted, each by the row's id in the log.
+pub(crate) enum Redo {
+    Insert(QualifiedName, RowId, Row),
+    Update(QualifiedName, RowId, Row),
+    Delete(QualifiedName, RowId),
+}
+
+/// \[EXTENSION\] The branches prepared in a database, by name.
+#[derive(Default)]
+pub(crate) struct Branches {
+    held: Mutex<BTreeMap<Vec<u8>, Branch>>,
+    /// The branches the last log read left open, until they are kept again.
+    left: Mutex<Vec<Left>>,
+    /// Signalled as a branch is decided or ends.
+    moved: Condvar,
+    /// The greatest global timestamp a commit here named.
+    greatest: AtomicU64,
+    /// The names of the transactions this database's sessions are
+    /// committing as coordinators, from before their branches prepare
+    /// until each was told its decision.
+    coordinating: Mutex<BTreeSet<Vec<u8>>>,
+    /// The decisions of transactions anchored here, by name, until every
+    /// branch learned its own (`decided.rs`).
+    decided: Mutex<BTreeMap<Vec<u8>, Decided>>,
+    /// The branches kept here with no link to tell them their decision,
+    /// which ask their anchor ranges for it.
+    unserved: Mutex<BTreeSet<Vec<u8>>>,
+    /// The rounds of asking in a row that left a branch undecided, and the
+    /// sequence its waits are drawn from (`decided.rs`).
+    asking: Mutex<(u32, Option<crate::vector::random::Random>)>,
+}
+
+/// SQLCODE -910, for a branch not prepared here.
+fn unknown(name: &[u8]) -> SqlError {
+    SqlError::new(Code::Api, format!("[EXTENSION] RULES.md D3777: no branch named {} is prepared here", String::from_utf8_lossy(name)))
+}
+
+impl Branches {
+    /// Keeps `tx`, prepared at hybrid time `time`, as the branch `name`,
+    /// with the definitions it changed, `staged`, and of an anchor's
+    /// branch the other ranges of its transaction.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if a branch of that name is kept.
+    pub(crate) fn hold(&self, name: &[u8], (tx, staged): (Arc<Txn>, Option<Staged>), (time, ranges): (u64, &[u64])) -> Result<()> {
+        let mut held = lock(&self.held)?;
+        if held.contains_key(name) {
+            return Err(SqlError::new(
+                Code::Api,
+                format!("[EXTENSION] RULES.md D3777: a branch named {} is prepared here already", String::from_utf8_lossy(name)),
+            ));
+        }
+        held.insert(name.to_vec(), Branch { tx, time, global: None, ranges: ranges.to_vec(), staged });
+        Ok(())
+    }
+
+    /// The branch `name`, told to commit at global timestamp `global`, once
+    /// each branch before it in the global order has committed, as the
+    /// module's documentation says, whether it is an anchor's, and the
+    /// definitions it changed.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if no branch of that name is kept, or it was told to
+    /// commit already.
+    pub(crate) fn deciding(&self, name: &[u8], global: Timestamp) -> Result<(Arc<Txn>, bool, Option<Staged>)> {
+        let mut held = lock(&self.held)?;
+        let branch = held.get_mut(name).ok_or_else(|| unknown(name))?;
+        if branch.global.is_some() {
+            return Err(SqlError::new(Code::Api, "[EXTENSION] RULES.md D3777: the branch was told to commit already"));
+        }
+        branch.global = Some(global);
+        let (tx, anchor, staged) = (Arc::clone(&branch.tx), !branch.ranges.is_empty(), branch.staged.take());
+        self.moved.notify_all();
+        let ahead = |kept: &BTreeMap<Vec<u8>, Branch>| {
+            kept.iter().any(|(other, b)| {
+                other.as_slice() != name && b.time < global && b.global.is_none_or(|g| (g, other.as_slice()) < (global, name))
+            })
+        };
+        while ahead(&held) {
+            held = self.moved.wait(held).map_err(crate::sync::poisoned)?;
+        }
+        Ok((tx, anchor, staged))
+    }
+
+    /// The branch `name`, to roll back, and the definitions it changed.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if no branch of that name is kept, or it was told to
+    /// commit.
+    pub(crate) fn abandoning(&self, name: &[u8]) -> Result<(Arc<Txn>, Option<Staged>)> {
+        let mut held = lock(&self.held)?;
+        let branch = held.get_mut(name).ok_or_else(|| unknown(name))?;
+        if branch.global.is_some() {
+            return Err(SqlError::new(Code::Api, "[EXTENSION] RULES.md D3777: the branch was told to commit, so it does not roll back"));
+        }
+        Ok((Arc::clone(&branch.tx), branch.staged.take()))
+    }
+
+    /// Forgets the branch `name`, which ended, committed at global
+    /// timestamp `global` or rolled back with none. An anchor's branch
+    /// committed leaves its decision kept, taken before the branch is let
+    /// go, so an outcome asked never finds neither.
+    pub(crate) fn ended(&self, name: &[u8], global: Option<Timestamp>) {
+        if let Some(global) = global {
+            self.saw(global);
+        }
+        if let Ok(mut held) = lock(&self.held) {
+            if let (Some(global), Some(branch)) = (global, held.get(name))
+                && !branch.ranges.is_empty()
+            {
+                self.decide(name, global, &branch.ranges);
+            }
+            held.remove(name);
+        }
+        if let Ok(mut unserved) = lock(&self.unserved) {
+            unserved.remove(name);
+        }
+        self.moved.notify_all();
+    }
+
+    /// Notes a global timestamp a commit here named, as recovery reads one.
+    pub(crate) fn saw(&self, global: Timestamp) {
+        self.greatest.fetch_max(global, Ordering::AcqRel);
+    }
+
+    /// The greatest global timestamp a commit here named, 0 for none. A
+    /// range's hybrid clock reads past it before a branch prepares.
+    pub(crate) fn greatest(&self) -> Timestamp {
+        self.greatest.load(Ordering::Acquire)
+    }
+
+    /// Notes `left`, the branches a log read left open, in place of any
+    /// noted before.
+    pub(crate) fn leave(&self, left: Vec<Left>) {
+        if let Ok(mut held) = lock(&self.left) {
+            *held = left;
+        }
+    }
+
+    /// The branches noted left open, which are forgotten here.
+    pub(crate) fn take_left(&self) -> Vec<Left> {
+        lock(&self.left).map(|mut left| std::mem::take(&mut *left)).unwrap_or_default()
+    }
+
+    /// The branches kept, in the order of their names.
+    pub(crate) fn listed(&self) -> Vec<PreparedBranch> {
+        lock(&self.held).map_or_else(
+            |_| Vec::new(),
+            |held| held.iter().map(|(name, b)| PreparedBranch { name: name.clone(), time: b.time, global: b.global }).collect(),
+        )
+    }
+}
+
+impl Txn {
+    /// Sets the global timestamp its commit record names (RULES.md D3777).
+    pub(crate) fn set_global(&self, global: Timestamp) -> Result<()> {
+        self.state()?.global = global;
+        Ok(())
+    }
+
+    /// The global timestamp its commit record names, 0 for a transaction
+    /// on one range.
+    pub(super) fn global(&self) -> Timestamp {
+        self.state().map_or(0, |st| st.global)
+    }
+
+    /// Writes its records held and its prepare record, naming its branch
+    /// `name`, prepared at hybrid time `time`, that joined `joined`, and of
+    /// an anchor's branch the other ranges of its transaction, and syncs
+    /// them, so its vote outlasts a crash. It writes none with no log.
+    ///
+    /// # Errors
+    ///
+    /// The log's, if it cannot append or sync them.
+    fn append_prepared(&self, (name, time): (&[u8], u64), joined: Vec<QualifiedName>, ranges: &[u64]) -> Result<()> {
+        let Some(log) = self.origin.log.as_ref() else { return Ok(()) };
+        let shared = &self.origin.shared;
+        shared.taking_changes()?;
+        let record = Record { tx: self.id, change: Change::Prepared { name: name.to_vec(), time, joined, ranges: ranges.to_vec() } };
+        record.sized()?;
+        let lsn: Lsn = self.write_with(log, &record)?;
+        // Its end is logged too, as of a transaction that wrote.
+        self.state()?.logged = true;
+        shared.sync(&**log, lsn)
+    }
+}
+
+impl State {
+    /// \[EXTENSION\] Prepares `tx` as the branch `name` of a transaction
+    /// over ranges, at hybrid time `time` (RULES.md D3776). `ranges` are,
+    /// for the branch on the transaction's anchor range, its other ranges,
+    /// and none for another branch. Every engine it joined validates it at
+    /// `PREPARED`, then its records and its prepare record are synced. It
+    /// is then kept with its locks and versions, its session no longer
+    /// holding it, until `commit_prepared` or `rollback_prepared`. A
+    /// refusal rolls it back.
+    ///
+    /// # Errors
+    ///
+    /// As `commit`'s refusals. SQLCODE -900 for a transaction that wrote a
+    /// temporary table, whose rows are its session's. The log's, if the
+    /// prepare record cannot be appended or synced, the branch then kept
+    /// all the same, as the record may stand.
+    pub(crate) fn prepare(&self, (tx, staged): (&Arc<Txn>, Option<Staged>), (name, time): (&[u8], u64), ranges: &[u64]) -> Result<()> {
+        self.prepare_at((tx, staged), (name, time), (ranges, PREPARED))
+    }
+
+    /// \[EXTENSION\] Prepares `tx` as `prepare` does, as the branch `name`
+    /// kept again after a crash, which no other kept again refuses
+    /// (`KEPT_AGAIN`, `db/recovery/branches.rs`).
+    ///
+    /// # Errors
+    ///
+    /// As `prepare`'s.
+    pub(crate) fn prepare_again(&self, (tx, staged): (&Arc<Txn>, Option<Staged>), (name, time): (&[u8], u64)) -> Result<()> {
+        self.prepare_at((tx, staged), (name, time), (&[], KEPT_AGAIN))
+    }
+
+    /// `prepare`'s work, every engine validating `tx` at `at`. A branch
+    /// refused discards the definitions it changed, `staged`.
+    fn prepare_at(
+        &self,
+        (tx, staged): (&Arc<Txn>, Option<Staged>),
+        (name, time): (&[u8], u64),
+        (ranges, at): (&[u64], Timestamp),
+    ) -> Result<()> {
+        self.end_load(tx)?;
+        let gate = self.tx.gate.enter();
+        let joined = tx.state()?.joined.clone();
+        let names: Vec<QualifiedName> = joined.iter().map(|j| QualifiedName::clone(&j.table)).collect();
+        let temporary = names.iter().find(|t| self.catalog.table(t).is_none_or(|desc| desc.temporary.is_some()));
+        let validated = match temporary {
+            Some(t) => Err(SqlError::new(
+                Code::Unsupported,
+                format!("[EXTENSION] RULES.md D3776: {t} is a temporary table, whose rows a branch over ranges does not keep"),
+            )),
+            None => tx.check_committable().and_then(|()| Self::validate_participants(tx, &joined, at)),
+        };
+        if let Err(e) = validated {
+            drop(gate);
+            staged.iter().for_each(Staged::discard);
+            self.rollback(tx)?;
+            return Err(if e.code == Code::Conflict { e.with_state(SqlState::SERIALIZATION_FAILURE) } else { e });
+        }
+        let appended = tx.append_prepared((name, time), names, ranges);
+        drop(gate);
+        self.tx.branches.hold(name, (Arc::clone(tx), staged), (time, ranges))?;
+        appended
+    }
+
+    /// \[EXTENSION\] Commits the branch `name` at global timestamp `global`,
+    /// once each branch before it in the global order has (RULES.md D3777).
+    /// It commits as `commit` does, at a commit timestamp taken now, its
+    /// commit record naming `global`. A branch that wrote nothing changed
+    /// nothing, and ends as one rolled back does, but the anchor's, whose
+    /// commit record is its transaction's decision. The definitions it
+    /// changed are published by `publish` with its commit timestamp, as a
+    /// transaction's are as it commits (RULES.md D3780). It returns the
+    /// branch's transaction and how its commit ended, which the caller
+    /// holds in doubt if its record's sync failed (RULES.md D25).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if no branch of that name is prepared, or it was told
+    /// to commit already.
+    pub(crate) fn commit_prepared(&self, (name, global): (&[u8], Timestamp), publish: &mut Publish<'_>) -> Result<(Arc<Txn>, Result<()>)> {
+        let (tx, anchor, staged) = self.tx.branches.deciding(name, global)?;
+        let mut committed = |ending: &Txn| match &staged {
+            Some(defined) => self.commit_publishing(ending, &mut |at| publish(defined, at)),
+            None => self.commit(ending),
+        };
+        let ended = tx.set_global(global).and_then(|()| if tx.wrote() || anchor { committed(&tx) } else { self.rollback(&tx) });
+        self.tx.branches.ended(name, Some(global));
+        Ok((tx, ended))
+    }
+
+    /// \[EXTENSION\] Rolls back the branch `name` (RULES.md D3777).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if no branch of that name is prepared, or it was told
+    /// to commit. As `rollback`'s.
+    pub(crate) fn rollback_prepared(&self, name: &[u8]) -> Result<()> {
+        let (tx, staged) = self.tx.branches.abandoning(name)?;
+        staged.iter().for_each(Staged::discard);
+        let ended = self.rollback(&tx);
+        self.tx.branches.ended(name, None);
+        ended
+    }
+}

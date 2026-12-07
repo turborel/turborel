@@ -363,8 +363,10 @@ it begin, takes a savepoint of each engine that undoes its own changes,
 and notes the log place of its first change. Going back applies the
 entries, returns each engine to its savepoint and logs the changes since
 as undone, with the record a failed statement writes. So a savepoint has
-no record, undo entry or message of its own, and recovery and replicas
-skip what it canceled. Staged definitions are canceled too (D33, D88).
+no record or undo entry of its own, and recovery and replicas skip what
+it canceled. A transaction with branches on other ranges tells each
+branch its savepoints before it next sends the branch work, and going
+back undoes on each branch what it did since (D3775, 14.14). Staged definitions are canceled too (D33, D88).
 
 An undo that fails damages its table rather than leave a state no
 transaction made (D19). The table refuses statements, and no checkpoint
@@ -404,12 +406,50 @@ begins only if no horizon the clock has given is past it, since a
 collection using such a horizon may have freed what it would read. The clock notes
 each horizon it gives, so the check takes no lock a writer waits on.
 
+## 7.13 Branches prepared
+
+A transaction over the ranges of a spanning database has a branch on
+each range it touches, and each branch is a transaction of that range's
+database (D3776). A branch prepares before its transaction is decided.
+Every engine it joined validates it as one committing after every other,
+since its own commit timestamp is not known yet, and its records and a
+prepare record are synced. Its session gives it up, and the database
+keeps it by its name with its locks and versions. Until it ends, each
+validation that read what it writes or wrote what it read is refused,
+either way, so nothing it depends on can change before its decision, and
+its validation at its commit timestamp only moves it to its place. A
+branch that gave up its reads at prepare could meet a branch on another
+range that wrote them, a write skew no serial order gives. A branch that
+changed definitions keeps them staged while it waits and publishes them
+with its commit (D3780), and changes no rows, as one kept again after a
+crash would make its rows before its definitions are published.
+
+A branch told to commit takes its commit timestamp then, as any commit
+does, and its commit record names its transaction's global timestamp
+(D3777). It first waits for each branch beside it prepared at a hybrid
+time below that timestamp that is undecided, or decided earlier in the
+global order and not yet committed. A branch preparing later reads a
+time past every global timestamp committed on its range. So a snapshot
+sees the transactions over ranges committed on a range as a run of their
+global order, never one without another before it. The wait is for
+decisions and for commits ahead in that order, which wait for no lock.
+
+The branch on the transaction's anchor range is the coordinator's own.
+It prepares last, naming the other ranges, and commits first, and its
+commit record is the decision (D3777). The database keeps the decision
+until every other branch is known to have learned it
+(`txn/branches/decided.rs`). A branch whose link is lost after it
+prepared asks the anchor, which answers from the decision kept, not yet
+decided while the transaction is committing there, and else rolled
+back, as it commits nothing it keeps no record of.
+
 ## See also
 
 - Decisions D19, D25, D28, D29, D31, D33, D38, D44, D49, D79, D88,
   D224, D296, D440, D441, D442, D443, D445, D448, D450, D451,
   D452, D453, D454, D455, D456, D470, D533, D743, D746, D747, D844,
-  D851, D920, D925, D1236, D1259, D1886, D1889 and D4147 in RULES.md.
+  D851, D920, D925, D1236, D1259, D1886, D1889, D3775, D3776, D3777,
+  D3780 and D4147 in RULES.md.
 - The contracts `TableStorage`, `StorageEngine`, `Index` and `Log`.
 - The modules `src/txn`, `src/storage`, `src/engine/rows`,
   `src/engine/columns`, `src/db` and `test/integration`.

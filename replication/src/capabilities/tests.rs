@@ -5,8 +5,9 @@ use std::collections::BTreeSet;
 
 use super::*;
 
-/// Verifies: [DESIGN] RULES.md D1680, D3102. Every tag of the group's link is
-/// named once, every kind of a part's link and of a service link once, and every capability
+/// Verifies: [DESIGN] RULES.md D1680, D3102, D3788. Every tag of the group's link is
+/// named once, every kind of a part's link, of a service link and of a range link once, a
+/// range link carrying each of its kinds and its heartbeat whatever it speaks, and every capability
 /// takes a bit of its own below 64. Each capability a tag needs is one
 /// this build has, so it offers what its own frames need.
 #[test]
@@ -15,6 +16,10 @@ fn every_tag_and_capability_is_taken_once() {
     assert_eq!(link.len(), LINK_TAGS.len(), "a tag of the group's link taken twice");
     let parts: BTreeSet<u8> = PART_KINDS.iter().map(|t| t.tag).collect();
     assert_eq!(parts.len(), PART_KINDS.len(), "a kind of a part's link taken twice");
+    let spans: BTreeSet<u8> = SPAN_KINDS.iter().map(|t| t.tag).collect();
+    assert_eq!(spans.len(), SPAN_KINDS.len(), "a kind of a range link taken twice");
+    assert!(SPAN_KINDS.iter().all(|t| t.needs.is_none()));
+    assert!(SPAN_KINDS.iter().all(|k| Capabilities::NONE.carries_span(&[k.tag])) && Capabilities::NONE.carries_span(&[]));
     let service: BTreeSet<u8> = SERVICE_KINDS.iter().map(|t| t.tag).collect();
     assert_eq!(service.len(), SERVICE_KINDS.len(), "a kind of a service link taken twice");
     assert!(SERVICE_KINDS.iter().all(|t| t.needs.is_none()));

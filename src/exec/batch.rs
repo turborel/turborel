@@ -33,6 +33,7 @@ mod picks;
 mod project;
 mod runtime;
 mod shaped;
+pub(super) mod spanned;
 mod stream;
 mod told;
 mod transfer;

@@ -208,7 +208,7 @@ impl State {
             return Ok(false);
         }
         if let Some(id) = id {
-            let now = self.storage_of(&fk.table)?.get(tx.id, id)?;
+            let now = self.row_at(tx, &fk.table, id)?;
             let normal = self.normal(&fk.table, &fk.referenced, &key)?;
             let row_now = now.as_ref().and_then(|r| project(r, &fk.referenced));
             if row_now.map(|k| self.normal(&fk.table, &fk.referenced, &k)).transpose()?.is_some_and(|k| same(&k, &normal)) {

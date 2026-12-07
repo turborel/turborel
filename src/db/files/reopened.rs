@@ -39,6 +39,8 @@ impl Database {
             // [EXTENSION] RULES.md D2985. A record of the log is taken from
             // the image's position on, as the image holds those before.
             st.ran.statement_log.install(&image.snapshot.statement_logs.1, image.through.0);
+            // [EXTENSION] RULES.md D3777. Before the replay, whose commits and ends change them.
+            st.tx.branches.restore(&image.decided);
             Ok(())
         })?;
         let snapshot = self.snapshot()?;
@@ -76,6 +78,7 @@ impl Database {
             // The clock goes first. Rebuilding reads versions, which are
             // seen through the timestamps they were stamped with.
             st.tx.advance_past((image.highest_id, image.highest_timestamp), image.wall);
+            st.tx.branches.saw(image.global);
             // A version stamped at or before what its files hold names no
             // older one of this life of the store, and one stamped later
             // does, whatever its ids (RULES.md D1546, D1607).

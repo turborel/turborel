@@ -1,0 +1,291 @@
+//! The mutations of a spanning database's keyspace, route map, hybrid
+//! clock and branches prepared (RULES.md R-TEST-9, D3771, D3772, D3776,
+//! D3777, D3779). A key without its tag, an interval holding its end, a
+//! range's old bounds kept, a chain of forwards cut short, a gap in the map
+//! read as no end, a clock that does not step past its last reading, a
+//! range number past the clock's bits taken, a branch prepared ordered one
+//! way alone, a branch committed left prepared in its table, a branch that
+//! waits for none before it, a branch a crash leaves not kept again, a
+//! commit record without its global timestamp, a branch's failed write
+//! kept in part, a branch reading past its user's privileges, a writer's
+//! claim naming no link address (D3788), branches kept again refusing
+//! each other, and an index join asking no range for a key of one column,
+//! each broken.
+
+use super::super::{Mutation, Package};
+
+/// The keys' unit tests.
+const KEYS: &str = "span::keys::tests::a_rows_key_is_its_tag_then_its_primary_key_ordered_as_sql_compares";
+const INTERVALS: &str = "span::keys::tests::an_interval_holds_from_its_least_key_up_to_its_end_alone";
+/// The map's unit tests.
+const LEARNED: &str = "span::map::tests::a_key_goes_to_the_range_last_learned_to_hold_it";
+const FORWARDED: &str = "span::map::tests::a_range_merged_away_is_forwarded_along_its_chain";
+const PIECES: &str = "span::map::tests::a_read_is_cut_into_the_pieces_each_range_holds";
+/// The clock's unit tests.
+const READINGS: &str = "span::clock::tests::a_reading_is_past_every_one_taken_or_seen";
+const NAMED: &str = "span::clock::tests::a_clock_names_ranges_below_most_ranges_alone";
+/// The branches' tests.
+const KEPT_READ: &str = "replicated_state::branches::prepared::a_branch_prepared_keeps_what_it_read_and_wrote";
+const ORDERED: &str = "replicated_state::branches::prepared::branches_commit_in_global_order";
+const CRASHED: &str = "replicated_state::branches::prepared::a_branch_prepared_outlasts_a_crash";
+const PROMOTED: &str = "replicated_state::branches::prepared::a_promoted_standby_keeps_a_branch_prepared";
+const FORMAT: &str = "log::record::tests::the_format_is_fixed";
+/// The branches served's tests.
+const SERVED: &str = "replicated_state::branches::served::a_branch_writes_reads_undoes_and_commits_over_its_link";
+const OWN_USER: &str = "replicated_state::branches::served::a_branch_reads_and_writes_only_as_its_user_may";
+const LINKED: &str = "cluster::tests::spanned::a_writer_opens_branches_on_another_over_range_links";
+const SEVERAL: &str = "cluster::tests::ranged_linked::a_node_of_several_ranges_takes_each_ranges_links_at_one_hub";
+const TAGGED: &str = "replicated_state::branches::spanned::a_base_table_takes_a_span_tag_of_its_anchor";
+const COORDINATED: &str = "replicated_state::branches::spanned::a_transaction_commits_and_rolls_back_with_its_branches";
+/// An index join's test.
+const JOINED: &str = "replicated_state::branches::reached::a_join_asks_each_range_its_keys_together";
+/// A transaction of its own range alone's test.
+const ALONE: &str = "replicated_state::branches::routed::a_transaction_of_its_own_range_alone_commits_with_no_prepare";
+/// The decisions' tests.
+const TOLD_BY_ANCHOR: &str = "replicated_state::branches::decided::a_commit_lost_on_its_link_is_learned_from_the_anchor";
+const ANCHORED: &str = "replicated_state::branches::prepared::an_anchor_keeps_its_decision_until_every_range_learned_it";
+
+/// Each mechanism of the keyspace, the map and the clock taken away, which
+/// its tests must then fail.
+pub const SPANNING: [Mutation; 24] = [
+    Mutation {
+        name: "span-key-tag",
+        package: Package::Core,
+        breaks: "a row's key leaves out its table's tag, so tables' keys mix",
+        file: "src/span/keys.rs",
+        original: "    let mut key = table_start(tag);",
+        replacement: "    let mut key = Vec::new();",
+        integration: &[],
+        unit: &[KEYS],
+    },
+    Mutation {
+        name: "span-interval-end",
+        package: Package::Core,
+        breaks: "an interval holds its end, so two ranges hold the key between them",
+        file: "src/span/keys.rs",
+        original: "self.high.as_deref().is_none_or(|high| key < high)",
+        replacement: "self.high.as_deref().is_none_or(|high| key <= high)",
+        integration: &[],
+        unit: &[INTERVALS],
+    },
+    Mutation {
+        name: "span-map-overlap",
+        package: Package::Core,
+        breaks: "a range learned keeps what others were thought to hold of its keys",
+        file: "src/span/map.rs",
+        original: "*r != range && !keys.overlaps(&Interval { low: low.clone(), high: high.clone() })",
+        replacement: "*r != range",
+        integration: &[],
+        unit: &[LEARNED],
+    },
+    Mutation {
+        name: "span-map-forwards",
+        package: Package::Core,
+        breaks: "a chain of forwards is cut one short of its bound",
+        file: "src/span/map.rs",
+        original: "        for _ in 0..=FORWARDS {",
+        replacement: "        for _ in 0..FORWARDS {",
+        integration: &[],
+        unit: &[FORWARDED],
+    },
+    Mutation {
+        name: "span-map-gap",
+        package: Package::Core,
+        breaks: "a gap no range is known to hold runs to the end of the read, over ranges past it",
+        file: "src/span/map.rs",
+        original: "        (None, next)",
+        replacement: "        (None, None)",
+        integration: &[],
+        unit: &[PIECES],
+    },
+    Mutation {
+        name: "span-clock-step",
+        package: Package::Core,
+        breaks: "a reading does not step past the last, so two readings of a standing wall clock tie",
+        file: "src/span/clock.rs",
+        original: "(last.saturating_add(RANGE_SPAN) & !RANGE_MASK) | self.range",
+        replacement: "(last & !RANGE_MASK) | self.range",
+        integration: &[],
+        unit: &[READINGS],
+    },
+    Mutation {
+        name: "span-clock-ranges",
+        package: Package::Core,
+        breaks: "a range numbered at the clock's bound is given a clock naming range 0",
+        file: "src/span/clock.rs",
+        original: "        if range >= MOST_RANGES {",
+        replacement: "        if range > MOST_RANGES {",
+        integration: &[],
+        unit: &[NAMED],
+    },
+    Mutation {
+        name: "span-branch-either-way",
+        package: Package::Core,
+        breaks: "a branch prepared is ordered only as a later commit, so a transaction writing what it read commits beside it",
+        file: "src/engine/rows/mvcc/commit.rs",
+        original: "            let held = other.at >= KEPT_AGAIN\n",
+        replacement: "            let held = other.at >= KEPT_AGAIN && false\n",
+        integration: &[KEPT_READ],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-branch-moved",
+        package: Package::Core,
+        breaks: "a branch committed is validated again and left prepared in its table, refusing every later reader of its rows",
+        file: "src/engine/rows/mvcc/commit.rs",
+        original: "            if open.prepared {",
+        replacement: "            if open.prepared && false {",
+        integration: &[ORDERED],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-branch-order",
+        package: Package::Core,
+        breaks: "a branch commits as soon as it is told, before a branch undecided ahead of it in the global order",
+        file: "src/txn/branches.rs",
+        original: "        while ahead(&held) {",
+        replacement: "        while ahead(&held) && false {",
+        integration: &[ORDERED],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-branch-kept",
+        package: Package::Core,
+        breaks: "a branch a crash or a promotion left prepared is forgotten, so its transaction's decision finds nothing",
+        file: "src/db/recovery/branches.rs",
+        original: "        for branch in st.tx.branches.take_left() {",
+        replacement: "        for branch in st.tx.branches.take_left().into_iter().take(0) {",
+        integration: &[CRASHED, PROMOTED],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-commit-global",
+        package: Package::Core,
+        breaks: "a commit record leaves out its global timestamp, so a range's clock may read below one committed",
+        file: "src/log/record/marks.rs",
+        original: "    out.put_u64(global);",
+        replacement: "    let _ = global;",
+        integration: &[],
+        unit: &[FORMAT],
+    },
+    Mutation {
+        name: "span-served-write-whole",
+        package: Package::Core,
+        breaks: "a branch's write that fails keeps the changes made before the failure, a row its key refused among them",
+        file: "src/db/rollback/branch/served/keyed.rs",
+        original: "            Err(e) => Err(st.undo_to(&tx, mark, &e).err().unwrap_or(e)),",
+        replacement: "            Err(e) => {\n                tx.release_mark(mark);\n                Err(e)\n            }",
+        integration: &[SERVED],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-served-user",
+        package: Package::Core,
+        breaks: "a branch reads by key a table its user holds no privilege on",
+        file: "src/db/rollback/branch/served/keyed.rs",
+        original: "        if !privileges(st, open, table).0.select {\n            return Err(not_allowed(\"SELECT\", table));\n        }\n        if let (Some(bounds), Some(keyed))",
+        replacement: "        if false {\n            return Err(not_allowed(\"SELECT\", table));\n        }\n        if let (Some(bounds), Some(keyed))",
+        integration: &[OWN_USER],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-hub-range",
+        package: Package::Server,
+        breaks: "a node of several ranges serves a range link by its first range, not the one it asks",
+        file: "server/src/replication/net/hub.rs",
+        original: ".get(&asked).cloned();",
+        replacement: ".values().next().cloned();",
+        integration: &[],
+        unit: &[SEVERAL],
+    },
+    Mutation {
+        name: "span-claim-link",
+        package: Package::Server,
+        breaks: "a writer's claim names no link address, so no other writer finds it",
+        file: "server/src/cluster/compute.rs",
+        original: "writer.log.claim(writer.nonce, (&writer.address, &writer.link))",
+        replacement: "writer.log.claim(writer.nonce, (&writer.address, \"\"))",
+        integration: &[],
+        unit: &[LINKED],
+    },
+    Mutation {
+        name: "span-commit-branches",
+        package: Package::Core,
+        breaks: "a transaction with branches commits on its own range alone, its branches rolled back as their links close",
+        file: "src/txn/spanned.rs",
+        original: "            (Some(mut spanned), staged) => commit::committed(self, tx, &mut spanned, (staged, publish)),",
+        replacement: "            (Some(_), _) => self.commit(tx),",
+        integration: &[COORDINATED],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-commit-alone",
+        package: Package::Core,
+        breaks: "a transaction that opened no branch prepares and logs a prepare record, as one with branches does",
+        file: "src/txn/spanned.rs",
+        original: "        match (tx.spanned(Option::take)?.filter(|spanned| !spanned.branches.is_empty()), staged) {",
+        replacement: "        match (tx.spanned(Option::take)?, staged) {",
+        integration: &[ALONE],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-tag-past-held",
+        package: Package::Core,
+        breaks: "a node draws a tag its catalog already holds, so two tables share one run of keys",
+        file: "src/span/link.rs",
+        original: "        let floor = held.filter(|t| t >> COUNTER_BITS == own).fold(anchor, u64::max);",
+        replacement: "        let floor = held.filter(|_| false).fold(anchor, u64::max);",
+        integration: &[TAGGED],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-tag-given",
+        package: Package::Core,
+        breaks: "a range running another node's definition draws its own tag, so the table's keys differ between ranges",
+        file: "src/span/link.rs",
+        original: "        if let Some(&given) = self.given.lock().unwrap_or_else(PoisonError::into_inner).get(name) {",
+        replacement: "        if let Some(given) = None::<u64> {",
+        integration: &[TAGGED],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-decision-kept",
+        package: Package::Core,
+        breaks: "an anchor keeps no decision of a transaction it committed, so a branch that lost its COMMIT is told it rolled back",
+        file: "src/txn/branches.rs",
+        original: "                self.decide(name, global, &branch.ranges);\n",
+        replacement: "",
+        integration: &[TOLD_BY_ANCHOR, ANCHORED],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-decision-replayed",
+        package: Package::Core,
+        breaks: "a decision kept is lost at a crash, so a range asking after it is told its transaction rolled back",
+        file: "src/db/recovery.rs",
+        original: "                    self.snapshot()?.tx.branches.decide(&name, global, &ranges);\n",
+        replacement: "                    drop((name, global, ranges));\n",
+        integration: &[ANCHORED],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-kept-again-apart",
+        package: Package::Core,
+        breaks: "branches kept again after a crash refuse each other, so a second one fails the database's opening",
+        file: "src/engine/rows/mvcc/commit.rs",
+        original: "                && !(at == KEPT_AGAIN && other.at == KEPT_AGAIN)\n",
+        replacement: "",
+        integration: &[CRASHED],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-join-one-column",
+        package: Package::Core,
+        breaks: "an index join asks no other range for a key of one column, so it finds none of their rows",
+        file: "src/exec/join/indexed/spanned.rs",
+        original: "            Some(Probe::Compare { op: CompOp::Eq, value }) => vec![value],\n",
+        replacement: "            Some(Probe::Compare { op: CompOp::Eq, value: _ }) => return Ok(None),\n",
+        integration: &[JOINED],
+        unit: &[],
+    },
+];

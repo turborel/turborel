@@ -90,6 +90,7 @@ pub(super) fn delta_item(b: &Bounds<'_>, d: &DeltaTable, offset: usize) -> Resul
         options: Vec::new(),
         generation: 0,
         temporary: None,
+        span: 0,
     };
     Ok(FromItem {
         table: name,

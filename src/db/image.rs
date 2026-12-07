@@ -139,6 +139,13 @@ pub(super) struct Image {
     pub(super) tables: Vec<(QualifiedName, u32, Vec<u8>)>,
     /// Each index's locator.
     pub(super) indexes: Vec<(String, u32, Vec<u8>)>,
+    /// \[EXTENSION\] The greatest global timestamp a commit had named
+    /// (RULES.md D3777), 0 for an image that ends before it.
+    pub(super) global: Timestamp,
+    /// \[EXTENSION\] The decisions of transactions over ranges anchored
+    /// here, kept for branches yet to learn them: each one's name, global
+    /// timestamp and those branches' ranges (RULES.md D3777).
+    pub(super) decided: Decisions,
 }
 
 impl Image {
@@ -193,6 +200,8 @@ impl Image {
         crate::db::users::put_kept(&mut out, logs, entries);
         crate::catalog::future::put_wide_future_grants(&mut out, &self.snapshot.future);
         crate::catalog::comments::put_comments(&mut out, &self.snapshot.comments);
+        out.put_u64(self.global);
+        put_decisions(&mut out, &self.decided);
         Ok(out)
     }
 
@@ -208,6 +217,7 @@ impl Image {
         fits(self.indexes.len(), "an image's list of indexes")?;
         fits(self.covered.abandoned().len(), "an image's list of abort records")?;
         fits(self.streams.len().saturating_add(1), "an image's list of log streams")?;
+        fits(self.decided.len(), "an image's list of decisions kept")?;
         self.snapshot.sized()
     }
 
@@ -279,6 +289,7 @@ impl Image {
         snapshot.statement_logs = crate::db::users::statement_logs(&mut r)?;
         snapshot.future.extend(crate::catalog::future::wide_future_grants(&mut r)?);
         snapshot.comments = crate::catalog::comments::comments(&mut r)?;
+        let (global, decided) = over_ranges(&mut r)?;
         r.finish()?;
         Ok(Image {
             features,
@@ -295,8 +306,45 @@ impl Image {
             snapshot,
             tables,
             indexes,
+            global,
+            decided,
         })
     }
+}
+
+/// \[EXTENSION\] Decisions kept of transactions over ranges: each one's
+/// name, global timestamp and the ranges not yet sure of it (RULES.md D3777).
+pub(super) type Decisions = Vec<(Vec<u8>, Timestamp, Vec<u64>)>;
+
+/// \[EXTENSION\] Writes the decisions kept `decided`.
+fn put_decisions(out: &mut Vec<u8>, decided: &Decisions) {
+    out.put_u32(count_of(decided.len()));
+    for (name, global, ranges) in decided {
+        out.put_bytes(name);
+        out.put_u64(*global);
+        out.put_u32(count_of(ranges.len()));
+        for range in ranges {
+            out.put_u64(*range);
+        }
+    }
+}
+
+/// \[EXTENSION\] The global timestamp and the decisions kept that end an
+/// image, 0 and none of an image that ends before them.
+fn over_ranges(r: &mut Reader<'_>) -> Result<(Timestamp, Decisions)> {
+    let global = if r.at_end() { 0 } else { r.u64()? };
+    let decided = if r.at_end() { Vec::new() } else { decisions(r)? };
+    Ok((global, decided))
+}
+
+/// \[EXTENSION\] The decisions kept that `put_decisions` wrote.
+fn decisions(r: &mut Reader<'_>) -> Result<Decisions> {
+    (0..r.u32()?)
+        .map(|_| {
+            let (name, global) = (r.bytes()?.to_vec(), r.u64()?);
+            Ok((name, global, (0..r.u32()?).map(|_| r.u64()).collect::<Result<_>>()?))
+        })
+        .collect()
 }
 
 // Unit tests. An image reads back as written, and malformed ones are
@@ -322,6 +370,8 @@ mod tests {
             snapshot: Snapshot::default(),
             tables: vec![(QualifiedName { auth: "A".into(), ident: "T".into() }, 2, vec![1, 2, 3])],
             indexes: vec![("I".into(), 2, vec![4]), ("J".into(), 0, Vec::new())],
+            global: 13,
+            decided: vec![(vec![0, 1, 9], 12, vec![2, 3]), (Vec::new(), 0, Vec::new())],
         }
     }
 
@@ -329,8 +379,9 @@ mod tests {
     /// an image. Its features, flag, database, positions of each log
     /// stream, highest id and highest commit timestamp apart, last
     /// commit's wall time, covered timestamp and the abort records past
-    /// it, the highest commit timestamp a version may carry, definitions
-    /// and locators read back as written.
+    /// it, the highest commit timestamp a version may carry, definitions,
+    /// locators, the greatest global timestamp and the decisions kept
+    /// (D3777) read back as written.
     #[test]
     fn an_image_reads_back_as_written() {
         let written = Image { features: Features { requires: 0, optional: 1 << 4 }, ..image(true) };
@@ -341,6 +392,7 @@ mod tests {
         assert_eq!((read.covered, read.stamped), (Covered::of(7, &[9, 11]), 8));
         assert_eq!(format!("{:?}", read.snapshot), format!("{:?}", image(true).snapshot));
         assert_eq!((read.tables, read.indexes), (image(true).tables, image(true).indexes));
+        assert_eq!((read.global, read.decided), (13, image(true).decided));
         assert_eq!(Image::clean_through(&written.encode().unwrap()), Some(Lsn(77)));
         assert_eq!(Image::clean_through(&image(false).encode().unwrap()), None);
     }
@@ -405,19 +457,28 @@ mod tests {
     /// each user's certificate cutoff, the users the owner protects, whose
     /// log of statements is on with the log's entries, the privileges on
     /// many schemas' future objects, and the remarks, are kept at an
-    /// image's end in that order and read back. An image that ends before
-    /// any of them, as one of each earlier shape does, reads whole, with
-    /// those it holds as written and none of the rest, so its users sign in
-    /// as their verifiers say, have no default role, no future privileges,
-    /// refuse no certificate by its time, have no protection and no log,
-    /// and nothing has a remark.
+    /// image's end in that order, followed by the greatest global timestamp
+    /// and the decisions kept (D3777), and read back. An image that ends
+    /// before the decisions keeps none, one that ends before that
+    /// timestamp reads it as 0, and one that ends before any of the sections, as one
+    /// of each earlier shape does, reads whole, with those it holds as
+    /// written and none of the rest, so its users sign in as their
+    /// verifiers say, have no default role, no future privileges, refuse no
+    /// certificate by its time, have no protection and no log, and nothing
+    /// has a remark.
     #[test]
     fn an_image_keeps_its_tail_and_reads_each_earlier_shape() {
         let kept = tail();
         let bytes = kept.encode().unwrap();
         let read = Image::decode(&bytes, &TypeRegistry::default()).unwrap();
         assert_eq!(format!("{:?}", read.snapshot), format!("{:?}", kept.snapshot));
-        let mut cut = 0;
+        let decided: usize = 4 + kept.decided.iter().map(|(name, _, ranges)| 16 + name.len() + 8 * ranges.len()).sum::<usize>();
+        let undecided = Image::decode(&bytes[..bytes.len() - decided], &TypeRegistry::default()).unwrap();
+        assert_eq!((read.decided, undecided.global, undecided.decided.len()), (kept.decided.clone(), 13, 0));
+        let mut cut = decided + 8;
+        let before = Image::decode(&bytes[..bytes.len() - cut], &TypeRegistry::default()).unwrap();
+        assert_eq!((read.global, before.global), (13, 0));
+        assert_eq!(format!("{:?}", before.snapshot), format!("{:?}", kept.snapshot));
         for (missing, length) in tail_lengths(&kept).into_iter().enumerate().rev() {
             cut += length;
             let old = Image::decode(&bytes[..bytes.len() - cut], &TypeRegistry::default()).unwrap();

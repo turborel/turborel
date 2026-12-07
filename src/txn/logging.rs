@@ -398,7 +398,7 @@ impl Txn {
         // a commit with no record that misses this sees a floor past it.
         let clock = &self.origin.shared.clock;
         clock.appending(at);
-        let record = Record { tx: self.id, change: Change::Commit { at, wall, floor: clock.stable() } };
+        let record = Record { tx: self.id, change: Change::Commit { at, wall, floor: clock.stable(), global: self.global() } };
         // [DESIGN] RULES.md D470. Its held records and the commit record go in one write.
         let lsn = self.write_with(log, &record).map_err(|e| commit_unwritten(&e, refused))?;
         // [DESIGN] RULES.md D194. Its position is told for the client's read-after.

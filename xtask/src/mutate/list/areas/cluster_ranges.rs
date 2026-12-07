@@ -132,10 +132,10 @@ pub const CLUSTER_RANGES: [Mutation; 30] = [
             "        let (manifest, through) = patiently(&**clock, timing, || PagesTarget::pin(config.range, &pages))?;\n",
             "        // Asked again until a primary takes it, as the log nodes may be\n",
             "        // choosing one; a claim taken twice is the node's own both times.\n",
-            "        patiently(&**clock, timing, || writer.log.claim(writer.nonce, &writer.address))?;\n",
+            "        patiently(&**clock, timing, || writer.log.claim(writer.nonce, (&writer.address, &writer.link)))?;\n",
         ),
         replacement: concat!(
-            "        patiently(&**clock, timing, || writer.log.claim(writer.nonce, &writer.address))?;\n",
+            "        patiently(&**clock, timing, || writer.log.claim(writer.nonce, (&writer.address, &writer.link)))?;\n",
             "        let (manifest, through) = patiently(&**clock, timing, || PagesTarget::pin(config.range, &pages))?;\n",
         ),
         integration: &[],

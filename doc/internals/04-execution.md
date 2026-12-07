@@ -362,14 +362,25 @@ lists them only while the statement's own hold on them is held, so a
 statement that ends takes its progress with it, though a spread part's
 feeder holds a count a moment longer (D4215).
 
+In a database whose tables span ranges, whether a read reaches other
+ranges is judged of its table and the keys it reads (`exec/reach.rs`,
+D3774). A table that spans none, and a read of keys the node's own range
+holds, take every path above. A read that reaches other ranges takes
+the same paths made aware of them. A scan sends its pieces to the other
+ranges, its filter and runtime filters with them (`exec/spanned.rs`,
+`exec/batch/spanned.rs`), an index join sends the keys of a batch of
+outer rows to each range at once (`exec/join/indexed/spanned.rs`), and
+a parallel scan reads the other ranges' rows as more morsels
+(`exec/parallel/spanned.rs`). Chapter 14 tells the links they travel.
+
 ## See also
 
 - Decisions D3, D15, D31, D38, D44, D48, D55, D67, D76, D78,
   D79, D104, D145, D152, D290 to D299, D350 to D352, D354, D355,
   D360 to D362, D364, D369, D376, D378, D379, D389, D460, D570, D600,
   D620, D621, D665, D683, D699, D752, D841, D1072, D1181, D1241, D1246,
-  D1267, D1294, D1486, D1520, D1565 to D1569, D2545, D2640 to D2645
-  and D4215, and the rules R-CF-6, R-ERR-1, R-SAFE-1 and R-TEST-10.
+  D1267, D1294, D1486, D1520, D1565 to D1569, D2545, D2640 to D2645,
+  D3774 and D4215, and the rules R-CF-6, R-ERR-1, R-SAFE-1 and R-TEST-10.
 - The contracts `TableStorage`, `Spill` and `Kernels`.
 - The modules `src/exec`, `src/spill`, `src/kernels`, `src/threads`,
   `src/storage` and `simd/`.

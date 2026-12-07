@@ -358,6 +358,7 @@ fn reference_item(t: &DataType) -> FromItem {
         options: Vec::new(),
         generation: 0,
         temporary: None,
+        span: 0,
     };
     let source = Source::Derived(LogicalPlan::Values { rows: Vec::new(), types: vec![t.clone()] });
     FromItem { correlation: Some(REFERENCE.to_owned()), ..FromItem::alone(name, 0, (table, source)) }

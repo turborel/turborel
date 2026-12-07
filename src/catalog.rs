@@ -43,6 +43,7 @@ mod routines;
 mod sequences;
 mod spatial;
 mod structured;
+mod tables;
 mod triggers;
 mod user_types;
 pub mod xml_schemas;
@@ -159,23 +160,8 @@ pub struct TableDesc {
     pub typed: Option<TypedDesc>,
     /// [ISO/IEC 9075-2:2023 §4.16.1] Its period descriptors.
     pub periods: Vec<PeriodDesc>,
-}
-
-impl TableDesc {
-    /// The position of the column named `name`, if the table has one.
-    pub fn column(&self, name: &str) -> Option<usize> {
-        self.columns.iter().position(|c| c.name == name)
-    }
-
-    /// The position and description of the column named `name`, if any.
-    pub fn column_desc(&self, name: &str) -> Option<(usize, &ColumnDesc)> {
-        self.columns.iter().enumerate().find(|(_, c)| c.name == name)
-    }
-
-    /// The types of the columns at `positions`, such as those of an index's key, if the table has them all.
-    pub fn types(&self, positions: &[usize]) -> Option<Vec<DataType>> {
-        positions.iter().map(|&p| self.columns.get(p).map(|c| c.data_type.clone())).collect()
-    }
+    /// \[EXTENSION\] Its span tag in a spanning database, the same on every range, 0 for none (RULES.md D3771).
+    pub span: u64,
 }
 
 /// [X3.135-1986 §4.4, §6.5] A viewed table's description.

@@ -45,6 +45,10 @@ pub(super) fn counted_table<'p>(read: &Read, input: &'p Plan) -> Option<&'p Qual
 /// The finished set functions `aggs` of the rows of `table` that `tx`
 /// sees, fed the counts of its storage, or none if it gives none.
 pub(super) fn counted(table: &QualifiedName, aggs: &[AggCall], db: &Db, tx: TxId) -> Option<Result<Row>> {
+    // [EXTENSION] Of a table whose rows lie on other ranges too, its rows are read (RULES.md D3774).
+    if super::spanned::reaches(db, table) {
+        return None;
+    }
     let counts = Arc::clone(db.storage_of(table).ok()?).count(tx)?;
     let mut states: Vec<Box<dyn Accumulator>> = aggs.iter().map(|a| a.func.0.accumulator(a.result.clone())).collect();
     // [EXTENSION] A scan of the table begun, of no row read (RULES.md D2681).
@@ -84,6 +88,9 @@ fn bounded_by(a: &AggCall) -> Option<bool> {
 /// sees, of `columns`, as `read` says, fed the pieces its storage
 /// summarizes, or none if it gives none.
 pub(super) fn bounded(table: (&QualifiedName, &[usize]), (read, aggs): (&Read, &[AggCall]), db: &Db, tx: TxId) -> Option<Result<Row>> {
+    if super::spanned::reaches(db, table.0) {
+        return None;
+    }
     let pieces = Arc::clone(db.storage_of(table.0).ok()?).summarized(tx, table.1)?;
     let runner = Runner::new(db, tx);
     let mut states: Vec<Box<dyn Accumulator>> = aggs.iter().map(|a| a.func.0.accumulator(a.result.clone())).collect();
@@ -137,7 +144,9 @@ pub(crate) fn storage_counted<'p>(plan: &'p Plan, db: &State) -> Option<&'p Qual
     }
     let Plan::Aggregate { input, .. } = top else { return None };
     let table = counted_table(&super::read_of(top, db)?, input)?;
-    let counts = super::super::batched(db) && Arc::clone(db.storage_of(table).ok()?).count(NO_TRANSACTION).is_some();
+    let counts = super::super::batched(db)
+        && !super::spanned::reaches(db, table)
+        && Arc::clone(db.storage_of(table).ok()?).count(NO_TRANSACTION).is_some();
     counts.then_some(table)
 }
 
@@ -151,7 +160,9 @@ pub(crate) fn storage_summarized<'p>(plan: &'p Plan, db: &State) -> Option<&'p Q
     }
     let Plan::Aggregate { input, aggs, .. } = top else { return None };
     let (table, columns) = bounded_table(&super::read_of(top, db)?, aggs, input)?;
-    let summarizes = super::super::batched(db) && Arc::clone(db.storage_of(table).ok()?).summarized(NO_TRANSACTION, columns).is_some();
+    let summarizes = super::super::batched(db)
+        && !super::spanned::reaches(db, table)
+        && Arc::clone(db.storage_of(table).ok()?).summarized(NO_TRANSACTION, columns).is_some();
     summarizes.then_some(table)
 }
 

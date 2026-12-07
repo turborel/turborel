@@ -425,6 +425,8 @@ pub trait TableStorage: Send + Sync {
     /// (RULES.md D25), and its `commit` has nothing left that could fail. An engine that keeps its own durability (`Forced`, `External`)
     /// also promises that its `commit` will succeed, as a participant of a two-phase commit prepares. Until `commit` or `rollback`, the
     /// changes of `tx` are committing at `at`. A transaction that started after `at` must not read past them as if they were not there.
+    /// \[EXTENSION\] At `PREPARED` a branch over ranges prepares, or at `KEPT_AGAIN` (`txn/branches.rs`) one kept again after a crash,
+    /// and a later `validate` at its timestamp must not fail (RULES.md D3776).
     ///
     /// # Errors
     ///

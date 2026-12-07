@@ -39,7 +39,9 @@ second encoding to keep in step, and is ruled out.
 
 A table's description names the storage engine that holds its rows,
 the options it set for that engine (D41), and the generation of its
-storage (5.5). An index's names its method and options (D34). The
+storage (5.5). In a database whose tables span ranges it holds the
+table's span tag too, the same on every range, which leads the keys of
+its rows in the keyspace the ranges divide (D3771). An index's names its method and options (D34). The
 catalog knows engines and methods only by name. The engines and methods
 themselves are registered with the database and kept beside the catalog
 (5.2), so the catalog has no code of theirs to load.
@@ -263,13 +265,16 @@ Which numbers are settings is itself decided (D36). A number an
 operator tunes a subsystem by is a setting. Formats on disk, shapes
 fixed when a structure is made, the planner's measured weights and
 limits on reading a format stay constants. This keeps a setting from
-changing what a file means, and keeps a tunable from hiding in code.
+changing what a file means, and keeps a tunable from hiding in code. The
+size of a batch a transaction sends another range is such a setting,
+CLUSTER.BATCH_BYTES and CLUSTER.BATCH_CHANGES (D3775), its default
+derived from the link it is meant for.
 
 ## See also
 
 - Decisions D25, D27, D33, D34, D36, D37, D39, D41, D47, D48, D57,
-  D62, D64, D88, D780, D3410, D3411, D3582 and D3583 in RULES.md, and
-  rule R-ERR-4.
+  D62, D64, D88, D780, D3410, D3411, D3582, D3583, D3771 and D3775 in
+  RULES.md, and rule R-ERR-4.
 - The contracts `Catalog`, `CatalogStorage`, `CatalogStore`,
   `SystemTable` and `Configurable`.
 - The modules `src/catalog`, `src/db/state.rs`,

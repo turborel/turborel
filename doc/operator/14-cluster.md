@@ -42,7 +42,9 @@ configuration file ([Running the Server](02-turboreld.md)).
 | CLUSTER.LOG_NODES | every node | the log nodes, each its number, =, and the host and port it takes links at, by commas |
 | CLUSTER.PAGE_NODES | compute nodes and followers | the page nodes' hosts and ports, by commas |
 | CLUSTER.NODE | log nodes | its number in CLUSTER.LOG_NODES |
-| CLUSTER.LISTEN | log and page nodes and followers | the host and port it takes links at, at every address a name gives; empty, a log node's own in CLUSTER.LOG_NODES, and a follower takes no part of its writer's queries |
+| CLUSTER.LISTEN | log, page and compute nodes and followers | the host and port it takes links at, at every address a name gives, a compute node's range links for each range it writes; empty, a log node's own in CLUSTER.LOG_NODES, no range links, and a follower takes no part of its writer's queries |
+| CLUSTER.BATCH_BYTES | compute nodes, a session's own | the most octets a transaction sends another range in one message, 1 MiB by default |
+| CLUSTER.BATCH_CHANGES | compute nodes, a session's own | the most changes or keys in one such message, 16384 by default |
 | CLUSTER.RANGES | page and compute nodes and followers | the ranges a page node keeps, a compute node writes or a follower serves, by commas, taken while it runs |
 | CLUSTER.DEFAULT_RANGE | compute nodes and followers | the range a client naming no range and no database enters, taken while it runs; 0, the default, the only range CLUSTER.RANGES names ([Several ranges on one node](#several-ranges-on-one-node)) |
 | CLUSTER.DROP_RANGES | page nodes | the ranges a page node drops, by commas, taken while it runs |
@@ -125,9 +127,10 @@ An authority that takes requests rather than extension files is given
 the same names, each `URI:` one a uniform resource identifier of the
 subject alternative names.
 
-A log or page node takes a request only if the certificate of the node
-asking names a role that asks it, as the table says, and only of a
-range that certificate and the node's own both bind. So a compute node
+A log or page node, and a compute node taking range links, takes a
+request only if the certificate of the node asking names a role that
+asks it, as the table says, and only of a range that certificate and
+the node's own both bind. So a compute node
 issued for range 1 cannot claim, write or read range 2, cannot open a
 member's link of a log group or tell its floor, and a page node issued
 for ranges 1 and 2 keeps no other. STATUS is the exception. It tells
@@ -162,6 +165,7 @@ compute node ordered ([Restoring a range in place](#restoring-a-range-in-place))
 | COPY, a range made a copy of another, both bound, or CLOSED the range copied alone | compute |
 | RESTORE, a range restored in place as of a point | compute |
 | ORDERED, a page node's claim of a range its compute node ordered restored | pages |
+| a range link, a writer running a branch of a transaction on another range of its spanning database | compute |
 
 CLUSTER.CERTIFICATES is CLOSED by default. A closed node takes only a
 certificate that names a role, and one of a compute node or a follower
@@ -670,6 +674,35 @@ nodes. A transaction so run is serializable. One refused for a conflict
 is rolled back and is run again, as SQLSTATE 40001 says. One whose
 commit was asked and never answered may have committed, and is told so.
 The Client Reference has the calls.
+
+A compute node taking range links (CLUSTER.LISTEN) also runs a
+statement over the rows of tables that span the ranges, its session's
+transaction opening a branch on each other range it reaches. A read of
+keys its own range holds is read there as on any database, with no
+message. A read that reaches other ranges sends each range its piece,
+its filter with it, and an index join sends the keys of a batch of its
+outer rows to each range in one message. Writes to another range go in
+batches of up to CLUSTER.BATCH_BYTES octets and CLUSTER.BATCH_CHANGES
+changes. The default suits hosts of one data center; a link of a longer
+round trip or more bandwidth wants a batch of about nine times its
+bandwidth times its round trip. Savepoints and ROLLBACK TO reach every
+range the transaction wrote on. A definition, grant, user's change or
+SET DATABASE run on one node runs on every range, and commits on every
+range with its transaction or on none. A transaction may change
+definitions or write rows on another range, not both, and is refused
+the second with SQLSTATE 25007. EXPLAIN names the reads that reach other
+ranges ([EXPLAIN](../sql/statements/explain.md)). A standby that takes
+its range takes its range links too, at its CLUSTER.LISTEN.
+
+The commit of a transaction over ranges is decided on the range of the
+node running it. A range whose branch of it prepared and then lost its
+link, or whose writer restarted, asks that range for the decision
+through the job `turborel-branch-outcomes` until it hears one, and
+holds the branch's locks until then. It asks again after a wait drawn
+between REPLICATION.TICK_MS and a ceiling that doubles with each ask left
+undecided, up to CLUSTER.LOG_WAIT_MS, so many ranges asking after one
+failure do not ask together. A transaction the
+deciding range keeps no record of is told it rolled back.
 
 ## Sending clients to their range
 

@@ -157,7 +157,7 @@ pub fn records_go_through(kind: &dyn LogKind, dir: &Path) {
             change: Change::Update { table: table.clone(), generation: 0, row: 1, before: vec![number(1)], after: vec![number(2)] },
         },
         Record { tx: 5, change: Change::Delete { table, generation: 0, row: 1, before: vec![number(2)] } },
-        Record { tx: 5, change: Change::Commit { at: 9, wall: 0, floor: 8 } },
+        Record { tx: 5, change: Change::Commit { at: 9, wall: 0, floor: 8, global: 0 } },
     ];
     let log = kind.create(dir);
     let mut commit = Lsn(0);

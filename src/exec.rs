@@ -43,12 +43,14 @@ pub mod progress;
 mod project;
 mod ptf;
 mod range;
+pub(crate) mod reach;
 mod read;
 mod recursive;
 mod scan;
 mod set;
 mod shared;
 mod sort;
+pub(crate) mod spanned;
 mod subquery;
 mod table;
 pub(crate) use table::Seed;
@@ -58,6 +60,7 @@ mod window;
 mod work;
 
 pub(crate) use batch::bound_by;
+pub(crate) use batch::spanned::judged_there;
 pub(crate) use batch::{storage_counted, storage_summarized};
 pub(crate) use lent::Lent;
 pub use parallel::{CutPart, Recounts};
@@ -136,6 +139,12 @@ fn opened(plan: Plan, db: &Db, tx: TxId) -> RowIter {
     // one for its call, to the frame every level of a plan adds to the
     // stack (RULES.md R-CF-6).
     let run: Opened = match &plan {
+        // [EXTENSION] and on the other ranges its keys reach (RULES.md D3774).
+        Plan::SeqScan { .. } if db.jobs.ranging().spans() => return spanned::spanned(plan, db, tx, scan::scanned_plan),
+        Plan::Filter { .. } if db.jobs.ranging().spans() && spanned::sent_whole(&plan, db) => {
+            return spanned::spanned(plan, db, tx, filtered_here);
+        }
+        Plan::IndexScan { .. } if db.jobs.ranging().spans() => return spanned::spanned(plan, db, tx, scan::indexed),
         Plan::SeqScan { .. } => scan::scanned_plan,
         Plan::IndexScan { .. } => scan::indexed,
         Plan::Nearest(_) => nearest::nearest,
@@ -288,6 +297,17 @@ fn filtered(plan: Plan, db: &Db, tx: TxId) -> RowIter {
     // A grouping its input and its subqueries compute alike, read once (RULES.md D1129).
     let (input, runner) = shared::readied(&cond, *input, db, tx);
     let rows = scan::filtered_input(input, &cond, db, tx);
+    filter(cond, rows, runner)
+}
+
+/// \[EXTENSION\] The rows of the filter `plan` its own range holds, a scan
+/// it filters read here alone, as the other ranges filter theirs
+/// (`spanned.rs`, RULES.md D3774).
+#[inline(never)]
+fn filtered_here(plan: Plan, db: &Db, tx: TxId) -> RowIter {
+    let Plan::Filter { cond, input, .. } = plan else { return failed(broken("a filter is not one")) };
+    let (input, runner) = shared::readied(&cond, *input, db, tx);
+    let rows = scan::filtered_here(input, &cond, db, tx);
     filter(cond, rows, runner)
 }
 

@@ -32,6 +32,8 @@ impl Record {
             | Change::RestorePoint { .. }
             | Change::RangeRestored { .. }
             | Change::Abort { .. }
+            | Change::Prepared { .. }
+            | Change::Forgotten { .. }
             | Change::Checkpoint
             | Change::StatementUndone { .. }
             | Change::LobPut { .. }

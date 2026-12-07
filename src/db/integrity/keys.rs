@@ -156,6 +156,11 @@ impl<'s> KeyCheck<'s> {
         if !self.overlaps && self.family.is_empty() && self.unique.iter().any(|ix| self.txn.alone(&ix.name, id)) {
             return Ok(());
         }
+        // [EXTENSION] A row of another range has its keys checked there,
+        // against the rows of that range, as it is written (RULES.md D3775).
+        if crate::span::remote::is_remote(id) {
+            return Ok(());
+        }
         let Some(row) = self.storage.get_near(self.txn.id, id, None, &mut self.near)? else { return Ok(()) };
         let key = self.key_of(&row)?;
         if self.primary {

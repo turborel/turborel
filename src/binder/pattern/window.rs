@@ -11,7 +11,7 @@ use crate::ast::{Exclusion as Excluded, FrameBound, FrameUnits, PatternCommon, R
 use crate::binder::collation::Derived;
 use crate::binder::dependencies::Known;
 use crate::binder::from::FromItem;
-use crate::binder::views::{Source, unconstrained};
+use crate::binder::views::Source;
 use crate::binder::window::spec::{Described, Keys};
 use crate::binder::{Binder, Context, Scope, rule};
 use crate::catalog::{ColumnDesc, QualifiedName, TableDesc};
@@ -43,7 +43,7 @@ pub(super) fn pattern_binder<'a>(cx: Context<'a>, columns: &[ColumnDesc], shape:
     for k in 0..=shape.names.len() {
         let correlation = shape.names.get(k).cloned();
         let name = QualifiedName { auth: String::new(), ident: String::new() };
-        let desc = TableDesc { columns: columns.to_vec(), ..unconstrained(&name) };
+        let desc = TableDesc { columns: columns.to_vec(), ..TableDesc::bare(&name) };
         let mut item = FromItem::alone(name, 0, (desc, Source::Table));
         item.offset = k.checked_mul(width).ok_or_else(|| SqlError::new(Code::Unsupported, "[DESIGN] too many row pattern variables"))?;
         names.extend(columns.iter().map(|c| correlation.as_ref().map_or_else(|| c.name.clone(), |v| format!("{v}.{}", c.name))));

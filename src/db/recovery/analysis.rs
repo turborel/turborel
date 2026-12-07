@@ -42,6 +42,12 @@ pub(super) struct Analysis {
     /// at or before its record, so files made durable by a checkpoint
     /// whose image was not recorded hold no change after it.
     pub(super) checkpointed: Option<Lsn>,
+    /// \[EXTENSION\] The greatest global timestamp a commit names (RULES.md
+    /// D3777).
+    pub(super) global: Timestamp,
+    /// \[EXTENSION\] Each branch prepared, by its transaction, with its
+    /// prepare record's position and change (RULES.md D3776).
+    prepared: HashMap<TxId, (Lsn, Change)>,
 }
 
 impl Analysis {
@@ -63,14 +69,11 @@ impl Analysis {
     pub(super) fn note(&mut self, lsn: Lsn, record: &Record) {
         self.highest.0 = self.highest.0.max(record.tx);
         match &record.change {
-            Change::Commit { at, wall, floor } => {
-                self.highest.1 = self.highest.1.max(*at);
-                self.wall = self.wall.max(*wall);
-                self.committed.insert(record.tx, lsn);
-                self.stamps.insert(record.tx, (*at, *floor));
-                self.transactions.insert(record.tx);
-            }
+            Change::Commit { at, wall, floor, global } => self.note_commit((record.tx, lsn), (*at, *wall, *floor, *global)),
             Change::Checkpoint => self.checkpointed = Some(lsn),
+            prepared @ Change::Prepared { .. } => {
+                self.prepared.insert(record.tx, (lsn, prepared.clone()));
+            }
             Change::StatementUndone { from } => self.cancelled.entry(record.tx).or_default().push((*from, lsn)),
             // A transaction counts once it changed a row or ended. One that
             // only defined an index does neither.
@@ -104,12 +107,25 @@ impl Analysis {
             | Change::Reconfiguration { .. }
             | Change::Sequence { .. }
             | Change::RestorePoint { .. }
+            | Change::Forgotten { .. }
             | Change::RangeRestored { .. }
             | Change::Stale { .. }
             | Change::LobStale { .. }
             | Change::Trained { .. }
             | Change::Linked { .. } => {}
         }
+    }
+
+    /// Notes the commit of transaction `tx`, logged at `lsn`, at `at`, by
+    /// the wall clock at `wall`, under the floor `floor` and the global
+    /// timestamp `global`.
+    fn note_commit(&mut self, (tx, lsn): (TxId, Lsn), (at, wall, floor, global): (Timestamp, i64, Timestamp, Timestamp)) {
+        self.global = self.global.max(global);
+        self.highest.1 = self.highest.1.max(at);
+        self.wall = self.wall.max(wall);
+        self.committed.insert(tx, lsn);
+        self.stamps.insert(tx, (at, floor));
+        self.transactions.insert(tx);
     }
 
     /// Notes the abort of transaction `tx`, logged at `lsn`, which took the
@@ -122,6 +138,26 @@ impl Analysis {
         self.highest.1 = self.highest.1.max(at);
         self.rolled_back.insert(tx, lsn);
         self.transactions.insert(tx);
+    }
+
+    /// \[EXTENSION\] The branches prepared and not ended, each with its
+    /// transaction, its prepare record's position and change, in the order
+    /// of their records (RULES.md D3776).
+    pub(super) fn open_branches(&self) -> Vec<(TxId, Lsn, Change)> {
+        let mut open: Vec<(TxId, Lsn, Change)> = self
+            .prepared
+            .iter()
+            .filter(|(tx, _)| !self.committed.contains_key(tx) && !self.rolled_back.contains_key(tx))
+            .map(|(tx, (lsn, change))| (*tx, *lsn, change.clone()))
+            .collect();
+        open.sort_by_key(|(_, lsn, _)| *lsn);
+        open
+    }
+
+    /// Whether `change`, of a branch prepared and not ended, is kept again
+    /// with it: no undone statement canceled it (RULES.md D3776).
+    pub(super) fn kept_again(&self, change: &RowChange) -> bool {
+        self.cancelled_at(change).is_none()
     }
 
     /// The commit timestamp of transaction `tx`, if it committed.

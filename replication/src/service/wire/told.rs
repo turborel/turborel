@@ -4,8 +4,31 @@
 use turborel::bytes::{Put, Reader};
 use turborel::error::Result;
 
-use super::{Refusal, Status};
+use super::Refusal;
 use crate::Lsn;
+
+/// \[EXTENSION\] What a node of the log service holds of a group.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Status {
+    /// Whether it holds the group at all.
+    pub known: bool,
+    /// Whether it serves as the group's primary.
+    pub serving: bool,
+    /// Through where it knows the log committed.
+    pub committed: Lsn,
+    /// The claim in force, its epoch, and where its writer takes clients.
+    pub epoch: u64,
+    /// Where the writer of the claim takes clients.
+    pub leader: String,
+    /// \[EXTENSION\] Where the writer of the claim takes range links,
+    /// empty if it takes none (RULES.md D3788).
+    pub link: String,
+    /// The nonce of the claim's writer, so a writer knows a claim of its
+    /// own whose answer it never had.
+    pub nonce: u64,
+    /// The floor told it, below which records may go.
+    pub floor: Lsn,
+}
 
 /// Writes `status`.
 pub(super) fn put_status(out: &mut Vec<u8>, status: &Status) {
@@ -14,6 +37,7 @@ pub(super) fn put_status(out: &mut Vec<u8>, status: &Status) {
     out.put_u64(status.committed.0);
     out.put_u64(status.epoch);
     out.put_str(&status.leader);
+    out.put_str(&status.link);
     out.put_u64(status.nonce);
     out.put_u64(status.floor.0);
 }
@@ -21,7 +45,8 @@ pub(super) fn put_status(out: &mut Vec<u8>, status: &Status) {
 /// The status `r` holds next.
 pub(super) fn status(r: &mut Reader<'_>) -> Result<Status> {
     let (known, serving) = (r.u8()? != 0, r.u8()? != 0);
-    Ok(Status { known, serving, committed: Lsn(r.u64()?), epoch: r.u64()?, leader: r.str()?, nonce: r.u64()?, floor: Lsn(r.u64()?) })
+    let (committed, epoch, leader, link) = (Lsn(r.u64()?), r.u64()?, r.str()?, r.str()?);
+    Ok(Status { known, serving, committed, epoch, leader, link, nonce: r.u64()?, floor: Lsn(r.u64()?) })
 }
 
 /// The refusals' own kinds.

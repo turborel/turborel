@@ -33,21 +33,11 @@ impl Database {
     /// large object.
     pub(super) fn replay_kept(&self, lsn: Lsn, change: Change, replaying: &mut Replaying) -> Result<()> {
         let definitions = replaying.definitions;
-        let from_checkpoint = |through: Lsn| of_image(definitions, through);
         match change {
             Change::Stale { through, index, row, key } => {
                 self.stale_entry((definitions, through), (&index, row, &Key(key)), &mut replaying.deferred)
             }
-            Change::LobStale { through, table, ids } => {
-                if from_checkpoint(through) {
-                    let st = self.snapshot()?;
-                    // A table dropped since has no large objects to note.
-                    if let Ok(storage) = st.storage_of(&table) {
-                        storage.note_stale_lobs(&ids)?;
-                    }
-                }
-                Ok(())
-            }
+            Change::LobStale { through, table, ids } if of_image(definitions, through) => self.stale_lobs(&table, &ids),
             Change::LobPut { table, generation, id, body } => self.replay_lob(lsn, (&table, generation), id, &body),
             Change::Insert { .. }
             | Change::InsertRows { .. }
@@ -56,8 +46,10 @@ impl Database {
             | Change::Delete { .. }
             | Change::Commit { .. }
             | Change::Abort { .. }
+            | Change::Prepared { .. }
             | Change::Checkpoint
             | Change::RestorePoint { .. }
+            | Change::Forgotten { .. }
             | Change::RangeRestored { .. }
             | Change::StatementUndone { .. }
             | Change::Schema { .. }
@@ -81,8 +73,20 @@ impl Database {
             | Change::Spatial(_)
             | Change::Reconfiguration { .. }
             | Change::Trained { .. }
+            | Change::LobStale { .. }
             | Change::Linked { .. } => Ok(()),
         }
+    }
+
+    /// Notes the objects `ids` of `table` stale, as the checkpoint
+    /// reopened from saw them.
+    fn stale_lobs(&self, table: &QualifiedName, ids: &[u64]) -> Result<()> {
+        let st = self.snapshot()?;
+        // A table dropped since has no large objects to note.
+        if let Ok(storage) = st.storage_of(table) {
+            storage.note_stale_lobs(ids)?;
+        }
+        Ok(())
     }
 
     /// The entry of `row` under `key` in index `name`, of a version the

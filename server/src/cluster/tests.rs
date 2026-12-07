@@ -35,6 +35,7 @@ mod ranged;
 mod ranged_default;
 mod ranged_failover;
 mod ranged_followed;
+mod ranged_linked;
 mod ranges;
 mod restarted;
 mod restored;
@@ -43,6 +44,7 @@ mod seeded;
 mod shared;
 mod shown;
 mod simulated;
+mod spanned;
 mod standby;
 mod storage;
 mod tuned;
@@ -270,7 +272,7 @@ fn three_log_nodes_serve_a_writer_through_a_failure() {
     let mut running: Vec<Option<(LogNode, Database)>> = (1..=3).map(|me| Some(log_node(&scratch, &runtime, (me, &nodes)))).collect();
     let client = LogClient::new(1, &nodes, None, (Duration::from_secs(10), Duration::from_millis(20)));
     assert!(eventually(|| client.create().unwrap_or(false)), "the group is made");
-    let epoch = client.claim(7, "c1:7400").unwrap();
+    let epoch = client.claim(7, ("c1:7400", "")).unwrap();
     let records: Vec<Vec<u8>> = (0_u8..10).map(|n| vec![n; 100]).collect();
     let (view, positions) = client.append((epoch, 7), &records).unwrap();
     client.sync(*positions.last().unwrap(), view).unwrap();
@@ -290,7 +292,7 @@ fn three_log_nodes_serve_a_writer_through_a_failure() {
     let (_, survived) = client.read(Lsn(0), 1 << 20).unwrap();
     assert_eq!(survived.len(), 11, "every record synced survives");
 
-    let second = client.claim(8, "c2:7400").unwrap();
+    let second = client.claim(8, ("c2:7400", "")).unwrap();
     assert!(second > epoch);
     let fenced = client.append((epoch, 7), &more).unwrap_err();
     assert!(fenced.msg.contains("fenced"), "{fenced}");

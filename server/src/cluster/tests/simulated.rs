@@ -283,6 +283,7 @@ impl Run {
             log_nodes: BTreeMap::new(),
             page_nodes: Vec::new(),
             address: "compute1:7400".into(),
+            link: String::new(),
             tick: TICK,
             log_wait: TICK.saturating_mul(100),
             patience: Duration::from_secs(60),

@@ -9,7 +9,8 @@
 //! This module is the one registry of the frames' first bytes. A frame of
 //! the group's link (TBREPL) is told by its first byte, its tag, and a
 //! message of a part's link (TBPART) by its first byte too, its kind, as
-//! is a message of a service link (TBSERV, RULES.md D3102). A new
+//! is a message of a service link (TBSERV, RULES.md D3102) and of a range
+//! link (TBSPAN, RULES.md D3788). A new
 //! tag or kind is taken here and nowhere else, with the capability it
 //! needs if any, so no two ever meet. A capability is a bit of a u64, taken
 //! here once and never given to another, so a later build adds one by a
@@ -310,6 +311,34 @@ pub const PART_KINDS: [Tag; 7] = [
     base(turborel::parts::wire::DONE, "DONE"),
 ];
 
+/// \[EXTENSION\] Every kind of a range link's messages (TBSPAN), each
+/// once, as `turborel::span::wire` writes them (RULES.md D3788). None
+/// needs a capability.
+pub const SPAN_KINDS: [Tag; 22] = [
+    base(turborel::span::wire::OPEN, "OPEN"),
+    base(turborel::span::wire::SCAN, "SCAN"),
+    base(turborel::span::wire::GET, "GET"),
+    base(turborel::span::wire::WRITE, "WRITE"),
+    base(turborel::span::wire::MARK, "MARK"),
+    base(turborel::span::wire::UNDO, "UNDO"),
+    base(turborel::span::wire::PREPARE, "PREPARE"),
+    base(turborel::span::wire::COMMIT, "COMMIT"),
+    base(turborel::span::wire::ABORT, "ABORT"),
+    base(turborel::span::wire::FETCH, "FETCH"),
+    base(turborel::span::wire::SAVEPOINTS, "SAVEPOINTS"),
+    base(turborel::span::wire::ROLLBACK_TO, "ROLLBACK TO"),
+    base(turborel::span::wire::OUTCOME, "OUTCOME"),
+    base(turborel::span::wire::DEFINE, "DEFINE"),
+    base(turborel::span::wire::OPENED, "OPENED"),
+    base(turborel::span::wire::ROWS, "ROWS"),
+    base(turborel::span::wire::DONE, "DONE"),
+    base(turborel::span::wire::PREPARED, "PREPARED"),
+    base(turborel::span::wire::FAILED, "FAILED"),
+    base(turborel::span::wire::AWAY, "AWAY"),
+    base(turborel::span::wire::DECIDED, "DECIDED"),
+    base(turborel::span::wire::DEFINED, "DEFINED"),
+];
+
 /// \[EXTENSION\] Every kind of a service link's frames (TBSERV), each
 /// once. None needs a capability.
 pub const SERVICE_KINDS: [Tag; 32] = [
@@ -408,6 +437,13 @@ impl Capabilities {
     /// part's heartbeat, which every part's link has had (D1519).
     pub fn carries_part(self, message: &[u8]) -> bool {
         message.is_empty() || self.carries_of(&PART_KINDS, message)
+    }
+
+    /// \[EXTENSION\] Whether a range link speaking this set may carry
+    /// `message` (RULES.md D3788), by `SPAN_KINDS`. An empty message is a
+    /// heartbeat, which every range link has.
+    pub fn carries_span(self, message: &[u8]) -> bool {
+        message.is_empty() || self.carries_of(&SPAN_KINDS, message)
     }
 
     /// Whether a link speaking this set may carry `frame`, whose first

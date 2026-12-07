@@ -35,7 +35,8 @@
 //! never appends its commit. Promoted, the database ends each transaction
 //! it holds open. It appends an abort record of each to its new log and
 //! syncs it before it serves, so each replica following that log ends it
-//! too.
+//! too. \[EXTENSION\] A branch over ranges prepared is kept again instead,
+//! as recovery keeps one (`db/recovery/branches.rs`, RULES.md D3776).
 //!
 //! A replica the log alone no longer brings up to date takes the
 //! primary's export (`Standby::export`, `db/export.rs`). That is its last
@@ -231,7 +232,9 @@ fn scope(record: &Record) -> Scope {
         | Change::Defined { .. }
         | Change::Spatial(_)
         | Change::Schema { .. }
-        | Change::LobPut { .. } => true,
+        | Change::LobPut { .. }
+        // [EXTENSION] RULES.md D3776. Held with its branch, which a promotion keeps again.
+        | Change::Prepared { .. } => true,
         Change::CreateIndex { .. }
         | Change::DropIndex { .. }
         | Change::AlterIndex { .. }
@@ -249,6 +252,8 @@ fn scope(record: &Record) -> Scope {
         | Change::Sequence { .. }
         | Change::Checkpoint
         | Change::RestorePoint { .. }
+        // [EXTENSION] RULES.md D3777. Its transaction ended before it.
+        | Change::Forgotten { .. }
         | Change::RangeRestored { .. }
         | Change::Stale { .. }
         | Change::LobStale { .. }
@@ -345,7 +350,12 @@ impl Standby for Database {
             ));
         }
         self.join_group("promoted")?;
-        let open: Vec<TxId> = lock_builtin(&tx.followed).keys().copied().collect();
+        // [EXTENSION] RULES.md D3776. A branch prepared is replayed with no
+        // end, so it is left open, and kept again once it serves.
+        let kinds: Vec<(TxId, bool)> = lock_builtin(&tx.followed).iter().map(|(id, held)| (*id, held.prepared)).collect();
+        let open: Vec<TxId> = kinds.iter().filter(|(_, prepared)| !prepared).map(|(id, _)| *id).collect();
+        let prepared = kinds.iter().filter(|(_, prepared)| *prepared).map(|(id, _)| id);
+        tx.branches.leave(Vec::new());
         let mut ends = Vec::new();
         for &id in &open {
             let record = Record { tx: id, change: Change::Abort { at: 0 } };
@@ -357,7 +367,7 @@ impl Standby for Database {
         }
         let held: Vec<FollowedRecords> = {
             let mut followed = lock_builtin(&tx.followed);
-            open.iter().filter_map(|id| followed.remove(id)).collect()
+            open.iter().chain(prepared).filter_map(|id| followed.remove(id)).collect()
         };
         self.replay_now(ends, held, last.unwrap_or_default())?;
         // [DESIGN] RULES.md D1584. A run of the whole a crash cut ends in
@@ -370,6 +380,7 @@ impl Standby for Database {
         // Where its archive stood is relisted and claimed (RULES.md D1599).
         self.archive_forgotten()?;
         tx.hold(None);
+        self.keep_branches_again()?;
         // [EXTENSION] RULES.md D4210. One opened again to write is being
         // opened until it writes, so no statement met it following.
         self.service_opened();
@@ -440,6 +451,7 @@ fn sort_out(
             }
             Scope::Open(id) => {
                 let held = followed.entry(id).or_insert_with(|| FollowedRecords::new(space.clone()));
+                held.prepared |= matches!(record.change, Change::Prepared { .. });
                 if let Err(e) = held.push(Followed { at, bytes }) {
                     sorted.failed.get_or_insert(e);
                 }

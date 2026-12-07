@@ -109,7 +109,7 @@ impl State {
             if !acted.contains(&table) {
                 return Ok(());
             }
-            let now = self.storage_of(table)?.get(tx.id, *id)?.unwrap_or_default();
+            let now = self.row_at(tx, table, *id)?.unwrap_or_default();
             for &c in columns {
                 acting.given.insert(&given_key(table, *id, c), &value_record(now.get(c).unwrap_or(&Value::Null)))?;
             }
@@ -128,7 +128,7 @@ impl State {
                 Effect::Updated { table, old, id, .. } => (table, old, *id, true),
                 Effect::Inserted { .. } => continue,
             };
-            let new = if updated { Some(self.storage_of(parent)?.get(tx.id, row)?.unwrap_or_default()) } else { None };
+            let new = if updated { Some(self.row_at(tx, parent, row)?.unwrap_or_default()) } else { None };
             let change = Change { parent, row, old, new };
             // [ISO/IEC 9075-2:2023 §4.17.9] A row of a subtable of the
             // referenced table is a superrow's of it. A child's foreign keys
@@ -258,7 +258,7 @@ impl State {
             if !theirs {
                 return Ok(());
             }
-            let now = self.storage_of(parent)?.get(tx.id, *id)?.and_then(|r| project(&r, &fk.referenced));
+            let now = self.row_at(tx, parent, *id)?.and_then(|r| project(&r, &fk.referenced));
             let agrees = now.as_ref().is_some_and(|now| {
                 key.iter()
                     .zip(new.unwrap_or_default())

@@ -54,6 +54,8 @@ use crate::storage::{Batch, Column};
 use crate::storage::{Condition, Conjunct, Held, Members};
 use crate::value::{CompOp, Decimal, Value};
 
+mod shipped;
+
 /// \[DESIGN\] The most built rows a Bloom filter is made of. Its bits, 8 a
 /// key, are then 4 MiB, charged to the join's work area beside its table.
 pub(in crate::exec) const BLOOM_MAX_ROWS: usize = 4 << 20;

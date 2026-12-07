@@ -9,8 +9,9 @@
 //! log (`db/backup/archive.rs`), the count of the history its store keeps
 //! (`disk/store/history.rs`), the watch of the memory limit its budgets
 //! follow (`db/settings/memory.rs`), the look at its store's claim
-//! (`db/backup.rs`), and the flushes of its store's local journal
-//! (`db/backup/journaled.rs`). This file also says how a program runs them, sees
+//! (`db/backup.rs`), the flushes of its store's local journal
+//! (`db/backup/journaled.rs`), and the asking of its branches' decisions
+//! (`db/rollback/branch/outcome.rs`). This file also says how a program runs them, sees
 //! them, and sets the policy.
 
 use std::sync::Arc;
@@ -63,6 +64,10 @@ const HISTORY: &str = "turborel-history";
 /// budgets follow again, each second while one is followed (RULES.md
 /// D2960).
 const MEMORY: &str = "turborel-memory";
+/// The label of a database's job and thread asking the anchor ranges of
+/// its branches prepared with no link their transactions' decisions
+/// (RULES.md D3777, `db/rollback/branch/outcome.rs`).
+const BRANCH_OUTCOMES: &str = "turborel-branch-outcomes";
 /// The label of a database's job and thread looking whether another opener
 /// claimed its store's space, each STORAGE.FENCE_CHECK_MS while it holds
 /// the claim (RULES.md D3540).
@@ -100,6 +105,7 @@ pub(super) struct Background {
     memory: JobId,
     fence: JobId,
     journal: JobId,
+    outcomes: JobId,
     pub(super) maintenance_turn: Turn,
     /// Its backups, archive and history (`db/backup.rs`).
     pub(super) backups: Arc<Backups>,
@@ -110,7 +116,8 @@ pub(super) struct Background {
 impl Background {
     /// The background work of a database whose snapshots share `jobs`, with
     /// its checkpoint, maintenance, log sync, read-ahead, folding, rekey,
-    /// embedding, archive, history, memory, fence and journal jobs added.
+    /// embedding, archive, history, memory, fence, journal and branch
+    /// outcomes jobs added.
     pub(super) fn over(jobs: Arc<Jobs>, backups: Arc<Backups>) -> Background {
         let checkpoint = jobs.add(CHECKPOINT, Work::Own(checkpointed), None);
         let maintenance = jobs.add(MAINTENANCE, Work::Own(maintained), Some(AGAIN));
@@ -124,6 +131,7 @@ impl Background {
         let memory = jobs.add(MEMORY, Work::Own(memory_watched), Some(WATCH));
         let fence = jobs.add(FENCE, Work::Own(fence_checked), Some(AGAIN));
         let journal = jobs.add(JOURNAL, Work::Own(journal_flushed), Some(AGAIN));
+        let outcomes = jobs.add(BRANCH_OUTCOMES, Work::Own(Database::ask_outcomes), Some(AGAIN));
         let turn = Turn::default();
         Background {
             jobs,
@@ -139,6 +147,7 @@ impl Background {
             memory,
             fence,
             journal,
+            outcomes,
             maintenance_turn: turn,
             backups,
             follow: Follow::default(),
@@ -277,6 +286,11 @@ impl Database {
     /// Asks for the checkpoint job.
     pub(super) fn request_checkpoint(&self) {
         self.background().jobs.request(self.background().checkpoint, self, self.job_policy());
+    }
+
+    /// Asks for the job asking the decisions of branches with no link.
+    pub(super) fn request_branch_outcomes(&self) {
+        self.background().jobs.request(self.background().outcomes, self, self.job_policy());
     }
 
     /// Wakes the checkpoint job's thread `after` from now, to look whether a

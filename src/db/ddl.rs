@@ -24,6 +24,7 @@
 //! effect on an open cursor being implementation-defined too \[§4.28\].
 
 mod copied;
+mod remade;
 
 use std::cell::Cell;
 use std::sync::Arc;
@@ -48,8 +49,14 @@ use crate::settings::{FUNCTION_CALLS, XQUERY_STATIC_TYPING};
 use crate::storage::TableStorage;
 use crate::txn::{LockMode, Timestamp, Txn};
 
-/// The definitions a transaction changed, not yet published.
-pub(super) struct Staged {
+/// \[EXTENSION\] What publishes a transaction's definitions, `Staged`,
+/// with its commit timestamp, as it commits (RULES.md D3780).
+pub(crate) type Publish<'p> = dyn FnMut(&Staged, Timestamp) -> Result<()> + 'p;
+
+/// The definitions a transaction changed, not yet published. A branch of
+/// a transaction over ranges keeps its own while it is prepared
+/// (`txn/branches.rs`, RULES.md D3780).
+pub(crate) struct Staged {
     /// What its statements see, the published definitions it was made from
     /// with its changes.
     state: Arc<State>,
@@ -60,17 +67,32 @@ pub(super) struct Staged {
     /// What each change made, the storage and indexes an ALTER TABLE gave
     /// its table, published as they are.
     made: Vec<Option<Made>>,
+    /// How many of its transaction's changes of rows its statements made,
+    /// as an ALTER TABLE copies rows, made again as they are published.
+    carried: usize,
 }
 
 impl Staged {
     /// Discards what its changes made, as the transaction rolled back.
-    pub(super) fn discard(&self) {
+    pub(crate) fn discard(&self) {
         self.made.iter().flatten().for_each(Made::discard);
     }
 
     /// How many changes it holds.
     pub(super) fn len(&self) -> usize {
         self.changes.len()
+    }
+
+    /// Counts `rows` changes of rows a statement of its made as it changed
+    /// definitions, as an ALTER TABLE copies rows (RULES.md D3780).
+    pub(super) fn carry(&mut self, rows: usize) {
+        self.carried = self.carried.saturating_add(rows);
+    }
+
+    /// Whether its transaction `tx` changed rows other than those its
+    /// statements carried, as a data statement does (RULES.md D3780).
+    pub(super) fn mixed(&self, tx: &Txn) -> bool {
+        tx.changes_held() > self.carried
     }
 
     /// [ISO/IEC 9075-2:2023 §17.8 GR3d] Cancels its changes from the
@@ -169,6 +191,8 @@ impl State {
             | Change::Delete { .. }
             | Change::Commit { .. }
             | Change::Abort { .. }
+            | Change::Prepared { .. }
+            | Change::Forgotten { .. }
             | Change::StatementUndone { .. }
             | Change::Checkpoint
             | Change::RestorePoint { .. }
@@ -217,47 +241,7 @@ impl State {
             // Statements and transactions that began before no longer see a
             // table altered or created, whose rows their snapshots do not
             // see (`TableLock::check_generation`).
-            let renewed: Vec<QualifiedName> = match change {
-                // [EXTENSION] A table renamed is renewed under its new name too (RULES.md D402).
-                Change::AlterTable { table, action, .. } => renamed_by(table, action),
-                Change::Defined { schema, sql, placed: Some(_), .. } => super::definitions::created(schema, sql).into_iter().collect(),
-                Change::Schema { sql, engines, .. } => super::staged_schema::schema_tables(sql, engines),
-                Change::Insert { .. }
-                | Change::InsertRows { .. }
-                | Change::GroupLoaded(_)
-                | Change::Update { .. }
-                | Change::Delete { .. }
-                | Change::Commit { .. }
-                | Change::Abort { .. }
-                | Change::StatementUndone { .. }
-                | Change::Checkpoint
-                | Change::RestorePoint { .. }
-                | Change::RangeRestored { .. }
-                | Change::Stale { .. }
-                | Change::LobPut { .. }
-                | Change::LobStale { .. }
-                | Change::Defined { placed: None, .. }
-                | Change::CreateIndex { .. }
-                | Change::DropIndex { .. }
-                | Change::AlterIndex { .. }
-                | Change::Drop { .. }
-                | Change::Setting { .. }
-                | Change::User { .. }
-                | Change::Owner { .. }
-                | Change::RoleCreator { .. }
-                | Change::UserLimits { .. }
-                | Change::UserRole { .. }
-                | Change::UserSignIn { .. }
-                | Change::UserProtected { .. }
-                | Change::UserStatementLog { .. }
-                | Change::StatementLogged(_)
-                | Change::Sequence { .. }
-                | Change::Spatial(_)
-                | Change::Trained { .. }
-                | Change::Linked { .. }
-                | Change::Reconfiguration { .. } => Vec::new(),
-            };
-            for table in renewed {
+            for table in renewed_by(change) {
                 self.lock_of(&table)?.replaced(self.generation_of(&table), at);
                 // [DESIGN] So is each session's instance of a temporary one
                 // (RULES.md D49).
@@ -267,6 +251,53 @@ impl State {
             }
         }
         Ok(dropped)
+    }
+}
+
+/// The tables `change` renews: those it alters or creates, whose rows
+/// the snapshots of statements and transactions begun before do not see.
+fn renewed_by(change: &Change) -> Vec<QualifiedName> {
+    match change {
+        // [EXTENSION] A table renamed is renewed under its new name too (RULES.md D402).
+        Change::AlterTable { table, action, .. } => renamed_by(table, action),
+        Change::Defined { schema, sql, placed: Some(_), .. } => super::definitions::created(schema, sql).into_iter().collect(),
+        Change::Schema { sql, engines, .. } => super::staged_schema::schema_tables(sql, engines),
+        Change::Insert { .. }
+        | Change::InsertRows { .. }
+        | Change::GroupLoaded(_)
+        | Change::Update { .. }
+        | Change::Delete { .. }
+        | Change::Commit { .. }
+        | Change::Abort { .. }
+        | Change::Prepared { .. }
+        | Change::Forgotten { .. }
+        | Change::StatementUndone { .. }
+        | Change::Checkpoint
+        | Change::RestorePoint { .. }
+        | Change::RangeRestored { .. }
+        | Change::Stale { .. }
+        | Change::LobPut { .. }
+        | Change::LobStale { .. }
+        | Change::Defined { placed: None, .. }
+        | Change::CreateIndex { .. }
+        | Change::DropIndex { .. }
+        | Change::AlterIndex { .. }
+        | Change::Drop { .. }
+        | Change::Setting { .. }
+        | Change::User { .. }
+        | Change::Owner { .. }
+        | Change::RoleCreator { .. }
+        | Change::UserLimits { .. }
+        | Change::UserRole { .. }
+        | Change::UserSignIn { .. }
+        | Change::UserProtected { .. }
+        | Change::UserStatementLog { .. }
+        | Change::StatementLogged(_)
+        | Change::Sequence { .. }
+        | Change::Spatial(_)
+        | Change::Trained { .. }
+        | Change::Linked { .. }
+        | Change::Reconfiguration { .. } => Vec::new(),
     }
 }
 
@@ -466,8 +497,13 @@ impl Session {
         }
         let mut inner = self.inner.borrow_mut();
         let base = inner.staged.as_ref().map_or(st.generation, |s| s.base);
-        let mut staged =
-            inner.staged.take().unwrap_or_else(|| Staged { state: Arc::clone(st), base, changes: Vec::new(), made: Vec::new() });
+        let mut staged = inner.staged.take().unwrap_or_else(|| Staged {
+            state: Arc::clone(st),
+            base,
+            changes: Vec::new(),
+            made: Vec::new(),
+            carried: 0,
+        });
         staged.changes.push(logged);
         staged.made.push(made);
         staged.state = next;
@@ -477,39 +513,49 @@ impl Session {
 }
 
 impl Database {
-    /// Commits `tx`, publishing `staged`, its changes of definitions, with
-    /// it. They are made on the definitions published by then, which no
-    /// other transaction changed for their tables, as it held their locks.
-    /// The definitions are logged, so a checkpoint keeps them. Sets
-    /// `committed` once it has committed, so a failure after is told from
-    /// one before.
+    /// Commits `tx`, and with it every branch it opened on other ranges
+    /// (`State::commit_spanning`), publishing `staged`, its changes of
+    /// definitions, if any. They are made on the definitions published by
+    /// then, which no other transaction changed for their tables, as it
+    /// held their locks. The definitions are logged, so a checkpoint keeps
+    /// them. Sets `committed` once it has committed, so a failure after is
+    /// told from one before.
     ///
     /// # Errors
     ///
     /// As for a commit. SQLCODE -910 for a change that cannot be made then,
     /// the transaction having committed; -919 if the database was or is
     /// being opened again since the call began.
-    pub(super) fn commit_staged(&self, tx: &Txn, staged: &Staged, committed: &Cell<bool>) -> Result<()> {
+    pub(super) fn commit_staged(&self, tx: &Arc<Txn>, staged: Option<Staged>, committed: &Cell<bool>) -> Result<()> {
         let current = self.snapshot()?;
         let mut taken = Vec::new();
-        let outcome = current.commit_publishing(tx, &mut |at| {
+        let outcome = current.commit_spanning(tx, staged, &mut |defined, at| {
             committed.set(true);
-            let dropped = self.change(|st| st.publish(staged, at));
-            // A service ended since the call began refuses the publication
-            // as a connection lost, and the service opened after recovers
-            // the definitions from the log (RULES.md D1413).
-            taken = dropped.map_err(|e| {
-                if e.code == Code::Connection {
-                    return e;
-                }
-                SqlError::new(
-                    Code::Api,
-                    format!("[DESIGN] the transaction committed, but its definitions could not be published: {}", e.described()),
-                )
-            })?;
+            taken = self.published(defined, at)?;
             Ok(())
         });
         taken.into_iter().for_each(Dropped::discard);
         outcome
+    }
+
+    /// Publishes `staged`, the definitions of a transaction committed at
+    /// `at`, and returns what they took away, to be discarded.
+    ///
+    /// # Errors
+    ///
+    /// As `commit_staged`'s, once the transaction committed.
+    pub(super) fn published(&self, staged: &Staged, at: Timestamp) -> Result<Vec<Dropped>> {
+        // A service ended since the call began refuses the publication as
+        // a connection lost, and the service opened after recovers the
+        // definitions from the log (RULES.md D1413).
+        self.change(|st| st.publish(staged, at)).map_err(|e| {
+            if e.code == Code::Connection {
+                return e;
+            }
+            SqlError::new(
+                Code::Api,
+                format!("[DESIGN] the transaction committed, but its definitions could not be published: {}", e.described()),
+            )
+        })
     }
 }

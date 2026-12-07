@@ -4,7 +4,10 @@
 //! `bench/sweeps/held.rs`). Given `late`, sorts of an input's first rows
 //! that keep a falling share of it (`LATE_SHARE`, `bench/sweeps/late.rs`).
 //! Given `transfer`, chains of joins of several sizes and filters
-//! (`BLOOM_ROW` and `PHASE_ROWS`, `bench/sweeps/transfer.rs`). A build
+//! (`BLOOM_ROW` and `PHASE_ROWS`, `bench/sweeps/transfer.rs`). Given
+//! `ranges`, reads and writes over ranges of one process, and the batch of
+//! a write to another range under delays (CLUSTER.BATCH_BYTES and
+//! CLUSTER.BATCH_CHANGES, `bench/sweeps/ranges.rs`). A build
 //! whose constant reads the value swept from the environment runs each
 //! value, so the rates of one case compare the values. Run with `cargo
 //! xtask bench`, on the harness.
@@ -27,6 +30,8 @@ mod harness;
 mod held;
 #[path = "sweeps/late.rs"]
 mod late;
+#[path = "sweeps/ranges.rs"]
+mod ranges;
 #[path = "sweeps/transfer.rs"]
 mod transfer;
 
@@ -40,6 +45,9 @@ fn main() {
     }
     if asked("late") {
         late::sweep(&Bench::new("sweeps-late"));
+    }
+    if asked("ranges") {
+        ranges::sweep(&Bench::new("sweeps-ranges"));
     }
     if asked("transfer") {
         transfer::sweep(&Bench::new("sweeps-transfer"));

@@ -43,6 +43,7 @@ use turborel::db::Database;
 use turborel::error::{Code, Result, SqlError};
 use turborel::settings::Source;
 
+use super::compute::linked::Links;
 use super::compute::{ComputeNode, Writer};
 use super::follower::FollowerNode;
 use super::links::links;
@@ -241,8 +242,10 @@ pub(super) struct Ranged {
     stopped: Mutex<BTreeMap<u64, Held>>,
     /// The server's databases, once it serves.
     databases: OnceLock<Databases>,
-    /// The hub a follower's ranges' parts are taken at, if it takes them.
-    hub: OnceLock<Arc<Hub>>,
+    /// The hub a follower's ranges' parts are taken at, if it takes them,
+    /// or a compute node's ranges' range links, if it takes them. Either
+    /// takes the range links of each range it writes (RULES.md D3788).
+    hub: Arc<OnceLock<Arc<Hub>>>,
     /// Held while the ranges are brought to the setting, so a call and the
     /// watch never open one range twice.
     reconciling: Mutex<()>,
@@ -266,20 +269,31 @@ impl RangesNode {
     /// \[EXTENSION\] Opens each range `home`'s CLUSTER.RANGES names as its
     /// role says, each database made by `maker`, the node's links run on
     /// `runtime`. A follower taking parts takes them at one hub of the
-    /// node's (RULES.md D4127).
+    /// node's (RULES.md D4127), and a compute node taking range links
+    /// takes those of each range at one hub too (RULES.md D3788).
     ///
     /// # Errors
     ///
     /// As the settings are wrong, the hub fails to listen, or a range
     /// fails to open, those opened before then let go.
     pub fn start(home: &Database, maker: Arc<dyn RangeMaker>, runtime: &Handle) -> Result<RangesNode> {
-        let opens = opens(home, runtime);
-        let node = RangesNode::over(home, maker, opens)?;
+        let hub = Arc::new(OnceLock::new());
+        let opens = opens(home, runtime, Arc::clone(&hub));
         let follow = follow_config(home);
+        // A compute node listens for range links before any range claims,
+        // so a link asked as soon as a claim is seen finds it.
+        if let (Role::Compute, Some(listen)) = (role(home), &follow.listen) {
+            let _first = hub.set(Links::hub(home, (listen, tick(home)), runtime)?);
+        }
+        let node = RangesNode::over_at(home, maker, opens, Arc::clone(&hub)).inspect_err(|_| {
+            if let Some(hub) = hub.get() {
+                hub.stop();
+            }
+        })?;
         if let (Role::Follower, Some(listen)) = (role(home), &follow.listen) {
-            let hub = shown::parts_hub(home, (listen, node.ranged.tick), &node.ranged, runtime)?;
+            let parts = shown::parts_hub(home, (listen, node.ranged.tick), &node.ranged, runtime)?;
             // Set once, as the node is made.
-            let _first = node.ranged.hub.set(hub);
+            let _first = node.ranged.hub.set(parts);
         }
         node.opened_all()?;
         Ok(node)
@@ -293,6 +307,11 @@ impl RangesNode {
     ///
     /// As the views cannot be registered.
     pub fn over(home: &Database, maker: Arc<dyn RangeMaker>, opens: Opens) -> Result<RangesNode> {
+        RangesNode::over_at(home, maker, opens, Arc::default())
+    }
+
+    /// A node as `over` makes, its hub, if it has one, `hub`.
+    fn over_at(home: &Database, maker: Arc<dyn RangeMaker>, opens: Opens, hub: Arc<OnceLock<Arc<Hub>>>) -> Result<RangesNode> {
         let ranged = Arc::new(Ranged {
             home: home.clone(),
             maker,
@@ -300,7 +319,7 @@ impl RangesNode {
             held: Mutex::default(),
             stopped: Mutex::default(),
             databases: OnceLock::new(),
-            hub: OnceLock::new(),
+            hub,
             reconciling: Mutex::new(()),
             tick: tick(home),
         });
@@ -393,8 +412,10 @@ impl RangesNode {
 
 /// What opens each range's database as `home`'s settings say, by its
 /// writer or follower over links secured as the node's own (`links.rs`), a
-/// writer spreading its parts over its followers on `runtime`.
-fn opens(home: &Database, runtime: &Handle) -> Opens {
+/// writer spreading its parts over its followers on `runtime`. Each takes
+/// its range links at `hub`, the node's, once it is set and the range is
+/// written (RULES.md D3788).
+fn opens(home: &Database, runtime: &Handle, hub: Arc<OnceLock<Arc<Hub>>>) -> Opens {
     let (home, runtime) = (home.clone(), runtime.clone());
     Arc::new(move |db: &Database, range: u64| {
         let config = compute_config(&home, range)?;
@@ -402,10 +423,16 @@ fn opens(home: &Database, runtime: &Handle) -> Opens {
         match role(&home) {
             Role::Follower => {
                 let follow = follow_config(&home);
-                FollowerNode::hubless(db, &config, (&follow, Some(&runtime)), nodes).map(RangeNode::Follower)
+                let node = FollowerNode::hubless(db, &config, (&follow, Some(&runtime)), nodes)?;
+                if let Some(hub) = hub.get() {
+                    node.takes_links_at(hub);
+                }
+                Ok(RangeNode::Follower(node))
             }
             Role::Compute | Role::None | Role::Log | Role::Pages => {
-                let node = ComputeNode::start_over(db, &config, nodes)?;
+                let links = hub.get().map(|hub| Links::on_hub(db, &config, Arc::clone(hub), &runtime)).transpose()?;
+                let node = ComputeNode::start_over(db, &config, nodes).inspect_err(|_| links.iter().for_each(Links::stop))?;
+                node.linked(links);
                 node.spread(&runtime).inspect_err(|_| node.stop())?;
                 Ok(RangeNode::Compute(node))
             }

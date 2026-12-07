@@ -5,11 +5,12 @@
 //! A certificate whose subject alternative names hold a uniform resource
 //! identifier `turborel:role:NAME` serves its holder as a node of that
 //! role, NAME one of `log`, `pages`, `compute` and `follower`, of any case,
-//! and one naming several serves as each. A log or page node takes a
-//! request only of a node whose certificate names a role that asks it
-//! (`asked`), so a range's compute certificate opens no member link of a
-//! log group and sends no FLOOR, and a page node's claims a range only to
-//! seed it. The table is the one the operator's chapter prints.
+//! and one naming several serves as each. A log, page or compute node
+//! takes a request only of a node whose certificate names a role that
+//! asks it (`asked`, `Admission::span`), so a range's compute certificate
+//! opens no member link of a log group and sends no FLOOR, and a page
+//! node's claims a range only to seed it and opens no range link. The
+//! table is the one the operator's chapter prints.
 //!
 //! | Request | Asked by |
 //! |---|---|
@@ -24,6 +25,7 @@
 //! | COPY, RESTORE | compute |
 //! | ORDERED | pages, of a range its compute node ordered restored |
 //! | a part's link of a writer's query | compute |
+//! | a range link of a spanning database | compute |
 //!
 //! With CLUSTER.CERTIFICATES OPEN a certificate naming no role serves as
 //! any, and one naming no range serves every range, as each did before.
@@ -53,6 +55,9 @@
 //! claims the range by ORDERED, which the log node takes only by the order
 //! the compute node gave it (`roles/ordered.rs`, RULES.md D3750). That is
 //! the one claim of a range in use a page node's certificate is taken for.
+//! A writer of a range of a spanning database opens a range link to the
+//! writer of another range to run a branch of a transaction there, so that
+//! link is asked by the compute role alone (RULES.md D3788).
 //!
 //! STATUS tells a range's claim, whose address is where its writer takes
 //! clients, and any node of the cluster asks it to send a client on to
@@ -250,6 +255,10 @@ pub const MEMBER_ASKERS: (&str, &[CertifiedRole]) = ("a member's link", &[Certif
 /// range's writer's.
 pub const PART_ASKERS: (&str, &[CertifiedRole]) = ("a part's link", &[CertifiedRole::Compute]);
 
+/// \[EXTENSION\] The roles that open a range link to a range's writer,
+/// another writer's of its spanning database (RULES.md D3788).
+pub const SPAN_ASKERS: (&str, &[CertifiedRole]) = ("a range link", &[CertifiedRole::Compute]);
+
 /// \[EXTENSION\] What a link secured by TLS is taken for: the ranges its
 /// two ends' certificates bind, the roles the asker's names, and whether
 /// the node is CLOSED.
@@ -315,6 +324,12 @@ impl Admission {
     /// \[EXTENSION\] Why a part's link of `group` is refused, if it is.
     pub fn part(&self, group: u64) -> Option<String> {
         self.refused(PART_ASKERS, group)
+    }
+
+    /// \[EXTENSION\] Why a range link asking range `group` is refused, if
+    /// it is (RULES.md D3788).
+    pub fn span(&self, group: u64) -> Option<String> {
+        self.refused(SPAN_ASKERS, group)
     }
 
     /// Why a request of `group` that `askers` ask, called `what`, is
