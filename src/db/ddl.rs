@@ -169,7 +169,6 @@ impl State {
     ///
     /// The change's own. SQLCODE -910 if it is not one a transaction makes.
     pub(super) fn apply_change(&mut self, change: &Change, made: Option<&Made>) -> Result<Dropped> {
-        self.give_tags(change);
         match change {
             Change::Drop { object, cascade } => self.drop_object(object, *cascade),
             Change::AlterTable { table, action, schema, zone, epochs, typed, .. } => {
