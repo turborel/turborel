@@ -460,7 +460,9 @@ range's database is given the node's settings and the member TLS's,
 and holds the values its log holds. What waits until the node writes
 the range, by the wait a replica's program runs until it serves as
 primary, is the range's owner `--owner` names. A standby writes once it
-takes the range, and a follower that only reads never does.
+takes the range, and a follower that only reads never does. A reload
+takes the node's settings alone, so it leaves a database's as its log
+holds them (D4103).
 
 ## 14.11 Copies of a range and each range's keep
 

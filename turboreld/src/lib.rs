@@ -359,6 +359,8 @@ fn within_begun(
     // replica's are read before the database is opened (RULES.md D57).
     settings::declare(&db).map_err(|e| e.to_string())?;
     turborel_server::databases::declare(&db).map_err(|e| e.to_string())?;
+    // The node's own certificates, before any value given stands over them.
+    certificates::taken(&db, config)?;
     let given = config_file::given(&db, config, entries)?;
     // Those read as the database is created or opened are set before it is.
     // So are the files a replica presents (RULES.md D57), set again after
