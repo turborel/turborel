@@ -357,8 +357,10 @@ the count once a batch, and a reader sums the stripes with no lock
 branch, so every morsel adds what it reads. A point read of a kept plan runs no operators and counts
 nothing. An index's build and a load are counted alone (D2643, D2644),
 and a member reading morsels of a spread part tells its rows read with
-each morsel's counts (D2645). The session holds the counts weakly, so a
-statement that ends takes its progress with it.
+each morsel's counts (D2645). The session holds the counts weakly and
+lists them only while the statement's own hold on them is held, so a
+statement that ends takes its progress with it, though a spread part's
+feeder holds a count a moment longer (D4215).
 
 ## See also
 
@@ -366,8 +368,8 @@ statement that ends takes its progress with it.
   D79, D104, D145, D152, D290 to D299, D350 to D352, D354, D355,
   D360 to D362, D364, D369, D376, D378, D379, D389, D460, D570, D600,
   D620, D621, D665, D683, D699, D752, D841, D1072, D1181, D1241, D1246,
-  D1267, D1294, D1486, D1520, D1565 to D1569, D2545 and D2640 to
-  D2645, and the rules R-CF-6, R-ERR-1, R-SAFE-1 and R-TEST-10.
+  D1267, D1294, D1486, D1520, D1565 to D1569, D2545, D2640 to D2645
+  and D4215, and the rules R-CF-6, R-ERR-1, R-SAFE-1 and R-TEST-10.
 - The contracts `TableStorage`, `Spill` and `Kernels`.
 - The modules `src/exec`, `src/spill`, `src/kernels`, `src/threads`,
   `src/storage` and `simd/`.
