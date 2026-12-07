@@ -1,8 +1,9 @@
 //! OPERATOR, MONITOR and BACKUP in a replica group (RULES.md D3000 to
 //! D3006, D57). After one session of the owner's grants on the primary, a
 //! holder of USER_ADMIN makes a monitoring user and a backup user, and a
-//! holder of OPERATOR changes the storage limit and the client CA and moves
-//! the primary, the owner never signing in again. A revoke reaches every
+//! holder of OPERATOR changes the storage limit and the client CA, each
+//! the primary's own, and moves the primary, the owner never signing in
+//! again. A revoke reaches every
 //! member and refuses the holder's next statement. The holder turns the
 //! group read only and back, every member following through the log,
 //! across a failover and a member's restart (RULES.md D3350).
@@ -84,14 +85,15 @@ fn handed_by_ops(nodes: &[Node], to: u32) {
     );
 }
 
-/// Verifies: [EXTENSION] RULES.md D3000, D3001, D3002, D3003, D3006, D57.
-/// On a group of three, MONITOR and BACKUP need no CREATE ROLE. After one
-/// session of the owner's grants, ADM makes MON and BAK and grants them
-/// MONITOR and BACKUP, and every member holds them. OPS, granted OPERATOR
-/// and BACKUP and never the owner, sets the primary's storage limit and
-/// the client CA, which reaches every member, and moves the primary to
-/// another member, which then serves. The owner's revoke reaches every
-/// member, and OPS's next SET DATABASE is refused (-104).
+/// Verifies: [EXTENSION] RULES.md D3000, D3001, D3002, D3003, D3006, D57,
+/// D4103. On a group of three, MONITOR and BACKUP need no CREATE ROLE.
+/// After one session of the owner's grants, ADM makes MON and BAK and
+/// grants them MONITOR and BACKUP, and every member holds them. OPS,
+/// granted OPERATOR and BACKUP and never the owner, sets the primary's
+/// storage limit and client CA, and moves the primary to another member,
+/// which then serves. The owner's revoke reaches every member, and OPS's
+/// next SET DATABASE is refused (-104). The client CA is the node's, so
+/// no other member took it from the log the revoke reached them by.
 #[test]
 fn a_group_is_run_without_the_owner() {
     let scratch = Scratch::new("operator-replicas");
@@ -111,9 +113,8 @@ fn a_group_is_run_without_the_owner() {
         s.run("SET DATABASE SERVER.TLS_CLIENT_CA = 'clients.pem'").map(drop).map_err(|e| e.code)
     });
     assert_eq!(first.db.setting("STORAGE.MAX_BYTES").unwrap().to_string(), "1000000000");
-    for node in &nodes {
-        assert!(eventually(|| node.db.setting(TLS_CLIENT_CA).is_ok_and(|v| v.to_string() == "clients.pem")), "{:?}", node.kept.all());
-    }
+    assert_eq!(first.db.setting(TLS_CLIENT_CA).unwrap().to_string(), "clients.pem");
+    let first_member = me(first);
     let to = me(first) % 3 + 1;
     handed_by_ops(&nodes, to);
     let member = nodes.iter().find(|n| me(n) == to).unwrap();
@@ -122,6 +123,9 @@ fn a_group_is_run_without_the_owner() {
     let refused = |db: &Database| db.session("OPS").run("SET DATABASE STORAGE.MAX_BYTES = 0").err().map(|e| e.code);
     for node in &nodes {
         assert!(eventually(|| refused(&node.db) == Some(Code::Privilege)), "{:?}", node.kept.all());
+    }
+    for node in nodes.iter().filter(|n| me(n) != first_member) {
+        assert_eq!(node.db.setting(TLS_CLIENT_CA).unwrap().to_string(), "", "member {} keeps its own", me(node));
     }
     for node in nodes {
         node.stop();

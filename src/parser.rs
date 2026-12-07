@@ -13,6 +13,7 @@ pub(crate) use dynamic::descriptor_type;
 pub use graph::{Declared, Degree, Exposed, Exposure, exposure, in_path_patterns, normalize, normalize_within, parenthesized_exposure};
 pub use graph::{LAST_NODE_PREFIX, MATCH_TABLE, checked_graph_table, element_key};
 pub(crate) use periods::period_constraint;
+pub use script::{ScriptRows, ScriptStatement, begins_script_statement};
 use std::collections::{HashMap, HashSet};
 pub use xml::{MappedSource, mapped_sources};
 
@@ -78,6 +79,7 @@ mod roles;
 mod routines;
 mod savepoints;
 mod schema;
+mod script;
 mod search_cycle;
 mod sequences;
 mod served;

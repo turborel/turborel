@@ -388,6 +388,9 @@ impl Scanner {
         if matches!(first, 'X' | 'x') && self.peek(1) == Some(QUOTE) {
             return self.binary_string();
         }
+        if matches!(first, 'U' | 'u') && self.peek(1) == Some('&') && self.peek(2) == Some(QUOTE) {
+            return self.unicode_string();
+        }
         if first == '_' && self.next_is(1, |c| c.is_ascii_alphabetic()) {
             return Ok(self.introducer());
         }

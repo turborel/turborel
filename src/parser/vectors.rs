@@ -32,7 +32,7 @@
 //! SQL data. Only LANGUAGE SQL is built in.
 
 use super::Parser;
-use super::routines::{FUNCTION, RETURN, RoutineScope};
+use super::routines::{FUNCTION, RETURN, RoutineScope, SPECIFIC};
 use crate::ast::{
     DataAccess, Literal, ParameterType, RoutineBody, RoutineDefinition, RoutineDesignator, RoutineKind, RoutineType, TypeName,
     ValueExpression, ValueSpecification,
@@ -135,6 +135,9 @@ impl Parser {
         } else {
             self.type_name()?
         };
+        // [EXTENSION] Its specific name, as a routine's, so a script makes
+        // it again under the name it had (RULES.md D4175).
+        let specific = if self.accept_word(SPECIFIC) { Some(self.table_name()?) } else { None };
         let deterministic = self.accept_word(DETERMINISTIC);
         let declared = self.distance_declared()?;
         let scope = RoutineScope {
@@ -153,7 +156,7 @@ impl Parser {
             name,
             parameters,
             returns: Some(returns),
-            specific: None,
+            specific,
             deterministic,
             access: DataAccess::Contains,
             null_call: true,

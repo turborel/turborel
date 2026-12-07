@@ -90,6 +90,8 @@ impl Database {
                 let answer = self.branch_outcome(&name, range).map_or_else(Message::Failed, Message::Decided);
                 return link.send(answer.encode());
             }
+            // [EXTENSION] A block of a sequence generator's values (RULES.md D3787).
+            Some(Message::Next(sequence, count)) => return send_block(link, self.sequence_block(&sequence, count)),
             _ => return Ok(()),
         };
         ranger.saw(open.seen);
@@ -152,6 +154,15 @@ fn served(session: &Session, (open, ranger): (&Open, &dyn Ranger), link: &dyn Br
     }
 }
 
+/// Sends what a range answers a node asking a block of a sequence
+/// generator's values, `answer` (`Database::sequence_block`), over `link`.
+fn send_block(link: &dyn BranchLink, answer: Result<Vec<Message>>) -> Result<()> {
+    match answer {
+        Ok(messages) => messages.into_iter().try_for_each(|m| link.send(m.encode())),
+        Err(e) => link.send(Message::Failed(e).encode()),
+    }
+}
+
 /// The session the branch `open` runs in, as its authorization identifier
 /// and role, its next transaction at its isolation level.
 /// Its place in the range's bounds lock is taken first, and the branch is
@@ -208,6 +219,8 @@ fn answered(
             link.send(answer.encode()).map(|()| Next::On)
         }
         Message::Mark => session.branch_mark(named).map(|()| Next::On),
+        Message::Match(asked) => session.branch_match(&asked, link).map(|()| Next::On),
+        Message::Next(sequence, count) => send_block(link, session.db.sequence_block(&sequence, count)).map(|()| Next::On),
         Message::Savepoints(ids) => session.branch_savepoints(&ids, saved).map(|()| Next::On),
         Message::RollbackTo(id) => {
             session.branch_rollback_to(id, saved)?;

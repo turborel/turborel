@@ -8,8 +8,9 @@
 //! bind the range asked (RULES.md D3590).
 //!
 //! A link begins with a hello naming this protocol and its version and
-//! the asking node's range, then the range asked, a u64, little-endian.
-//! It then carries the core's messages of the branch
+//! the asking node's range, then the range asked, a u64, little-endian,
+//! by which the hub finds the range's own, as a node of several ranges
+//! takes the links of each at one hub. It then carries the core's messages of the branch
 //! (`turborel::span::wire`) each way, kept alive and given up as a part's
 //! link is (`parts.rs`), long ones in pieces. The writer serves the branch
 //! on a blocking thread (`Database::serve_branch`). The node is the
@@ -21,7 +22,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rustls::ClientConfig;
 use rustls::pki_types::ServerName;
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 use tokio::runtime::Handle;
 use turborel::db::Database;
 use turborel::error::Result;
@@ -77,25 +78,26 @@ impl Spanning {
         Ok(Arc::new(spanning))
     }
 
-    /// \[EXTENSION\] Takes the range link `stream` carries, its hello read,
-    /// as `admission` allows, and serves its branch until it ends.
+    /// \[EXTENSION\] The range it writes.
+    pub fn range(&self) -> u64 {
+        self.own
+    }
+
+    /// \[EXTENSION\] Takes the range link `stream` carries, its hello and
+    /// the range it asks, its own, read by the hub, as `admission` allows,
+    /// and serves its branch until it ends.
     ///
     /// # Errors
     ///
-    /// Why it was refused: a range asked not this node's, or one a
-    /// certificate does not bind, or an asker whose certificate names no
-    /// compute node's role (RULES.md D3761).
+    /// Why it was refused: a range a certificate does not bind, or an
+    /// asker whose certificate names no compute node's role (RULES.md
+    /// D3761).
     pub(super) async fn taken<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
         self: Arc<Self>,
-        mut stream: S,
+        stream: S,
         admission: &Admission,
     ) -> std::result::Result<(), String> {
-        let mut asked = [0_u8; 8];
-        stream.read_exact(&mut asked).await.map_err(|e| format!("a range link names no range: {e}"))?;
-        let asked = u64::from_le_bytes(asked);
-        if asked != self.own {
-            return Err(format!("a range link asked range {asked} of the writer of range {}", self.own));
-        }
+        let asked = self.own;
         if let Some(why) = admission.span(asked) {
             return Err(format!("a range link of range {asked}: {why}"));
         }

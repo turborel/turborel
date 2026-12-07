@@ -43,12 +43,45 @@ pub struct Metric {
     name: String,
     distance: Arc<DistanceFn>,
     normed: Option<Arc<NormedFn>>,
+    ball: Ball,
+}
+
+/// \[DESIGN\] (RULES.md D3930) Which of a metric's distances meet the
+/// triangle inequality, so that a ball about a point bounds how near
+/// anything inside it can come to a query (Uhlmann 1991). An IVF list's
+/// covering radius rules lists out of a range search by it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Ball {
+    /// None do, as of DOT, or of a metric that promises no triangle.
+    #[default]
+    Unbounded,
+    /// The distances themselves, each summed of terms never negative, as
+    /// of EUCLIDEAN, MANHATTAN, or a metric that promises the triangle.
+    Distance,
+    /// Their square roots, as of EUCLIDEAN_SQUARED.
+    Root,
+    /// Their square roots, of the vectors taken to the unit sphere, as of
+    /// COSINE. Its distance is one less a quotient, so its rounding is
+    /// bounded in whole units, not in a share of the distance.
+    Chord,
 }
 
 impl Metric {
     /// The metric `name`, measuring by `distance`.
     pub fn new(name: &str, distance: Arc<DistanceFn>) -> Metric {
-        Metric { name: name.trim().to_ascii_uppercase(), distance, normed: None }
+        Metric { name: name.trim().to_ascii_uppercase(), distance, normed: None, ball: Ball::Unbounded }
+    }
+
+    /// The metric, whose distances meet the triangle inequality as `ball`
+    /// says.
+    #[must_use]
+    pub fn with_ball(self, ball: Ball) -> Metric {
+        Metric { ball, ..self }
+    }
+
+    /// Which of its distances meet the triangle inequality.
+    pub fn ball(&self) -> Ball {
+        self.ball
     }
 
     /// The metric, measuring by `normed` where the norms are known.

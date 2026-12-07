@@ -1,8 +1,10 @@
-//! The server's settings, which are the database's own.
+//! The server's settings, listed with the database's, those of where and
+//! how it takes connections the node's own.
 
-/// Verifies: [DESIGN] RULES.md D36, D42. The server's settings are the
-/// database's, listed with the others. Where it listens takes effect as
-/// it starts, and its limits for each statement. A value out of range is
+/// Verifies: [DESIGN] RULES.md D36, D42, D4103. The server's settings are
+/// listed with the database's. Where it listens takes effect as it
+/// starts, and is the node's, and its limits for each statement, the
+/// database's. A value out of range is
 /// refused (SQLCODE -910). A database served again keeps them declared
 /// once. Its built-in protocol is named "native". SERVER.WORKERS is
 /// `WORKERS_PER_PROCESSOR` for each processor the process may run on, at
@@ -21,6 +23,8 @@ fn the_servers_settings_are_the_databases() {
     let listed = db.settings().unwrap();
     let effect = |name: &str| listed.iter().find(|l| l.definition.name == name).map(|l| l.definition.effect);
     assert_eq!((effect(HOST), effect(PORT), effect(WORKERS)), (Some(Effect::Start), Some(Effect::Start), Some(Effect::Statement)));
+    let node = |name: &str| listed.iter().find(|l| l.definition.name == name).map(|l| l.definition.node);
+    assert_eq!((node(HOST), node(PORT), node(WORKERS)), (Some(true), Some(true), Some(false)));
     assert_eq!(listed.iter().filter(|l| l.definition.name.starts_with("SERVER.")).count(), 31);
     assert_eq!(db.setting(PORT).unwrap().to_string(), "7422");
     let workers = db.processors().unwrap().saturating_mul(WORKERS_PER_PROCESSOR).min(MAX_WORKERS);

@@ -19,6 +19,17 @@ use crate::import::Cells;
 pub(super) fn split_into(bytes: &[u8], dialect: &Dialect, cells: &mut Cells) -> Result<(), String> {
     let whole = if std::str::from_utf8(bytes).is_err() {
         false
+    } else if dialect.escaped {
+        // An escaped field is read by `split`, which takes its escapes.
+        for f in split(bytes, dialect)? {
+            if !f.quoted && f.text == dialect.null {
+                cells.null();
+            } else {
+                cells.piece(f.text.as_bytes());
+                cells.end();
+            }
+        }
+        true
     } else if dialect.quoted {
         quoted(bytes, dialect, cells)
     } else {

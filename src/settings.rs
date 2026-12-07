@@ -307,7 +307,11 @@ impl Settings {
             return Err(misuse(&format!("{} is a node's: neither a session's nor fixed at creation (RULES.md D36)", definition.name)));
         }
         definition.default = accepted(&definition.name, &definition.kind, &definition.default)?;
+        // A node's value replayed before it was declared was logged by a
+        // build that took it for the database's, and is dropped (RULES.md
+        // D4104).
         let earlier = self.pending.iter().position(|(n, _)| *n == definition.name).map(|at| self.pending.remove(at).1);
+        let earlier = earlier.filter(|_| !definition.node);
         let value = earlier.map(|v| accepted(&definition.name, &definition.kind, &v)).transpose()?;
         let key = self.values.len();
         Arc::make_mut(&mut self.places).insert(definition.name.clone(), key);

@@ -19,6 +19,7 @@
 
 mod drop;
 mod options;
+mod restart;
 pub(in crate::db) mod values;
 
 pub(in crate::db) use values::{derived_reference, insertable_into, system_reference};

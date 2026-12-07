@@ -78,7 +78,7 @@ fn the_waits_follow_the_log_wait_set() {
             (LISTEN, "127.0.0.1:7402"),
         ]);
         let wait = Duration::from_millis(millis);
-        let compute = crate::cluster::compute_config(&db).unwrap();
+        let compute = crate::cluster::compute_config(&db, 1).unwrap();
         assert_eq!((compute.log_wait, compute.patience), (wait, wait), "{millis}");
         assert_eq!(crate::cluster::pages_config(&db).unwrap().log_wait, wait, "{millis}");
         assert_eq!(crate::cluster::log_config(&db, dir).unwrap().hold, wait.checked_div(2).unwrap(), "{millis}");

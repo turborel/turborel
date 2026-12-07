@@ -81,8 +81,12 @@ impl Database {
     /// New files for a database at `place`. Its first image records its
     /// settings, those fixed at its creation among them. A directory marked
     /// made again is marked no more once its catalog holds that image, and
-    /// the database takes the id its mark names, if it names one.
+    /// the database takes the id its mark names, if it names one. Made so
+    /// to follow, it holds none of its group's state until its replica
+    /// installs it, and refuses logins meanwhile (RULES.md D4200).
     pub(super) fn create_files(&self, place: Place<'_>, given: &[(String, Value)], mode: Mode) -> Result<Opened> {
+        let marked = remade::marked(&**place.fs, place.dir)?;
+        self.note_made_anew(mode == Mode::Follow && marked)?;
         let id = remade::named(&**place.fs, place.dir)?;
         let place = &place.remade(id);
         let catalog = self.catalog_storage()?.create(&place.store())?;

@@ -14,6 +14,8 @@
 //! replaced by one over the new file system, of the same directory and
 //! options, so every later opening in place is over it too. It is held
 //! deposed until it is open, so a try that fails part way is tried again.
+//! A node that writes the range once promoted opens it so, and its service
+//! stays being opened until the promotion (RULES.md D4210).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -40,6 +42,24 @@ impl Database {
     /// `Database::open_following`. A try that fails leaves it deposed, to
     /// be tried again.
     pub fn reopen_over(&self, fs: &Arc<dyn FileSystem>) -> Result<Lsn> {
+        let holds = self.reopen_over_to_write(fs)?;
+        self.service_opened();
+        Ok(holds)
+    }
+
+    /// \[EXTENSION\] Opens it again in place over `fs` as `reopen_over`
+    /// does, for a node that writes it once it is promoted, so it is still
+    /// being opened until `Standby::promote` ends that (RULES.md D4210).
+    /// Meanwhile a login and a statement are refused with SQLCODE -919
+    /// (SQLSTATE 08T02), and the client connects again, so no change is
+    /// refused as by a database that follows another writer's log while
+    /// the node is about to write. Returns through where it then holds
+    /// the log.
+    ///
+    /// # Errors
+    ///
+    /// As `reopen_over`.
+    pub fn reopen_over_to_write(&self, fs: &Arc<dyn FileSystem>) -> Result<Lsn> {
         let opening = self.first_opening("is opened again")?;
         self.end_service(&opening, "it is opened again over another file system")?;
         // Held so until it is open, so a try that fails is tried again.
@@ -51,7 +71,6 @@ impl Database {
         self.open_managed(&managed, &opening.dir, &opening.options, Mode::Follow)?;
         let holds = self.follow_committed()?;
         self.stay_retired()?;
-        self.service_opened();
         Ok(holds)
     }
 

@@ -39,6 +39,9 @@ pub(crate) struct Counters {
     held: Mutex<Held>,
     /// Signalled as a reservation ends.
     reserved: Condvar,
+    /// \[EXTENSION\] The values of counters other ranges hold given this
+    /// node and not yet issued (RULES.md D3787).
+    pub(super) kept: super::ranged::Kept,
 }
 
 /// What the counters hold, under their lock.
