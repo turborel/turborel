@@ -188,7 +188,7 @@ fn fellows_all_prepared_tell_nothing() {
     from_three.release(1);
     dbs[1].run_due().unwrap();
     assert_eq!(dbs[1].prepared_branches().len(), 1, "range 3 is prepared too, so nothing is learned");
-    assert_eq!(asked(&from_two, 3, b"unknown"), Message::Decided(Decision::Undecided));
+    assert!(matches!(asked(&from_two, 3, b"unknown"), Message::Decided(Decision::Undecided)));
     // The anchor reached again answers, and both roll back.
     from_two.hold(1, &dbs[0]);
     from_three.hold(1, &dbs[0]);
@@ -233,14 +233,14 @@ fn a_branch_asked_before_it_prepared_is_refused_and_its_transaction_rolls_back()
     let shown = dbs[2].transactions_over_ranges();
     assert_eq!(shown.iter().map(|t| t.state).collect::<Vec<_>>(), [TxnState::Active]);
     let name = shown[0].name.clone();
-    assert_eq!(asked(&from_two, 3, &name), Message::Refused);
+    assert!(matches!(asked(&from_two, 3, &name), Message::Refused));
     assert_eq!(records(&dbs[2]), ["R,false,1"]);
-    assert_eq!(asked(&from_two, 3, &name), Message::Refused, "refused again");
+    assert!(matches!(asked(&from_two, 3, &name), Message::Refused), "refused again");
     let refused = s.commit().unwrap_err();
     assert_eq!(refused.state, Some(SqlState::SERIALIZATION_FAILURE), "{refused}");
     assert_eq!(tables(&dbs), [strings(&[]), strings(&[]), strings(&[])]);
     assert_eq!(standing(&dbs[2], "APP"), ["1,BRANCH,ROLLED BACK,1,,,false,false,false"]);
-    assert_eq!(asked(&from_two, 3, &name), Message::Decided(Decision::Aborted), "remembered rolled back");
+    assert!(matches!(asked(&from_two, 3, &name), Message::Decided(Decision::Aborted)), "remembered rolled back");
 }
 
 /// Verifies: [EXTENSION] RULES.md D4253, D4254. The views show their rows
