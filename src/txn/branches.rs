@@ -371,6 +371,25 @@ impl State {
         // aborted (RULES.md D4235). One whose record was appended may stand
         // in the log, though its sync failed.
         self.tx.branches.ended(name, recorded.then_some(global));
+        // A branch prepared here promised to commit as its anchor decides,
+        // so one whose commit record was refused cannot end rolled back.
+        // The database takes no change until it is opened again, and its
+        // recovery keeps the branch again from its prepare record, to ask
+        // the anchor (RULES.md D4236, D3776).
+        let ended = match ended {
+            Err(e) if !recorded && !anchor => {
+                self.tx.stop_changes(&e);
+                Err(SqlError::new(
+                    Code::InDoubt,
+                    format!(
+                        "[EXTENSION] RULES.md D4236: the commit record of a branch prepared here could not be written, so it ends once the database is opened again and its recovery asks the anchor: {}",
+                        e.described()
+                    ),
+                )
+                .with_state(SqlState::TRANSACTION_RESOLUTION_UNKNOWN))
+            }
+            ended => ended,
+        };
         Ok((tx, ended, recorded))
     }
 

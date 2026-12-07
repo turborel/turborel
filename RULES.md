@@ -1663,6 +1663,7 @@ as the core of its verification approach (§8).
 | D4233 | A branch kept again holds the tables and views its definitions make, alter or drop, as it held them first |
 | D4234 | A definition's record keeps the span tag of each spanning table it made, and a definition made again from the log takes them |
 | D4235 | An anchor whose commit record could not be written keeps no decision, and its coordinator tells every branch to roll back |
+| D4236 | A prepared branch whose commit record was refused stops its database's changes and is decided after recovery, never rolled back alone |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -50356,6 +50357,27 @@ anchor's range alone. The regression tests refuse the anchor's commit
 record and check that no range keeps the branch or its row, and fail
 its sync and check that each other range keeps its branch prepared
 (`replicated_state/branches/unwritten.rs`).
+
+#### D4236. A prepared branch whose commit record was refused stops its database's changes and is decided after recovery, never rolled back alone
+
+A branch that answered PREPARED gave up the right to abort on its own,
+as two-phase commit has every participant do once it votes yes (J. Gray,
+Notes on Data Base Operating Systems, 1978; C. Mohan, B. Lindsay and R.
+Obermarck, ACM TODS 11(4), 1986). Its commit, told by its coordinator,
+took the path of any commit, so a commit record its log refused to
+append, as one whose members are down does, rolled the branch back here
+while the other ranges committed. The simulated sweep (D4231) found it
+as a table its transaction made standing on every range but one. Now the
+branch's commit undoes its changes here as a commit in doubt does
+(D3401), and the database takes no change from then on, as after a sync
+that failed (D25). The branch answers in doubt, so its coordinator keeps
+the decision. A compute node's watch opens the database again, and its
+recovery keeps the branch again from its prepare record (D3776), which
+asks the anchor and commits. An anchor's own commit refused is the
+transaction's decision to abort instead (D4235). The regression test
+refuses range 2's commit record and checks that range 3 committed, that
+range 2 takes no change, and that its log read again leaves the branch
+prepared (`replicated_state/branches/unwritten.rs`).
 
 
 ## 2. Project layout

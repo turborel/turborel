@@ -5,13 +5,15 @@
 //! whose members are down does, or to sync one. The anchor's commit
 //! refused is rolled back, so it keeps no decision, and every branch
 //! rolls back. One appended but not synced may stand, so it keeps its
-//! decision and tells no branch to roll back.
+//! decision and tells no branch to roll back. A branch prepared on
+//! another range whose own commit record is refused stays to be decided,
+//! its database taking no change until it is opened again.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use turborel::catalog::QualifiedName;
-use turborel::db::Database;
+use turborel::db::{Database, Standby};
 use turborel::disk::io::Durability;
 use turborel::error::{Code, Result, SqlError};
 use turborel::log::{Log, LogCapabilities, Lsn, MemoryLog, Records};
@@ -70,13 +72,13 @@ impl Log for Faulty {
 /// The schema of T.
 const SCHEMA: &str = "CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V INTEGER)";
 
-/// The three ranges, range 1's database given the ranger and logging to
-/// `log`, T made on each with range 1's tag, range 1 holding the keys
+/// The three ranges, range 1's database given the ranger, range
+/// `faulty`'s logging to `log`, T made on each with range 1's tag, range 1 holding the keys
 /// below 1000, range 2 those below 5000 and range 3 the rest.
-fn three(log: &Arc<Faulty>) -> ([Database; 3], Arc<LocalRanges>) {
+fn three(faulty: usize, log: &Arc<Faulty>) -> ([Database; 3], Arc<LocalRanges>) {
     let dbs: [Database; 3] = std::array::from_fn(|i| {
         let db = Database::new();
-        let own: Arc<dyn Log> = if i == 0 { Arc::clone(log) as Arc<dyn Log> } else { Arc::new(MemoryLog::new()) };
+        let own: Arc<dyn Log> = if i + 1 == faulty { Arc::clone(log) as Arc<dyn Log> } else { Arc::new(MemoryLog::new()) };
         db.set_log(own).unwrap();
         db.set_lock_wait(LockWait::NoWait).unwrap();
         db
@@ -109,7 +111,7 @@ fn three(log: &Arc<Faulty>) -> ([Database; 3], Arc<LocalRanges>) {
 #[test]
 fn a_coordinator_whose_commit_record_was_not_written_keeps_no_decision() {
     let log = Arc::new(Faulty::default());
-    let (dbs, _ranges) = three(&log);
+    let (dbs, _ranges) = three(1, &log);
     let s = dbs[0].session("APP");
     exec(&s, "INSERT INTO T VALUES (1, 10), (2000, 20)").unwrap();
     log.refusing.store(true, Ordering::SeqCst);
@@ -137,7 +139,7 @@ fn a_coordinator_whose_commit_record_was_not_written_keeps_no_decision() {
 #[test]
 fn a_coordinator_whose_commit_record_failed_to_sync_tells_no_branch_to_roll_back() {
     let log = Arc::new(Faulty::default());
-    let (dbs, ranges) = three(&log);
+    let (dbs, ranges) = three(1, &log);
     let s = dbs[0].session("APP");
     exec(&s, "INSERT INTO T VALUES (1, 10), (2000, 20), (6000, 30)").unwrap();
     log.unsyncing.store(true, Ordering::SeqCst);
@@ -150,4 +152,30 @@ fn a_coordinator_whose_commit_record_failed_to_sync_tells_no_branch_to_roll_back
         assert_eq!(rows(&read, "SELECT COUNT(*) FROM T").unwrap(), ["1"], "the branch committed its row");
         drop(read.rollback());
     }
+}
+
+/// Verifies: [EXTENSION] RULES.md D4236, D3776. A branch prepared on range
+/// 2 whose commit record its log refused does not end rolled back. Its
+/// database takes no change, and its log, read again as recovery reads it,
+/// leaves the branch prepared to ask the anchor, while range 3 committed.
+/// Regression test (R-TEST-7): the branch rolled back alone, so a table
+/// the transaction made stood on every range but that one.
+#[test]
+fn a_branch_whose_commit_record_was_refused_stays_to_be_decided() {
+    let log = Arc::new(Faulty::default());
+    let (dbs, _ranges) = three(2, &log);
+    let s = dbs[0].session("APP");
+    exec(&s, "INSERT INTO T VALUES (1, 10), (2000, 20), (6000, 30)").unwrap();
+    log.refusing.store(true, Ordering::SeqCst);
+    s.commit().unwrap();
+    log.refusing.store(false, Ordering::SeqCst);
+    let read = dbs[2].session("APP");
+    assert_eq!(rows(&read, "SELECT COUNT(*) FROM T").unwrap(), ["1"], "range 3 committed its row");
+    drop(read.rollback());
+    let refused = exec(&dbs[1].session("APP"), "INSERT INTO T VALUES (3000, 40)").unwrap_err();
+    assert_ne!(refused.code, Code::Conflict, "range 2 takes no change: {}", refused.msg);
+    let recovered = Database::new();
+    recovered.set_log(Arc::new(MemoryLog::new())).unwrap();
+    Standby::replay(&recovered, &mut log.read_from(Lsn(0))).unwrap();
+    assert_eq!(recovered.prepared_branches().len(), 1, "recovery keeps the branch to ask the anchor");
 }

@@ -16,7 +16,8 @@
 //! (D4233), a definition made again drawing its tables' span tags anew
 //! (D4234), and an anchor whose commit record was refused keeping a
 //! decision or one whose record failed to sync telling its branches to
-//! roll back (D4235), each broken.
+//! roll back (D4235), and a prepared branch whose commit record was
+//! refused rolling back alone (D4236), each broken.
 
 use super::super::{Mutation, Package};
 
@@ -51,6 +52,7 @@ const KEPT_HELD: &str = "replicated_state::branches::republished::a_branch_kept_
 const REMADE_TAGS: &str = "replicated_state::branches::tagged::a_table_made_again_after_a_crash_keeps_its_span_tag";
 const UNWRITTEN: &str = "replicated_state::branches::unwritten::a_coordinator_whose_commit_record_was_not_written_keeps_no_decision";
 const UNSYNCED_TOLD: &str = "replicated_state::branches::unwritten::a_coordinator_whose_commit_record_failed_to_sync_tells_no_branch_to_roll_back";
+const REFUSED_KEPT: &str = "replicated_state::branches::unwritten::a_branch_whose_commit_record_was_refused_stays_to_be_decided";
 const POINTS: &str = "cluster::tests::swept::a_coordinator_killed_at_each_point_of_its_commit_leaves_one_decision";
 /// An index join's test.
 const JOINED: &str = "replicated_state::branches::reached::a_join_asks_each_range_its_keys_together";
@@ -62,7 +64,7 @@ const ANCHORED: &str = "replicated_state::branches::prepared::an_anchor_keeps_it
 
 /// Each mechanism of the keyspace, the map and the clock taken away, which
 /// its tests must then fail.
-pub const SPANNING: [Mutation; 31] = [
+pub const SPANNING: [Mutation; 32] = [
     Mutation {
         name: "span-key-tag",
         package: Package::Core,
@@ -361,6 +363,16 @@ pub const SPANNING: [Mutation; 31] = [
         original: "        if !recorded {\n",
         replacement: "        if true {\n",
         integration: &[UNSYNCED_TOLD],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-branch-refused-rolled-back",
+        package: Package::Core,
+        breaks: "a prepared branch whose commit record was refused ends rolled back alone, its database taking changes on",
+        file: "src/txn/branches.rs",
+        original: "                self.tx.stop_changes(&e);\n",
+        replacement: "",
+        integration: &[REFUSED_KEPT],
         unit: &[],
     },
     Mutation {

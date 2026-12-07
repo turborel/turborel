@@ -450,7 +450,9 @@ it. An anchor whose commit record could not be written rolled back and
 keeps no decision, and its coordinator tells each branch to roll back
 (D4235). The commit says whether its record was appended, and one that
 was keeps its decision though its sync failed, since the record may
-stand.
+stand. A prepared branch whose own commit record was refused never
+rolls back alone. Its database takes no change until it is opened
+again, and recovery keeps the branch to ask the anchor (D4236).
 
 A branch kept again after a crash or a promotion is a new transaction
 standing for the old (D3776). It holds again the tables and views the
@@ -463,7 +465,7 @@ changes them while it waits (D4233).
   D224, D296, D440, D441, D442, D443, D445, D448, D450, D451,
   D452, D453, D454, D455, D456, D470, D533, D743, D746, D747, D844,
   D851, D920, D925, D1236, D1259, D1886, D1889, D3775, D3776, D3777,
-  D3780, D4232, D4233 and D4235 in RULES.md.
+  D3780, D4232, D4233, D4235 and D4236 in RULES.md.
 - The contracts `TableStorage`, `StorageEngine`, `Index` and `Log`.
 - The modules `src/txn`, `src/storage`, `src/engine/rows`,
   `src/engine/columns`, `src/db` and `test/integration`.
