@@ -13,7 +13,11 @@
 //! A branch that hears no decision over its link, the link lost, asks the
 //! anchor range (`Database::branch_outcome`). The anchor answers committed
 //! while it keeps the decision, not yet decided while the transaction is
-//! committing here or its branch is prepared, and else rolled back.
+//! committing here or its branch is prepared, and else rolled back. The
+//! branch tells the anchor once it has committed (`Database::branch_learned`),
+//! and only then has it learned the decision. One whose commit fails, or
+//! whose word is lost, asks again and is answered as before (RULES.md
+//! D4237).
 
 use std::collections::BTreeSet;
 use std::time::Duration;
@@ -80,18 +84,18 @@ impl Branches {
         }
     }
 
-    /// What the anchor answers a branch on `range` asking the decision of
-    /// the transaction `name`, as the module's documentation says, and
-    /// whether every branch has now learned it.
-    pub(crate) fn outcome(&self, name: &[u8], range: u64) -> (Decision, bool) {
-        if let Some((global, all)) = self.learned(name, range) {
-            return (Decision::Committed(global), all);
+    /// What the anchor answers a branch asking the decision of the
+    /// transaction `name`, as the module's documentation says. Asking
+    /// learns nothing, as the branch has yet to commit (RULES.md D4237).
+    pub(crate) fn outcome(&self, name: &[u8]) -> Decision {
+        if let Some(global) = lock(&self.decided).ok().and_then(|decided| decided.get(name).map(|d| d.global)) {
+            return Decision::Committed(global);
         }
         // A decision is kept before its branch is let go (`ended`), so one
         // not kept above and not held here was not committed then.
         let held = lock(&self.held).map_or(true, |held| held.contains_key(name));
         let committing = lock(&self.coordinating).map_or(true, |c| c.contains(name));
-        if held || committing { (Decision::Undecided, false) } else { (Decision::Aborted, false) }
+        if held || committing { Decision::Undecided } else { Decision::Aborted }
     }
 
     /// The decisions kept, for a checkpoint's image: each transaction's

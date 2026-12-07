@@ -5,7 +5,8 @@
 //! that lets it go. A branch prepared here with no link to tell it its
 //! decision, its link lost or the branch kept again after a crash, asks
 //! its anchor range through the job `turborel-branch-outcomes` until it
-//! learns it, the job's rounds apart by a wait drawn under a doubling
+//! learns it, telling the anchor over the same link once it committed
+//! (RULES.md D4237), the job's rounds apart by a wait drawn under a doubling
 //! ceiling (`Branches::next_wait`). The anchor is the range its name
 //! begins with (`span/branches.rs`).
 
@@ -14,9 +15,9 @@ use std::time::Duration;
 use crate::db::{Database, State};
 use crate::error::{Code, Result, SqlError};
 use crate::log::record::{Change, Record};
-use crate::span::Ranger;
 use crate::span::branches::LOOK;
 use crate::span::wire::{Decision, Message};
+use crate::span::{BranchLink, Ranger};
 use crate::txn::NO_TRANSACTION;
 use crate::value::types::TypeRegistry;
 
@@ -38,24 +39,33 @@ impl State {
 
 impl Database {
     /// \[EXTENSION\] The decision of the transaction over ranges `name`,
-    /// anchored here, that its branch on `range` asks (RULES.md D3777):
-    /// committed at its global timestamp while the decision is kept, not
-    /// yet decided while it is committing here or its branch is prepared
-    /// here, and else rolled back, as a transaction this range keeps no
-    /// decision of never commits. The branch on `range` has then learned a
-    /// decision kept, and the last to learn it lets it go.
+    /// anchored here, that a branch asks (RULES.md D3777): committed at
+    /// its global timestamp while the decision is kept, not yet decided
+    /// while it is committing here or its branch is prepared here, and
+    /// else rolled back, as a transaction this range keeps no decision of
+    /// never commits. Asking learns nothing (RULES.md D4237).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the database is closed.
+    pub fn branch_outcome(&self, name: &[u8]) -> Result<Decision> {
+        Ok(self.snapshot()?.tx.branches.outcome(name))
+    }
+
+    /// \[EXTENSION\] Notes that the branch of the transaction `name` on
+    /// `range` committed as its decision says, so it has learned it. The
+    /// last to learn it lets it go (RULES.md D3777, D4237).
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if the database is closed. The log's, if the end
     /// record cannot be appended, the decision let go all the same.
-    pub fn branch_outcome(&self, name: &[u8], range: u64) -> Result<Decision> {
+    pub fn branch_learned(&self, name: &[u8], range: u64) -> Result<()> {
         let st = self.snapshot()?;
-        let (decision, all) = st.tx.branches.outcome(name, range);
-        if all {
+        if st.tx.branches.learned(name, range).is_some_and(|(_, all)| all) {
             st.forgotten(name)?;
         }
-        Ok(decision)
+        Ok(())
     }
 
     /// Asks for the job that asks the decisions of the branches kept here
@@ -87,8 +97,12 @@ impl Database {
         let seed = u64::try_from(self.snapshot()?.clock.now()).unwrap_or(0) ^ ranger.own().rotate_left(32);
         for name in self.snapshot()?.tx.branches.unserved() {
             let ended = match asked(&*ranger, &name, &types) {
-                Ok(Message::Decided(Decision::Committed(global))) => self.commit_branch(&name, global),
-                Ok(Message::Decided(Decision::Aborted)) => self.rollback_branch(&name),
+                // [EXTENSION] It tells the anchor once it committed, so a
+                // commit that fails asks again (RULES.md D4237).
+                Ok((link, Message::Decided(Decision::Committed(global)))) => {
+                    self.commit_branch(&name, global).inspect(|()| drop(link.send(Message::Done(0).encode())))
+                }
+                Ok((_, Message::Decided(Decision::Aborted))) => self.rollback_branch(&name),
                 _ => Err(SqlError::new(Code::Connection, "[EXTENSION] RULES.md D3777: no decision learned")),
             };
             undecided |= ended.is_err() && self.snapshot()?.tx.branches.unserved().contains(&name);
@@ -104,18 +118,18 @@ impl Database {
 }
 
 /// The answer the anchor range of the transaction `name` gives `ranger`'s
-/// range asking its decision, over a link of its own.
+/// range asking its decision, over a link of its own, and the link.
 ///
 /// # Errors
 ///
 /// SQLCODE -919 if the anchor cannot be reached, the link is lost or the
 /// answer is malformed.
-fn asked(ranger: &dyn Ranger, name: &[u8], types: &TypeRegistry) -> Result<Message> {
+fn asked(ranger: &dyn Ranger, name: &[u8], types: &TypeRegistry) -> Result<(Box<dyn BranchLink>, Message)> {
     let link = ranger.open(anchor_of(name)?)?;
     link.send(Message::Outcome(name.to_vec(), ranger.own()).encode())?;
     loop {
         if let Some(bytes) = link.recv(LOOK)? {
-            return Message::decode(&bytes, types);
+            return Message::decode(&bytes, types).map(|answer| (link, answer));
         }
     }
 }

@@ -453,7 +453,9 @@ log took keeps its decision though its sync failed, since the record
 may stand. A prepared branch whose own commit record the log refuses
 never rolls back alone. It keeps its changes and locks, its database takes no
 change until it is opened again, and recovery keeps the branch to ask
-the anchor (D4236).
+the anchor (D4236). A branch that asks its anchor learns the decision only once it
+says it committed, so one whose commit fails asks again and is answered
+as before (D4237).
 
 A branch kept again after a crash or a promotion is a new transaction
 standing for the old (D3776). It holds again the tables and views the
@@ -466,7 +468,7 @@ changes them while it waits (D4233).
   D224, D296, D440, D441, D442, D443, D445, D448, D450, D451,
   D452, D453, D454, D455, D456, D470, D533, D743, D746, D747, D844,
   D851, D920, D925, D1236, D1259, D1886, D1889, D3775, D3776, D3777,
-  D3780, D4232, D4233, D4235 and D4236 in RULES.md.
+  D3780, D4232, D4233, D4235, D4236 and D4237 in RULES.md.
 - The contracts `TableStorage`, `StorageEngine`, `Index` and `Log`.
 - The modules `src/txn`, `src/storage`, `src/engine/rows`,
   `src/engine/columns`, `src/db` and `test/integration`.

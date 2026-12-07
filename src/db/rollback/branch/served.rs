@@ -69,7 +69,8 @@ impl Database {
     /// over `link`, until it ends or the link is lost. Its hybrid times
     /// are read from and moved by `ranger`'s clock. A link that opens with
     /// an outcome asked is answered the decision this range, the
-    /// transaction's anchor, holds (`Database::branch_outcome`). One that
+    /// transaction's anchor, holds (`Database::branch_outcome`), and the
+    /// branch has learned it once it says DONE (`branch_learned`). One that
     /// opens with another message ends with nothing done.
     ///
     /// # Errors
@@ -81,8 +82,14 @@ impl Database {
         let open = match next(link, &types)? {
             Some(Message::Open(open)) => open,
             Some(Message::Outcome(name, range)) => {
-                let answer = self.branch_outcome(&name, range).map_or_else(Message::Failed, Message::Decided);
-                return link.send(answer.encode());
+                let answer = self.branch_outcome(&name).map_or_else(Message::Failed, Message::Decided);
+                link.send(answer.encode())?;
+                // [EXTENSION] It has learned the decision once it says it
+                // committed, never as it asks (RULES.md D4237).
+                if let Some(Message::Done(_)) = next(link, &types)? {
+                    self.branch_learned(&name, range)?;
+                }
+                return Ok(());
             }
             _ => return Ok(()),
         };

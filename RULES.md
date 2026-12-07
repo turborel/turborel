@@ -1664,6 +1664,7 @@ as the core of its verification approach (§8).
 | D4234 | A definition's record keeps the span tag of each spanning table it made, and a definition made again from the log takes them |
 | D4235 | An anchor whose commit record could not be written keeps no decision, and its coordinator tells every branch to roll back |
 | D4236 | A prepared branch whose commit record was refused stops its database's changes and is decided after recovery, never rolled back alone |
+| D4237 | A branch that asks its anchor learns the decision only once it says it committed |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -50382,6 +50383,26 @@ transaction's decision to abort instead (D4235). The regression test
 refuses range 2's commit record and checks that range 3 committed, that
 range 2 takes no change, and that its log read again leaves the branch
 prepared (`replicated_state/branches/unwritten.rs`).
+
+#### D4237. A branch that asks its anchor learns the decision only once it says it committed
+
+Under presumed abort the anchor keeps a commit decision until every
+other branch has learned it, and a branch learns it by acknowledging it
+(C. Mohan, B. Lindsay and R. Obermarck, ACM TODS 11(4), 1986). The
+anchor took a branch's asking (D3777) for that acknowledgement, so the
+last branch to ask let the decision go before it committed. A branch
+whose commit then failed, its range opened again and the branch kept
+again (D4236, D3776), asked once more and was answered rolled back,
+since the anchor keeps no decision of it. The simulated sweep (D4231)
+found it as a bank total off by one transfer. Now the anchor answers an
+outcome asked and keeps the decision (`Database::branch_outcome`). The
+branch commits and then sends DONE over the same link, and only that
+learns the decision (`Database::branch_learned`), the last one letting
+it go with its end record. A branch whose commit fails, or whose DONE
+is lost, asks again and is answered as before. The regression test asks
+an anchor's decision twice and checks it kept, then lets it go once the
+branch says it committed
+(`replicated_state/branches/prepared.rs`).
 
 
 ## 2. Project layout
