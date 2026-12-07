@@ -45,7 +45,9 @@ pub(in crate::db::direct::script) fn value_literal(v: &Value, t: &DataType, shap
     if let Value::Lob(lob) = v {
         let octets = lob.bounded(u64::MAX)?.unwrap_or_default();
         return Ok(match lob.kind() {
-            LobKind::Character => format!("'{}'", String::from_utf8_lossy(&octets).replace('\'', "''")),
+            // Written as a character string's, so a line break in it goes by
+            // a Unicode escape (RULES.md D4167).
+            LobKind::Character => Value::Char(String::from_utf8_lossy(&octets).as_ref().into()).to_literal(),
             LobKind::Binary => hex(&octets),
         });
     }

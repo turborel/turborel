@@ -49049,7 +49049,11 @@ with OVERRIDING SYSTEM VALUE, so the row keeps its value, and so is a
 column whose values the system draws (D4179). A value is
 written as a literal of its type, and of a type a literal does not show,
 as a user-defined type, as CAST of one. A large object is written whole.
-A typed table's rows are read as its own alone, ONLY, as its subtables
+A character string that holds a line break, which no quoted part of a
+`<character string literal>` holds [X3.135-1986 §5.1 SR1], is written
+as a `<Unicode character string literal>` [ISO/IEC 9075-2:2023 §5.3],
+the line feed `\000A` and the carriage return `\000D`, so every string
+runs back. A typed table's rows are read as its own alone, ONLY, as its subtables
 write theirs.
 
 WITH DATA FILES writes, for each table, a row of kind ROWS whose

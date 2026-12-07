@@ -108,3 +108,28 @@ fn cypher_relationships_after_match_10_3() {
     assert_eq!(toks("MATCH)-- (\n"), [m.clone(), close.clone()]);
     assert_eq!(toks("MATCH]--(\n"), [m, d(delim::RIGHT_BRACKET)]);
 }
+
+/// Verifies: [ISO/IEC 9075-2:2023 §5.3 SR2, SR3, SR11; §5.2 SR17-SR24] a
+/// `<Unicode character string literal>` is U& in either case and quoted
+/// parts, each `<Unicode escape value>` in it the character it names, of
+/// four hexits or of a plus sign and six, the escape character twice that
+/// character, by a backslash or the one UESCAPE gives. An escape that names
+/// no character, and an escape character that is a hexit, are refused. A
+/// character string's literal that holds a line break is written so, and
+/// reads back as the string.
+#[test]
+fn unicode_character_string_literals_5_3() {
+    let s = |text: &str| Tok::CharacterString(text.to_owned());
+    assert_eq!(toks("U&'a\\000Ab\\\\c\\+01F600'"), [s("a\nb\\c\u{1F600}")]);
+    assert_eq!(toks("u&'x!0041!!' UESCAPE '!'"), [s("xA!")]);
+    assert_eq!(toks("U&'it''s'\n'\\0009'"), [s("it's\t")]);
+    assert_eq!(toks("U&'a' UESCAPED"), [s("a"), Tok::Identifier("UESCAPED".to_owned())]);
+    for refused in ["U&'\\00G1'", "U&'\\D800'", "U&'\\12'", "U&'a' UESCAPE 'A'", "U&'a' UESCAPE '!!'"] {
+        assert!(lex(refused).is_err(), "{refused}");
+    }
+    let held = "two\nlines \\ and 'quotes'\r\n";
+    let written = crate::value::Value::Char(held.into()).to_literal();
+    assert!(written.starts_with("U&'"), "{written}");
+    assert_eq!(toks(&written), [s(held)]);
+    assert_eq!(crate::value::Value::Char("a'b".into()).to_literal(), "'a''b'");
+}
