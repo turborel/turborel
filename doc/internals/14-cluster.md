@@ -268,8 +268,8 @@ writes its records with its prepare record and notes no first, so the
 place is taken only at a moment none is prepared, and a reading while
 one is goes on from where the one before did. A transaction writes its
 records with its commit record and notes no first either, so the rows of
-each reading are read once every commit given a timestamp as its place
-was taken is durable. The cutover closes the target's bounds lock and
+each reading are read once every commit given a timestamp before its
+place is durable. The cutover closes the target's bounds lock and
 then its own (`span/gate.rs`), each once no transaction holds it and no
 branch is prepared there. A transaction enters its range's lock as it
 begins (`Bounded`, `txn/reuse.rs`) and leaves as it ends, and a branch
