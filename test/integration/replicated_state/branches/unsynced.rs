@@ -63,11 +63,12 @@ fn failed_commit(dbs: &[Database; 3], logs: &[Arc<HeldLog>; 3], failing: usize) 
     logs[failing].failing.store(false, Ordering::SeqCst);
 }
 
-/// Whether a new transaction on range 1's node writes keys 1 and 2000
-/// and commits, which it cannot while a branch holds their locks.
-fn writes_again(dbs: &[Database; 3]) -> bool {
+/// Writes keys 1 and 2000 in a new transaction on range 1's node and
+/// commits, which fails while a branch holds their locks.
+fn writes_again(dbs: &[Database; 3]) -> Result<(), String> {
     let s = dbs[0].session("APP");
-    exec(&s, "INSERT INTO T VALUES (1, 11), (2000, 21)").is_ok() && s.commit().is_ok()
+    exec(&s, "INSERT INTO T VALUES (1, 11), (2000, 21)").map_err(|e| format!("{e:?}"))?;
+    s.commit().map_err(|e| format!("{e:?}"))
 }
 
 /// Verifies: [EXTENSION] RULES.md D4232, D3777. A coordinator whose own
@@ -81,7 +82,7 @@ fn an_anchor_whose_prepare_record_failed_to_sync_rolls_its_branch_back() {
     let (dbs, logs, _ranges) = three();
     failed_commit(&dbs, &logs, 0);
     assert!(dbs.iter().all(|db| db.prepared_branches().is_empty()), "no branch stays prepared");
-    assert!(writes_again(&dbs), "the keys' locks were let go");
+    assert_eq!(writes_again(&dbs), Ok(()), "the keys' locks were let go");
 }
 
 /// Verifies: [EXTENSION] RULES.md D4232, D3777. A branch whose prepare
@@ -96,5 +97,5 @@ fn a_branch_whose_prepare_record_failed_to_sync_learns_the_rollback() {
     let (dbs, logs, _ranges) = three();
     failed_commit(&dbs, &logs, 1);
     assert!(dbs.iter().all(|db| db.prepared_branches().is_empty()), "no branch stays prepared");
-    assert!(writes_again(&dbs), "the keys' locks were let go");
+    assert_eq!(writes_again(&dbs), Ok(()), "the keys' locks were let go");
 }
