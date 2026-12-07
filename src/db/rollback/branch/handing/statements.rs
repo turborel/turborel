@@ -112,6 +112,9 @@ impl Ranges<'_> {
 
     /// Has `source` give `keys` to `to`, at the source's writer.
     fn give(&self, source: u64, to: u64, keys: Interval) -> Result<()> {
+        if to == source {
+            return Err(refused("a range hands its keys to another range"));
+        }
         if source == self.ranger.own() { self.db.give_keys(to, keys) } else { self.control(source)?.give(to, keys) }
     }
 
