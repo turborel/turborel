@@ -55,9 +55,12 @@ use turborel_replication::service::{Answer, Copied, CopyPoint};
 
 use super::super::client::LogClient;
 use super::super::roles::ordered::{UNCHANGED, nonce_of};
-use super::super::routing::BOUNDS;
 use super::seeded::appended;
 use super::{PageNode, Range, Ranges, range_path};
+
+/// The table the ranges client's moves keep a range's bounds in, in its
+/// schema (RULES.md D3612).
+const BOUNDS: &str = "BOUNDS";
 
 /// \[DESIGN\] The most ticks a restore decided waits for its range to
 /// open again before it answers, as the opening finishes it.

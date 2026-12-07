@@ -575,28 +575,29 @@ a login that used it fails. It lives in the process's memory alone.
 ## Transactions over ranges
 
 `ranges::Ranges` runs transactions over the ranges of a cluster
-([The Cluster](../operator/14-cluster.md)), each range written by its own
-compute node. It is given a `Connect`, which connects to a range's
-writer given its number, a `Route`, which says which range holds a key,
-the schema its tables are kept in, and its own number with how long a
-transaction it leaves PENDING may block others. `prepare_ranges` makes
-each range's tables if they are not there.
+([The Cluster](../operator/14-cluster.md)), whose writers link them into
+one spanning database. Its keys and values are the table KV of the
+schema it is given, RANGES by default, `K VARCHAR(1000) PRIMARY KEY` and
+`V VARCHAR(32000)`, one table over every range, each row on the range
+that holds its key. The node a connection reached coordinates each
+transaction over every range it reaches and commits it on all of them or
+on none, so the client coordinates nothing and sends only SQL. It is
+given an `Open`, which connects to any node, and the schema. `prepare`
+makes KV, and its schema, if they are not there.
 
 ```rust
 use std::sync::Arc;
-use std::time::Duration;
 use turborel_client::connection::Trust;
-use turborel_client::ranges::{Connect, Ranges, Route, SCHEMA_DEFAULT, in_the_clear};
+use turborel_client::ranges::{Open, Ranges, SCHEMA_DEFAULT, in_the_clear};
 use turborel_client::target::connect_to;
 
 let reach = in_the_clear();
-let connect: Connect = Arc::new(move |range| {
-    let (targets, _) = reach(&format!("compute{range}:7422"))?;
+let open: Open = Arc::new(move || {
+    let (targets, _) = reach("compute1:7422")?;
     connect_to(&targets[0], "ann", &mut Trust)
 });
-let route: Route = Arc::new(|key: &str| if key < "m" { 1 } else { 2 });
-let ranges = Arc::new(Ranges::new(connect, route, SCHEMA_DEFAULT, (7, Duration::from_secs(5))));
-ranges.prepare_ranges(&[1, 2])?;
+let ranges = Arc::new(Ranges::new(open, SCHEMA_DEFAULT));
+ranges.prepare()?;
 let mut txn = ranges.begin();
 let alice: i64 = txn.get("alice")?.map_or(0, |v| v.parse().unwrap_or(0));
 let zoe: i64 = txn.get("zoe")?.map_or(0, |v| v.parse().unwrap_or(0));
@@ -605,86 +606,81 @@ txn.put("zoe", &(zoe + 10).to_string());
 txn.commit()?;
 ```
 
-`get` reads a key as of the transaction's timestamp, and `put` holds a
-write until `commit`. `commit` prepares every range written, records the
-transaction COMMITTED at the first range written, its anchor, and then
-applies the writes. The transactions so run are serializable. A commit
-fails with `RangeError::Conflict` if another transaction got in its way,
-rolled back, to be run again, and with `RangeError::Unknown` if the
-anchor's answer was lost, when it may have committed. `prepare` runs the
-commit's first phase alone. A transaction prepared and then dropped
-blocks the keys it wrote until a reader meets one past its deadline and
-aborts it. Each client is given its own number, so no two take the same
-timestamp.
+A transaction connects at its first statement and begins at
+SERIALIZABLE. `get` reads a key by a SELECT, or gives the transaction's
+own write, and `put` holds a write until `commit`, which writes each
+key by an UPDATE, or an INSERT for a key with no row, and commits. So a
+transaction holds its rows' locks for one request only. The
+transactions so run are serializable. A transaction fails with
+`RangeError::Conflict` if another got in its way, rolled back, to be
+run again, and its commit with `RangeError::Unknown` if the connection
+was lost as it was asked, when it may have committed. Any other failure
+is `RangeError::Failed`, as the node told it. A transaction dropped
+unended is rolled back, and its connection is kept for the next.
 
-A step that meets another's work, an intent still pending, a range
-whose keys move, a transaction to push again, or an anchor's answer
-lost, tries again after waits that double from a millisecond, until the
-client's wait limit has passed. The limit is the deadline given to
-`Ranges::new` unless `waiting` sets another. An intent is resolved
-within its transaction's deadline at most, as the first reader past it
-aborts the transaction, so with every client of the ranges given one
-deadline the default ends every wait that can end. Past the limit a step
-fails with `RangeError::Conflict`, to be run again, or the commit with
-`RangeError::Unknown`. A limit of zero tries each once.
+The same transaction is the same SQL from any client. Here a session of
+`turborel` at a node runs one over the keys of three ranges.
 
-`ranges::through` makes a `Connect` that reaches each range's writer
-through any of the compute nodes it is told, each node reached as a
-`Reach` says and the user proved by a mechanism a `Proof` makes.
-`ranges::secured` reaches every node over TLS of a configuration, each
-verified for the host its address names, and `ranges::in_the_clear`
-over plain TCP, where no password is proved. It names the range as it
-connects, and a node that does not write the range refuses with SQLSTATE
-08T03 and the writer's address, which is connected to next, as far as
-three times in a row, as a connection of settings is. The writer
-found for each range is asked first the next time. A `range` setting
-does the same for a connection of settings.
+```
+$ turborel -h compute4 -p 7422 -U ann
+turborel> SET TRANSACTION ISOLATION LEVEL SERIALIZABLE;
+OK
+turborel> INSERT INTO RANGES.KV VALUES ('a', '1'), ('m', '2'), ('x', '3');
+OK
+turborel> COMMIT;
+OK
+```
 
-A range given bounds by `bound` holds every key, and the client then
-learns from the ranges where each key is, whatever its `Route` says.
-`split` moves the keys of a range from a key up to an empty range, and
-`merge` moves every key of a range into the range below it. Both run
-while transactions run, each key held by one range at every moment, and
-either, cut off by a failure, is finished by running it again. A
-transaction that read keys a move changed fails with
-`RangeError::Conflict` and is run again. `bounds` tells what a range
-holds. A move copies its rows in batches of `DEFAULT_BATCH_BYTES`, 256
-KiB, unless `batched` sets from 1 byte to `MOST_BATCH_BYTES`, 4 MiB, a
-quarter of the longest message a server takes by default, and refuses
-another with SQLCODE -910. A larger batch moves the keys in fewer
-statements, and a smaller one holds back steps on the keys being moved
-for less time.
+`ranges::at` makes an `Open` from a `Connect`, which connects to a
+range's writer given its number, so each transaction is coordinated at
+that range's writer. `ranges::through` makes a `Connect` that reaches
+each range's writer through any of the compute nodes it is told, each
+node reached as a `Reach` says and the user proved by a mechanism a
+`Proof` makes. `ranges::secured` reaches every node over TLS of a
+configuration, each verified for the host its address names, and
+`ranges::in_the_clear` over plain TCP, where no password is proved. It
+names the range as it connects, and a node that does not write the
+range refuses with SQLSTATE 08T03 and the writer's address, which is
+connected to next, as far as three times in a row, as a connection of
+settings is. The writer found for each range is asked first the next
+time. A `range` setting does the same for a connection of settings.
+
+A range's keys are handed off by calls of the client, each the
+statement ALTER RANGE of its kind
+([ALTER RANGE](../sql/statements/alter-range.md)) run on one of its
+connections, so its user must be the database's owner or hold OPERATOR.
+`bound` gives a range never given bounds every key. `split` gives the
+keys of a range from KV's key up to its end to a range made new by its
+page node, `merge` gives every key of a range to the range next to it or
+to one made new, and `move_boundary` moves the boundary of a range
+nearer KV's key to it. The server hands the keys off while both ranges
+serve, so the client keeps no bounds and moves no row.
 
 ```rust
 use std::sync::Arc;
-use std::time::Duration;
 use turborel_client::connection::Mechanism;
-use turborel_client::ranges::{Proof, Ranges, Route, SCHEMA_DEFAULT, secured, through};
+use turborel_client::ranges::{Proof, Ranges, SCHEMA_DEFAULT, at, secured, through};
 use turborel_client::scram::Scram;
 use turborel_client::settings::{TlsFiles, TlsMode};
 
 let files = TlsFiles { roots: Some("ca.pem".into()), ..TlsFiles::default() };
 let config = turborel_client::tls::modes::config(TlsMode::VerifyFull, &files)?.ok_or("TLS that verifies")?;
-let proof: Proof = Arc::new(|| -> Box<dyn Mechanism> { Box::new(Scram::new("ann's")) });
-let connect = through(vec!["compute1:7422".to_owned()], "ann", (secured(config, None), proof));
-let route: Route = Arc::new(|_: &str| 1);
-let ranges = Arc::new(Ranges::new(connect, route, SCHEMA_DEFAULT, (7, Duration::from_secs(5))).batched(1 << 20)?);
-ranges.prepare_ranges(&[1, 2, 3])?;
+let proof: Proof = Arc::new(|| -> Box<dyn Mechanism> { Box::new(Scram::new("ops's")) });
+let connect = through(vec!["compute1:7422".to_owned()], "ops", (secured(config, None), proof));
+let ranges = Ranges::new(at(connect, 1), SCHEMA_DEFAULT);
+ranges.prepare()?;
 ranges.bound(1)?;
 ranges.split(1, "m", 2)?;
-ranges.split(2, "t", 3)?;
-ranges.merge(2, 3)?;
+ranges.move_boundary(1, "h")?;
+ranges.merge(2, 1)?;
 ```
 
-A split fails with SQLCODE -910 if the source does not hold keys on
-both sides of the key, or the target holds rows or keeps bounds of
-another move, and a merge if the two ranges are not next to each other,
-the first below. A range merged away sends every step to the range it
-merged into and is never split into again. Every client of ranges that
-keep bounds must be of a release that reads them, and a range of a
-cluster that keeps bounds refuses one of an earlier release with
-SQLSTATE 08T04. `turborel range` runs these calls from the command line
-([Ranges](02-turborel-commands.md#ranges)).
+A hand-off held back by a range's bounds lock past LOCKS.TIMEOUT_MS
+fails with `RangeError::Conflict`, to be run again, and one the ranges
+refuse, as a split at a key the range does not hold past its least or a
+merge into a range not next to it, with `RangeError::Failed` and
+SQLCODE -900. `turborel range` runs the same statements from the
+command line ([Ranges](02-turborel-commands.md#ranges)).
 
 ## See also
 

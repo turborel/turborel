@@ -812,8 +812,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D3450	ed4bca9fd771d944	
 11-server	decision	D36	dae4e11b5d8593ba	
 11-server	decision	D3610	71d9d31dcc767185	a connection sent on to a range writer is sent on three times at most, a count this chapter does not state, so it stays true
-11-server	decision	D3611	fe5bce247b69f6a6	
-11-server	decision	D3619	be2c301259a71853	
+11-server	decision	D3611	30603c594d4a68ba	
+11-server	decision	D3619	eb5dedf598c88f7b	
 11-server	decision	D3830	42fbf692f43fba08	
 11-server	decision	D3832	d22b8110374dcd16	D3832 now tells its server tests, of row and table lock waiters and of a worker held by a client taking no rows; what this chapter says of the permit given up stays true
 11-server	decision	D39	3f7a3ce993de1b04	
@@ -1095,8 +1095,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3105	2c7e69b2631a9584	
 14-cluster	decision	D3106	6edf4437229083c8	
 14-cluster	decision	D3107	5b6a18aa433dea58	
-14-cluster	decision	D3108	8f4db08b50314757	
-14-cluster	decision	D3109	69d3373451c0da09	
+14-cluster	decision	D3108	5df732e5327bfd8e	
+14-cluster	decision	D3109	7cde3c0c7fbd148b	
 14-cluster	decision	D3113	3c9ae29b561e21a4	
 14-cluster	decision	D3114	9f9518099dc1ee86	
 14-cluster	decision	D3115	1cc63f4dfad3aded	
@@ -1167,6 +1167,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3789	7d5c5699859a8e68	
 14-cluster	decision	D3790	0796d5a7bfa8881a	
 14-cluster	decision	D3791	03e313e07fbca4bd	
+14-cluster	decision	D3792	fbc5acfd1a5c4250	
 14-cluster	decision	D3793	8f15d4ceaa32cc69	
 14-cluster	decision	D3880	4e623b0074d3142d	
 14-cluster	decision	D3881	3b92b151e9d89413	
@@ -1202,6 +1203,6 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D4262	5780d7bb746337ee	
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	
-14-cluster	tree	client/src/ranges	d64f285c47d3aa9e	the client waits on held steps and hops back until its wait limit, which this chapter states only as asking again, so it stays true
+14-cluster	tree	client/src/ranges	e5c0e602a2e63215	
 14-cluster	tree	replication/src/service	7a132df295a6e95c	
 14-cluster	tree	server/src/cluster	02ea4174311acd20	
