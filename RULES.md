@@ -1685,6 +1685,7 @@ as the core of its verification approach (§8).
 | D4234 | A definition's record keeps the span tag of each spanning table it made, and a definition made again from the log takes them |
 | D4235 | An anchor whose commit record could not be written keeps no decision, and its coordinator tells every branch to roll back |
 | D4236 | A prepared branch whose commit record was refused stops its database's changes and is decided after recovery, never rolled back alone |
+| D4237 | A branch that asks its anchor learns the decision only once it says it committed |
 | D4250 | A branch is told its fellow ranges as it is told to prepare, and its prepare record keeps them, so a branch kept again after a crash knows them too |
 | D4251 | A branch prepared whose anchor cannot be reached asks its fellows, and a fellow not yet prepared is refused for good, by the cooperative termination protocol |
 | D4252 | A range remembers the last transactions over ranges whose part on it ended, in memory alone, to show them and to answer a fellow |
@@ -51110,10 +51111,15 @@ that asks that the transaction aborted, as presumed abort reads a
 prepare record with no commit record after it (C. Mohan, B. Lindsay and
 R. Obermarck, ACM TODS 11(4), 1986), and the coordinator tells each
 branch to roll back. A commit held in doubt (D3401) may stand in the
-log, so its decision is kept and each branch asks, as before. So does
-one whose record was appended but whose sync failed, however the sync
-was answered, since the record may stand and the anchor has published
-what the transaction defined. The commit itself answers whether its
+log, so no branch is told to roll back and each asks. So is one whose
+record was appended but whose sync failed, however the sync was
+answered, since the record may stand and the anchor has published what
+the transaction defined. Such a commit may stand or not, so the anchor
+keeps its branch held and answers undecided until its database, taking
+no change, is opened again and its recovery reads the log. A form of
+this rule that kept the decision answered committed to a branch while
+the record was later lost, and the sweep found a table on two ranges
+and not on the anchor's. The commit itself answers whether its
 record was appended, and the anchor and its coordinator go by that, not
 by the code of the error. A first form of this rule went by the code,
 and the sweep found it telling the branches of a CREATE TABLE to roll
@@ -51121,6 +51127,7 @@ back after a sync answered as a lost connection, the table left on the
 anchor's range alone. The regression tests refuse the anchor's commit
 record and check that no range keeps the branch or its row, and fail
 its sync and check that each other range keeps its branch prepared
+and the anchor answers undecided
 (`replicated_state/branches/unwritten.rs`).
 
 #### D4236. A prepared branch whose commit record was refused stops its database's changes and is decided after recovery, never rolled back alone
@@ -51289,6 +51296,26 @@ larger export, and the member install once the limit is raised to that
 (`turborel-replication`'s `test/transfer_room.rs`). The test of D3660
 raises its limit to each limit told in turn, as a refusal of an export
 taken before the primary's checkpoint of its last rows is told again.
+
+#### D4237. A branch that asks its anchor learns the decision only once it says it committed
+
+Under presumed abort the anchor keeps a commit decision until every
+other branch has learned it, and a branch learns it by acknowledging it
+(C. Mohan, B. Lindsay and R. Obermarck, ACM TODS 11(4), 1986). The
+anchor took a branch's asking (D3777) for that acknowledgement, so the
+last branch to ask let the decision go before it committed. A branch
+whose commit then failed, its range opened again and the branch kept
+again (D4236, D3776), asked once more and was answered rolled back,
+since the anchor keeps no decision of it. The simulated sweep (D4231)
+found it as a bank total off by one transfer. Now the anchor answers an
+outcome asked and keeps the decision (`Database::branch_outcome`). The
+branch commits and then sends DONE over the same link, and only that
+learns the decision (`Database::branch_learned`), the last one letting
+it go with its end record. A branch whose commit fails, or whose DONE
+is lost, asks again and is answered as before. The regression test asks
+an anchor's decision twice and checks it kept, then lets it go once the
+branch says it committed
+(`replicated_state/branches/prepared.rs`).
 
 ## 2. Project layout
 

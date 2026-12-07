@@ -134,8 +134,16 @@ fn made(cluster: &Cluster, workload: &Workload) {
     ];
     for (name, sql) in tables {
         let everywhere = || RANGES.iter().all(|r| cluster.node(*r).is_some_and(|n| n.db.span_tag(&table(name)).is_ok_and(|t| t.is_some())));
-        let mut last = String::new();
-        let made = cluster.eventually(|| everywhere() || committed(cluster, std::slice::from_ref(&sql), &mut last));
+        let (mut last, mut done) = (String::new(), false);
+        // A range whose branch's commit record was refused makes the table
+        // once it is opened again and its branch asks the anchor (RULES.md
+        // D4236), so a commit is waited on until every range holds it.
+        let made = cluster.eventually(|| {
+            if !done && !everywhere() {
+                done = committed(cluster, std::slice::from_ref(&sql), &mut last);
+            }
+            everywhere()
+        });
         assert!(made, "{name} is made on every range, the last refused so: {last}\n{}", cluster.describe());
     }
     let split = if workload.lists() { "L" } else { "R" };

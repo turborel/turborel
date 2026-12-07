@@ -31,7 +31,7 @@ impl Database {
         let fellows = self.snapshot()?.tx.branches.fellows_of(name);
         let ask = Message::AskPrepared(name.to_vec(), own);
         for fellow in fellows.into_iter().filter(|&range| range != own) {
-            match asked_of(ranger, fellow, &ask, types) {
+            match asked_of(ranger, fellow, &ask, types).map(|(_, answer)| answer) {
                 Ok(Message::Decided(Decision::Committed(global))) => return Ok(Message::Decided(Decision::Committed(global))),
                 Ok(Message::Decided(Decision::Aborted) | Message::Refused) => return Ok(Message::Decided(Decision::Aborted)),
                 _ => {}

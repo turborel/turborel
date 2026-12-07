@@ -261,7 +261,8 @@ const WRITERS: [Writer; 37] = [
             s.run("INSERT INTO T (K, V) VALUES (107, 'anchor')").unwrap();
             s.prepare_branch(b"anchor", 1, &[2]).unwrap();
             db.commit_branch(b"anchor", 2).unwrap();
-            assert_eq!(db.branch_outcome(b"anchor", 2).unwrap(), turborel::span::wire::Decision::Committed(2));
+            assert_eq!(db.branch_outcome(b"anchor").unwrap(), turborel::span::wire::Decision::Committed(2));
+            db.branch_learned(b"anchor", 2).unwrap();
             // Its end record is not synced, as presumed abort needs it not
             // to be, so a commit after it makes it durable.
             committed(db, &["INSERT INTO T (K, V) VALUES (108, 'synced')"]);

@@ -14,10 +14,11 @@
 //! it on either side (D4232), a coordinator's prepared point untold
 //! (D4230), a branch kept again holding no table its definitions make
 //! (D4233), a definition made again drawing its tables' span tags anew
-//! (D4234), and an anchor whose commit record was refused keeping a
-//! decision or one whose record failed to sync telling its branches to
-//! roll back (D4235), and a prepared branch whose commit record was
-//! refused rolling back alone (D4236), each broken.
+//! (D4234), an anchor whose commit record was refused keeping a
+//! decision, or one whose record failed to sync telling its branches to
+//! roll back or answering committed (D4235), a prepared branch whose
+//! commit record was refused rolling back alone (D4236), and an anchor
+//! letting go of a decision as a branch asks it (D4237), each broken.
 
 use super::super::{Mutation, Package};
 
@@ -54,6 +55,7 @@ const UNWRITTEN: &str = "replicated_state::branches::unwritten::a_coordinator_wh
 const UNSYNCED_TOLD: &str =
     "replicated_state::branches::unwritten::a_coordinator_whose_commit_record_failed_to_sync_tells_no_branch_to_roll_back";
 const REFUSED_KEPT: &str = "replicated_state::branches::unwritten::a_branch_whose_commit_record_was_refused_stays_to_be_decided";
+const ASKED_KEPT: &str = "replicated_state::branches::prepared::an_anchor_keeps_its_decision_until_the_branch_asking_has_committed";
 const POINTS: &str = "cluster::tests::swept::a_coordinator_killed_at_each_point_of_its_commit_leaves_one_decision";
 /// An index join's test.
 const JOINED: &str = "replicated_state::branches::reached::a_join_asks_each_range_its_keys_together";
@@ -65,7 +67,7 @@ const ANCHORED: &str = "replicated_state::branches::prepared::an_anchor_keeps_it
 
 /// Each mechanism of the keyspace, the map and the clock taken away, which
 /// its tests must then fail.
-pub const SPANNING: [Mutation; 32] = [
+pub const SPANNING: [Mutation; 34] = [
     Mutation {
         name: "span-key-tag",
         package: Package::Core,
@@ -374,6 +376,26 @@ pub const SPANNING: [Mutation; 32] = [
         original: "                if kept && !*recorded {\n",
         replacement: "                if false {\n",
         integration: &[REFUSED_KEPT],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-asked-decision-learned",
+        package: Package::Core,
+        breaks: "an anchor takes a branch's asking for its having learned the decision, so a branch whose commit failed is answered rolled back",
+        file: "src/txn/branches/decided.rs",
+        original: "        if let Some(global) = lock(&self.decided).ok().and_then(|decided| decided.get(name).map(|d| d.global)) {\n",
+        replacement: "        if let Some((global, _)) = self.learned(name, 2) {\n",
+        integration: &[ASKED_KEPT],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-unsynced-decision-kept",
+        package: Package::Core,
+        breaks: "an anchor whose commit record failed to sync answers committed, though the record may be lost",
+        file: "src/txn/branches.rs",
+        original: "        let in_doubt = recorded && ended.is_err() && self.tx.stopped_by().is_some();\n",
+        replacement: "        let in_doubt = false;\n",
+        integration: &[UNSYNCED_TOLD],
         unit: &[],
     },
     Mutation {

@@ -397,8 +397,13 @@ impl Cluster {
             clock: Hybrid::new(range).unwrap(),
         });
         let node = Arc::new(Node { id, range, db, compute, alive, ranger });
-        if let Some(bounds) = locked(&self.bounds).get(&range).cloned() {
-            node.db.set_span_bounds(bounds).unwrap();
+        // A range's bounds are a record of its log (RULES.md D4190), so a
+        // node started again over its checkpoint and log holds them. One
+        // that does not is told them, which a fault may refuse, as the
+        // turn that starts it cannot wait for its log groups.
+        let bounds = locked(&self.bounds).get(&range).cloned();
+        if let Some(bounds) = bounds.filter(|b| node.db.span_bounds().as_ref() != Some(b)) {
+            drop(node.db.set_span_bounds(bounds));
         }
         let given: Arc<dyn Ranger> = Arc::<SimRanger>::clone(&node.ranger);
         node.db.set_ranger(Some(given)).unwrap();
@@ -410,18 +415,27 @@ impl Cluster {
     /// started after.
     pub(super) fn bound(&self, bounds: Vec<Bounds>) {
         for b in bounds {
-            if let Some(node) = locked(&self.nodes).get(&b.range) {
-                node.db.set_span_bounds(b.clone()).unwrap();
+            let node = locked(&self.nodes).get(&b.range).cloned();
+            if let Some(node) = node {
+                self.give(&node, &b);
             }
             locked(&self.bounds).insert(b.range, b);
         }
     }
 
-    /// Stops the faults and waits until the cluster settles, the log
-    /// groups calm, every range's node alive, and no branch prepared on
-    /// any. Whether it settled within `PATIENCE` turns.
+    /// Gives `node` `bounds`, a record of its log (RULES.md D4190), asked
+    /// again under the log groups' faults until it holds them.
+    fn give(&self, node: &Node, bounds: &Bounds) {
+        let held = || node.db.span_bounds().as_ref() == Some(bounds) || node.db.set_span_bounds(bounds.clone()).is_ok();
+        assert!(self.eventually(held), "range {} takes its bounds\n{}", bounds.range, self.describe());
+    }
+
+    /// Stops the faults and the losses of messages, and waits until the
+    /// cluster settles, the log groups calm, every range's node alive, and
+    /// no branch prepared on any. Whether it settled within `PATIENCE` turns.
     pub(super) fn settle(&self) -> bool {
         self.fault(false);
+        self.world.stop_losing();
         self.eventually(|| {
             let nodes: Vec<Option<Arc<Node>>> = RANGES.iter().map(|r| self.node(*r)).collect();
             let up = nodes.iter().all(|n| n.as_ref().is_some_and(|n| n.db.prepared_branches().is_empty()));
