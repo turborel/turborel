@@ -1,7 +1,8 @@
 //! The mutations of a running statement's progress (RULES.md D2640 to
-//! D2645): the count kept by stripe, the nodes that count and their
-//! estimates, the telling by batch, an index's build, a load, the view's
-//! visibility, and the rows the members of a replica group tell.
+//! D2645, D4215): the count kept by stripe, the nodes that count and
+//! their estimates, the telling by batch, an index's build, a load, the
+//! view's visibility, the rows the members of a replica group tell, and
+//! the listing that ends with the statement's hold.
 
 use super::{Mutation, Package};
 
@@ -17,11 +18,13 @@ const BUILD: &str = "statement_progress::builds::an_index_build_of_each_method_c
 const SEEN: &str = "progress::a_held_scan_shows_its_progress_to_who_may_see_it";
 /// The server's test of a spread part's members.
 const MEMBERS: &str = "spread::progressed::a_spread_part_shows_each_members_rows";
+/// The core's unit test of a statement's progress let go.
+const LET_GO: &str = "exec::progress::tests::a_statement_let_go_shows_no_progress_while_its_counts_live_on";
 /// The core's unit test of the telling by batch.
 const TOLD: &str = "physical::watch::tests::progress_is_told_by_batch";
 
 /// The mutations of a statement's progress, in the order they run.
-pub const PROGRESS: [Mutation; 16] = [
+pub const PROGRESS: [Mutation; 17] = [
     Mutation {
         name: "summed-zero-adds",
         package: Package::Core,
@@ -181,5 +184,15 @@ pub const PROGRESS: [Mutation; 16] = [
         replacement: "            told.rows = rows;",
         integration: &[],
         unit: &["exec::progress::spread::tests::a_member_count_keeps_the_most_told"],
+    },
+    Mutation {
+        name: "progress-listed-past-its-hold",
+        package: Package::Core,
+        breaks: "a statement's progress is listed while anything holds its counts, so a statement ended shows a row while a spread part's feeder runs on",
+        file: "src/txn/stop/activity.rs",
+        original: ".filter_map(Weak::upgrade).filter(|w| !w.ended()).collect();",
+        replacement: ".filter_map(Weak::upgrade).collect();",
+        integration: &[],
+        unit: &[LET_GO],
     },
 ];

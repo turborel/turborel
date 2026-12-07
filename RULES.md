@@ -1615,7 +1615,13 @@ as the core of its verification approach (§8).
 | D4150 | A clean stop archives every durable record the archive lacks before the database reports closed, as a segment of its own, and tells the last archived |
 | D4151 | A stop tries a target out of reach again for ARCHIVE.TIMEOUT_MS at most, and no longer than SERVER.SHUTDOWN_TIMEOUT_MS gives a server's stop, then tells the archive behind |
 | D4152 | A replica group's primary archives as its node stops, before it is deposed |
+| D4182 | A primary no quorum has answered for two view timeouts of its own ticks falls silent, sending no heartbeat and no PREPARE |
+| D4183 | A replica sends its DOVIEWCHANGE once f others started the view change, f the group's size less a quorum |
+| D4184 | A primary asked for a view past the next gives its view up to the asker's, so a member left in a later view rejoins |
 | D4200 | A member made anew to follow, or whose log was lost, refuses every login with SQLSTATE 08T02 until it holds its group's state |
+| D4210 | A compute node opening its restored range again to write it is being opened until it is promoted, so no statement meets its database following the log |
+| D4211 | ALTER RANGE joins its compute node to the restored range as the database's own work, so the call that ended its service does not refuse the join |
+| D4215 | A statement's progress is listed while the statement's hold on it is held, not while anything holds its counts |
 | D4260 | A session naming no range and no database enters the node's default range, the one CLUSTER.DEFAULT_RANGE names or else the only range CLUSTER.RANGES names |
 | D4261 | A node of several ranges and no default refuses a session naming nothing with SQLSTATE 08T05, naming its ranges, and its own database is entered by naming NODE |
 | D4262 | The database settings given a node at start reach its default range, those read as it opens before it opens and the others once the node writes it |
@@ -38098,6 +38104,27 @@ member of an older build tells none, and its rows are shown as not
 known, ROWS_DONE null, never as none. A test of the bytes holds both
 ways.
 
+#### D4215. A statement's progress is listed while the statement's hold on it is held, not while anything holds its counts
+
+The session listed a statement's progress while any reference to its
+counts lived (D2641). Its plan's nodes hold those counts, and so does
+whatever runs them past the statement. A spread part's feeder of each
+member (D1514) holds its scan's count, to tell what the member's feed
+moved (D3575), and ends on its own thread a moment after the part is
+dropped, as it next looks at the part. So a statement ended, its
+transaction even rolled back, could still show its rows in
+STATEMENT_PROGRESS, which contradicts its end.
+
+So the statement holds its progress by a hold of its own
+(`exec/progress.rs`), which the session hands it as it lists the
+progress (`txn/stop/activity.rs`). Letting the hold go marks the
+progress ended before the statement's end is answered, and the session
+lists none that is ended, whoever holds its counts. A count told after
+the end changes nothing anyone sees. The feeders are not joined at the
+part's end instead, as a feeder waiting on a member's message would
+hold the statement's end for as long as the wait. A unit test holds a
+count past the hold, and a mutation lists progress past it.
+
 #### D2680. A table's scans, the rows they read and the rows written are shown in INFORMATION_SCHEMA.TABLE_ACTIVITY, apart from TABLE_STATISTICS, and reading them gathers no statistics
 
 An operator watching which tables are read and written, and how, wants
@@ -48598,6 +48625,194 @@ reads the compute node through a restore and finds every read answered
 or refused with a connection's failure, and the view showing SERVING,
 RESTORING and SERVING (`cluster/tests/restored.rs`).
 
+#### D4182. A primary no quorum has answered for two view timeouts of its own ticks falls silent, sending no heartbeat and no PREPARE
+
+A group of four lost the links between its primary and two of its
+members, and between one of those and the fourth. The primary reached
+only the fourth, so its lease lapsed and it served nothing (D1417). The
+third member reached the other two, a quorum with itself, and asked to
+change views (D1620). The second was willing, but the fourth still heard
+the primary and so held to the view, and two willing members of four
+are no quorum. No view formed for the whole of the partition, though a
+member reached a quorum. No record was wrong, and the group took none
+until the links were made again.
+
+The literature names this stall and its cure. D1620 is the pre-vote of
+Ongaro's "Consensus: Bridging Theory and Practice" (2014), section 9.6,
+with the rule of section 4.2.3 that a server which heard a current
+leader within the minimum election timeout grants no vote. H. Howard and
+I. Abraham (2020) showed that pre-vote alone leaves exactly this stall,
+a leader without a majority keeping a follower that still hears it from
+granting a pre-vote, and that it ends once the leader steps down when a
+majority has not answered it, as section 6.2 of the thesis has it, "a
+leader … steps down if an election timeout elapses without a successful
+round of heartbeats to a majority of its cluster". T. Lianza, "A
+Byzantine failure in the real world" (2020), reports a group left
+without writes while a faulty switch passed only some of its members'
+traffic, its elections never settling. [VRR §4.2] has backups time a
+primary out by its silence and no primary step down, so the step down
+is Turborel's own.
+
+So a primary normal in its view counts the ticks it took in time since
+a quorum, itself counted, last echoed a beat, or since it entered the
+view (`vr/lease.rs`). The count starts again whenever that beat moves.
+Once it reaches two view timeouts the primary is silent. One view
+timeout would not do, as a link may stay silent for up to a view timeout
+before it is dropped and made again (D4060), so a primary whose
+incoming links went quiet would fall silent before they were made
+again, and the group would change views for one member cut off alone
+for a moment. The second view timeout gives the link its time to be
+made. It sends no
+COMMIT and no PREPARE again at its heartbeats, and a record appended is
+kept and written to its journal but sent to no one. A record so kept
+commits once a quorum answers again and the heartbeats send it, or is
+resolved by the next view as any record of a deposed primary is. It is
+not refused, as the database is told it serves until the view changes,
+and a refusal while serving would end every session for a lapse that a
+quorum's answer may end. A backup that heard only it
+then hears nothing, times out a view timeout later, holds no view, and
+is willing when asked. Late ticks count nothing, as D1624 has a backup
+count them, so a stall of the primary's own process silences it no more
+than it times a backup out. A quorum's echo of a beat it sent before
+falling silent starts the count again, and it beats again.
+
+Silence only withholds frames, so every safety argument stands. The
+lease (D1417) is confirmed only by echoes, which a silent primary
+draws none of, and it lapsed a lease before it fell silent, as the lease
+is half a view timeout. A primary a quorum answers never falls silent,
+so the rule of D1620 that one member cut off alone moves nothing still
+holds. Stepping down by a view change of its own was not chosen, as a
+primary cut off alone would then climb from view to view as D1620
+forbids. A flag in the heartbeat saying the lease lapsed was not chosen
+either, since a backup that echoed such a beat would have to hold to
+the view for the lease's sake, and one that did not echo could never let
+the primary regain its lease, so the flag buys nothing over silence and
+changes the frame.
+
+The tests are the partition above, a ring of five, a member of four cut
+off alone and a primary of three that lost one link, each with its
+members' links cut through relays (`server/test/parted.rs`) and in a
+group stepped by hand (`replication/test/parted.rs`), unit tests of the
+count (`vr/lease/tests.rs`), and the simulator's sweeps of links cut at
+random, standing and flapping, and of a member cut off alone
+(`replication/test/parting.rs`, `Faults::parting`). In the partition
+above the old primary's reads are refused, never giving rows the new
+view made stale, and once the links are made again it follows the new
+view holding each committed row once. The test of that partition failed
+before, no view forming.
+
+#### D4183. A replica sends its DOVIEWCHANGE once f others started the view change, f the group's size less a quorum
+
+[VRR §4.2 step 2] reads "When replica i receives STARTVIEWCHANGE messages
+for its view-number from f other replicas, it sends a ⟨DOVIEWCHANGE v, l,
+v′, n, k, i⟩ message to the node that will be the primary in the new
+view", and [VRR §2.2] makes f of a group of size K "the largest f such
+that 2f + 1 is less than or equal to the group size, K", a quorum being
+"of size K − f". Turborel waited for a quorum's other members instead,
+which is f in a group of an odd size and f + 1 in one of an even size.
+In the partition of D4182, with the primary silent, the second member
+heard only the third and never sent its DOVIEWCHANGE, and the old
+primary heard only the fourth. So no new primary could gather the three
+of four DOVIEWCHANGEs a view needs, and the group still formed no view.
+
+So a replica sends its DOVIEWCHANGE once f others, the group's size less
+a quorum, started the view change (`vr/view_change.rs`). Groups of an
+odd size are unchanged. The view's safety rests on the new primary's
+taking it only from a quorum's DOVIEWCHANGEs, each sent after its
+replica stopped taking the old view's PREPAREs, so a quorum that
+prepared a record committed in the old view shares a member with them,
+and the record is chosen [VRR §4.2 step 3]. The number of STARTVIEWCHANGEs
+waited on plays no part in that argument. The asking of D1620 still
+starts a view change only once a quorum is willing, so the lower count
+brings no change of views a quorum did not ask for. The simulator's
+sweeps of D4182 bound the views a group of four goes through for each
+cut of its links, standing or flapping.
+
+#### D4184. A primary asked for a view past the next gives its view up to the asker's, so a member left in a later view rejoins
+
+A member may be left in a view later than the group's. It asked, a
+quorum was willing, and it started the change (D1620), but its
+STARTVIEWCHANGE reached no one before the others heard their primary
+again, or it crashed and was made again in the view it wrote first
+(D57). The others hold to the earlier view. Once its change times out it
+asks for the view after its own at each heartbeat, and the primary, a
+quorum following it, answers that it is not willing and normal in an
+earlier view, which tells the asker nothing it can act on, as [VRR §4.2]
+never lets a replica go back to an earlier view. So it asked forever,
+and took no record again. The simulator's sweeps of links cut in part
+and of mixed builds found it.
+
+Ongaro's thesis, section 9.6, has the same case once a server's term ran
+ahead. A server that heard a leader takes part in no election, so the
+leader is told of the later term by the server's answers and steps
+down, and the cluster elects again in the later term. Turborel does the
+same within the asking of D1620. A replica asks only for the view after
+its own, so an ASKCHANGE for a view past the one after the answerer's
+comes from a member in a later view. A primary normal in an earlier view
+gives its view up to the asker's then, as it does on that view's
+STARTVIEWCHANGE, and its backups join a change their own primary starts
+(D1417). The view forms with the asker in it (`vr/asking.rs`).
+
+Nothing is promised or taken that a view change does not already
+promise and take, so safety stands. The primary stops serving first, as
+on any view change it starts. A member cut off alone still moves
+nothing, as it never reaches a later view without a quorum willing, and
+an ask for the next view moves no primary. A member of a build without
+asked view changes (D1682) climbs by its own timer and is rejoined as
+before, its STARTVIEWCHANGE reaching the primary once its links are made.
+The tests are a member of three left in a later view in a group stepped
+by hand (`replication/test/parted.rs`), a unit test of the giving way
+(`vr/asking/tests.rs`), and the sweeps of mixed builds and of links cut
+at random over wide seed ranges.
+
+#### D4210. A compute node opening its restored range again to write it is being opened until it is promoted, so no statement meets its database following the log
+
+A compute node joins its range restored in place by opening its
+database again over the restored range's checkpoint, following the log
+through its claim and being promoted (D3753). The opening ended once
+the database followed, so from then until the promotion a statement was
+taken by a database that follows. A read was answered from the restored
+range, and a change was refused with SQLSTATE 25000 as by a database that
+follows another replica's log, though no other replica writes the range
+and the node was about to. A client that read the restored range and
+then wrote met that refusal, which names no failure to try again after,
+and the test of a restore cut short met it now and then as it wrote on
+once the restored range read back. A replica in recovery takes no part
+in serving requests until it holds the state it recovers [VRR §4.3],
+and the node's database recovers the restored range until it writes it.
+So the node opens it again to write (`Database::reopen_over_to_write`),
+and the database stays being opened until the promotion ends that.
+Until then a login and a statement are refused with SQLSTATE 08T02, as
+by any database being opened again (D3827, D4102), and the client
+connects again. A follower, which never writes, takes statements once
+its database is open, as before. A join that fails after the opening
+leaves the database being opened, and the watch's next try opens it
+again (D3116). The test holds a join once the database is opened and
+before it is promoted, and finds a read and a change both refused with
+08T02 and the node writing once ALTER RANGE answers
+(`cluster/tests/restored.rs`). A mutation that opens the service with
+the database following is caught.
+
+#### D4211. ALTER RANGE joins its compute node to the restored range as the database's own work, so the call that ended its service does not refuse the join
+
+ALTER RANGE asks the node's restorer within the session's call, and once
+the page node answers the node joins the restored range there, opening
+its database again in place (D3753). A call records the service it was
+admitted under, and a change of the database made on its thread once the
+service changed is refused as a connection lost (D1413). The opening
+ends that service, so the join's own changes as it opened and promoted
+the database were refused with SQLSTATE 08006. The join failed each
+time, ALTER RANGE answered with the node not writing, and the node's
+watch joined later by serving again, its database following the log
+and taking statements meanwhile (D3116). So ALTER RANGE asks the
+restorer with the thread's record cleared, as making a database a group
+of one in place does (D2931). The join is the database's own work, as a
+reopen's is, and ALTER RANGE answers once the node writes the restored
+range, as D3750 has it. The session that ran it is still refused from
+its next statement on (D3753). The test of D4210 holds the join that
+ALTER RANGE runs, which the call reaches only so, and a mutation that
+keeps the record is caught.
+
 
 #### D4082. A copy of a range is made only while its page node owns it by an object the store never replaces, so a node undoes only its own copy cut short
 
@@ -49511,6 +49726,10 @@ The decisions draw on these papers, among others they name.
   2016. These are for a copy's ownership and its lack of a lease (D4082).
 - B. Liskov and J. Cowling, "Viewstamped Replication Revisited",
   MIT-CSAIL-TR-2012-021, 2012 [VRR], for the consensus of replicas (D57).
+- D. Ongaro, "Consensus: Bridging Theory and Practice", 2014; H. Howard
+  and I. Abraham, on liveness under omission faults, 2020; T. Lianza, "A
+  Byzantine failure in the real world", 2020. These are for a primary
+  that falls silent once no quorum answers it (D4182).
 - R. N. Williams, *A Painless Guide to CRC Error Detection Algorithms*
   (1993); G. Cook, [CRC RevEng catalogue](https://reveng.sourceforge.io/crc-catalog/all.htm);
   M. E. Kounavis and F. L. Berry, *A Systematic Approach to Building High

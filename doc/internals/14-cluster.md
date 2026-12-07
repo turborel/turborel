@@ -603,7 +603,12 @@ on. Each pins the newest
 checkpoint, which the page node gives once the range is open, and opens
 its database again in place over a store of it
 (`Database::reopen_over`), ending the old service, so every session is
-refused with SQLSTATE 08006 and its transaction rolled back (D3753). A
+refused with SQLSTATE 08006 and its transaction rolled back (D3753). The
+compute node opens it to write (`Database::reopen_over_to_write`), and
+it stays being opened until its promotion, so no statement meets it
+following the log it is about to write (D4210). ALTER RANGE joins it
+as the database's own work, which the call's ended service does not
+refuse (D4211). A
 compute node whose claim is taken by one of no address joins the range
 so rather than stopping, and a standby takes no range whose writer has
 no address. A statement on the compute node meanwhile is answered from

@@ -106,7 +106,9 @@ pub trait Standby: Send + Sync {
     /// that is not ended is first rolled back, its abort record appended
     /// to `log` and synced. It begins no timeline, as `log` goes on with
     /// the one it followed, and archives again once it has listed the
-    /// archive and claimed its timeline there (RULES.md D1599).
+    /// archive and claimed its timeline there (RULES.md D1599). One opened
+    /// again in place to write (`Database::reopen_over_to_write`) takes
+    /// logins and statements from then on (RULES.md D4210).
     ///
     /// # Errors
     ///
@@ -367,6 +369,9 @@ impl Standby for Database {
         // Where its archive stood is relisted and claimed (RULES.md D1599).
         self.archive_forgotten()?;
         tx.hold(None);
+        // [EXTENSION] RULES.md D4210. One opened again to write is being
+        // opened until it writes, so no statement met it following.
+        self.service_opened();
         // [DESIGN] RULES.md D1580. Its indexes train again, as maintenance
         // finds them due.
         self.follow_indexes(false)?;
