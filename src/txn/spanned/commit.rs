@@ -17,6 +17,7 @@ use std::sync::Arc;
 use super::super::Txn;
 use crate::db::{Publish, Staged, State};
 use crate::error::{Code, Result, SqlError};
+use crate::span::Point;
 use crate::span::branches::{Answered, Spanned};
 use crate::span::wire::Message;
 
@@ -38,7 +39,8 @@ pub(super) fn committed(
         return Err(e);
     }
     let mut global = 0;
-    for branch in spanned.branches.values() {
+    for (at, branch) in spanned.branches.values().enumerate() {
+        spanned.ranger.reached(Point::Preparing(at));
         match branch.ask(&Message::Prepare(spanned.ranger.now()), &spanned.types) {
             Ok(Answered { last: Message::Prepared(time), .. }) => {
                 spanned.ranger.saw(time);
@@ -60,13 +62,16 @@ pub(super) fn committed(
         aborted(spanned);
         return Err(e);
     }
+    spanned.ranger.reached(Point::Prepared);
     let global = global.max(time);
     let (_, ended) = st.commit_prepared((&spanned.name, global), publish)?;
     // A commit held in doubt tells no branch: each asks, and is answered
     // as this range's state stands (RULES.md D25).
     ended?;
+    spanned.ranger.reached(Point::Decided);
     let mut all = false;
-    for (range, branch) in &spanned.branches {
+    for (at, (range, branch)) in spanned.branches.iter().enumerate() {
+        spanned.ranger.reached(Point::Committing(at));
         if let Ok(Answered { last: Message::Done(_), .. }) = branch.ask(&Message::Commit(global), &spanned.types) {
             all = st.tx.branches.learned(&spanned.name, *range).is_some_and(|(_, every)| every);
         }

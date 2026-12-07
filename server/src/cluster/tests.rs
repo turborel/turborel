@@ -41,6 +41,7 @@ mod simulated;
 mod spanned;
 mod standby;
 mod storage;
+mod swept;
 mod tuned;
 mod views;
 
