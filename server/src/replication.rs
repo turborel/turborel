@@ -445,8 +445,8 @@ impl Prepared {
         let (dir, entered) = self.dir;
         let linked = (Arc::clone(&self.transport), Arc::clone(&self.links), Arc::clone(&driver));
         asks.extend(owner::ask(runtime, (db.clone(), dir.clone()), linked, (self.tick, timing.lost()))?);
-        asks.extend(entered.map(|entered| taken_out(runtime, (db.clone(), dir), (&driver, self.tick), entered)));
-        Ok(Replication { driver, transport: self.transport, asks, tick: self.tick, dir: self.dir.0 })
+        asks.extend(entered.map(|entered| taken_out(runtime, (db.clone(), dir.clone()), (&driver, self.tick), entered)));
+        Ok(Replication { driver, transport: self.transport, asks, tick: self.tick, dir })
     }
 }
 
