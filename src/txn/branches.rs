@@ -348,22 +348,50 @@ impl State {
     /// commit record is its transaction's decision. The definitions it
     /// changed are published by `publish` with its commit timestamp, as a
     /// transaction's are as it commits (RULES.md D3780). It returns the
-    /// branch's transaction and how its commit ended, which the caller
-    /// holds in doubt if its record's sync failed (RULES.md D25).
+    /// branch's transaction, how its commit ended, which the caller holds
+    /// in doubt if its record's sync failed (RULES.md D25), and whether its
+    /// commit record was appended (RULES.md D4235).
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if no branch of that name is prepared, or it was told
     /// to commit already.
-    pub(crate) fn commit_prepared(&self, (name, global): (&[u8], Timestamp), publish: &mut Publish<'_>) -> Result<(Arc<Txn>, Result<()>)> {
+    pub(crate) fn commit_prepared(
+        &self,
+        (name, global): (&[u8], Timestamp),
+        publish: &mut Publish<'_>,
+    ) -> Result<(Arc<Txn>, Result<()>, bool)> {
         let (tx, anchor, staged) = self.tx.branches.deciding(name, global)?;
-        let mut committed = |ending: &Txn| match &staged {
-            Some(defined) => self.commit_publishing(ending, &mut |at| publish(defined, at)),
-            None => self.commit(ending),
+        // A branch that wrote nothing has no record to write.
+        let mut recorded = !(tx.wrote() || anchor);
+        let ended = tx.set_global(global).and_then(|()| match &staged {
+            _ if recorded => self.rollback(&tx),
+            Some(defined) => self.commit_recording(&tx, &mut |at| publish(defined, at), (&mut recorded, !anchor)),
+            None => self.commit_recording(&tx, &mut |_| Ok(()), (&mut recorded, !anchor)),
+        });
+        // A commit refused before its record was written rolled back, so an
+        // anchor keeps no decision of it, and its transaction is presumed
+        // aborted (RULES.md D4235). One whose record was appended may stand
+        // in the log, though its sync failed.
+        self.tx.branches.ended(name, recorded.then_some(global));
+        // A branch prepared here whose commit record was refused stays
+        // prepared, the database taking no change until it is opened again
+        // and its recovery keeps the branch to ask the anchor (RULES.md
+        // D4236, D3776). It is held in doubt meanwhile.
+        let ended = match ended {
+            Err(e) if !recorded && !anchor => {
+                Err(SqlError::new(
+                    Code::InDoubt,
+                    format!(
+                        "[EXTENSION] RULES.md D4236: the commit record of a branch prepared here could not be written, so it ends once the database is opened again and its recovery asks the anchor: {}",
+                        e.described()
+                    ),
+                )
+                .with_state(SqlState::TRANSACTION_RESOLUTION_UNKNOWN))
+            }
+            ended => ended,
         };
-        let ended = tx.set_global(global).and_then(|()| if tx.wrote() || anchor { committed(&tx) } else { self.rollback(&tx) });
-        self.tx.branches.ended(name, Some(global));
-        Ok((tx, ended))
+        Ok((tx, ended, recorded))
     }
 
     /// \[EXTENSION\] Rolls back the branch `name` (RULES.md D3777).

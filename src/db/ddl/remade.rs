@@ -40,13 +40,14 @@ impl State {
     /// Makes `change` anew, as `apply_change` does with nothing made, and
     /// gives what it made of a table's storage and indexes.
     fn remake(&mut self, change: &Change) -> Result<Option<Made>> {
-        if let Change::AlterTable { table, action, schema, zone, epochs, typed } = change {
+        self.give_tags(change);
+        if let Change::AlterTable { table, action, schema, zone, epochs, typed, .. } = change {
             let _typed = making_typed(*typed);
             let action = Parser::for_stored(action)?.alter_table_action()?;
             let altered = self.alter_table((table, schema, *zone), &action, (None, None, &mut Epochs::logged(epochs, false)))?;
             return Ok(Some(altered.1));
         }
-        if let Change::Defined { auth, role, schema, now, sql, placed, epochs, typed, numbered } = change {
+        if let Change::Defined { auth, role, schema, now, sql, placed, epochs, typed, numbered, .. } = change {
             let _typed = making_typed(*typed);
             let SqlStatement::Schema { statement, .. } = Parser::for_stored(sql)?.sql_statement()? else {
                 return Err(api(format!("[DESIGN] {sql} is not a schema statement")));

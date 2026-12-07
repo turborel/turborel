@@ -55,6 +55,26 @@ impl State {
     /// As for `commit`. The error of `publish`, with the transaction
     /// committed.
     pub(crate) fn commit_publishing(&self, tx: &Txn, publish: &mut dyn FnMut(Timestamp) -> Result<()>) -> Result<()> {
+        self.commit_recording(tx, publish, (&mut false, false))
+    }
+
+    /// `commit_publishing`, which also sets `recorded` once the transaction
+    /// may have committed: its commit record was appended, or it committed
+    /// with nothing to record. It is left unset if the commit was refused
+    /// before its record was written, as an anchor keeps no decision of a
+    /// transaction then (RULES.md D4235). Such a commit rolls back, unless
+    /// `kept`, a branch prepared here, which stays prepared, the database
+    /// taking no change from then (RULES.md D4236).
+    ///
+    /// # Errors
+    ///
+    /// As for `commit_publishing`.
+    pub(crate) fn commit_recording(
+        &self,
+        tx: &Txn,
+        publish: &mut dyn FnMut(Timestamp) -> Result<()>,
+        (recorded, kept): (&mut bool, bool),
+    ) -> Result<()> {
         // A load under way is ended before it commits (RULES.md D532).
         self.end_load(tx)?;
         let (joined, wrote) = {
@@ -65,7 +85,9 @@ impl State {
             (mem::take(&mut st.joined), st.wrote)
         };
         if !wrote {
-            return Self::commit_read(tx, &joined);
+            let read = Self::commit_read(tx, &joined);
+            *recorded = read.is_ok();
+            return read;
         }
         // The commit record and the versions stamped are one change to a
         // checkpoint.
@@ -75,6 +97,7 @@ impl State {
         let validated = tx.check_committable().map_err(|e| (e, 0)).and_then(|()| self.commit_appended(tx, &joined));
         match validated {
             Ok((committing, (lsn, now))) => {
+                *recorded = true;
                 // Phase 2 uses storages already found, so it cannot fail part
                 // way. Each engine makes the changes committed at once, as
                 // the row store does with one store (RULES.md D440).
@@ -113,6 +136,15 @@ impl State {
                     let mut st = tx.state()?;
                     st.joined = joined;
                     st.abandoned = abandoned;
+                }
+                if kept && !*recorded {
+                    // [EXTENSION] A branch prepared here promised to commit
+                    // as its anchor decides, so it is not rolled back. It
+                    // stays as it was, its locks held, and the database
+                    // takes no change until it is opened again and its
+                    // recovery keeps the branch (RULES.md D4236).
+                    self.tx.stop_changes(&e);
+                    return Err(e);
                 }
                 self.rollback(tx)?;
                 // The transaction was rolled back, so a conflict is a

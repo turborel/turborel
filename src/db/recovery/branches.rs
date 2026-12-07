@@ -18,20 +18,26 @@
 //! with its locks and versions as a branch prepared is. It prepares at
 //! `KEPT_AGAIN`, so no other branch kept again is refused for it, as the
 //! branches were ordered against each other as they first prepared.
+//!
+//! It holds again, exclusively, each table and view the branch's
+//! definitions make, alter or drop, as the branch held them first, so no
+//! other transaction makes or changes one of those names while it waits
+//! (RULES.md D4233).
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::analysis::Analysis;
 use super::changes::{Changes, RowChange, decode_change};
+use crate::catalog::QualifiedName;
 use crate::db::{Database, Staged};
 use crate::error::{Code, Result, SqlError};
 use crate::index::Probe;
 use crate::log::Lsn;
-use crate::log::record::{Change, Record};
+use crate::log::record::{Change, DropTarget, Record};
 use crate::storage::Condition;
-use crate::txn::TxId;
 use crate::txn::branches::{Left, Redo};
+use crate::txn::{LockMode, TxId};
 
 impl Redo {
     /// `change` made again.
@@ -53,6 +59,17 @@ impl Redo {
             (_, None) => Redo::Delete(table, change.row),
         })
     }
+}
+
+/// The tables and views `change`, a definition a branch logged, makes,
+/// alters or drops, which no other transaction may change while the branch
+/// waits.
+fn defined_names(change: &Change) -> Vec<QualifiedName> {
+    let mut names = crate::db::ddl::renewed_by(change);
+    if let Change::Drop { object: DropTarget::Table(name) | DropTarget::View(name), .. } = change {
+        names.push(name.clone());
+    }
+    names
 }
 
 impl Database {
@@ -119,6 +136,9 @@ impl Database {
             // as an ALTER TABLE's copy is (RULES.md D3780).
             for change in &branch.defined {
                 tx.log_change(change.clone()).and_then(|()| tx.wrote_definitions())?;
+            }
+            for name in branch.defined.iter().flat_map(defined_names) {
+                st.acquire_name(&tx, &name, LockMode::Exclusive)?;
             }
             let staged = if branch.defined.is_empty() { None } else { Some(Staged::logged(&st, branch.defined)?) };
             let seen = staged.as_ref().map_or(&st, Staged::state);

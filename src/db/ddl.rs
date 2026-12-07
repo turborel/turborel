@@ -25,12 +25,14 @@
 
 mod copied;
 mod remade;
+mod tagged;
 
 use std::cell::Cell;
 use std::sync::Arc;
 
 use copied::emptied_rows;
 pub(super) use copied::{copy_rows, validate_rows};
+pub(super) use tagged::with_made;
 
 use super::alter::{Made, renamed_by};
 use super::collations::added_collation;
@@ -169,16 +171,17 @@ impl State {
     pub(super) fn apply_change(&mut self, change: &Change, made: Option<&Made>) -> Result<Dropped> {
         match change {
             Change::Drop { object, cascade } => self.drop_object(object, *cascade),
-            Change::AlterTable { table, action, schema, zone, epochs, typed } => {
-                let (_typed, action) = (making_typed(*typed), Parser::for_stored(action)?.alter_table_action()?);
+            Change::AlterTable { table, action, schema, zone, epochs, typed, .. } => {
+                let _typed = making_typed(*typed);
+                let action = Parser::for_stored(action)?.alter_table_action()?;
                 // An ALTER TABLE makes no routine, so its record numbers none.
                 Ok(self.alter_table((table, schema, *zone), &action, (made, None, &mut Epochs::logged(epochs, false)))?.0)
             }
-            Change::Defined { auth, role, schema, now, sql, placed, epochs, typed, numbered } => {
+            Change::Defined { auth, role, schema, now, sql, placed, epochs, typed, numbered, .. } => {
                 let _typed = making_typed(*typed);
                 self.redefine(((auth, role.as_deref()), schema, *now), sql, (placed.as_ref(), made, &mut Epochs::logged(epochs, *numbered)))
             }
-            Change::Schema { sql, owner, engines, now, epochs, typed, numbered } => {
+            Change::Schema { sql, owner, engines, now, epochs, typed, numbered, .. } => {
                 let _typed = making_typed(*typed);
                 self.reschema((sql, owner, *now), engines, made, &mut Epochs::logged(epochs, *numbered))
             }
@@ -256,7 +259,7 @@ impl State {
 
 /// The tables `change` renews: those it alters or creates, whose rows
 /// the snapshots of statements and transactions begun before do not see.
-fn renewed_by(change: &Change) -> Vec<QualifiedName> {
+pub(super) fn renewed_by(change: &Change) -> Vec<QualifiedName> {
     match change {
         // [EXTENSION] A table renamed is renewed under its new name too (RULES.md D402).
         Change::AlterTable { table, action, .. } => renamed_by(table, action),
@@ -451,7 +454,8 @@ impl Session {
         }
         // [DESIGN] A table renamed is logged with its storage's generation (RULES.md D402).
         let logged = super::alter::logged_rename(&next, qn, action).unwrap_or_else(|| text.to_owned());
-        let change = Change::AlterTable { table: qn.clone(), action: logged, schema, zone, epochs: epochs.given(), typed };
+        let change =
+            Change::AlterTable { table: qn.clone(), action: logged, schema, zone, epochs: epochs.given(), typed, tags: Vec::new() };
         self.stage(st, tx, Changed { next, change, made: Some(made) })?;
         Ok(super::long_texts::warned(Completion::Success, text, || super::long_texts::of_alter(action)))
     }
@@ -490,7 +494,9 @@ impl Session {
     /// Makes `changed.next` the definitions of transaction `tx`, its change
     /// logged.
     pub(super) fn stage(&self, st: &Arc<State>, tx: &Txn, changed: Changed) -> Result<()> {
-        let Changed { next, change: logged, made } = changed;
+        let Changed { next, change, made } = changed;
+        // [EXTENSION] With the tags of the tables it made (RULES.md D4234).
+        let logged = with_made(change, &*st.catalog, &*next.catalog);
         // What was made is never published if the change is not logged.
         if let Err(e) = tx.log_change(logged.clone()).and_then(|()| tx.wrote_definitions()) {
             made.iter().for_each(Made::discard);
