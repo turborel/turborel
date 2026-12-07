@@ -694,6 +694,36 @@ the second with SQLSTATE 25007. EXPLAIN names the reads that reach other
 ranges ([EXPLAIN](../sql/statements/explain.md)). A standby that takes
 its range takes its range links too, at its CLUSTER.LISTEN.
 
+Constraints hold over the ranges as on one database. A UNIQUE
+constraint whose columns hold the primary key's is checked by each
+range alone, as two rows of one primary key lie on one range. Any other
+is kept in a hidden table of DEFINITION_SCHEMA spanning the ranges,
+whose one entry of each key names the row holding it, so a value taken
+on one range is refused on another. Such a constraint may not be NULLS
+NOT DISTINCT or WITHOUT OVERLAPS, and ALTER TABLE adds one only while
+the table is empty. A foreign key reads its parent, and a parent's
+delete or update its children, wherever they lie, at every isolation
+level, and a deferred constraint is checked before any range prepares
+to commit. With P's rows keyed below 1000 on range 1 and the rest on
+range 2, a session on range 1 runs
+
+```sql
+CREATE TABLE P (K INTEGER NOT NULL PRIMARY KEY, U INTEGER UNIQUE);
+INSERT INTO P VALUES (1, 5);
+INSERT INTO P VALUES (1500, 5);
+```
+
+```
+OK
+OK
+turborel: SQLCODE -201 (SQLSTATE 23000): [ISO/IEC 9075:1992 §11.7 GR2] a second row of APP.P holds a key of a UNIQUE constraint
+```
+
+A sequence generator gives its values on one range, the one holding its
+key, and a node of another range asks it for a block at a time, from
+32 values up to 1024, so values drawn on two nodes interleave and none
+is given twice. Values a node holds when it stops are skipped.
+
 The commit of a transaction over ranges is decided on the range of the
 node running it. A range whose branch of it prepared and then lost its
 link, or whose writer restarted, asks that range for the decision

@@ -22,6 +22,7 @@ mod apart;
 mod bounded;
 mod certified;
 mod closed;
+mod constrained;
 mod copied;
 mod derived;
 mod drops;

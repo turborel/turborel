@@ -758,6 +758,21 @@ with its piece, and runtime filters travel serialized
 before sending them (`exec/batch/spanned.rs`). A parallel part reads
 the other ranges' rows as more morsels (`exec/parallel/spanned.rs`).
 
+Constraints and sequence generators hold over the ranges. A UNIQUE
+constraint whose columns leave out the primary key's is held by its
+entries, a hidden table of DEFINITION_SCHEMA spanning the ranges, keyed
+by the constraint's columns and naming each row's primary key
+(`db/alter/entries.rs`, D3784). A statement's check enters each row it
+wrote there and takes away the entries its rows left
+(`db/integrity/keys/entries.rs`), so the one range holding a key refuses
+a second row of it. A referential check reads its parent, and a
+parent's action its children, on every range holding the keys it reads
+(`db/integrity/references/spanned.rs`, D3785), each branch reading by a
+MATCH message with its reads checked at commit, and deferred checks run
+before any branch prepares. A sequence generator's counter lives on the
+range holding its tag's key, and another range asks it for blocks of
+values by a NEXT message on a link of its own and keeps them
+(`db/sequences/ranged.rs`, D3787).
 Every range holds the whole catalog, so a definition run on one node
 runs on every range (D3786). Once it ran here, the session sends its
 text with its default schema and the span tags its tables drew as a
@@ -774,7 +789,7 @@ row its definitions would have to precede.
 
 - Decisions D25, D1621, D3100 to D3116, D3590, D3600 to D3609, D3642,
   D3670, D3730 to D3739, D3740 to D3745, D3750 to D3755, D3760 to D3763,
-  D3772 to D3775, D3777, D3780, D3786, D3788, D3880, D3881, D4070,
+  D3772 to D3775, D3777, D3780, D3784 to D3788, D3880, D3881, D4070,
   D4100 to D4102, D4120 to D4128 and D4260 to D4262 in RULES.md.
 - The contracts `Standby` and `Log`.
 - The modules `replication/src/service` for the member, its relay and

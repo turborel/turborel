@@ -162,7 +162,9 @@ impl Branch {
                 | Message::Savepoints(_)
                 | Message::RollbackTo(_)
                 | Message::Outcome(..)
-                | Message::Define(_)) => return Err(lost(&format!("a branch answered with {other:?}"))),
+                | Message::Define(_)
+                | Message::Match(_)
+                | Message::Next(..)) => return Err(lost(&format!("a branch answered with {other:?}"))),
             }
         }
     }
