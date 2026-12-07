@@ -15,6 +15,9 @@ use turborel_test_support::spans::LocalRanges;
 
 use crate::common::{Scratch, after_crash, exec};
 
+/// A tag a coordinator drew on range 7, as a branch is given it.
+const GIVEN: u64 = 7_696_581_394_435;
+
 /// The table named `ident` of schema APP.
 fn named(ident: &str) -> QualifiedName {
     QualifiedName { auth: "APP".into(), ident: ident.into() }
@@ -60,9 +63,9 @@ fn a_table_made_again_after_a_crash_keeps_its_span_tag() {
         db
     };
     let crashed = open();
-    let first = made(&crashed, Some((7 << 40) + 3));
+    let first = made(&crashed, Some(GIVEN));
     assert_ne!(first.0, 0, "T spans ranges");
-    assert_eq!(first.1, (7 << 40) + 3, "U took the tag it was given");
+    assert_eq!(first.1, GIVEN, "U took the tag it was given");
     let db = open();
     assert_eq!(tags(&db), first);
     drop(crashed);

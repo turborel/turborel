@@ -195,7 +195,7 @@ fn definitions() -> Vec<Change> {
             zone: 0,
             epochs: vec![3, u64::MAX],
             typed: false,
-            tags: vec![(table(), 1 << 40), (table(), u64::MAX)],
+            tags: vec![(table(), 1_099_511_627_776), (table(), u64::MAX)],
         },
         Change::Schema {
             sql: "CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER)".into(),
@@ -205,7 +205,7 @@ fn definitions() -> Vec<Change> {
             epochs: vec![1, u64::MAX],
             typed: true,
             numbered: true,
-            tags: vec![(table(), (2 << 40) + 1)],
+            tags: vec![(table(), 2_199_023_255_553)],
         },
     ]);
     all.extend(defined());
@@ -225,7 +225,7 @@ fn defined() -> [Change; 2] {
             epochs: vec![7],
             typed: true,
             numbered: false,
-            tags: vec![(table(), 3 << 40)],
+            tags: vec![(table(), 3_298_534_883_328)],
         },
         Change::Defined {
             auth: String::new(),

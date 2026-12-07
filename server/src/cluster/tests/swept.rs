@@ -102,17 +102,17 @@ fn committed(cluster: &Cluster, sql: &[String], last: &mut String) -> bool {
 /// What each range's node does with a row of its own of R and of L, for
 /// a check that fails.
 fn probed(cluster: &Cluster) -> String {
-    let mut told = String::new();
+    let mut told = Vec::new();
     for (range, key) in RANGES.iter().zip([0, CUTS[0], CUTS[1]]) {
         let Some(node) = cluster.node(*range) else { continue };
         for sql in [format!("INSERT INTO R VALUES ({key}, NULL, 0)"), format!("INSERT INTO L VALUES ({key}, '')")] {
             let s = node.db.session("APP");
             let done = s.run(&sql).map(drop);
             drop(s.rollback());
-            told = told + &format!("range {range} {sql} {:?}\n", done.err().map(|e| e.msg));
+            told.push(format!("range {range} {sql} {:?}\n", done.err().map(|e| e.msg)));
         }
     }
-    told + &cluster.describe()
+    told.concat() + &cluster.describe()
 }
 
 /// Makes the spanning database of `workload` on `cluster`, a node on each
