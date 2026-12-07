@@ -177,24 +177,26 @@ fn thread_cpu() -> i64 {
 }
 
 /// The scheduler's tick, in nanoseconds, the most the thread's CPU time
-/// moves by at once while it spins reading it, of `TICK_MOVES` moves. The
-/// scheduler adds a running thread's time at its tick and as it switches
-/// the thread out, so no move is longer, and a thread that runs a whole
-/// tick moves by one.
+/// moves by at once while it spins reading it for `TICK_SPIN` of its CPU.
+/// The scheduler adds a running thread's time at its tick and as it
+/// switches the thread out, so no move is longer, and a thread that runs
+/// a whole tick moves by one. A loaded machine switches it out often, so
+/// a spin of a few moves may see none whole, and the spin is of CPU long
+/// enough to see many ticks however often it is switched.
 fn tick() -> i64 {
-    let (mut last, mut most, mut moves) = (thread_cpu(), 0, 0);
-    while moves < TICK_MOVES {
+    let (first, mut most) = (thread_cpu(), 0);
+    let mut last = first;
+    while last - first < TICK_SPIN {
         let now = thread_cpu();
-        if now != last {
-            most = most.max(now - last);
-            (last, moves) = (now, moves + 1);
-        }
+        most = most.max(now - last);
+        last = now;
     }
     most
 }
 
-/// The moves of the thread's CPU time `tick` reads.
-const TICK_MOVES: u32 = 16;
+/// The CPU time `tick` spins for, in nanoseconds, five ticks of the
+/// slowest scheduler, of 100 a second, and fifty of a scheduler of 1,000.
+const TICK_SPIN: i64 = 50_000_000;
 
 /// The most the estimate may differ from the thread's CPU by, in
 /// hundredths of it.
