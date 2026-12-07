@@ -47,12 +47,19 @@ fn reference_compares_by_octets() {
 /// Verifies: [ISO/IEC 9075-2:2023 §9.2 GR3b xxi, §6.13 GR4a] a reference
 /// and the null value are assigned and cast to a reference type. A value
 /// of another type, or to a type of another kind, is neither (SQLSTATE
-/// 22005).
+/// 22005). \[EXTENSION\] (RULES.md D4179) A binary string of at most
+/// `REF_OCTETS` octets is cast to the reference of its octets, and is not
+/// assigned.
 #[test]
 fn reference_cast_and_assignment() {
     let t = ref_of(None);
     assert!(REFERENCE.assign(Value::Null, &t, "test").unwrap().is_null());
     assert_eq!(REFERENCE.text(&REFERENCE.cast(reference(&[7]), &t).unwrap()), "REF(07)");
+    assert_eq!(REFERENCE.text(&REFERENCE.cast(Value::Binary(Binary::of(&[7, 8])), &t).unwrap()), "REF(0708)");
+    let long = Value::Binary(Binary::of(&[0; REF_OCTETS + 1]));
+    assert_eq!(REFERENCE.cast(long, &t).unwrap_err().sqlstate(), SqlState::ERROR_IN_ASSIGNMENT);
+    let given = Value::Binary(Binary::of(&[7]));
+    assert_eq!(REFERENCE.assign(given, &t, "test").unwrap_err().sqlstate(), SqlState::ERROR_IN_ASSIGNMENT);
     assert_eq!(REFERENCE.assign(number(), &t, "test").unwrap_err().sqlstate(), SqlState::ERROR_IN_ASSIGNMENT);
     assert_eq!(REFERENCE.cast(number(), &t).unwrap_err().sqlstate(), SqlState::ERROR_IN_ASSIGNMENT);
     assert_eq!(REFERENCE.cast(reference(&[7]), &DataType::Boolean).unwrap_err().sqlstate(), SqlState::ERROR_IN_ASSIGNMENT);

@@ -276,3 +276,22 @@ fn cells_keep_a_bit_and_an_end_a_row() {
         assert_eq!((cells.lanes().rows, cells.bytes()), (0, 0));
     }
 }
+
+/// Verifies: [DESIGN] RULES.md D4169. Text escaped reads `\\`, `\t`, `\n`
+/// and `\r` as a backslash, a tab, a line feed and a carriage return, a
+/// backslash before another character as that character, the field `\N`
+/// as null, an empty field as the empty string and `\\N` as the text
+/// `\N`. A field ended by a lone backslash is refused. Split into cells it
+/// holds the same.
+#[test]
+fn escaped_text_reads_every_value_back() {
+    let escaped = Dialect::tsv().with_escape();
+    let text = b"a\\tb\\nc\\rd\t\\N\t\t\\\\N\t\\x\n";
+    let fields: Vec<Got> = vec![Some("a\tb\nc\rd".into()), None, Some(String::new()), Some("\\N".into()), Some("x".into())];
+    assert_eq!(read(text, escaped.clone()).unwrap().into_iter().map(|(f, _)| f).collect::<Vec<_>>(), [fields]);
+    assert_eq!(by_cells(text, escaped.clone()), read(text, escaped.clone()));
+    let lone = read(b"a\\\n", escaped.clone()).unwrap_err();
+    assert!(lone.message.contains("a backslash ends it"), "{lone:?}");
+    assert_eq!(by_cells(b"a\\\n", escaped.clone()), Err(lone));
+    assert_eq!(read(b"N\n", escaped.with_null("N")).unwrap()[0].0, [None]);
+}

@@ -89,6 +89,7 @@ own statements have negative codes.
 | EXPLAIN | -14 |
 | OPEN DATABASE, CLOSE DATABASE | -41, -42 |
 | COMMENT | -45 |
+| SCRIPT DATABASE | -47 |
 
 The condition information items, of condition 1:
 

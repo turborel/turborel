@@ -128,3 +128,25 @@ fn a_view_naming_a_distance_function_depends_on_it() {
     let gone = crate::common::failed(&a, "SELECT DISTANCE FROM D");
     assert_eq!(gone.sqlcode(), -103, "{gone:?}");
 }
+
+/// Verifies: [EXTENSION] RULES.md D4175, [ISO/IEC 9075-2:2023 §11.60 SR9t,
+/// SR9u]. SPECIFIC names a distance function's specific name, and a
+/// query still names the function by its name; a specific name of another
+/// schema, or one a routine of the schema has, is SQLCODE -103.
+#[test]
+fn a_distance_function_may_name_its_specific_name() {
+    let (_db, a) = table("V VECTOR(2), W VECTOR(2)");
+    a.run("INSERT INTO T VALUES ('[1, 2]', '[4, 0]')").unwrap();
+    a.run(&WEIGHTED.replace("RETURNS FLOAT64", "RETURNS FLOAT64 SPECIFIC WEIGHTED_ONE")).unwrap();
+    assert_eq!(
+        got(&a, "SELECT SPECIFIC_SCHEMA, SPECIFIC_NAME FROM INFORMATION_SCHEMA.ROUTINES WHERE ROUTINE_NAME = 'WEIGHTED'"),
+        ["A,WEIGHTED_ONE"]
+    );
+    assert!(near(number(&a, "SELECT VECTOR_DISTANCE(V, W, WEIGHTED) FROM T"), 10.0));
+    let other = |specific: &str| {
+        let sql = WEIGHTED.replace("A.WEIGHTED", "A.OTHER").replace("RETURNS FLOAT64", &format!("RETURNS FLOAT64 SPECIFIC {specific}"));
+        a.run(&sql).map_err(|e| e.sqlcode()).err()
+    };
+    assert_eq!(other("B.ELSEWHERE"), Some(-103));
+    assert_eq!(other("WEIGHTED_ONE"), Some(-103));
+}

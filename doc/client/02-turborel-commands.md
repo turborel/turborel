@@ -427,16 +427,22 @@ VALUES 1; //
 
 `\import TABLE FILE` inserts a file's rows into a table, as `--import`
 does ([Importing](01-turborel.md#importing)). Its options are words
-after the file, which are `csv` or `tsv`, `header`, `delimiter C`,
-`null TEXT`, `batch N` and `skip`. Where the server takes a bulk copy,
+after the file, which are `csv` or `tsv`, `header`, `escape`,
+`delimiter C`, `null TEXT`, `batch N` and `skip`. Where the server takes a bulk copy,
 the rows go a batch to a copy, each committed as it ends. With `skip`
 they go through one prepared INSERT, so a bad row is passed over.
 
 `\export TABLE FILE`, or `\export (QUERY) FILE`, writes a table's or a
 query's rows to a file as they come. It writes CSV, or tab-separated
-text with `text`, and takes the options `header`, `delimiter C` and
-`null TEXT`. In CSV a value that would read back as a null, as an empty
-string does, is quoted, so `\import` reads back what `\export` wrote.
+text with `text`, and takes the options `header`, `escape`,
+`delimiter C` and `null TEXT`. In CSV a value that would read back as a
+null, as an empty string does, is quoted, so `\import` reads back what
+`\export` wrote. Text has no quotes, and refuses a value that holds a
+tab or a line break or is the null text, unless it is written with
+`escape`. Then a backslash is written `\\`, a tab `\t`, a line feed `\n`
+and a carriage return `\r`, and a null `\N` unless `null` says
+otherwise, so it holds every value, and `\import` with `escape` reads it
+back.
 With `native` it writes the protocol's own frames, which keep each
 value's type, for a program to read back with the client library.
 
@@ -452,6 +458,33 @@ turborel> \export (SELECT ID, NAME FROM STAFF WHERE ID < 3) two.csv header
 OK, 2 rows exported
 turborel> \import STAFF_COPY two.csv header
 OK, 2 rows imported
+```
+
+`\dump FILE` writes the script of the database to FILE, the statements
+[SCRIPT DATABASE](../sql/statements/script-database.md) gives, each
+ended so the client runs it back. One that holds a semicolon, as a
+routine's body does, is set between `\delimiter` lines. After the file,
+`inserts` writes each table's rows as INSERTs in the script, and `csv`
+or `text` each table's rows to a file of its own beside it, as
+`\export` writes them with a header, the script importing each by
+`\import`. Each such file is named after the script, a number and the
+table, as `shop.sql.3.SHOP.ITEMS.csv`. A text file is written with
+`escape`, so it holds every value, an empty string apart from a null. `schema` and names after it
+write those schemas alone. The script and every file are read in one
+transaction, REPEATABLE READ and READ ONLY, so they are of one moment of
+the database while it goes on serving, and `\dump` is refused in a
+transaction already open. It takes the database's owner, or a holder
+of BACKUP.
+
+The script is run back by the owner of an empty database, as
+`turborel -d copy -f shop.sql` does, or by `\i`, and makes the database
+again. It writes no password. A user who signed in by one is given one
+again by `ALTER USER ... SIGN IN BY PASSWORD`. Of the two tables of the
+schema SHOP of [Database Scripts](../sql/27-scripts.md), it writes
+
+```
+turborel> \dump shop.sql csv schema SHOP
+OK, 7 statements written
 ```
 
 ## Prompts

@@ -53,6 +53,15 @@ among them. The columns of a table's system-time period take the
 transaction timestamp and the highest value of their type, whatever is
 given them.
 
+A typed table's self-referencing column that the system generates, and
+a node's or edge's identity *(extension)*, take a value given them only
+with OVERRIDING SYSTEM VALUE, which keeps it. An identity so given is
+one of the table's own, of its kind, as `{"type":"node","schema":"S","table":"T","id":7}`,
+and is written again in its one form. Its generator is not moved, and
+`ALTER TABLE ... ALTER COLUMN ... RESTART WITH` sets where it goes on.
+This is how a database's script gives the rows of such tables back with
+their identities ([Database Scripts](../27-scripts.md)).
+
 OVERRIDING and SYSTEM are [non-reserved words](../../appendix/b-key-words.md).
 
 The query is evaluated in full before any row is inserted, so a query
@@ -110,6 +119,9 @@ several such loads at once each write their own groups.
    override clause is written only of an identity column given values.
 8. A value given a column of ROW START or ROW END needs OVERRIDING USER
    VALUE, which ignores it, and no other override clause.
+9. A value given a node's or edge's identity needs OVERRIDING SYSTEM
+   VALUE, and is an identity of a row of the table. Another raises
+   SQLSTATE 22000 (SQLCODE -301) *(extension)*.
 
 ## PRIVILEGES
 
