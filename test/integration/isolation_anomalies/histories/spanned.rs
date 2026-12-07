@@ -23,6 +23,8 @@ use turborel_test_support::history::workloads::{Spec, Workload};
 use turborel_test_support::history::{Key, Level, Outcome, Refused, Store, Value, check, run};
 use turborel_test_support::spans::LocalRanges;
 
+use crate::common::rows;
+
 /// The registers, their UNIQUE column U, and the lists, whose R
 /// references the register of their key.
 const DEFINITIONS: [&str; 2] = [
@@ -159,8 +161,8 @@ impl Store for Spanned {
 }
 
 /// Runs `workload` at SERIALIZABLE from `seed` over the ranges, checks
-/// its history, and has register 2, on range 2, take the U of register 0,
-/// on range 1, which its entry must refuse.
+/// its history, and has a register of the other range take each U a
+/// register holds, which its entry must refuse.
 fn spanned_run(workload: &Workload, seed: u64) {
     let spec = Spec {
         workload: workload.clone(),
@@ -175,13 +177,16 @@ fn spanned_run(workload: &Workload, seed: u64) {
     let checked = check(&history);
     assert!(checked.forbidden.is_empty(), "{workload:?}, seed {seed}:\n{}\nthe history: {:#?}", checked.report(), history.txns);
     assert!(checked.committed > 0, "{workload:?}, seed {seed}: nothing committed");
-    let taken = store.row(u64::MAX, "SELECT U FROM R WHERE K = 0").unwrap().remove(0);
-    if let Some(u) = taken {
-        let duplicate = store.session(u64::MAX).run(&format!("UPDATE R SET U = {u} WHERE K = {SPLIT}"));
+    let s = store.dbs[0].session("A");
+    let taken = rows(&s, "SELECT K, U FROM R WHERE U IS NOT NULL ORDER BY K").unwrap();
+    assert!(!taken.is_empty() || !matches!(workload, Workload::Register { .. }), "{workload:?}, seed {seed}: no register written");
+    for held in taken {
+        let (k, u) = held.split_once(',').unwrap();
+        let other = if k.parse::<i128>().unwrap() < SPLIT { SPLIT } else { 0 };
+        let duplicate = s.run(&format!("UPDATE R SET U = {u} WHERE K = {other}"));
         assert_eq!(duplicate.err().map(|e| e.code), Some(Code::Constraint), "{workload:?}, seed {seed}: a duplicate U taken");
-    } else {
-        assert!(matches!(workload, Workload::ListAppend { .. }), "{workload:?}, seed {seed}: register 0 never written");
     }
+    s.rollback().unwrap();
 }
 
 /// Verifies: [EXTENSION] RULES.md D3784, D3785, D3774, D3775 (the
@@ -190,9 +195,9 @@ fn spanned_run(workload: &Workload, seed: u64) {
 /// sessions of one range, the registers' rows on two ranges and the
 /// entries of their UNIQUE column moved by every write, the lists' rows
 /// on two more and each append checking the register it references where
-/// it lies, hold no G0, G1 or G2 and no wrong bank total. After a
-/// register or bank history, whose writes give register 0 a U, register
-/// 2 taking it is refused with SQLCODE -201.
+/// it lies, hold no G0, G1 or G2 and no wrong bank total. After each,
+/// every U a register holds is refused to a register of the other range
+/// with SQLCODE -201, and a register history leaves some.
 #[test]
 fn histories_over_ranges_with_constraints_stay_serializable() {
     for workload in [Workload::ListAppend { keys: 4 }, Workload::Register { keys: 4 }, Workload::Bank { accounts: 4, each: 100 }] {
