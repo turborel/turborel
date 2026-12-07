@@ -15,8 +15,8 @@
 //! (D4230), a branch kept again holding no table its definitions make
 //! (D4233), a definition made again drawing its tables' span tags anew
 //! (D4234), and an anchor whose commit record was refused keeping a
-//! decision or one whose record failed to sync telling its branches to
-//! roll back (D4235), and a prepared branch whose commit record was
+//! decision, or one whose record failed to sync telling its branches to
+//! roll back or answering committed (D4235), and a prepared branch whose commit record was
 //! refused rolling back alone (D4236), and an anchor letting go of a
 //! decision as a branch asks it (D4237), each broken.
 
@@ -67,7 +67,7 @@ const ANCHORED: &str = "replicated_state::branches::prepared::an_anchor_keeps_it
 
 /// Each mechanism of the keyspace, the map and the clock taken away, which
 /// its tests must then fail.
-pub const SPANNING: [Mutation; 33] = [
+pub const SPANNING: [Mutation; 34] = [
     Mutation {
         name: "span-key-tag",
         package: Package::Core,
@@ -386,6 +386,16 @@ pub const SPANNING: [Mutation; 33] = [
         original: "        if let Some(global) = lock(&self.decided).ok().and_then(|decided| decided.get(name).map(|d| d.global)) {\n",
         replacement: "        if let Some((global, _)) = self.learned(name, 2) {\n",
         integration: &[ASKED_KEPT],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-unsynced-decision-kept",
+        package: Package::Core,
+        breaks: "an anchor whose commit record failed to sync answers committed, though the record may be lost",
+        file: "src/txn/branches.rs",
+        original: "        let in_doubt = recorded && ended.is_err() && self.tx.stopped_by().is_some();\n",
+        replacement: "        let in_doubt = false;\n",
+        integration: &[UNSYNCED_TOLD],
         unit: &[],
     },
     Mutation {

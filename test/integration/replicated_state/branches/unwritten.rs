@@ -17,6 +17,7 @@ use turborel::db::{Database, Standby};
 use turborel::disk::io::Durability;
 use turborel::error::{Code, Result, SqlError};
 use turborel::log::{Log, LogCapabilities, Lsn, MemoryLog, Records};
+use turborel::span::wire::Decision;
 use turborel::span::{Bounds, Interval, Ranger};
 use turborel::threads::JobPolicy;
 use turborel::txn::LockWait;
@@ -138,9 +139,10 @@ fn a_coordinator_whose_commit_record_was_not_written_keeps_no_decision() {
 }
 
 /// Verifies: [EXTENSION] RULES.md D4235, D25. A coordinator whose commit
-/// record was appended but failed to sync may have committed, so it keeps
-/// its decision and tells no branch to roll back. Each other range's
-/// branch, its link lost, stays prepared to ask the anchor. Regression
+/// record was appended but failed to sync may have committed or not, so
+/// it tells no branch to roll back and answers undecided until it is
+/// opened again. Each other range's branch, its link lost, stays prepared
+/// to ask the anchor. Regression
 /// test (R-TEST-7): a sync failure was taken for a refused commit, so the
 /// branches rolled back while the anchor's commit record stood and its
 /// definitions were published, a table left on one range and not the
@@ -158,6 +160,8 @@ fn a_coordinator_whose_commit_record_failed_to_sync_tells_no_branch_to_roll_back
     for db in &dbs[1..] {
         assert_eq!(db.prepared_branches().len(), 1, "the branch stays prepared, to ask the anchor");
     }
+    let name = dbs[1].prepared_branches().remove(0).name;
+    assert_eq!(dbs[0].branch_outcome(&name).unwrap(), Decision::Undecided, "the anchor's record may stand or not");
 }
 
 /// Verifies: [EXTENSION] RULES.md D4236, D3776. A branch prepared on range

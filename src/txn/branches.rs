@@ -368,9 +368,14 @@ impl State {
         });
         // A commit refused before its record was written rolled back, so an
         // anchor keeps no decision of it, and its transaction is presumed
-        // aborted (RULES.md D4235). One whose record was appended may stand
-        // in the log, though its sync failed.
-        self.tx.branches.ended(name, recorded.then_some(global));
+        // aborted (RULES.md D4235). One whose record the log took but whose
+        // sync failed may stand or not. It stays held, so the anchor answers
+        // undecided until the database, taking no change, is opened again
+        // and its recovery reads the log (RULES.md D25).
+        let in_doubt = recorded && ended.is_err() && self.tx.stopped_by().is_some();
+        if !in_doubt {
+            self.tx.branches.ended(name, recorded.then_some(global));
+        }
         // A branch prepared here whose commit record was refused stays
         // prepared, the database taking no change until it is opened again
         // and its recovery keeps the branch to ask the anchor (RULES.md

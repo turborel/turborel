@@ -50346,10 +50346,15 @@ that asks that the transaction aborted, as presumed abort reads a
 prepare record with no commit record after it (C. Mohan, B. Lindsay and
 R. Obermarck, ACM TODS 11(4), 1986), and the coordinator tells each
 branch to roll back. A commit held in doubt (D3401) may stand in the
-log, so its decision is kept and each branch asks, as before. So does
-one whose record was appended but whose sync failed, however the sync
-was answered, since the record may stand and the anchor has published
-what the transaction defined. The commit itself answers whether its
+log, so no branch is told to roll back and each asks. So is one whose
+record was appended but whose sync failed, however the sync was
+answered, since the record may stand and the anchor has published what
+the transaction defined. Such a commit may stand or not, so the anchor
+keeps its branch held and answers undecided until its database, taking
+no change, is opened again and its recovery reads the log. A form of
+this rule that kept the decision answered committed to a branch while
+the record was later lost, and the sweep found a table on two ranges
+and not on the anchor's. The commit itself answers whether its
 record was appended, and the anchor and its coordinator go by that, not
 by the code of the error. A first form of this rule went by the code,
 and the sweep found it telling the branches of a CREATE TABLE to roll
@@ -50357,6 +50362,7 @@ back after a sync answered as a lost connection, the table left on the
 anchor's range alone. The regression tests refuse the anchor's commit
 record and check that no range keeps the branch or its row, and fail
 its sync and check that each other range keeps its branch prepared
+and the anchor answers undecided
 (`replicated_state/branches/unwritten.rs`).
 
 #### D4236. A prepared branch whose commit record was refused stops its database's changes and is decided after recovery, never rolled back alone

@@ -448,9 +448,10 @@ its anchor's branch as it tells the others to, since no commit record
 follows. No branch is then left holding its locks with no one to decide
 it. An anchor whose commit record cannot be written rolls back and
 keeps no decision, and its coordinator tells each branch to roll back
-(D4235). The commit says whether the log took its record, and one the
-log took keeps its decision though its sync failed, since the record
-may stand. A prepared branch whose own commit record the log refuses
+(D4235). The commit says whether the log took its record. One the log
+took but whose sync failed may stand or not, so the anchor answers
+undecided until its database is opened again and recovery reads the
+log. A prepared branch whose own commit record the log refuses
 never rolls back alone. It keeps its changes and locks, its database takes no
 change until it is opened again, and recovery keeps the branch to ask
 the anchor (D4236). A branch that asks its anchor learns the decision only once it
