@@ -156,6 +156,13 @@ impl Database {
         self.snapshot().map(|st| st.tx.branches.listed()).unwrap_or_default()
     }
 
+    /// \[EXTENSION\] The transactions over ranges this range takes part in,
+    /// in flight or recently decided, in the order of their names, as
+    /// INFORMATION_SCHEMA.CLUSTER_TRANSACTIONS shows them (RULES.md D4252).
+    pub fn transactions_over_ranges(&self) -> Vec<crate::span::TxnShown> {
+        self.snapshot().map(|st| st.tx.branches.shown()).unwrap_or_default()
+    }
+
     /// \[EXTENSION\] The greatest global timestamp a branch committed here
     /// named, 0 for none (RULES.md D3777). A range's hybrid clock reads
     /// past it before a branch prepares here.
