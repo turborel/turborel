@@ -1,4 +1,5 @@
-//! \[EXTENSION\] A follower (RULES.md D3606). It serves one range's reads
+//! \[EXTENSION\] A follower of a range (RULES.md D3606, D4120). A node
+//! serves each of its ranges by one of these. It serves its range's reads
 //! and keeps no state of its own, as a compute node keeps none. It pins the
 //! newest checkpoint a page node keeps and opens the range's database from
 //! it to follow (`cluster/pages_target.rs`), its log the log service's, as
@@ -58,7 +59,7 @@ use super::follow;
 use super::pages::range_path;
 use super::pages_target::PagesTarget;
 use super::service_log::{ServiceLog, ServiceLogs};
-use crate::replication::{Ask, Asking, Hub, Serve, TcpTransport, client_tls};
+use crate::replication::{Ask, Hub, Serve, TcpTransport};
 
 /// \[DESIGN\] The ticks a standby waits after the writer was last heard
 /// before it takes the range. The writer is heard each tick. The log
@@ -126,16 +127,7 @@ impl FollowerNode {
     /// As the log nodes or page nodes fail to answer within its patience,
     /// the database fails to open or follow, or the hub fails to listen.
     pub fn start(db: &Database, config: &ComputeConfig, (follow, runtime): (&FollowConfig, Option<&Handle>)) -> Result<FollowerNode> {
-        let tls = client_tls(db)?;
-        // A page node is waited for as long as most log nodes are
-        // (CLUSTER.LOG_WAIT_MS, RULES.md D3923).
-        let wait = config.log_wait;
-        let client = Arc::new(
-            LogClient::new(config.range, &config.log_nodes, tls.as_ref(), (config.log_wait, config.tick)).asking(config.request_bytes),
-        );
-        let asked = |address: &String| -> Arc<dyn Ask> { Arc::new(Asking::new(address.clone(), tls.clone(), wait)) };
-        let pages: Vec<Arc<dyn Ask>> = config.page_nodes.iter().map(asked).collect();
-        FollowerNode::start_over(db, config, (follow, runtime), (client, pages))
+        FollowerNode::start_over(db, config, (follow, runtime), super::links::links(db, config)?)
     }
 
     /// \[EXTENSION\] Starts as `start` does, over the log service's client
@@ -150,12 +142,37 @@ impl FollowerNode {
         (follow, runtime): (&FollowConfig, Option<&Handle>),
         nodes: (Arc<LogClient>, Vec<Arc<dyn Ask>>),
     ) -> Result<FollowerNode> {
+        if follow.listen.is_some() && runtime.is_none() {
+            return Err(refused("a follower taking parts needs a runtime for its hub"));
+        }
+        let mut node = FollowerNode::hubless(db, config, (follow, runtime), nodes)?;
+        if let (Some(listen), Some(runtime)) = (&follow.listen, runtime) {
+            match parts_hub(db, (listen, config.tick), &node.follower, runtime) {
+                Ok(hub) => node.hub = Some(hub),
+                Err(e) => {
+                    node.stop();
+                    return Err(e);
+                }
+            }
+        }
+        Ok(node)
+    }
+
+    /// \[EXTENSION\] Starts as `start_over` does, with no hub of its own:
+    /// a follower of several ranges takes their parts' links at one hub of
+    /// its node's, which serves each range's by its group (RULES.md D4127).
+    /// It still tells the log nodes the address `follow.listen` names.
+    ///
+    /// # Errors
+    ///
+    /// As `start`'s.
+    pub fn hubless(
+        db: &Database,
+        config: &ComputeConfig,
+        (follow, runtime): (&FollowConfig, Option<&Handle>),
+        nodes: (Arc<LogClient>, Vec<Arc<dyn Ask>>),
+    ) -> Result<FollowerNode> {
         let follower = Arc::new(Follower::open(db, (config, follow, runtime), nodes, &wall())?);
-        let hub = match (&follow.listen, runtime) {
-            (Some(listen), Some(runtime)) => Some(parts_hub(db, (listen, config.tick), &follower, runtime)?),
-            (Some(_), None) => return Err(refused("a follower taking parts needs a runtime for its hub")),
-            (None, _) => None,
-        };
         let stopping = Arc::new(AtomicBool::new(false));
         let (watching, tick, watcher) = (Arc::clone(&stopping), config.tick, Arc::clone(&follower));
         // Through the thread manager's builder, labeled and given its stack
@@ -163,7 +180,13 @@ impl FollowerNode {
         let watch = turborel::threads::builder(format!("turborel-follower-{}", config.range))
             .spawn(move || watcher.watch(&watching, tick))
             .map_err(|e| SqlError::new(Code::Io, format!("[EXTENSION] RULES.md D3606: no thread for the watch: {e}")))?;
-        Ok(FollowerNode { follower, stopping, watch: Mutex::new(Some(watch)), hub })
+        Ok(FollowerNode { follower, stopping, watch: Mutex::new(Some(watch)), hub: None })
+    }
+
+    /// What it writes as once it took its range, for the views of a node
+    /// of several ranges.
+    pub(super) fn taken(&self) -> Option<&Arc<Writer>> {
+        self.follower.taken.get()
     }
 
     /// \[EXTENSION\] Through where it replayed the range's log.

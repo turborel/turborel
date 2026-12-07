@@ -1,4 +1,5 @@
-//! \[EXTENSION\] A compute node (RULES.md D3107). It writes one range and
+//! \[EXTENSION\] A compute node's writer of a range (RULES.md D3107, D4120).
+//! A node writes each of its ranges by one of these. It writes its range and
 //! keeps no state of its own: every file it writes is in memory, over the
 //! page nodes' objects, and its log is the log service's.
 //!
@@ -62,7 +63,7 @@ use super::pages::range_path;
 use super::pages_target::PagesTarget;
 use super::service_log::{ServiceLog, ServiceLogs};
 use super::shown as cluster_shown;
-use crate::replication::{Ask, Asking, RangeParts, client_tls};
+use crate::replication::{Ask, RangeParts};
 
 mod restore;
 mod shown;
@@ -191,16 +192,7 @@ impl ComputeNode {
     /// As the log nodes or page nodes fail to answer within its patience,
     /// or the database fails to open, follow or be promoted.
     pub fn start(db: &Database, config: &ComputeConfig) -> Result<ComputeNode> {
-        let tls = client_tls(db)?;
-        // A page node is waited for as long as most log nodes are
-        // (CLUSTER.LOG_WAIT_MS, RULES.md D3923).
-        let wait = config.log_wait;
-        let client = Arc::new(
-            LogClient::new(config.range, &config.log_nodes, tls.as_ref(), (config.log_wait, config.tick)).asking(config.request_bytes),
-        );
-        let asked = |address: &String| -> Arc<dyn Ask> { Arc::new(Asking::new(address.clone(), tls.clone(), wait)) };
-        let pages: Vec<Arc<dyn Ask>> = config.page_nodes.iter().map(asked).collect();
-        ComputeNode::start_over(db, config, (client, pages))
+        ComputeNode::start_over(db, config, super::links::links(db, config)?)
     }
 
     /// \[EXTENSION\] Starts as `start` does, over the log service's client
@@ -251,6 +243,11 @@ impl ComputeNode {
     /// \[EXTENSION\] The claim it writes under.
     pub fn epoch(&self) -> u64 {
         self.writer.log.epoch()
+    }
+
+    /// What it writes as, for the views of a node of several ranges.
+    pub(super) fn writer(&self) -> &Arc<Writer> {
+        &self.writer
     }
 
     /// \[EXTENSION\] Spreads its queries' parts over the range's

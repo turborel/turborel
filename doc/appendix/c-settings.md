@@ -223,7 +223,7 @@ Each is described in a sentence.
 - ARCHIVE.SEGMENT_BYTES. The bytes of records gathered before they are archived as one segment.
 - ARCHIVE.TARGET. Where the log is archived, a directory's path or a location of a target provider's scheme, as scheme:rest; none if empty.
 - ARCHIVE.TIMELINE. The timeline the database's archived records are kept under, 1 for a database never restored and a new one for each restore or copy, set by the restore or copy so it never writes over the archive of the database it was made from. SET DATABASE may not set it.
-- ARCHIVE.TIMEOUT_MS. The most milliseconds a durable record waits to be archived, whatever ARCHIVE.SEGMENT_BYTES says. Zero archives every record as soon as the archiver runs.
+- ARCHIVE.TIMEOUT_MS. The most milliseconds a durable record waits to be archived, whatever ARCHIVE.SEGMENT_BYTES says. Zero archives every record as soon as the archiver runs. A clean stop archives every record still waiting, and waits for a target out of reach no longer than this.
 - BACKUP.COMPRESSION. Whether backups and archived segments pass through the LZ4 encoding, which must be registered, before the database's own encodings, ON, or not, OFF.
 - BACKUP.TARGETS. The locations, or prefixes of locations, separated by ';', that BACKUP DATABASE and RESCAN BACKUP TARGET may name, a directory's path or dir:PATH, or scheme:rest. Any other is refused with SQLSTATE 42T02 before anything is written, as is SET DATABASE of an ARCHIVE.TARGET not listed. ARCHIVE.TARGET is always allowed, and empty allows every location. It holds the owner too, is given by --set or the configuration file, never by SQL, and SIGHUP takes it again from the file.
 - CATALOG.COMPACT_AFTER_IMAGES. The images the catalog file holds after which the next is written, alone, to the other file.
@@ -422,11 +422,11 @@ Each is described in a sentence.
 - CLUSTER.LOG_WAIT_MS. The milliseconds a compute node waits for most log nodes to answer before a request fails, a commit then in doubt and never answered as committed; a log node holds a sync half as long, and every node waits as long for another to answer as it starts or copies a range.
 - CLUSTER.NODE. A log node's number among CLUSTER.LOG_NODES.
 - CLUSTER.PAGE_NODES. The page nodes of the cluster, each the host and port it takes links at, by commas; each serves every range of CLUSTER.RANGES it is given.
-- CLUSTER.RANGES. The ranges a page node keeps, by commas, each a number from 1, taken while it runs; or the one range a compute node writes or a follower serves, taken as it starts.
+- CLUSTER.RANGES. The ranges a page node keeps, a compute node writes or a follower serves, by commas, each a number from 1, taken while it runs; each range of a compute node or follower is a database of its own, RANGE_ and its number.
 - CLUSTER.RANGE_KEEP_SECONDS. The seconds a page node keeps each checkpoint of a range it names, each a range, =, and its seconds from 1, by commas, as 2=3600,5=604800, in place of CLUSTER.KEEP_SECONDS for that range; taken while it runs.
 - CLUSTER.RANGE_STORES. The stores a page node keeps some ranges in apart from CLUSTER.STORE, each the ranges by commas, =, and a target's location, by semicolons, as 1,2=dir:/mnt/a; 3=dir:/mnt/b; empty, none. SIGHUP takes it again from the file, for the ranges not yet placed, and a change that would move a range placed is refused and told in the event log.
 - CLUSTER.REQUEST_BYTES. The bytes of records a page node, compute node or follower asks the log nodes for in one read as it catches up or replays, and a seed appends in one request; each request costs a round trip, so a link with a longer one wants more.
-- CLUSTER.ROLE. What this node is of a cluster: NONE, its database its own; LOG, keeping the ranges' logs; PAGES, keeping their pages; COMPUTE, writing one range; FOLLOWER, serving one range's reads.
+- CLUSTER.ROLE. What this node is of a cluster: NONE, its database its own; LOG, keeping the ranges' logs; PAGES, keeping their pages; COMPUTE, writing the ranges it is given; FOLLOWER, serving their reads.
 - CLUSTER.SEED_ARCHIVE. The location of the archive whose records past the seeding backup a range made new is recovered through, to their end; empty, the backup alone.
 - CLUSTER.SEED_BACKUP. The location of the backup target whose newest backup each range a page node makes new is restored from, as a backup's is named; empty, a range is made empty.
 - CLUSTER.SEED_UNTIL_LSN. The log position a range a page node seeds is recovered through, as turboreld --restore --until-lsn; 0, to the end.

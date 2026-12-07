@@ -33,6 +33,8 @@ use super::client::LogClient;
 use super::{Role, log_nodes, log_wait, request_bytes, role, tick};
 use crate::replication::client_tls;
 
+pub use super::ranged::range_database;
+
 /// A refusal of a connection naming `range` that no node serves now
 /// (SQLSTATE 08004), which a client may try again.
 fn rejected(why: &str) -> SqlError {

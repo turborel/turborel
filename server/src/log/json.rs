@@ -170,11 +170,27 @@ fn accept_failed(json: &mut Json, failures: u64, message: &str) {
     json.text("message", message);
 }
 
+/// \[EXTENSION\] What a clean stop archived, the last record's position
+/// `through`, null for none, and why the archive stays behind, if it does
+/// (RULES.md D4150, D4151).
+fn archived_at_stop(json: &mut Json, through: Option<u64>, behind: Option<&str>) {
+    json.text("event", if behind.is_some() { "archive_behind" } else { "archived_at_stop" });
+    match through {
+        Some(at) => json.number("through", at),
+        None => json.raw("through", "null"),
+    }
+    if let Some(why) = behind {
+        json.text("message", why);
+    }
+}
+
 /// `event`'s kind and fields, written to `json`.
 fn fields(json: &mut Json, event: &Event) {
     match event {
         Event::Opened(how) => opened(json, how),
         Event::Closed => json.text("event", "closed"),
+        Event::ArchivedAtStop { through } => archived_at_stop(json, *through, None),
+        Event::ArchiveBehind { through, error } => archived_at_stop(json, *through, Some(&error.to_string())),
         Event::CheckpointTaken { taken, took } => checkpoint_taken(json, *taken, took),
         Event::SettingChanged { name, value } => setting_changed(json, name, value.as_ref()),
         Event::UserChanged { name, dropped } => user_changed(json, name, *dropped),

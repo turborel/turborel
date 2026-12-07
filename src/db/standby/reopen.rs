@@ -62,6 +62,12 @@ pub(in crate::db) struct Opening {
     /// opening of `dir` after it is one in place, which never makes the
     /// database anew unless the directory is marked so (RULES.md D3620).
     pub(in crate::db) opened: AtomicBool,
+    /// \[DESIGN\] Whether its files were last made anew to follow, in a
+    /// directory marked made again, so it holds none of its group's state
+    /// until it holds a record of its group's log (RULES.md D4200). Opened
+    /// again in place before that, over the catalog made so, it holds none
+    /// still.
+    made_anew: AtomicBool,
     /// \[DESIGN\] What it awaits, its replica's log found lost, until it
     /// takes its group's state or whole log (RULES.md D3806).
     awaited: Mutex<Option<Awaited>>,
@@ -93,7 +99,7 @@ impl Opening {
     /// How a database is first opened from `dir` of `fs` with `options`,
     /// from `state`, not yet ended opened.
     pub(in crate::db) fn first(fs: Arc<dyn FileSystem>, dir: PathBuf, options: OpenOptions, state: Arc<State>) -> Opening {
-        Opening { fs, dir, options, state, opened: AtomicBool::new(false), awaited: Mutex::new(None) }
+        Opening { fs, dir, options, state, opened: AtomicBool::new(false), made_anew: AtomicBool::new(false), awaited: Mutex::new(None) }
     }
 
     /// \[DESIGN\] Whether it awaits its group's state, its log lost
@@ -179,6 +185,33 @@ impl Database {
             Some(opening) => opening.awaits(),
             None => Ok(false),
         }
+    }
+
+    /// \[DESIGN\] Notes whether the files its opening made were
+    /// `made_anew`, to follow, in a directory marked made again (RULES.md
+    /// D4200).
+    pub(in crate::db) fn note_made_anew(&self, made_anew: bool) -> Result<()> {
+        if let Some(opening) = self.opening()? {
+            opening.made_anew.store(made_anew, Ordering::Release);
+        }
+        Ok(())
+    }
+
+    /// \[DESIGN\] Whether it holds none of its group's state and awaits it
+    /// (RULES.md D4200). It does while its log is lost (RULES.md D3806),
+    /// and while, made anew to follow in a directory marked made again, it
+    /// holds no record of its group's log. A database promoted, retired or
+    /// never opened from its files does not.
+    pub(in crate::db) fn holds_no_group_state(&self) -> Result<bool> {
+        let Some(opening) = self.opening()? else { return Ok(false) };
+        let st = self.snapshot()?;
+        Ok(match st.tx.held() {
+            Some(Held::Awaiting) => true,
+            Some(Held::Following | Held::Deposed) => {
+                opening.made_anew.load(Ordering::Acquire) && lock_builtin(&st.tx.following).replayed == Lsn(0)
+            }
+            Some(Held::Retired) | None => false,
+        })
     }
 
     /// \[DESIGN\] Made anew in its directory, if it awaits its group's

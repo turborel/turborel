@@ -66,6 +66,7 @@ mod json;
 mod lobs;
 mod locked_waits;
 mod logins;
+mod made_anew;
 mod member_certificates;
 mod member_ports;
 mod memory_limit;

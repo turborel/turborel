@@ -264,7 +264,7 @@ async fn welcome(wire: &mut Wire, (peer, present): (&Peer, &Present), services: 
         Request::Hello { version, user, mechanism, initial, capabilities, attributes, database, role } => {
             // [EXTENSION] A session of a range another node writes is sent
             // there (RULES.md D3610).
-            routed::routed(wire, services, (&capabilities, &attributes)).await?;
+            let database = routed::routed(wire, services, (&capabilities, &attributes, database.as_deref())).await?;
             let offer = Offer { capabilities, attributes, role };
             let entered = entered(services, present, database.as_deref()).inspect_err(|e| {
                 told::hello_refused(services.database(), (&user, peer, &mechanism), e);

@@ -7,13 +7,15 @@
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
-use turborel::db::{SignIn, UserLimits};
+use turborel::db::{Database, SignIn, UserLimits};
 use turborel::value::Value;
 use turborel_cli::{Command, PASSWORD_VARIABLE};
 use turborel_client::connection::Mechanism;
 use turborel_client::ranges::{Proof, SCHEMA_DEFAULT, secured, through};
 use turborel_client::scram::Scram;
 use turborel_client::settings::{TlsFiles, TlsMode};
+use turborel_server::auth::Authenticator;
+use turborel_server::cluster::ranged::Plain;
 use turborel_server::password::Pbkdf2;
 use turborel_server::scram::Scram as Verifying;
 use turborel_server::settings::cluster::{ADDRESS, COMPUTE, LISTEN, LOG, LOG_NODES, NODE, PAGE_NODES, PAGES, RANGES, ROLE};
@@ -23,7 +25,7 @@ use turborel_test_support::server::{Running, start_with};
 use turborel_test_support::tls::{Pki, pki};
 
 use super::Example;
-use super::cluster::{Started, configured, eventually, owned, started, table};
+use super::cluster::{Started, configured, eventually, owned, started, started_making, table};
 use crate::common::Scratch;
 
 /// The chapter.
@@ -40,7 +42,7 @@ struct Compute {
 }
 
 /// Range `range`'s compute node, its SQL served over TLS of `pki` to OPS,
-/// the database's owner, by password, and its claim's address that
+/// the range's owner, by password in the range's database, and its claim's address that
 /// server's.
 fn compute(range: u64, (log_nodes, listen): (&str, &str), pki: &Pki, runtime: &tokio::runtime::Runtime) -> Compute {
     let (chain, key) = (pki.chain.display().to_string(), pki.key.display().to_string());
@@ -55,15 +57,23 @@ fn compute(range: u64, (log_nodes, listen): (&str, &str), pki: &Pki, runtime: &t
     let db = configured(&given);
     let range_text = range.to_string();
     db.set_setting(RANGES, &Value::Char(range_text.as_str().into())).unwrap();
-    let made = Pbkdf2::new(NonZeroU32::new(10_000).unwrap());
-    let scram = Verifying::new(db.clone(), &made).unwrap();
-    let server = start_with(&db, &[], vec![Arc::new(scram.plus()), Arc::new(scram)]);
+    let made = || Pbkdf2::new(NonZeroU32::new(10_000).unwrap());
+    let server = start_with(&db, &[], scram(&db));
     db.set_setting(ADDRESS, &Value::Char(format!("localhost:{}", server.address.port()).into())).unwrap();
-    let started = started(db, None, runtime);
-    let verifier = made.make(PASSWORD).unwrap().into_bytes();
-    started.db.create_user_signing_in("OPS", (&verifier, SignIn::Password), UserLimits::default()).unwrap();
-    started.db.set_owner("OPS").unwrap();
+    let maker = Plain::authenticating(Arc::new(|db: &Database| Ok(scram(db))));
+    let started = started_making(db, None, (runtime, Arc::new(maker)));
+    started.node.serve(&server.databases).unwrap();
+    let verifier = made().make(PASSWORD).unwrap().into_bytes();
+    let db = started.range(range);
+    db.create_user_signing_in("OPS", (&verifier, SignIn::Password), UserLimits::default()).unwrap();
+    db.set_owner("OPS").unwrap();
     Compute { started, server }
+}
+
+/// The SCRAM authenticators of `db`, over its own users.
+fn scram(db: &Database) -> Vec<Arc<dyn Authenticator>> {
+    let scram = Verifying::new(db.clone(), &Pbkdf2::new(NonZeroU32::new(10_000).unwrap())).unwrap();
+    vec![Arc::new(scram.plus()), Arc::new(scram)]
 }
 
 /// The shell sessions of the chapter's section of `turborel range`.

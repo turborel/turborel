@@ -121,6 +121,22 @@ fn events_are_lines_of_json() {
     assert!(failed.ends_with(r#"the disk is full\t"}"#), "{failed}");
 }
 
+/// Verifies: [EXTENSION] RULES.md D4150, D4151, D40. What a clean stop
+/// archived is a line naming the last record's position, null for none,
+/// and an archive left behind is a warning naming it and why.
+#[test]
+fn the_archive_at_a_stop_is_a_line_of_json() {
+    let shown = |event: &Event| line(at(0, 0), event);
+    let head = r#"{"time":"1970-01-01T00:00:00.000Z","#;
+    let archived = shown(&Event::ArchivedAtStop { through: Some(1089) });
+    assert_eq!(archived, format!(r#"{head}"level":"info","event":"archived_at_stop","through":1089}}"#));
+    let none = shown(&Event::ArchivedAtStop { through: None });
+    assert_eq!(none, format!(r#"{head}"level":"info","event":"archived_at_stop","through":null}}"#));
+    let behind = shown(&Event::ArchiveBehind { through: Some(7), error: SqlError::new(Code::Io, "[DESIGN] out of reach") });
+    assert!(behind.starts_with(&format!(r#"{head}"level":"warning","event":"archive_behind","through":7,"message":""#)), "{behind}");
+    assert!(behind.ends_with(r#"out of reach"}"#), "{behind}");
+}
+
 /// Verifies: [EXTENSION] RULES.md D40, D2954. A change of the group's
 /// members and a hand over of its primacy tell who asked, a session user,
 /// or null of the host program's API.
