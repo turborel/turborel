@@ -8,7 +8,9 @@
 //! checkpoint the member serving takes as asked. Each refusal is told,
 //! with its reason. A database opened again in place that finds no
 //! catalog is refused, unless its directory is marked made again. A
-//! database whose log was lost keeps its files and awaits the state.
+//! database whose log was lost keeps its files and awaits the state. A
+//! database made anew, or awaiting the state, refuses logins until it
+//! holds its group's state.
 //! Each fetcher is a driver whose consensus gives what the test asks of
 //! it, over a transport that keeps what it sends.
 
@@ -34,6 +36,7 @@ use turborel_test_support::database::rows;
 use crate::driver::{Stepping, parts};
 use crate::transfer::filled;
 
+mod anew;
 mod lost;
 
 /// The replica fetched from.
