@@ -426,6 +426,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	decision	D3401	41cfcfad777a8ab1	
 07-transactions	decision	D3711	7b8fe21a3d85a72c	
 07-transactions	decision	D38	2274628ff1bacfe1	
+07-transactions	decision	D4147	0000000000000000	
 07-transactions	decision	D44	b9b90085ec7f7425	
 07-transactions	decision	D440	7a57da8141f71faa	
 07-transactions	decision	D441	3b308dd343859def	
@@ -796,6 +797,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D3832	d22b8110374dcd16	D3832 now tells its server tests, of row and table lock waiters and of a worker held by a client taking no rows; what this chapter says of the permit given up stays true
 11-server	decision	D39	3f7a3ce993de1b04	
 11-server	decision	D393	10ca12141daa4bbe	
+11-server	decision	D4144	0000000000000000	
 11-server	decision	D42	cc8e00fdc785667a	
 11-server	decision	D43	f433c9d056d11390	D43 now names the ALTER USER record and the drop that takes the leave to create roles, facts of the log chapter, and what this chapter says of users and the owner stays true
 11-server	decision	D44	b9b90085ec7f7425	

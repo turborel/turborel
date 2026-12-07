@@ -313,7 +313,9 @@ A replica's database may be opened again in place, the same database
 handle recovered from its files, when its group changes view. Each such
 opening begins another service of the database. A session of an earlier
 service is refused as a connection lost, which clients and pools take as
-a reason to connect again (D1413). A sign-in is refused while the
+a reason to connect again (D1413). A replica made again from its
+journal after a crash refuses sign-ins the same way, 08T02, until it
+has rejoined its group (D4144). A sign-in is refused while the
 database is being opened again, and a sign-in whose check began before
 an opening and ended after it is rejected as a connection, never refused
 as a wrong password. The users it read may have been the empty set an
@@ -474,7 +476,7 @@ the shared listener for nothing a database needs.
   D190, D194, D195, D196, D230, D231, D233, D234, D235, D254, D255,
   D335, D393, D450, D533, D767, D768, D1147, D1148, D1235, D1413,
   D1415, D1417, D1427, D1550, D1551, D1552, D1619, D2755 to D2759,
-  D3021, D3023, D3215, D3450, D3830 and D3832 in RULES.md.
+  D3021, D3023, D3215, D3450, D3830, D3832 and D4144 in RULES.md.
 - The contracts `ServedConnections`, `ServedDatabases`, `Opener`,
   `Protocol`, `Listener` and `Authenticator`.
 - The modules `server/`, `protocol/`, `turboreld/`, `client/` as the
