@@ -50344,9 +50344,17 @@ that asks that the transaction aborted, as presumed abort reads a
 prepare record with no commit record after it (C. Mohan, B. Lindsay and
 R. Obermarck, ACM TODS 11(4), 1986), and the coordinator tells each
 branch to roll back. A commit held in doubt (D3401) may stand in the
-log, so its decision is kept and each branch asks, as before. The
-regression test refuses the anchor's commit record and checks that no
-range keeps the branch or its row
+log, so its decision is kept and each branch asks, as before. So does
+one whose record was appended but whose sync failed, however the sync
+was answered, since the record may stand and the anchor has published
+what the transaction defined. The commit itself answers whether its
+record was appended, and the anchor and its coordinator go by that, not
+by the code of the error. A first form of this rule went by the code,
+and the sweep found it telling the branches of a CREATE TABLE to roll
+back after a sync answered as a lost connection, the table left on the
+anchor's range alone. The regression tests refuse the anchor's commit
+record and check that no range keeps the branch or its row, and fail
+its sync and check that each other range keeps its branch prepared
 (`replicated_state/branches/unwritten.rs`).
 
 

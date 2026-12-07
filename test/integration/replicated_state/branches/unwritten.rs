@@ -2,8 +2,10 @@
 //! (RULES.md D4235). Three ranges are databases of this process, range
 //! 1's the coordinator's, as in `unsynced.rs`, range 1 logging to a log
 //! that refuses to append a commit record while it is told to, as a log
-//! whose members are down does. The anchor's commit is then refused and
-//! rolled back, so it keeps no decision, and every branch rolls back.
+//! whose members are down does, or to sync one. The anchor's commit
+//! refused is rolled back, so it keeps no decision, and every branch
+//! rolls back. One appended but not synced may stand, so it keeps its
+//! decision and tells no branch to roll back.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -24,11 +26,12 @@ use crate::common::{exec, rows};
 const COMMIT: u8 = 4;
 
 /// A log in memory that refuses to append a commit record while
-/// `refusing` is set.
+/// `refusing` is set, and fails every sync while `unsyncing` is.
 #[derive(Default)]
 struct Refusing {
     log: MemoryLog,
     refusing: AtomicBool,
+    unsyncing: AtomicBool,
 }
 
 impl Log for Refusing {
@@ -45,6 +48,9 @@ impl Log for Refusing {
         self.log.append(record)
     }
     fn sync(&self, through: Lsn) -> Result<()> {
+        if self.unsyncing.load(Ordering::SeqCst) {
+            return Err(SqlError::new(Code::Connection, "injected: the sync is in doubt"));
+        }
         self.log.sync(through)
     }
     fn read_from(&self, from: Lsn) -> Records<'_> {
@@ -118,4 +124,25 @@ fn a_coordinator_whose_commit_record_was_not_written_keeps_no_decision() {
     let again = dbs[1].session("APP");
     exec(&again, "INSERT INTO T VALUES (2000, 21)").unwrap();
     again.commit().unwrap();
+}
+
+/// Verifies: [EXTENSION] RULES.md D4235, D25. A coordinator whose commit
+/// record was appended but failed to sync may have committed, so it tells
+/// no branch to roll back, and each other range keeps its branch prepared
+/// to ask. Regression test (R-TEST-7): a sync failure was taken for a
+/// refused commit, so the branches rolled back while the anchor's commit
+/// record stood and its definitions were published, a table left on one
+/// range and not the others.
+#[test]
+fn a_coordinator_whose_commit_record_failed_to_sync_tells_no_branch_to_roll_back() {
+    let log = Arc::new(Refusing::default());
+    let (dbs, _ranges) = three(&log);
+    let s = dbs[0].session("APP");
+    exec(&s, "INSERT INTO T VALUES (1, 10), (2000, 20), (6000, 30)").unwrap();
+    log.unsyncing.store(true, Ordering::SeqCst);
+    assert!(s.commit().is_err(), "the commit's sync failed");
+    drop(s);
+    for db in &dbs[1..] {
+        assert_eq!(db.prepared_branches().len(), 1, "the branch stays prepared, to ask the anchor");
+    }
 }

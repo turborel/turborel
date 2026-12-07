@@ -72,13 +72,14 @@ pub(super) fn committed(
     }
     spanned.ranger.reached(Point::Prepared);
     let global = global.max(time);
-    let (_, ended) = st.commit_prepared((&spanned.name, global), publish)?;
+    let (_, ended, recorded) = st.commit_prepared((&spanned.name, global), publish)?;
     if let Err(e) = ended {
         // A commit refused before its record was written rolled back, and
-        // so does every branch, told so (RULES.md D4235). One held in doubt
-        // tells no branch, as each asks and is answered as this range's
-        // state stands (RULES.md D25).
-        if e.code != Code::InDoubt {
+        // so does every branch, told so (RULES.md D4235). One whose record
+        // was appended but not synced is held in doubt and tells no branch,
+        // as each asks and is answered as this range's state stands
+        // (RULES.md D25).
+        if !recorded {
             aborted(spanned);
         }
         return Err(e);

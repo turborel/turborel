@@ -95,7 +95,7 @@ impl Database {
     /// failed, so it is held in doubt (RULES.md D25).
     pub fn commit_branch(&self, name: &[u8], global: u64) -> Result<()> {
         let mut taken = Vec::new();
-        let (tx, ended) = self.snapshot()?.commit_prepared((name, global), &mut |staged, at| {
+        let (tx, ended, _) = self.snapshot()?.commit_prepared((name, global), &mut |staged, at| {
             taken = self.published(staged, at)?;
             Ok(())
         })?;

@@ -345,29 +345,35 @@ impl State {
     /// commit record is its transaction's decision. The definitions it
     /// changed are published by `publish` with its commit timestamp, as a
     /// transaction's are as it commits (RULES.md D3780). It returns the
-    /// branch's transaction and how its commit ended, which the caller
-    /// holds in doubt if its record's sync failed (RULES.md D25).
+    /// branch's transaction, how its commit ended, which the caller holds
+    /// in doubt if its record's sync failed (RULES.md D25), and whether its
+    /// commit record was appended (RULES.md D4235).
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if no branch of that name is prepared, or it was told
     /// to commit already.
-    pub(crate) fn commit_prepared(&self, (name, global): (&[u8], Timestamp), publish: &mut Publish<'_>) -> Result<(Arc<Txn>, Result<()>)> {
+    pub(crate) fn commit_prepared(
+        &self,
+        (name, global): (&[u8], Timestamp),
+        publish: &mut Publish<'_>,
+    ) -> Result<(Arc<Txn>, Result<()>, bool)> {
         let (tx, anchor, staged) = self.tx.branches.deciding(name, global)?;
         let mut committed = |ending: &Txn| match &staged {
-            Some(defined) => self.commit_publishing(ending, &mut |at| publish(defined, at)),
-            None => self.commit(ending),
+            Some(defined) => self.commit_recording(ending, &mut |at| publish(defined, at)),
+            None => self.commit_recording(ending, &mut |_| Ok(())),
         };
-        let ended = tx.set_global(global).and_then(|()| if tx.wrote() || anchor { committed(&tx) } else { self.rollback(&tx) });
+        let (ended, recorded) = match tx.set_global(global) {
+            Ok(()) if tx.wrote() || anchor => committed(&tx),
+            Ok(()) => (self.rollback(&tx), true),
+            Err(e) => (Err(e), false),
+        };
         // A commit refused before its record was written rolled back, so an
         // anchor keeps no decision of it, and its transaction is presumed
-        // aborted (RULES.md D4235). One in doubt may stand in the log.
-        let decided = match &ended {
-            Err(e) if e.code != Code::InDoubt => None,
-            Ok(()) | Err(_) => Some(global),
-        };
-        self.tx.branches.ended(name, decided);
-        Ok((tx, ended))
+        // aborted (RULES.md D4235). One whose record was appended may stand
+        // in the log, though its sync failed.
+        self.tx.branches.ended(name, recorded.then_some(global));
+        Ok((tx, ended, recorded))
     }
 
     /// \[EXTENSION\] Rolls back the branch `name` (RULES.md D3777).
