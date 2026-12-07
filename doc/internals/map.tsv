@@ -415,19 +415,39 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	tree	src/index	edebb08417905864	Rank's statistics moved to a capability an index hands out, in a module of its own, and what the chapter says of indexes and Rank stays true
 06-tables	tree	src/storage	ad2f3702b76011d5	A table storage now gives its history through a trait of its own, which chapter 12 covers, and no table layout changed
 07-transactions	chapter	-	9606667dc71d935a	
+07-transactions	decision	D1236	7604e29620c090f5	
+07-transactions	decision	D1259	e3568c0d929a50d5	
+07-transactions	decision	D1505	cda210a8e974e931	
+07-transactions	decision	D1546	ddece8125b909512	
+07-transactions	decision	D1607	da0f83b92bdb6b88	the decision's recovery now reads the commits past the image as its replay reads the log, and the chapter says only that the life begins past the highest commit an image names or recovery writes, still true; the tree's change moves the maintenance asks' unit tests to their own file
+07-transactions	decision	D1886	3c0180d55aa14e02	the decisions are new, and the chapter already says what they decide for its levels
+07-transactions	decision	D1889	f1a45e9289c3992f	the decision names a test file moved under the isolation anomalies, and the chapter names no test file
 07-transactions	decision	D19	e3562c4d5bfc3b70	
+07-transactions	decision	D224	1b05ab23ea317894	
 07-transactions	decision	D25	fb05accf539590b7	
 07-transactions	decision	D28	52cab4e6a7fe76fc	
 07-transactions	decision	D29	aba464feceebeae1	
+07-transactions	decision	D2940	12c8554ee8e96267	
+07-transactions	decision	D296	687c2bd826532727	
 07-transactions	decision	D31	fa52b9a1fb8dadfe	
 07-transactions	decision	D33	6821cc69cec538d2	
+07-transactions	decision	D3401	41cfcfad777a8ab1	
+07-transactions	decision	D3711	7b8fe21a3d85a72c	
+07-transactions	decision	D3775	21d1dcaf14cfa12a	
+07-transactions	decision	D3776	2ec6bf8018704407	
+07-transactions	decision	D3777	4f15471f7fbbdc78	
+07-transactions	decision	D3780	97dc57c4ead2b3ed	
 07-transactions	decision	D38	2274628ff1bacfe1	
+07-transactions	decision	D4147	0786199eda8196e1	
+07-transactions	decision	D4232	093a73262d2e2607	
+07-transactions	decision	D4233	85a75e1c61cf50b0	
+07-transactions	decision	D4235	40ee02a695813582	
+07-transactions	decision	D4236	a88cb9af1ee25cf9	
+07-transactions	decision	D4237	ba0c0ca1c553874c	
+07-transactions	decision	D4250	21a2067ce1ec42f2	
+07-transactions	decision	D4251	af70e14e00e42bb5	
+07-transactions	decision	D4252	d3b2af4b8cfaa7d8	
 07-transactions	decision	D44	b9b90085ec7f7425	
-07-transactions	decision	D49	17ecdb5ecfb99ff2	
-07-transactions	decision	D79	1bea531b1d6db99a	
-07-transactions	decision	D88	dfc997e9a64b1cda	
-07-transactions	decision	D224	1b05ab23ea317894	
-07-transactions	decision	D296	687c2bd826532727	
 07-transactions	decision	D440	7a57da8141f71faa	
 07-transactions	decision	D441	3b308dd343859def	
 07-transactions	decision	D442	a589089eee0dbe74	
@@ -442,37 +462,17 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	decision	D455	66e2b1e92dac128b	
 07-transactions	decision	D456	8b6231c62d96ef88	
 07-transactions	decision	D470	7d0c387cd246d57f	
+07-transactions	decision	D49	17ecdb5ecfb99ff2	
 07-transactions	decision	D533	9b0c61c3471082b1	
 07-transactions	decision	D743	7e7c487d9696872a	
 07-transactions	decision	D746	736b5d3aa68a2e6a	
 07-transactions	decision	D747	a6f61b679efe1494	
+07-transactions	decision	D79	1bea531b1d6db99a	
 07-transactions	decision	D844	96a98f8ccde5b5d3	
 07-transactions	decision	D851	2c48ac5411ebab87	
+07-transactions	decision	D88	dfc997e9a64b1cda	
 07-transactions	decision	D920	e056c3420862ced5	
 07-transactions	decision	D925	e3e2b2b7ec8616b2	
-07-transactions	decision	D1236	7604e29620c090f5	
-07-transactions	decision	D1259	e3568c0d929a50d5	
-07-transactions	decision	D1505	cda210a8e974e931	
-07-transactions	decision	D1546	ddece8125b909512	
-07-transactions	decision	D1607	da0f83b92bdb6b88	the decision's recovery now reads the commits past the image as its replay reads the log, and the chapter says only that the life begins past the highest commit an image names or recovery writes, still true; the tree's change moves the maintenance asks' unit tests to their own file
-07-transactions	decision	D1886	3c0180d55aa14e02	the decisions are new, and the chapter already says what they decide for its levels
-07-transactions	decision	D1889	f1a45e9289c3992f	the decision names a test file moved under the isolation anomalies, and the chapter names no test file
-07-transactions	decision	D2940	12c8554ee8e96267	
-07-transactions	decision	D3401	41cfcfad777a8ab1	
-07-transactions	decision	D3711	7b8fe21a3d85a72c	
-07-transactions	decision	D3775	21d1dcaf14cfa12a	
-07-transactions	decision	D3776	2ec6bf8018704407	
-07-transactions	decision	D3777	4f15471f7fbbdc78	
-07-transactions	decision	D3780	97dc57c4ead2b3ed	
-07-transactions	decision	D4147	0786199eda8196e1	
-07-transactions	decision	D4232	093a73262d2e2607	
-07-transactions	decision	D4233	85a75e1c61cf50b0	
-07-transactions	decision	D4235	40ee02a695813582	
-07-transactions	decision	D4236	a88cb9af1ee25cf9	
-07-transactions	decision	D4237	ba0c0ca1c553874c	
-07-transactions	decision	D4250	21a2067ce1ec42f2	
-07-transactions	decision	D4251	af70e14e00e42bb5	
-07-transactions	decision	D4252	d3b2af4b8cfaa7d8	
 07-transactions	item	src/storage/table.rs#TableStorage::capabilities	e6939238cf034d31	
 07-transactions	item	src/storage/table.rs#TableStorage::commit	f7522232b122dfb6	
 07-transactions	item	src/storage/table.rs#TableStorage::gc	add7837a5c25c946	
