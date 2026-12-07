@@ -19,9 +19,11 @@ use super::nodes::{LogNodes, compute_config, page_node_of};
 use super::{addresses, configured, eventually, listening_at, log_node, node_ports};
 use crate::settings::REPLICATION_TLS;
 
-/// The ranges client's table, made on one range and reaching every
-/// other as a definition does (RULES.md D3775).
-const KV: &str = "CREATE SCHEMA KV AUTHORIZATION X CREATE TABLE KV (K VARCHAR(1000) PRIMARY KEY, V VARCHAR(32000))";
+/// The schema of the ranges client's table, made on each range.
+const SCHEMA: &str = "CREATE SCHEMA KV AUTHORIZATION X";
+/// The ranges client's table, made in a transaction on one range and
+/// reaching every other as a definition does (RULES.md D3775).
+const KV: &str = "CREATE TABLE KV.KV (K VARCHAR(1000) PRIMARY KEY, V VARCHAR(32000))";
 /// The keys range 2 holds from; range 1 holds those below.
 const SECOND: &str = "h";
 /// The keys range 3 holds from, up to the end of KV's keys.
@@ -64,7 +66,12 @@ fn spanned(dbs: &[Database]) {
     for (db, told) in dbs.iter().zip(cut(by_tag(1), by_tag(2), by_tag(3))) {
         db.set_span_bounds(told).unwrap();
     }
-    dbs[3].schema(KV).unwrap();
+    for db in dbs {
+        db.schema(SCHEMA).unwrap();
+    }
+    let s = dbs[3].session("X");
+    s.run(KV).unwrap();
+    s.commit().unwrap();
     let tag = dbs[3].span_tag(&kv()).unwrap().unwrap();
     assert!(eventually(|| dbs.iter().all(|db| db.span_tag(&kv()).is_ok_and(|t| t == Some(tag)))), "KV reaches every range");
     let key = |k: &str| dbs[3].span_key(&kv(), &[Value::Char(k.into())]).unwrap();
