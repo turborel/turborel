@@ -29,7 +29,7 @@ fn database() -> Database {
         "CREATE TABLE S.T (K INTEGER PRIMARY KEY, V VARCHAR(20))",
         "CREATE TABLE S.U (K INTEGER PRIMARY KEY, T INTEGER REFERENCES S.T)",
         "CREATE FUNCTION S.TWICE (N INTEGER) RETURNS INTEGER CONTAINS SQL BEGIN DECLARE M INTEGER; SET M = N * 2; RETURN M; END",
-        "INSERT INTO S.T VALUES (1, 'one, \"1\"'), (2, NULL), (3, '')",
+        "INSERT INTO S.T VALUES (1, 'one, \"1\"'), (2, NULL), (3, ''), (4, 'a\tb\nc \\ d'), (5, '\\N')",
         "INSERT INTO S.U VALUES (10, 1), (20, 2)",
     ] {
         s.direct(sql).map(drop).unwrap();
@@ -57,7 +57,8 @@ fn run_back(path: &Path) -> Database {
 /// text file beside the script and `\import` of it. A routine's body that
 /// holds a semicolon is ended by another delimiter. Each script, run back
 /// by the program into an empty database, makes the same tables, rows and
-/// function, an empty string apart from a null.
+/// function, an empty string apart from a null, and a value holding a
+/// tab, a line break, a backslash or the text `\N` as it was.
 #[test]
 fn a_dump_runs_back_into_an_empty_database() {
     let db = database();
@@ -78,9 +79,10 @@ fn a_dump_runs_back_into_an_empty_database() {
     assert!(written.contains("\\delimiter //\n") && written.contains("\\delimiter ;\n"), "{written}");
     assert!(!written.contains("INSERT"), "no rows without asking");
     assert!(std::fs::read_to_string(&csv).unwrap().contains("\\import \"S\".\"T\" "));
-    // An empty string and a null each come back as they were, in the text
-    // file too, where the null is written \N.
-    assert!(std::fs::read_to_string(&text).unwrap().contains(" tsv header null '\\N'"));
+    // An empty string, a null, a tab, a line break, a backslash and the
+    // text \N each come back as they were, in the text file too, which is
+    // written escaped.
+    assert!(std::fs::read_to_string(&text).unwrap().contains(" tsv header escape\n"));
     let tables = ["SELECT K, V, V IS NULL FROM S.T ORDER BY K", "SELECT K, T FROM S.U ORDER BY K", "VALUES S.TWICE(21)"];
     let empty = run_back(&plain);
     assert_eq!(rows_of(&empty, "SELECT COUNT(*) FROM S.T"), ["0"]);

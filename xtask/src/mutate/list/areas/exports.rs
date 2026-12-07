@@ -9,7 +9,7 @@
 use super::super::{Mutation, Package};
 
 /// Mechanisms whose removal must fail an export's large objects.
-pub const EXPORTS: [Mutation; 11] = [
+pub const EXPORTS: [Mutation; 12] = [
     Mutation {
         name: "export-blob-hexits",
         package: Package::Client,
@@ -121,9 +121,19 @@ pub const EXPORTS: [Mutation; 11] = [
         package: Package::Cli,
         breaks: "`\\export ... text` quotes a field as CSV does, rather than refuse it",
         file: "cli/src/export.rs",
-        original: "        let quoting = if self.form == Form::Text { Quoting::Refused } else { Quoting::Quoted };",
-        replacement: "        let quoting = Quoting::Quoted;",
+        original: "            (true, false) => Quoting::Refused,",
+        replacement: "            (true, false) => Quoting::Quoted,",
         integration: &["exported::large_objects_are_exported_and_imported_by_the_program"],
         unit: &["export::tests::fields_read_back_as_written"],
+    },
+    Mutation {
+        name: "cli-dump-text-unescaped",
+        package: Package::Cli,
+        breaks: "`\\dump ... text` writes text unescaped, so it refuses a tab, a line break or an empty string",
+        file: "cli/src/dump.rs",
+        original: "        let escape = form == Form::Text;",
+        replacement: "        let escape = false;",
+        integration: &["dumped::a_dump_runs_back_into_an_empty_database"],
+        unit: &[],
     },
 ];

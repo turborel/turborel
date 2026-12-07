@@ -117,6 +117,7 @@ impl<S: Statements + ?Sized, C: FnMut() -> Duration> Shell<'_, S, C> {
                     "csv" => Dialect::csv(),
                     "tsv" => Dialect::tsv(),
                     "header" => dialect.with_header(),
+                    "escape" => dialect.with_escape(),
                     "delimiter" => dialect.with_delimiter(export::one_char(value()?)?)?,
                     "null" => dialect.with_null(value()?),
                     "batch" => {

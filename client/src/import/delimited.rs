@@ -11,7 +11,10 @@
 //! delimiter, a quote or a line break, a quote in it written twice (rules
 //! 5-7). A quote in a field not enclosed, or anything but the delimiter
 //! after a closing quote, is refused. Tab-separated text has no quoting,
-//! so a field holds no tab and no line break.
+//! so a field holds no tab and no line break, unless it is escaped. Then
+//! `\\` is a backslash, `\t` a tab, `\n` a line feed and `\r` a carriage
+//! return, a backslash before another character that character, and the
+//! null text is read before any escape is (RULES.md D4169).
 //!
 //! A field written as the dialect's text for null, not enclosed in quotes,
 //! is null. By default that is an empty one, so `,,` is a null, and `,"",`
@@ -43,6 +46,10 @@ const QUOTE: u8 = b'"';
 const LF: u8 = b'\n';
 /// [RFC 4180 §2 rule 1] What may come before LF at a line's end.
 const CR: u8 = b'\r';
+/// \[DESIGN\] The null text of a dialect escaped that names no other.
+const ESCAPED_NULL: &str = "\\N";
+/// What begins an escape.
+const BACKSLASH: u8 = b'\\';
 /// The UTF-8 byte order mark, which an input may begin with.
 const BOM: &[u8] = &[0xEF, 0xBB, 0xBF];
 
@@ -56,6 +63,8 @@ pub struct Dialect {
     header: bool,
     /// What a field not enclosed in quotes is written as to be null.
     null: String,
+    /// Whether a field not quoted is escaped by backslashes.
+    escaped: bool,
     /// The longest record, in bytes.
     max_record: usize,
 }
@@ -64,7 +73,7 @@ impl Dialect {
     /// [RFC 4180 §2] CSV, with fields split at commas, enclosed in quotes
     /// as they need, no header, and an empty field null.
     pub fn csv() -> Dialect {
-        Dialect { delimiter: COMMA, quoted: true, header: false, null: String::new(), max_record: DEFAULT_MAX_RECORD }
+        Dialect { delimiter: COMMA, quoted: true, header: false, null: String::new(), escaped: false, max_record: DEFAULT_MAX_RECORD }
     }
 
     /// Tab-separated text, with fields split at tabs, never quoted, no
@@ -103,6 +112,14 @@ impl Dialect {
     #[must_use]
     pub fn with_null(self, null: &str) -> Dialect {
         Dialect { null: null.to_owned(), ..self }
+    }
+
+    /// The dialect, its fields never quoted but escaped, its null `\N`
+    /// if it has no other.
+    #[must_use]
+    pub fn with_escape(self) -> Dialect {
+        let null = if self.null.is_empty() { ESCAPED_NULL.to_owned() } else { self.null.clone() };
+        Dialect { quoted: false, escaped: true, null, ..self }
     }
 
     /// The dialect, a record at most `bytes` long, its line break counted.
@@ -171,7 +188,8 @@ impl Scan {
     }
 }
 
-/// A field as written, its text, and whether it was enclosed in quotes.
+/// A field as written, its text, and whether it was enclosed in quotes,
+/// or escaped, so it is not null whatever its text.
 struct Field {
     text: String,
     quoted: bool,
@@ -285,6 +303,17 @@ fn unclosed() -> String {
 
 /// The fields of the record `bytes`, written as `dialect` says.
 fn split(bytes: &[u8], dialect: &Dialect) -> Result<Vec<Field>, String> {
+    if dialect.escaped {
+        let texts = bytes.split(|b| *b == dialect.delimiter).enumerate();
+        return texts
+            .map(|(n, b)| {
+                if b == dialect.null.as_bytes() {
+                    return Ok(Field { text: dialect.null.clone(), quoted: false });
+                }
+                text(unescaped(b, n)?, n).map(|text| Field { text, quoted: true })
+            })
+            .collect();
+    }
     if !dialect.quoted {
         let texts = bytes.split(|b| *b == dialect.delimiter).enumerate();
         return texts.map(|(n, b)| text(b.to_vec(), n).map(|text| Field { text, quoted: false })).collect();
@@ -301,6 +330,28 @@ fn split(bytes: &[u8], dialect: &Dialect) -> Result<Vec<Field>, String> {
             return Err(format!("[RFC 4180 §2 rule 5] field {}: a quoted field's closing quote is followed by more", n.saturating_add(1)));
         }
     }
+}
+
+/// The bytes `written` escaped stand for, of the field of index `n`.
+fn unescaped(written: &[u8], n: usize) -> Result<Vec<u8>, String> {
+    let mut out = Vec::with_capacity(written.len());
+    let mut rest = written.iter().copied();
+    while let Some(b) = rest.next() {
+        if b != BACKSLASH {
+            out.push(b);
+            continue;
+        }
+        let Some(e) = rest.next() else {
+            return Err(format!("[DESIGN] field {}: a backslash ends it, escaping nothing", n.saturating_add(1)));
+        };
+        out.push(match e {
+            b't' => TAB,
+            b'n' => LF,
+            b'r' => CR,
+            other => other,
+        });
+    }
+    Ok(out)
 }
 
 /// The bytes of a field not enclosed in quotes, to the next delimiter.

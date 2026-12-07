@@ -49082,10 +49082,16 @@ So the client runs the file back with `-f` or `\i`. `inserts` writes
 WITH DATA. `csv` and `text` write WITH DATA FILES, each table's rows to
 a file beside the script, named after it, a number and the table, as
 `\export` writes them with a header, and `\import` of each in the
-script. `schema` names the schemas written. A text file has no quotes,
-so it writes a null as `\N`, and an empty string as an empty field, its
-`\import` naming that null. A value that holds a tab or a line break
-or is `\N` is refused there, as text cannot hold it, and CSV holds it.
+script. `schema` names the schemas written.
+
+A text file has no quotes, so `text` writes it escaped, as `\export`
+does with `escape`, and its `\import` reads it so. A backslash is
+written `\\`, a tab `\t`, a line feed `\n` and a carriage return `\r`,
+and a null `\N`. An empty string is an empty field, and the text `\N` is
+written `\\N`, so each value is told apart from a null and every value
+is held. Read back, a backslash before any other character is that
+character, and a field that ends in a lone backslash is refused. Without
+`escape`, `\export` and `\import` keep text as it was, unescaped.
 
 It runs in a transaction of its own, REPEATABLE READ and READ ONLY
 (D4161), so the script and every file are of one snapshot, and it is

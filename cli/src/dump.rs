@@ -22,7 +22,7 @@ use turborel::value::Value;
 use turborel_client::Column;
 use turborel_client::connection::{Sink, Streamed};
 
-use crate::export::{self, Export, Form};
+use crate::export::{self, ESCAPED_NULL, Export, Form};
 use crate::run::Statements;
 
 /// What ends a statement written whole.
@@ -221,21 +221,18 @@ fn written<S: Statements + ?Sized>(connection: &mut S, how: &Dump, rows: &[Row],
         }
         let (schema, name) = (text(row, SCHEMA), text(row, NAME));
         let path = how.rows_file(n, (&schema, &name));
-        // Text has no quotes, so its null is written TEXT_NULL, not the
-        // empty field an empty string is.
-        let (delimiter, null, option) = if form == Form::Text { ('\t', TEXT_NULL, "tsv") } else { (',', "", "csv") };
-        let export = Export { query: text(row, STATEMENT), file: path.clone(), form, header: true, delimiter, null: null.to_owned() };
+        // Text has no quotes, so it is written escaped, its null as
+        // ESCAPED_NULL apart from the empty field an empty string is.
+        let escape = form == Form::Text;
+        let (delimiter, null, option) = if escape { ('\t', ESCAPED_NULL, "tsv header escape") } else { (',', "", "csv header") };
+        let export =
+            Export { query: text(row, STATEMENT), file: path.clone(), form, header: true, delimiter, null: null.to_owned(), escape };
         export::export(connection, &export)?;
         let table = format!("{}.{}", quoted(&schema), quoted(&name));
-        let nulled = if null.is_empty() { String::new() } else { format!(" null '{null}'") };
-        writeln!(out, "\\import {table} {} {option} header{nulled}", path_word(&path)).map_err(cannot)?;
+        writeln!(out, "\\import {table} {} {option}", path_word(&path)).map_err(cannot)?;
     }
     Ok(())
 }
-
-/// \[DESIGN\] What a null is written as in a text file of `\dump`, apart
-/// from the empty field of an empty string (RULES.md D4169).
-const TEXT_NULL: &str = "\\N";
 
 /// `name` as a delimited identifier, as `\import` reads a word.
 fn quoted(name: &str) -> String {

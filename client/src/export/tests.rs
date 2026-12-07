@@ -60,7 +60,8 @@ fn written(layout: &mut dyn Layout, rows: &[Row], lobs: &mut dyn Lobs) -> io::Re
 /// quoted where it holds a comma, a quote, a line break or spaces at
 /// either end, its quotes doubled. An empty string is quoted, and a null
 /// is empty. A binary string is written in upper case hexits, two to each.
-/// Text refuses a field it cannot hold.
+/// Text refuses a field it cannot hold. Text escaped writes a backslash,
+/// a tab and a line break by a backslash and a letter (RULES.md D4169).
 #[test]
 fn delimited_fields_read_back_as_written() {
     let csv = Delimited::csv();
@@ -78,6 +79,11 @@ fn delimited_fields_read_back_as_written() {
     assert_eq!(field(&text, "a b").unwrap(), "a b");
     assert!(field(&text, "a\tb").is_err());
     assert!(field(&text, "N").is_err());
+    let escaped = Delimited { quoting: Quoting::Escaped, null: "\\N".to_owned(), ..Delimited::text() };
+    assert_eq!(field(&escaped, "a\tb\nc\rd\\").unwrap(), "a\\tb\\nc\\rd\\\\");
+    assert_eq!(field(&escaped, "\\N").unwrap(), "\\\\N", "the text \\N is not the null");
+    assert_eq!(field(&escaped, "").unwrap(), "");
+    assert!(field(&Delimited { delimiter: ',', ..escaped.clone() }, "a,b").is_err(), "a delimiter but a tab is refused");
     assert_eq!(hexits(&[0x00, 0xAB, 0x7F]), b"00AB7F");
     let row = vec![Value::Null, Value::Char("".into()), Value::Binary(turborel::value::Binary::of(&[1, 255]))];
     let out = written(&mut Delimited::csv(), &[row], &mut held_by(&[], 1)).unwrap();
