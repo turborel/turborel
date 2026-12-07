@@ -253,6 +253,8 @@ mod cpu {
     /// being at most a few of the nine, and nine reads of about 5
     /// microseconds cost a thread under 50 once.
     const LEARNT_OF: usize = 9;
+    /// The fifth of the `LEARNT_OF` reads' times, sorted, their median.
+    const MEDIAN: usize = 4;
 
     /// The file, once opened, or why it is not.
     enum Clock {
@@ -289,8 +291,7 @@ mod cpu {
             *t = u64::try_from(began.elapsed().as_nanos()).unwrap_or(u64::MAX);
         }
         took.sort_unstable();
-        // The middle one, the fifth of nine.
-        let cost = took.get(LEARNT_OF >> 1).copied().unwrap_or(0);
+        let cost = took.get(MEDIAN).copied().unwrap_or(0);
         Clock::Open(file, cost)
     }
 
