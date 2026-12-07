@@ -457,10 +457,12 @@ impl Replication {
         &self.transport
     }
 
-    /// \[EXTENSION\] Stops the node before `db`, its database, closes. Its
-    /// transport is ended, its driver halted, and the database deposed, so
-    /// it serves no more and closes as a replica's does, logging nothing
-    /// (`Database::close`). The database's work in flight on the driver's
+    /// \[EXTENSION\] Stops the node before `db`, its database, closes. A
+    /// primary first archives every durable record not yet archived, while
+    /// its log is still its group's, as a clean close does (RULES.md
+    /// D4152). Its transport is ended, its driver halted, and the database
+    /// deposed, so it serves no more and closes as a replica's does,
+    /// logging nothing (`Database::close`). The database's work in flight on the driver's
     /// `turborel-replica-apply` job is waited for first (`Driver::settle`,
     /// RULES.md D1225, D1425). A promotion, a replay or an opening again
     /// that ended after the database was deposed would leave it serving or
@@ -471,6 +473,7 @@ impl Replication {
     ///
     /// `Standby::depose`'s.
     pub fn stop(&self, db: &Database) -> Result<()> {
+        db.archive_at_stop();
         self.transport.stop();
         self.asks.iter().for_each(tokio::task::JoinHandle::abort);
         self.driver.settle(refused("the node stopped"));

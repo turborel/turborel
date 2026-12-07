@@ -107,6 +107,21 @@ impl diskann::Metric for DiskMetric {
     }
 }
 
+/// \[DESIGN\] (RULES.md D3930) Which of `metric`'s distances meet the
+/// triangle inequality. EUCLIDEAN_SQUARED's square roots are EUCLIDEAN's,
+/// and COSINE's are, but for a factor, the distances of the vectors taken
+/// to the unit sphere. Any other meets it if it says it does and is
+/// symmetric, as it says truly (R8.3).
+pub(crate) fn ball(metric: &Arc<dyn VectorMetric>) -> hnsw::Ball {
+    let p = metric.properties();
+    match metric.name() {
+        EUCLIDEAN_SQUARED => hnsw::Ball::Root,
+        COSINE => hnsw::Ball::Chord,
+        _ if p.triangle && p.symmetric && p.non_negative => hnsw::Ball::Distance,
+        _ => hnsw::Ball::Unbounded,
+    }
+}
+
 /// `metric` measured by norms the engines keep, for a metric that sums
 /// them (COSINE), giving bit for bit `distance`'s distance. Any other
 /// metric has none, and the engines measure it by `distance`.

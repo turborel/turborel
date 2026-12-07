@@ -36,6 +36,23 @@ pub fn waited_enough(forced: bool, waited: Duration, timeout: Duration) -> bool 
     forced || waited >= timeout
 }
 
+/// \[EXTENSION\] How long a clean stop lets the archive be written, at
+/// most ARCHIVE.TIMEOUT_MS, `timeout`, as a record waits no longer, and
+/// at most `shutdown`, the time SERVER.SHUTDOWN_TIMEOUT_MS gives a
+/// server's stop, if a server declares it and sets a limit (RULES.md
+/// D4151).
+pub fn archive_stop_bound(timeout: Duration, shutdown: Option<Duration>) -> Duration {
+    shutdown.filter(|s| !s.is_zero()).map_or(timeout, |s| s.min(timeout))
+}
+
+/// \[EXTENSION\] Whether a clean stop tries the archive again after a
+/// failure, one of a target out of reach, `unreachable`, having `waited`
+/// less than its `bound` (RULES.md D4151). Any other failure is an answer
+/// that waiting does not change.
+pub fn archive_stop_retried(unreachable: bool, waited: Duration, bound: Duration) -> bool {
+    unreachable && waited < bound
+}
+
 /// \[EXTENSION\] Whether the log is archived, ARCHIVE.MODE `on` and no
 /// transaction `held` across the database (RULES.md D163).
 pub fn archiving((on, held): (bool, bool)) -> bool {
@@ -173,6 +190,29 @@ mod tests {
         assert!(archiving((true, false)), "1");
         assert!(!archiving((false, false)), "2");
         assert!(!archiving((true, true)), "3");
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D4151, R-TEST-8. A stop's bound is
+    /// ARCHIVE.TIMEOUT_MS with no server's limit (pair 1, 2), the lower of
+    /// the two with one (2, 3), and a limit of 0 is none.
+    #[test]
+    fn archive_stop_bound_is_the_lower() {
+        let (ten, three) = (Duration::from_secs(10), Duration::from_secs(3));
+        assert_eq!(archive_stop_bound(ten, None), ten, "1");
+        assert_eq!(archive_stop_bound(ten, Some(three)), three, "2");
+        assert_eq!(archive_stop_bound(three, Some(ten)), three, "3");
+        assert_eq!(archive_stop_bound(ten, Some(Duration::ZERO)), ten, "no limit");
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D4151, R-TEST-8. A stop tries the
+    /// archive again for a target out of reach (pair 1, 2) while within
+    /// its bound (1, 3).
+    #[test]
+    fn archive_stop_retry_shows_mcdc() {
+        let bound = Duration::from_millis(100);
+        assert!(archive_stop_retried(true, Duration::from_millis(99), bound), "1");
+        assert!(!archive_stop_retried(false, Duration::from_millis(99), bound), "2");
+        assert!(!archive_stop_retried(true, bound, bound), "3");
     }
 
     /// Verifies: [EXTENSION] RULES.md D164, R-TEST-8. A seed's record is
