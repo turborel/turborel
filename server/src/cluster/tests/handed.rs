@@ -60,7 +60,7 @@ fn held(db: &Database) -> Vec<String> {
 /// Transfers between accounts on `db` on a thread of their own until
 /// `stop`, each counted in `done` once committed, and each run while
 /// `paused` is not held to count the accounts.
-fn transfers(db: &Database, (stop, done, paused): Running, seed: i64) -> std::thread::JoinHandle<()> {
+fn transfers(db: &Database, (stop, done, paused): Running<'_>, seed: i64) -> std::thread::JoinHandle<()> {
     let (db, stop, done, paused) = (db.clone(), Arc::clone(stop), Arc::clone(done), Arc::clone(paused));
     std::thread::spawn(move || {
         let s = db.session("APP");
