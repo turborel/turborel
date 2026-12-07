@@ -1651,6 +1651,7 @@ as the core of its verification approach (§8).
 | D4183 | A replica sends its DOVIEWCHANGE once f others started the view change, f the group's size less a quorum |
 | D4184 | A primary asked for a view past the next gives its view up to the asker's, so a member left in a later view rejoins |
 | D4200 | A member made anew to follow, or whose log was lost, refuses every login with SQLSTATE 08T02 until it holds its group's state |
+| D4201 | A directory marked made again keeps its mark while the database opened there to follow holds no record of its group's log, so a member made anew is found so again as it starts |
 | D4210 | A compute node opening its restored range again to write it is being opened until it is promoted, so no statement meets its database following the log |
 | D4211 | ALTER RANGE joins its compute node to the restored range as the database's own work, so the call that ended its service does not refuse the join |
 | D4215 | A statement's progress is listed while the statement's hold on it is held, not while anything holds its counts |
@@ -49988,11 +49989,9 @@ records, take logins as before. The check is made where a login begins
 its service (`Database::login_service`), before its user is looked up,
 so a ChangeUser and a node's recovery of its owner's password meet it
 too. Whether the database was made anew is kept with how it was first
-opened, until an opening makes its files new again, so a database
-opened again in place before it holds a record is refused still. It is
-no format's, so a node started again over the catalog made anew holds
-no such note, and is refused only if its log was lost. The cost is one
-look at the database's state as a login begins.
+opened, so a database opened again in place before it holds a record is
+refused still, and a node started again finds it as D4201 says. The
+cost is one look at the database's state as a login begins.
 
 The tests hold a member made anew back from its state transfer and log
 in to it, refused with 08T02 by a password and trusted alike and with
@@ -50006,6 +50005,45 @@ is replayed from its first record, and take one to a member made new
 a member whose log was lost until it takes the state
 (`test/installing/lost.rs`).
 
+#### D4201. A directory marked made again keeps its mark while the database opened there to follow holds no record of its group's log, so a member made anew is found so again as it starts
+
+D4200 noted a database made anew in memory alone, and D3620 took the
+mark out as the catalog made anew held its first images. A node stopped
+or killed before its group's state arrived started again over that
+empty catalog, found no mark and so no sign it was made anew, and took
+logins on it, refusing valid users as wrong passwords (SQLSTATE 28000).
+A replica's state must outlast a crash for what it tells to stay true
+[VRR §4.3], and the database's own files are where a start looks.
+
+Two ways were weighed. A marker of its own, or a flag in the image,
+would add a file kind or a field to every image for a state that lasts
+only until a state transfer. What is on disk already tells it. A
+directory marked made again that holds a catalog, opened to follow,
+whose database holds no record of its group's log once open, is one
+made anew that awaits its state, whether its catalog was made now or
+before a restart. So the mark stays beside the catalog while that
+holds. No format changes, and every version stays 1.
+
+The mark is settled as each opening ends (`Database::settle_mark`). An
+opening to follow whose database holds no record keeps it and notes
+the database made anew. Any other opening takes it out, an install's
+among them, as its database holds the records its export carried, and
+so does an opening to serve, which finds a stale mark. A replay that
+gives a database made anew its first record takes the mark and the note
+out (`Database::made_anew_held`), as the database then holds its
+group's log from the start. A catalog is found whether or not the mark
+is there, so only a directory with neither a catalog nor a mark is
+refused as D3620 says. A directory made anew whose catalog is lost
+meanwhile is made anew again, and it held nothing to lose.
+
+The tests stop and start again a member made anew before its state
+arrives, which refuses a login with 08T02 and no 28000, then installs
+the state, takes the login, refuses a wrong password with 28000, and
+holds no mark (`turborel-server`'s `test/made_anew.rs`), and do the same
+with a replica's driver (`turborel-replication`'s
+`test/installing/anew.rs`). The tests of D3620 find the mark kept beside
+the catalog made anew, and the replay of the group's whole log takes it
+out.
 #### D4210. A compute node opening its restored range again to write it is being opened until it is promoted, so no statement meets its database following the log
 
 A compute node joins its range restored in place by opening its

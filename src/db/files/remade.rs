@@ -11,8 +11,11 @@
 //! install and by a start whose journal no longer holds what its files
 //! need. A crash or a failure before a catalog is written there again
 //! leaves it, and the next opening makes the database anew from nothing,
-//! holding no record, so its replica fetches the group's state. It is
-//! taken out once an opening finds a catalog, or has made one. It holds
+//! holding no record, so its replica fetches the group's state. It stays
+//! while a database opened there to follow holds no record of its group's
+//! log, so a restart before the state arrives finds the database made
+//! anew still (RULES.md D4201), and is taken out as an opening ends
+//! otherwise, or as a replay gives it a record. It holds
 //! the id of the database whose files were given up, when that is known,
 //! and the database made anew takes that id, so the segments of the log
 //! it keeps, which name it, are still its own (RULES.md D1641).
@@ -67,7 +70,8 @@ pub(in crate::db) fn marked(fs: &dyn FileSystem, dir: &Path) -> Result<bool> {
     fs.exists(&dir.join(REMADE))
 }
 
-/// Takes the mark out of `dir` of `fs`, durably, once a catalog is there.
+/// Takes the mark out of `dir` of `fs`, durably, once a catalog that
+/// holds a record of its group's log, or a database's own, is there.
 ///
 /// # Errors
 ///

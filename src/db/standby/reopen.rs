@@ -197,6 +197,27 @@ impl Database {
         Ok(())
     }
 
+    /// \[DESIGN\] Takes out the mark of its directory, made again, and its
+    /// note, once a database made anew holds a record of its group's log,
+    /// as a replay gives it, so it serves as any member (RULES.md D4201). An
+    /// install opens it again, which settles the mark itself.
+    ///
+    /// # Errors
+    ///
+    /// The file system's; SQLCODE -910 if the database is closed.
+    pub(in crate::db) fn made_anew_held(&self) -> Result<()> {
+        let Some(opening) = self.opening()? else { return Ok(()) };
+        if !opening.made_anew.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        if self.holds_through()? == Lsn(0) {
+            return Ok(());
+        }
+        super::super::files::unmark_remade(&*opening.fs, &opening.dir)?;
+        opening.made_anew.store(false, Ordering::Release);
+        Ok(())
+    }
+
     /// \[DESIGN\] Whether it holds none of its group's state and awaits it
     /// (RULES.md D4200). It does while its log is lost (RULES.md D3806),
     /// and while, made anew to follow in a directory marked made again, it
