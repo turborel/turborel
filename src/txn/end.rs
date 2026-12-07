@@ -55,19 +55,21 @@ impl State {
     /// As for `commit`. The error of `publish`, with the transaction
     /// committed.
     pub(crate) fn commit_publishing(&self, tx: &Txn, publish: &mut dyn FnMut(Timestamp) -> Result<()>) -> Result<()> {
-        self.commit_recording(tx, publish).0
+        self.commit_recording(tx, publish, &mut false)
     }
 
-    /// `commit_publishing`, which also answers whether the transaction
-    /// may have committed: true once its commit record was appended, or
-    /// it committed with nothing to record. False if it was refused and
-    /// rolled back before its record was written, as an anchor keeps no
+    /// `commit_publishing`, which also sets `recorded` once the transaction
+    /// may have committed: its commit record was appended, or it committed
+    /// with nothing to record. It is left unset if the commit was refused
+    /// and rolled back before its record was written, as an anchor keeps no
     /// decision of a transaction then (RULES.md D4235).
-    pub(crate) fn commit_recording(&self, tx: &Txn, publish: &mut dyn FnMut(Timestamp) -> Result<()>) -> (Result<()>, bool) {
+    ///
+    /// # Errors
+    ///
+    /// As for `commit_publishing`.
+    pub(crate) fn commit_recording(&self, tx: &Txn, publish: &mut dyn FnMut(Timestamp) -> Result<()>, recorded: &mut bool) -> Result<()> {
         // A load under way is ended before it commits (RULES.md D532).
-        if let Err(e) = self.end_load(tx) {
-            return (Err(e), false);
-        }
+        self.end_load(tx)?;
         let (joined, wrote) = {
             let mut st = tx.state()?;
             // [DESIGN] RULES.md D922. Its participants are taken, not
@@ -77,8 +79,8 @@ impl State {
         };
         if !wrote {
             let read = Self::commit_read(tx, &joined);
-            let ok = read.is_ok();
-            return (read, ok);
+            *recorded = read.is_ok();
+            return read;
         }
         // The commit record and the versions stamped are one change to a
         // checkpoint.
@@ -86,9 +88,9 @@ impl State {
         // This is under the gate. So an index published shut is either seen
         // here, or published after this commit, which it then counts.
         let validated = tx.check_committable().map_err(|e| (e, 0)).and_then(|()| self.commit_appended(tx, &joined));
-        let recorded = validated.is_ok();
         match validated {
             Ok((committing, (lsn, now))) => {
+                *recorded = true;
                 // Phase 2 uses storages already found, so it cannot fail part
                 // way. Each engine makes the changes committed at once, as
                 // the row store does with one store (RULES.md D440).
@@ -119,20 +121,19 @@ impl State {
                 drop(gate);
                 let durable = self.durable(tx, lsn, at);
                 self.collect_ended(tx, &joined);
-                (durable.and(published), recorded)
+                durable.and(published)
             }
             Err((e, abandoned)) => {
                 drop(gate);
-                let rolled = tx.state().map(|mut st| {
+                {
+                    let mut st = tx.state()?;
                     st.joined = joined;
                     st.abandoned = abandoned;
-                });
-                if let Err(failed) = rolled.and_then(|()| self.rollback(tx)) {
-                    return (Err(failed), recorded);
                 }
+                self.rollback(tx)?;
                 // The transaction was rolled back, so a conflict is a
                 // serialization failure [ISO/IEC 9075:1992 §22.1].
-                (tx.replied(Err(if e.code == Code::Conflict { e.with_state(SqlState::SERIALIZATION_FAILURE) } else { e })), recorded)
+                tx.replied(Err(if e.code == Code::Conflict { e.with_state(SqlState::SERIALIZATION_FAILURE) } else { e }))
             }
         }
     }

@@ -359,15 +359,13 @@ impl State {
         publish: &mut Publish<'_>,
     ) -> Result<(Arc<Txn>, Result<()>, bool)> {
         let (tx, anchor, staged) = self.tx.branches.deciding(name, global)?;
-        let mut committed = |ending: &Txn| match &staged {
-            Some(defined) => self.commit_recording(ending, &mut |at| publish(defined, at)),
-            None => self.commit_recording(ending, &mut |_| Ok(())),
-        };
-        let (ended, recorded) = match tx.set_global(global) {
-            Ok(()) if tx.wrote() || anchor => committed(&tx),
-            Ok(()) => (self.rollback(&tx), true),
-            Err(e) => (Err(e), false),
-        };
+        // A branch that wrote nothing has no record to write.
+        let mut recorded = !(tx.wrote() || anchor);
+        let ended = tx.set_global(global).and_then(|()| match &staged {
+            _ if recorded => self.rollback(&tx),
+            Some(defined) => self.commit_recording(&tx, &mut |at| publish(defined, at), &mut recorded),
+            None => self.commit_recording(&tx, &mut |_| Ok(()), &mut recorded),
+        });
         // A commit refused before its record was written rolled back, so an
         // anchor keeps no decision of it, and its transaction is presumed
         // aborted (RULES.md D4235). One whose record was appended may stand
