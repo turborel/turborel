@@ -52,6 +52,7 @@ mod memory;
 mod retained;
 mod settings;
 mod sizes;
+mod spanned;
 mod spatial;
 mod statement_log;
 mod statements;
@@ -330,6 +331,15 @@ pub(crate) fn builtin() -> SystemTables {
 /// RETAINED_HISTORY (RULES.md D2530).
 pub(crate) fn backup_tables(tables: &mut SystemTables, backups: &Arc<crate::db::backup::Backups>) {
     for table in backups::tables(backups) {
+        tables.insert(name_of(&*table), table);
+    }
+}
+
+/// \[EXTENSION\] Adds to `tables` those of a database given its ranges,
+/// RANGES.TXNS and CLUSTER_TRANSACTIONS (RULES.md D4253, D4254).
+pub(crate) fn spanned_tables(tables: &mut SystemTables) {
+    for table in spanned::tables() {
+        let table: Arc<dyn SystemTable> = Arc::from(table);
         tables.insert(name_of(&*table), table);
     }
 }

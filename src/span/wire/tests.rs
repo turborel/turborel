@@ -38,7 +38,8 @@ fn table() -> QualifiedName {
 /// savepoints and a rollback to one, rows, counts, a prepare time, a
 /// failure whose code, SQLSTATE and message survive, a fetch of row ids,
 /// an away with and without an end to the keys it names, an outcome asked
-/// and each decision.
+/// and each decision, and (RULES.md D4250, D4251) a prepare naming the
+/// transaction's ranges, a fellow's question and a refusal.
 #[test]
 fn every_message_of_a_branch_reads_back_as_written() {
     let key = vec![int(7)];
@@ -60,7 +61,10 @@ fn every_message_of_a_branch_reads_back_as_written() {
         Message::Undo,
         Message::Savepoints(vec![3, 5]),
         Message::RollbackTo(5),
-        Message::Prepare(5),
+        Message::Prepare(5, vec![2, u64::MAX]),
+        Message::Prepare(0, vec![]),
+        Message::AskPrepared(vec![0, 0, 0, 0, 0, 0, 0, 1, 9], 2),
+        Message::Refused,
         Message::Commit(0),
         Message::Commit(u64::MAX),
         Message::Abort,

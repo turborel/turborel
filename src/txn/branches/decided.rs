@@ -16,7 +16,7 @@
 //! committing here or its branch is prepared, and else rolled back.
 
 use std::collections::BTreeSet;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::{Branches, Decided};
 use crate::span::wire::Decision;
@@ -54,7 +54,7 @@ impl Branches {
     /// timestamp `global`, for its branches on `ranges`.
     pub(crate) fn decide(&self, name: &[u8], global: Timestamp, ranges: &[u64]) {
         if let Ok(mut decided) = lock(&self.decided) {
-            decided.insert(name.to_vec(), Decided { global, awaiting: ranges.iter().copied().collect() });
+            decided.insert(name.to_vec(), Decided { global, awaiting: ranges.iter().copied().collect(), since: Instant::now() });
         }
     }
 
@@ -108,7 +108,9 @@ impl Branches {
         if let Ok(mut decided) = lock(&self.decided) {
             *decided = kept
                 .iter()
-                .map(|(name, global, ranges)| (name.clone(), Decided { global: *global, awaiting: ranges.iter().copied().collect() }))
+                .map(|(name, global, ranges)| {
+                    (name.clone(), Decided { global: *global, awaiting: ranges.iter().copied().collect(), since: Instant::now() })
+                })
                 .collect();
         }
     }

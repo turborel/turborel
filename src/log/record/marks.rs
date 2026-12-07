@@ -41,18 +41,21 @@ fn commit(r: &mut Reader<'_>) -> Result<Change> {
 }
 
 /// \[EXTENSION\] Writes a prepare record's body, its branch's name, its
-/// hybrid time, the tables it joined and, of an anchor's branch, the
-/// other ranges of its transaction (RULES.md D3776, D3777).
-pub(super) fn put_prepared(out: &mut Vec<u8>, (name, time): (&[u8], u64), joined: &[QualifiedName], ranges: &[u64]) {
+/// hybrid time, the tables it joined, of an anchor's branch the other
+/// ranges of its transaction, and of another its fellows (RULES.md D3776,
+/// D3777, D4250).
+pub(super) fn put_prepared(out: &mut Vec<u8>, (name, time): (&[u8], u64), joined: &[QualifiedName], (ranges, fellows): (&[u64], &[u64])) {
     out.put_bytes(name);
     out.put_u64(time);
     out.put_u32(u32::try_from(joined.len()).unwrap_or(u32::MAX));
     for table in joined {
         put_table(out, table);
     }
-    out.put_u32(u32::try_from(ranges.len()).unwrap_or(u32::MAX));
-    for range in ranges {
-        out.put_u64(*range);
+    for listed in [ranges, fellows] {
+        out.put_u32(u32::try_from(listed.len()).unwrap_or(u32::MAX));
+        for range in listed {
+            out.put_u64(*range);
+        }
     }
 }
 
@@ -81,7 +84,8 @@ fn branched(r: &mut Reader<'_>, tag: u8) -> Result<Change> {
         joined.push(table(r)?);
     }
     let ranges = (0..r.u32()?).map(|_| r.u64()).collect::<Result<Vec<u64>>>()?;
-    Ok(Change::Prepared { name, time, joined, ranges })
+    let fellows = (0..r.u32()?).map(|_| r.u64()).collect::<Result<Vec<u64>>>()?;
+    Ok(Change::Prepared { name, time, joined, ranges, fellows })
 }
 
 /// Writes a restore point's body, its name and wall time.

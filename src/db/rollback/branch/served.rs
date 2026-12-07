@@ -13,9 +13,12 @@
 //! none, until its transaction's decision reaches it (RULES.md D3776).
 //! Once its link is lost it asks its anchor range for the decision
 //! (`outcome.rs`, RULES.md D3777). A link that opens with an outcome
-//! asked is a branch on another range asking this one, its anchor.
+//! asked is a branch on another range asking this one, its anchor. One
+//! that opens with PREPARED? is a fellow branch asking while the anchor
+//! cannot be reached (`txn/branches/fellows.rs`, RULES.md D4251).
 
 mod defined;
+mod fellows;
 mod keyed;
 mod saved;
 
@@ -54,12 +57,19 @@ impl Database {
     /// knows of the ranges of its spanning database and how it reaches
     /// their writers, or none. The branches prepared here with no link
     /// then ask their anchor ranges their decisions through it (RULES.md
-    /// D3777).
+    /// D3777). A database given its ranges shows RANGES.TXNS and
+    /// INFORMATION_SCHEMA.CLUSTER_TRANSACTIONS (RULES.md D4253, D4254).
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if the database is closed.
     pub fn set_ranger(&self, ranger: Option<Arc<dyn Ranger>>) -> Result<()> {
+        if ranger.is_some() {
+            self.change(|st| {
+                crate::system::spanned_tables(&mut st.system);
+                Ok(())
+            })?;
+        }
         self.snapshot()?.jobs.ranging().set(ranger);
         self.request_outcomes();
         Ok(())
@@ -84,9 +94,11 @@ impl Database {
                 let answer = self.branch_outcome(&name, range).map_or_else(Message::Failed, Message::Decided);
                 return link.send(answer.encode());
             }
+            Some(Message::AskPrepared(name, _)) => return link.send(self.snapshot()?.tx.branches.asked_prepared(&name).encode()),
             _ => return Ok(()),
         };
         ranger.saw(open.seen);
+        self.snapshot()?.tx.branches.serve(&open.name);
         let session = match begun(self, &open) {
             Ok(session) => session,
             Err(e) => return link.send(Message::Failed(e).encode()),
@@ -99,6 +111,7 @@ impl Database {
             // ends rolled back, never as a session dropped may end.
             Ok(Next::On) | Err(_) => {
                 let rolled = session.rollback();
+                self.snapshot()?.tx.branches.not_prepared(&open.name);
                 served.and(rolled)
             }
         }
@@ -198,18 +211,21 @@ fn answered(
             session.branch_undo(named)?;
             link.send(Message::Done(0).encode()).map(|()| Next::On)
         }
-        Message::Prepare(seen) => {
+        Message::Prepare(seen, ranges) => {
             ranger.saw(seen);
             let time = ranger.now();
+            session.branch_fellows(&open.name, ranges)?;
             session.prepare_branch(&open.name, time, &[])?;
             link.send(Message::Prepared(time).encode()).map(|()| Next::Prepared)
         }
         Message::Commit(_) => {
             session.commit()?;
+            session.branch_ended(&open.name, true)?;
             link.send(Message::Done(0).encode()).map(|()| Next::Ended)
         }
         Message::Abort => {
             session.rollback()?;
+            session.branch_ended(&open.name, false)?;
             link.send(Message::Done(0).encode()).map(|()| Next::Ended)
         }
         Message::Define(define) => {
@@ -224,6 +240,8 @@ fn answered(
         | Message::Failed(_)
         | Message::Away(..)
         | Message::Outcome(..)
+        | Message::AskPrepared(..)
+        | Message::Refused
         | Message::Defined(..)
         | Message::Decided(_) => Err(SqlError::new(Code::Connection, "[EXTENSION] RULES.md D3788: a branch was sent an answer")),
     }

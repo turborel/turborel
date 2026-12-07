@@ -86,7 +86,10 @@ impl Database {
         let mut undecided = false;
         let seed = u64::try_from(self.snapshot()?.clock.now()).unwrap_or(0) ^ ranger.own().rotate_left(32);
         for name in self.snapshot()?.tx.branches.unserved() {
-            let ended = match asked(&*ranger, &name, &types) {
+            // An anchor that cannot be reached is asked of its fellows
+            // instead (RULES.md D4251).
+            let answer = asked(&*ranger, &name, &types).or_else(|_| self.asked_fellows(&*ranger, &name, &types));
+            let ended = match answer {
                 Ok(Message::Decided(Decision::Committed(global))) => self.commit_branch(&name, global),
                 Ok(Message::Decided(Decision::Aborted)) => self.rollback_branch(&name),
                 _ => Err(SqlError::new(Code::Connection, "[EXTENSION] RULES.md D3777: no decision learned")),
@@ -111,8 +114,19 @@ impl Database {
 /// SQLCODE -919 if the anchor cannot be reached, the link is lost or the
 /// answer is malformed.
 fn asked(ranger: &dyn Ranger, name: &[u8], types: &TypeRegistry) -> Result<Message> {
-    let link = ranger.open(anchor_of(name)?)?;
-    link.send(Message::Outcome(name.to_vec(), ranger.own()).encode())?;
+    asked_of(ranger, anchor_of(name)?, &Message::Outcome(name.to_vec(), ranger.own()), types)
+}
+
+/// The answer the writer of `range` gives `ranger`'s range sending it
+/// `message`, over a link of its own.
+///
+/// # Errors
+///
+/// SQLCODE -919 if it cannot be reached, the link is lost or the answer
+/// is malformed.
+pub(super) fn asked_of(ranger: &dyn Ranger, range: u64, message: &Message, types: &TypeRegistry) -> Result<Message> {
+    let link = ranger.open(range)?;
+    link.send(message.encode())?;
     loop {
         if let Some(bytes) = link.recv(LOOK)? {
             return Message::decode(&bytes, types);

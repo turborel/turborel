@@ -148,7 +148,7 @@ fn a_branch_prepares_and_commits_at_its_decision_and_a_lost_one_rolls_back() {
     let t = turborel::catalog::QualifiedName { auth: "APP".into(), ident: "T".into() };
     let (branch, _) = Branch::open(&db, "APP", IsolationLevel::Serializable);
     assert!(matches!(branch.asked(&Message::Write(t.clone(), vec![Change::Insert(vec![int(5), int(50)])])), Message::Done(1)));
-    let Message::Prepared(time) = branch.asked(&Message::Prepare(500)) else { panic!("not prepared") };
+    let Message::Prepared(time) = branch.asked(&Message::Prepare(500, vec![])) else { panic!("not prepared") };
     assert!(time > 500, "{time}");
     assert_eq!(db.prepared_branches().len(), 1);
     assert_eq!(table(&db), ["1,10", "2,20"]);

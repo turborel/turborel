@@ -38,8 +38,11 @@ pub(super) fn committed(
         return Err(e);
     }
     let mut global = 0;
+    // Each branch is told its fellows, so it can ask them while the anchor
+    // cannot be reached (RULES.md D4250).
+    let ranges: Vec<u64> = spanned.branches.keys().copied().collect();
     for branch in spanned.branches.values() {
-        match branch.ask(&Message::Prepare(spanned.ranger.now()), &spanned.types) {
+        match branch.ask(&Message::Prepare(spanned.ranger.now(), ranges.clone()), &spanned.types) {
             Ok(Answered { last: Message::Prepared(time), .. }) => {
                 spanned.ranger.saw(time);
                 global = global.max(time);
@@ -55,7 +58,6 @@ pub(super) fn committed(
         }
     }
     let time = spanned.ranger.now();
-    let ranges: Vec<u64> = spanned.branches.keys().copied().collect();
     if let Err(e) = st.prepare((tx, staged), (&spanned.name, time), &ranges) {
         aborted(spanned);
         return Err(e);

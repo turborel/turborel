@@ -54,7 +54,7 @@ fn a_branch_of_a_transaction_never_decided_rolls_back() {
     let (dbs, ranges) = reaching();
     let s = dbs[0].session("APP");
     exec(&s, "INSERT INTO T VALUES (1800, 4)").unwrap();
-    s.ask_branch(2, &Message::Prepare(1)).unwrap();
+    s.ask_branch(2, &Message::Prepare(1, vec![2])).unwrap();
     for ended in ranges.lose_links() {
         ended.unwrap();
     }

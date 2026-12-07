@@ -23,10 +23,13 @@
 //! for commits ahead in that order. A branch prepared waits for no lock.
 
 mod decided;
+mod fellows;
+pub(crate) mod shown;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
+use std::time::Instant;
 
 use super::{PREPARED, Timestamp, TxId, Txn};
 use crate::catalog::QualifiedName;
@@ -54,6 +57,11 @@ struct Branch {
     /// Of the branch on its transaction's anchor range, the other ranges
     /// its transaction has branches on; none for another.
     ranges: Vec<u64>,
+    /// Of a branch on another range, its transaction's ranges but the
+    /// anchor (RULES.md D4250).
+    fellows: Vec<u64>,
+    /// When it was kept.
+    since: Instant,
     /// The definitions it changed, published as it commits (RULES.md
     /// D3780).
     staged: Option<Staged>,
@@ -67,6 +75,8 @@ pub(crate) struct Decided {
     pub(crate) global: Timestamp,
     /// The ranges whose branches have not yet learned it.
     pub(crate) awaiting: BTreeSet<u64>,
+    /// When it was kept.
+    pub(crate) since: Instant,
 }
 
 /// \[EXTENSION\] A branch prepared that a log read left open, to be kept
@@ -79,6 +89,7 @@ pub(crate) struct Left {
     pub(crate) name: Vec<u8>,
     pub(crate) time: u64,
     pub(crate) joined: Vec<QualifiedName>,
+    pub(crate) fellows: Vec<u64>,
     pub(crate) changes: Vec<Redo>,
     pub(crate) defined: Vec<Change>,
 }
@@ -114,6 +125,12 @@ pub(crate) struct Branches {
     /// The rounds of asking in a row that left a branch undecided, and the
     /// sequence its waits are drawn from (`decided.rs`).
     asking: Mutex<(u32, Option<crate::vector::random::Random>)>,
+    /// The branches served here not yet prepared, by name
+    /// (`fellows.rs`, RULES.md D4251).
+    serving: Mutex<BTreeMap<Vec<u8>, fellows::Serving>>,
+    /// The transactions whose branches here, or decisions kept here, ended
+    /// last, newest last (`shown.rs`, RULES.md D4252).
+    recent: Mutex<VecDeque<shown::Ended>>,
 }
 
 /// SQLCODE -910, for a branch not prepared here.
@@ -129,7 +146,7 @@ impl Branches {
     /// # Errors
     ///
     /// SQLCODE -910 if a branch of that name is kept.
-    pub(crate) fn hold(&self, name: &[u8], (tx, staged): (Arc<Txn>, Option<Staged>), (time, ranges): (u64, &[u64])) -> Result<()> {
+    pub(crate) fn hold(&self, name: &[u8], (tx, staged): (Arc<Txn>, Option<Staged>), (time, ranges, fellows): (u64, &[u64], Vec<u64>)) -> Result<()> {
         let mut held = lock(&self.held)?;
         if held.contains_key(name) {
             return Err(SqlError::new(
@@ -137,7 +154,7 @@ impl Branches {
                 format!("[EXTENSION] RULES.md D3777: a branch named {} is prepared here already", String::from_utf8_lossy(name)),
             ));
         }
-        held.insert(name.to_vec(), Branch { tx, time, global: None, ranges: ranges.to_vec(), staged });
+        held.insert(name.to_vec(), Branch { tx, time, global: None, ranges: ranges.to_vec(), fellows, since: Instant::now(), staged });
         Ok(())
     }
 
@@ -198,6 +215,11 @@ impl Branches {
                 && !branch.ranges.is_empty()
             {
                 self.decide(name, global, &branch.ranges);
+            }
+            // Noted before it is let go, so a fellow asking finds one or
+            // the other (`fellows.rs`).
+            if let Some(branch) = held.get(name) {
+                self.ended_last(name, branch, global);
             }
             held.remove(name);
         }
@@ -261,11 +283,12 @@ impl Txn {
     /// # Errors
     ///
     /// The log's, if it cannot append or sync them.
-    fn append_prepared(&self, (name, time): (&[u8], u64), joined: Vec<QualifiedName>, ranges: &[u64]) -> Result<()> {
+    fn append_prepared(&self, (name, time): (&[u8], u64), joined: Vec<QualifiedName>, (ranges, fellows): (&[u64], &[u64])) -> Result<()> {
         let Some(log) = self.origin.log.as_ref() else { return Ok(()) };
         let shared = &self.origin.shared;
         shared.taking_changes()?;
-        let record = Record { tx: self.id, change: Change::Prepared { name: name.to_vec(), time, joined, ranges: ranges.to_vec() } };
+        let change = Change::Prepared { name: name.to_vec(), time, joined, ranges: ranges.to_vec(), fellows: fellows.to_vec() };
+        let record = Record { tx: self.id, change };
         record.sized()?;
         let lsn: Lsn = self.write_with(log, &record)?;
         // Its end is logged too, as of a transaction that wrote.
@@ -318,22 +341,30 @@ impl State {
         let joined = tx.state()?.joined.clone();
         let names: Vec<QualifiedName> = joined.iter().map(|j| QualifiedName::clone(&j.table)).collect();
         let temporary = names.iter().find(|t| self.catalog.table(t).is_none_or(|desc| desc.temporary.is_some()));
-        let validated = match temporary {
+        // A branch a fellow's question refused never prepares (RULES.md
+        // D4251).
+        let validated = self.tx.branches.preparing(name).and_then(|fellows| match temporary {
             Some(t) => Err(SqlError::new(
                 Code::Unsupported,
                 format!("[EXTENSION] RULES.md D3776: {t} is a temporary table, whose rows a branch over ranges does not keep"),
             )),
-            None => tx.check_committable().and_then(|()| Self::validate_participants(tx, &joined, at)),
+            None => tx.check_committable().and_then(|()| Self::validate_participants(tx, &joined, at)).map(|()| fellows),
+        });
+        let fellows = match validated {
+            Ok(fellows) => fellows,
+            Err(e) => {
+                drop(gate);
+                self.tx.branches.not_prepared(name);
+                staged.iter().for_each(Staged::discard);
+                self.rollback(tx)?;
+                return Err(if e.code == Code::Conflict { e.with_state(SqlState::SERIALIZATION_FAILURE) } else { e });
+            }
         };
-        if let Err(e) = validated {
-            drop(gate);
-            staged.iter().for_each(Staged::discard);
-            self.rollback(tx)?;
-            return Err(if e.code == Code::Conflict { e.with_state(SqlState::SERIALIZATION_FAILURE) } else { e });
-        }
-        let appended = tx.append_prepared((name, time), names, ranges);
+        let appended = tx.append_prepared((name, time), names, (ranges, &fellows));
         drop(gate);
-        self.tx.branches.hold(name, (Arc::clone(tx), staged), (time, ranges))?;
+        let held = self.tx.branches.hold(name, (Arc::clone(tx), staged), (time, ranges, fellows));
+        self.tx.branches.prepared_now(name);
+        held?;
         appended
     }
 
