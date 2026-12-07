@@ -217,7 +217,7 @@ struct Core {
     /// (RULES.md D3624).
     behind: Option<(Lsn, Lsn)>,
     /// \[DESIGN\] When a refusal of its room was last told, of the fetch
-    /// under way (RULES.md D3661).
+    /// under way, none since its limit was raised (RULES.md D3661, D4270).
     refusal_told: Option<std::time::Instant>,
     /// The export served to the replicas fetching the state, numbered,
     /// with the ticks since it was last asked of.

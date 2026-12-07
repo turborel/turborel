@@ -1,7 +1,9 @@
 //! Members of a group of three whose STORAGE.MAX_BYTES keeps them from
-//! catching up (RULES.md D1483, D3423, D3640, D3660 to D3662). A member
-//! whose state transfer its limit refuses says how much it needs, and
-//! installs the transfer as soon as its limit is raised, with no restart.
+//! catching up (RULES.md D1483, D3423, D3640, D3660 to D3662, D4270). A
+//! member whose state transfer its limit refuses says how much it needs,
+//! and installs the transfer as soon as its limit is raised, with no
+//! restart. Refused again after a raise, as the export grew, it says at
+//! once how much it needs now.
 //! A member whose driver failed still tells the group its room, so the
 //! primary judges it by its limit as it now stands.
 
@@ -312,6 +314,30 @@ fn inserted(m: &Member, keys: std::ops::Range<u32>, width: usize) -> Result<()> 
     done
 }
 
+/// Raises the limit of `behind`, of `group` linked by `net`, to the one
+/// its last refusal told, and again to each one told after, until it holds
+/// `rows` rows of W. A refusal told after a raise is of an export the
+/// group grew past the one told before. It gives the refusals told.
+fn raised_until_holding(group: &[Member], net: &Net, behind: &Member, rows: &str) -> usize {
+    let mut set = 0;
+    loop {
+        let (told, bytes, needs) = {
+            let refused = behind.seen.refused.lock().unwrap();
+            let (_, bytes, needs) = *refused.last().unwrap();
+            (refused.len(), bytes, needs)
+        };
+        set = needs.max(set + 1);
+        behind.limit(set);
+        let anew = || behind.seen.refused.lock().unwrap().len() > told;
+        traced(group, net, "holding every row or told anew", &|| behind.counted().as_deref() == Some(rows) || anew());
+        if behind.counted().as_deref() == Some(rows) {
+            return told;
+        }
+        let grown = behind.seen.refused.lock().unwrap()[told].1;
+        assert!(grown > bytes, "told anew of an export grown past the one told: {grown} against {bytes}");
+    }
+}
+
 /// Halts each member's driver at the test's end.
 fn settle(group: &[Member]) {
     for m in group {
@@ -319,7 +345,7 @@ fn settle(group: &[Member]) {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D3423, D3640, D3660, D3661, D3805. In a group of
+/// Verifies: [DESIGN] RULES.md D3423, D3640, D3660, D3661, D3805, D4270. In a group of
 /// three whose members keep no log before their last checkpoint, a backup
 /// cut off falls behind what the primary holds, and its STORAGE.MAX_BYTES
 /// is set to leave it 64 KiB. Linked again, it fetches a state transfer,
@@ -331,7 +357,11 @@ fn settle(group: &[Member]) {
 /// once, installs the transfer with no restart, holds every row, and
 /// follows what the primary commits next. Asking again after a refused
 /// room asks no checkpoint, which would change the export the limit was
-/// told for. Regression test (R-TEST-7). A
+/// told for. The export it was refused may be one taken before the
+/// primary's checkpoint of the last rows, which runs once the export is let
+/// go, so the export it fetches again may have grown, and is then told at
+/// once with the limit that admits it, to which the limit is raised in
+/// turn (D4270). Regression test (R-TEST-7). A
 /// refused transfer was tried again only as its wait ran out, whatever the
 /// limit did, and the refusal told the operator only of a file, not what
 /// the transfer needed.
@@ -359,10 +389,46 @@ fn a_member_refused_its_transfer_installs_it_once_its_limit_is_raised() {
     thread::sleep(TICK * 100_u32);
     assert_eq!(behind.counted().as_deref(), Some("100"), "behind while the limit stands");
 
-    behind.limit(needs);
-    until("holding every row", &|| behind.counted().is_some_and(|n| n == "2100"));
+    raised_until_holding(&group, &net, behind, "2100");
     loaded(&group, 2100, 100);
     until("following", &|| behind.counted().is_some_and(|n| n == "2200"));
+    settle(&group);
+}
+
+/// Verifies: [DESIGN] RULES.md D3660, D3661, D4270. In a group of three, a
+/// backup cut off falls behind and its limit refuses the state transfer
+/// it fetches once linked again, as above, its ticks held. The group then
+/// writes more than twice the rows the refused export held, a batch at a
+/// time within the backup's room, and its primary takes a checkpoint, so
+/// the export the backup fetches next is larger than the one it was
+/// refused by more than the margin the limit told may hold, as its files
+/// may have been looked at with some of the refused staging in them. Its limit
+/// raised to the one told, it is refused again, and that refusal is told
+/// at once, with a limit past the one set. Raised to that, it installs the
+/// transfer and holds every row. Regression test (R-TEST-7). A refusal was
+/// told at most once a minute whatever the limit did, so the operator who
+/// raised the limit to the one told heard nothing of the larger export,
+/// and a member whose ticks lagged never fetched again.
+#[test]
+fn a_member_refused_again_after_its_limit_is_raised_is_told_at_once() {
+    let net: Arc<Net> = Arc::default();
+    let group = group(&net);
+    let behind = group.iter().find(|m| m.driver.serving().is_none()).unwrap();
+    behind.ticker.1.store(true, Ordering::SeqCst);
+    loaded(&group, 0, 100);
+    until("applied", &|| behind.counted().is_some_and(|n| n == "100"));
+
+    *net.cut.lock().unwrap() = Some(behind.id);
+    loaded(&group, 100, 1900);
+    behind.limit(behind.room_of(65_536));
+    *net.cut.lock().unwrap() = None;
+    loaded(&group, 2000, 100);
+    until("its transfer refused", &|| !behind.seen.refused.lock().unwrap().is_empty());
+
+    loaded(&group, 2100, 3000);
+    until("checkpointed", &|| group.iter().find(|m| m.driver.serving().is_some()).is_some_and(|p| p.db.checkpoint().is_ok()));
+    let told = raised_until_holding(&group, &net, behind, "5100");
+    assert!(told >= 2, "refused again and told at once, {told} told");
     settle(&group);
 }
 

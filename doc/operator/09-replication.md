@@ -1040,8 +1040,12 @@ member it fetches from, the bytes of the transfer, and `needs`, a limit
 that would admit it, which counts the node's files with the room their
 checkpoints keep and the transfer twice, as it is fetched and as the
 install copies it into place. It is told as a fetch is first refused,
-and at most once a minute after. Raising the limit to `needs` lets the
-node catch up. A transfer of a plug-in is counted and waits the same
+and at most once a minute after, but at once when the limit was raised
+since. Raising the limit to `needs` lets the node catch up. The member
+it fetches from takes a fresh transfer while the node waits, so a group
+that wrote meanwhile may serve a larger one. The node is then refused
+again at the limit raised, and a new `transfer_refused` event gives the
+`needs` of the larger transfer at once. A transfer of a plug-in is counted and waits the same
 way.
 Whatever a killed node left in
 `transfer/` is removed as it starts.

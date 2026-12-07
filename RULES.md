@@ -1659,6 +1659,7 @@ as the core of its verification approach (§8).
 | D4260 | A session naming no range and no database enters the node's default range, the one CLUSTER.DEFAULT_RANGE names or else the only range CLUSTER.RANGES names |
 | D4261 | A node of several ranges and no default refuses a session naming nothing with SQLSTATE 08T05, naming its ranges, and its own database is entered by naming NODE |
 | D4262 | The database settings given a node at start reach its default range, those read as it opens before it opens and the others once the node writes it |
+| D4270 | A state transfer refused room again after its limit was raised is told at once, as the export it is served may have grown past the limit told |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -44590,7 +44591,8 @@ bytes, and `needs`, its database's files with their reserve as last
 looked at and the export twice, staged and copied into place, the limit
 that admits the fetch (`Watch::transfer_refused`). It is told as a fetch
 is first refused and at most once a minute after, as a fetch waiting for
-room is refused again at each try. A node tells it as the replica event
+room is refused again at each try, and at once after a raise of the
+limit (D4270). A node tells it as the replica event
 `transfer_refused`, a warning, with `from`, `bytes`, `needs` and SQLSTATE
 53100. The test raises the refused member's limit to the `needs` told
 and sees the transfer installed (`turborel-replication`'s
@@ -50241,6 +50243,39 @@ estimate's test compares it with the CPU of a session that reads no
 clock running the same workload in turns with the one read (D2547),
 since the calls read still pay for their reads in the thread's CPU and
 the estimate no longer counts them.
+
+#### D4270. A state transfer refused room again after its limit was raised is told at once, as the export it is served may have grown past the limit told
+
+A fetch refused room by STORAGE.MAX_BYTES is told with the limit that
+admits the export it was refused, and at most once a minute after
+(D3661). The operator raises the limit to the one told and the fetch
+asks again at once (D3660). But the member it fetches from lets its
+export go while the fetch waits (D3423), and serves the next request a
+fresh export, of its last checkpoint. A checkpoint the group's writes
+made due runs once the old export goes, as the export held it off, so
+the fresh export holds more than the one told. A fetch refused the
+first export while its group still wrote, or before the member's last
+checkpoint, was then refused again at the limit told, and that refusal
+was not told for a minute. A member whose ticks lagged never asked
+again, and the operator who did what the event said heard nothing of
+why the member stayed behind. Keeping the export for a fetch waiting for
+room was weighed, but it holds the member's checkpoints off for as long
+as the operator takes, which D3423 rules out. Telling a limit with room
+for growth was weighed too, but no margin bounds what a group writes. So
+a raise of the limit, which already has the fetch ask again at once,
+clears when a refusal was last told (`Driver::room_given`), and a
+refusal of the fetch after it is told at once, with the bytes of the
+export it was served and the limit that admits that one. A refusal with
+no raise between is still told at most once a minute. Each telling then
+answers an act of the operator, so it is bounded by them, and a limit
+raised to each limit told reaches the export once the group stops
+growing faster than the operator raises it. The test has its group write
+more and its primary take a checkpoint after the refusal, raises the
+limit to the one told, and sees the second refusal told at once with a
+larger export, and the member install once the limit is raised to that
+(`turborel-replication`'s `test/transfer_room.rs`). The test of D3660
+raises its limit to each limit told in turn, as a refusal of an export
+taken before the primary's checkpoint of its last rows is told again.
 
 ## 2. Project layout
 
