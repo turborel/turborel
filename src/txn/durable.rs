@@ -108,7 +108,7 @@ impl Transactions {
     /// # Errors
     ///
     /// SQLCODE -922 if a failed sync halted the durable timestamp first.
-    pub(super) fn wait_durable(&self, at: Timestamp) -> Result<()> {
+    pub(crate) fn wait_durable(&self, at: Timestamp) -> Result<()> {
         let durable = self.clock.durable() >= at || threads::waiting(WaitKind::Sync, || self.clock.wait_durable(at));
         if durable { Ok(()) } else { Err(in_doubt()) }
     }

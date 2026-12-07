@@ -197,12 +197,12 @@ const LOOK: Duration = Duration::from_millis(10);
 /// # Errors
 ///
 /// SQLCODE -911 if a branch was prepared at every look until `wait` ran
-/// out.
+/// out. SQLCODE -922 if a failed sync halted the durable timestamp.
 fn first_unseen(st: &State, wait: Duration) -> Result<Option<crate::log::Lsn>> {
     let Some(log) = st.log.as_ref() else { return Ok(None) };
     let deadline = std::time::Instant::now().checked_add(wait);
     loop {
-        if let (_, Some(from)) = moved::unseen(st, &**log) {
+        if let (_, Some(from)) = moved::unseen(st, &**log)? {
             return Ok(Some(from));
         }
         if deadline.is_some_and(|end| std::time::Instant::now() >= end) {
