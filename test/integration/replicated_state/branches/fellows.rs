@@ -143,8 +143,16 @@ fn a_participant_learns_the_outcome_over_status_after_its_coordinator_dies() {
     assert_eq!(tables(&[anchor.clone(), two.clone(), three]), [strings(&["60,1"]), strings(&["1700,2"]), strings(&["8000,3"])]);
     assert_eq!(standing(&two, "APP"), ["1,BRANCH,COMMITTED,1,2,3,NULL,TRUE,TRUE,TRUE"]);
     assert!(records(&two).is_empty(), "nothing kept once committed");
-    // A decision kept again knows the ranges yet to learn it alone.
-    assert_eq!(standing(&anchor, "APP"), ["1,ANCHOR,COMMITTED,1,3,3,FALSE,TRUE,TRUE"], "range 3 yet to ask");
+    // A decision kept again knows the ranges yet to learn it alone. The
+    // anchor's thread serving range 2 notes its DONE after range 2 returns.
+    let yet = ["1,ANCHOR,COMMITTED,1,3,3,FALSE,TRUE,TRUE"];
+    for _ in 0..3000 {
+        if standing(&anchor, "APP") == yet {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(standing(&anchor, "APP"), yet, "range 3 yet to ask");
 }
 
 /// Verifies: [EXTENSION] RULES.md D4250, D4251. Range 2's branch is left
