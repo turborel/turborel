@@ -258,7 +258,24 @@ impl Database {
     /// Takes JOBS.POLICY as it is, so a thread runs for each job due, or
     /// every thread is stopped.
     pub(super) fn apply_job_policy(&self) {
+        let threaded = self.maintenance_threaded();
         self.background().jobs.apply(self, self.job_policy());
+        self.maintenance_stopped(threaded);
+    }
+
+    /// Whether the maintenance job has a thread of its own.
+    fn maintenance_threaded(&self) -> bool {
+        self.background().jobs.threaded_now(self.background().maintenance)
+    }
+
+    /// \[DESIGN\] RULES.md D4265. If the maintenance job's thread, which it
+    /// had (`threaded`), was stopped, a round of it that was to look again
+    /// later never does. So a table still noted leaves the job due, as work
+    /// asked for with no thread is, and a thread started again takes it.
+    fn maintenance_stopped(&self, threaded: bool) {
+        if threaded && !self.maintenance_threaded() && self.snapshot().is_ok_and(|st| st.tx.maintenance_due()) {
+            self.request_maintenance();
+        }
     }
 
     /// Has its scans' read-ahead read by its read-ahead job, asked for
@@ -401,7 +418,9 @@ impl Database {
     /// Stops and joins every job's thread, as the database closes. None
     /// starts until `background_reopened`.
     pub(super) fn background_closing(&self) {
+        let threaded = self.maintenance_threaded();
         self.background().jobs.closing(self);
+        self.maintenance_stopped(threaded);
         if let Ok(st) = self.snapshot() {
             st.jobs.workers().stop();
         }

@@ -3,12 +3,12 @@
 //! and the increments applied at commit (D921, D923), when maintenance is due, the
 //! shared bookkeeping every transaction takes and gives back, its logged first and
 //! what cancels its statements, and what a scan keeps of a transaction's bookkeeping
-//! in a table.
+//! in a table. A maintenance thread stopped leaves the job due (D4265).
 
 use super::{Mutation, Package};
 
 /// The mutations of the read-only path, in the order they run.
-pub const READERS: [Mutation; 24] = [
+pub const READERS: [Mutation; 25] = [
     Mutation {
         name: "pass-collects-nothing",
         package: Package::Core,
@@ -208,6 +208,16 @@ pub const READERS: [Mutation; 24] = [
         replacement: "        let _ = &self.maintenance_asked;",
         integration: &[],
         unit: &["txn::tests::maintenance::maintenance_is_asked_for_once_a_round"],
+    },
+    Mutation {
+        name: "maintenance-stopped-unasked",
+        package: Package::Core,
+        breaks: "a maintenance thread stopped after a round that was to look again leaves the job idle, counted as asked, so no end asks for it (RULES.md D4265)",
+        file: "src/db/background.rs",
+        original: "        if threaded && !self.maintenance_threaded() && self.snapshot().is_ok_and(|st| st.tx.maintenance_due()) {",
+        replacement: "        if false {",
+        integration: &["thread_manager::paused_maintenance_looks_again_at_nothing"],
+        unit: &[],
     },
     Mutation {
         name: "kept-after-end",

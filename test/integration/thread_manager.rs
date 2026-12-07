@@ -77,6 +77,34 @@ fn automatic_work_runs_on_threads_paused_waits() {
     assert!(job(&db, "turborel-maintenance").threaded, "started again for the work due");
 }
 
+/// Verifies: [DESIGN] RULES.md D4265, D2810, D55. A round of the
+/// maintenance job that found nothing it could do yet looks again a second
+/// later by itself, and counts as asked until then. PAUSED stops its thread
+/// first, so it does not look again, and the job counts as asked no more.
+/// A table noted then leaves the job due, and AUTOMATIC starts its thread.
+#[test]
+fn paused_maintenance_looks_again_at_nothing() {
+    let db = Database::new();
+    written(&db);
+    let began = Instant::now();
+    loop {
+        let at = job(&db, "turborel-maintenance");
+        if (at.state, at.threaded) == (JobState::Idle, true) && at.runs >= 1 {
+            break;
+        }
+        assert!(began.elapsed() < Duration::from_secs(30), "{at:?}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    db.set_job_policy(JobPolicy::Paused).unwrap();
+    let a = db.session("A");
+    a.run("INSERT INTO C VALUES (1)").unwrap();
+    a.commit().unwrap();
+    let paused = job(&db, "turborel-maintenance");
+    assert_eq!((paused.state, paused.threaded), (JobState::Due, false));
+    db.set_job_policy(JobPolicy::Automatic).unwrap();
+    assert!(job(&db, "turborel-maintenance").threaded, "started again for the work due");
+}
+
 /// Verifies: [DESIGN] RULES.md D55, D25. A close that fails, a
 /// transaction open, stops no checkpoint for good. Its jobs start again,
 /// and a checkpoint coming due after is taken by its thread.
