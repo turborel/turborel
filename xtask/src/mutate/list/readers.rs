@@ -216,8 +216,8 @@ pub const READERS: [Mutation; 25] = [
         file: "src/db/background.rs",
         original: "        if threaded && !self.maintenance_threaded() && self.snapshot().is_ok_and(|st| st.tx.maintenance_due()) {",
         replacement: "        if false {",
-        integration: &["thread_manager::paused_maintenance_looks_again_at_nothing"],
-        unit: &[],
+        integration: &[],
+        unit: &["db::background::tests::a_stopped_maintenance_thread_leaves_its_noted_tables_due"],
     },
     Mutation {
         name: "kept-after-end",

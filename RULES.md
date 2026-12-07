@@ -39227,11 +39227,16 @@ It is due with no thread, as work asked for under PAUSED is, and it
 counts as asked in truth, until a run takes the tables. A thread started
 again takes it at once. A job with no thread is not asked so, as under
 MANUAL no round counts as asked by itself. The other jobs are left as
-they are, as none counts as asked in the meantime.
-Before this the policy's test failed now and then under load, when the
-thread ended such a round before PAUSED stopped it. A test waits for
-that round and then pauses, and a mutation that asks for nothing as the
-thread stops fails it.
+they are, as none counts as asked in the meantime. A unit test puts
+the job in that state, its thread idle, and pauses, and a mutation that
+asks for nothing as the thread stops fails it.
+
+The policy's own test asked for work under PAUSED by a single row. That
+leaves no maintenance due once the job has done its work, so the job was
+due only when PAUSED cut a round short, and under load the thread was
+done first and the job idle, as it should be. The test now asks by a
+batch that leaves maintenance due either way, and another pauses only
+once the thread is idle.
 
 #### D2831. A free waits out a latch or a pin on its page's frame a bounded while, as another thread may hold either for a moment
 

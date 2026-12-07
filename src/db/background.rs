@@ -431,3 +431,36 @@ impl Database {
         self.background().jobs.reopened(self, self.job_policy());
     }
 }
+
+// Unit tests of the maintenance job stopped (RULES.md R-TEST-1).
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::QualifiedName;
+    use crate::threads::JobState;
+
+    /// Verifies: [DESIGN] RULES.md D4265, D2810. A round of the
+    /// maintenance job that looked again later counts as asked, a table
+    /// noted. PAUSED stops its thread, and the job is due, not idle, so
+    /// AUTOMATIC starts its thread again.
+    #[test]
+    fn a_stopped_maintenance_thread_leaves_its_noted_tables_due() {
+        let db = Database::new();
+        db.request_maintenance();
+        let began = std::time::Instant::now();
+        let state = |db: &Database| db.jobs().into_iter().find(|j| j.label == MAINTENANCE).unwrap();
+        while !(state(&db).state == JobState::Idle && state(&db).threaded && state(&db).runs >= 1) {
+            assert!(began.elapsed() < Duration::from_secs(30), "{:?}", state(&db));
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let st = db.snapshot().unwrap();
+        st.tx.note_maintenance(&QualifiedName { auth: "A".into(), ident: "T".into() });
+        st.tx.maintenance_looks_again();
+        assert!(!st.tx.ask_maintenance(), "no end asks while it looks again");
+        db.set_job_policy(JobPolicy::Paused).unwrap();
+        let paused = state(&db);
+        assert_eq!((paused.state, paused.threaded), (JobState::Due, false));
+        db.set_job_policy(JobPolicy::Automatic).unwrap();
+        assert!(state(&db).threaded, "started again for the work due");
+    }
+}
