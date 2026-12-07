@@ -110,7 +110,8 @@ fn follower(cluster: &mut Cluster, (name, port): (&str, u16), (more, words): (&[
 /// is its default. A client naming nothing is served by range 1, which
 /// shows 3000 as the database's, logged once the writer writes, as a
 /// client naming the range sees, and the node's own database, named NODE,
-/// shows it too. A follower and a standby of the range are each started
+/// shows it too. Range 1 holds SERVER.TRUST_LOCAL ON, given at start and
+/// read as it opens. A follower and a standby of the range are each started
 /// with it at 5000, SERVER.TLS_CLIENT_CA from a file, and
 /// STORAGE.MAX_BYTES, the standby with the owner X. Both start and listen.
 /// Each node's own database shows the timeout at 5000 as the database's,
@@ -142,6 +143,9 @@ fn a_follower_and_a_standby_give_their_default_range_the_settings_given_at_start
     let at_writer = |offer: Offer| rows_at(written, offer, SHOWN).get(..2) == given.get(..2);
     assert!(eventually(|| at_writer(Offer::default())), "a client naming nothing, in range 1:\n{}", cluster.told());
     assert!(at_writer(Offer::default().range(1)), "a client naming range 1");
+    // Read as the range opens, so set before it opens, and never logged.
+    let trusted = "SELECT TRIM(SETTING_VALUE) FROM INFORMATION_SCHEMA.SETTINGS WHERE SETTING_NAME = 'SERVER.TRUST_LOCAL'";
+    assert_eq!(rows_at(written, Offer::default(), trusted), ["ON"], "range 1 takes SERVER.TRUST_LOCAL as it opens");
     assert_eq!(rows_at(written, own_one(), SHOWN)[0], "SERVER.SHUTDOWN_TIMEOUT_MS,3000,DATABASE", "the writer's own database");
     let password = cluster.nodes.scratch.path("x.password");
     std::fs::write(&password, "x's\n").unwrap();

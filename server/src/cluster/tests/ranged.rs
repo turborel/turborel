@@ -301,7 +301,8 @@ fn a_range_takes_the_nodes_own_settings_of_how_it_serves() {
     super::super::ranged::given(&home, &range).unwrap();
     assert_eq!(shown(&range, PORT), ("7501".to_owned(), Source::Node));
     assert_eq!(shown(&range, crate::settings::TLS_KEY), ("/node/tls/key.pem".to_owned(), Source::Default));
-    assert_eq!(shown(&range, crate::settings::SHUTDOWN_TIMEOUT_MS).1, Source::Default, "the node's database's alone");
+    let timeout = (crate::settings::DEFAULT_SHUTDOWN_TIMEOUT_MS.to_string(), Source::Default);
+    assert_eq!(shown(&range, crate::settings::SHUTDOWN_TIMEOUT_MS), timeout, "the node's database's alone");
     home.reset_setting(PORT).unwrap();
     super::super::ranged::given(&home, &range).unwrap();
     assert_eq!(shown(&range, PORT), ("7422".to_owned(), Source::Default));

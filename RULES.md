@@ -1616,6 +1616,9 @@ as the core of its verification approach (§8).
 | D4151 | A stop tries a target out of reach again for ARCHIVE.TIMEOUT_MS at most, and no longer than SERVER.SHUTDOWN_TIMEOUT_MS gives a server's stop, then tells the archive behind |
 | D4152 | A replica group's primary archives as its node stops, before it is deposed |
 | D4200 | A member made anew to follow, or whose log was lost, refuses every login with SQLSTATE 08T02 until it holds its group's state |
+| D4260 | A session naming no range and no database enters the node's default range, the one CLUSTER.DEFAULT_RANGE names or else the only range CLUSTER.RANGES names |
+| D4261 | A node of several ranges and no default refuses a session naming nothing with SQLSTATE 08T05, naming its ranges, and its own database is entered by naming NODE |
+| D4262 | The database settings given a node at start reach its default range, those read as it opens before it opens and the others once the node writes it |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -48798,6 +48801,11 @@ refused nothing (`server/src/native/routed.rs`). The test of clients
 sent to their range names the range's database for a client of no
 capabilities (`turboreld/test/cluster/routed.rs`).
 
+Narrowed by D4260 and D4261. A Hello naming no range and no database
+now enters the node's default range, or is refused with SQLSTATE 08T05
+on a node of several ranges and no default, and the node's own database
+is entered by naming NODE.
+
 #### D4123. A range whose writer was fenced is let go alone and kept out while CLUSTER.RANGES names it
 
 Another writer fences a range's node by claiming it under a later
@@ -48873,6 +48881,11 @@ node settings, finds each node's own database showing what it was
 given and each range's database showing its own, and the standby
 making the range's owner, who sets a range setting the follower
 replays (`turboreld/test/cluster/followed.rs`).
+
+Narrowed by D4262. The database settings given at start reach the
+node's default range too, those read as it opens before it opens and the
+others once the node writes it, as they reached the one range before.
+Any other range takes none of them.
 
 #### D4126. A closed node's own certificate must bind each range it writes or serves, checked as it starts and as each range is taken on
 
@@ -49033,6 +49046,103 @@ is replayed from its first record, and take one to a member made new
 (`turborel-replication`'s `test/installing/anew.rs`), and refuse one to
 a member whose log was lost until it takes the state
 (`test/installing/lost.rs`).
+
+#### D4260. A session naming no range and no database enters the node's default range, the one CLUSTER.DEFAULT_RANGE names or else the only range CLUSTER.RANGES names
+
+A compute node or follower serves each of its ranges as a database of
+its own beside the node's own database, which holds no range (D4120),
+and a Hello naming no range and no database entered the node's own
+(D4122). A node of one range had served such a Hello in its range, as
+its database was the range. So a client that names nothing, as one
+behind a proxy that routes by the server's name and adds nothing to its
+Hello, was signed in to a database kept in memory that held none of its
+data, refused as a wrong password, SQLSTATE 28000, or let in by a
+matching `--owner` to write what the node's stop loses, nothing told.
+
+So the node has a default range. CLUSTER.DEFAULT_RANGE, a node's
+setting taken while the node runs, names it, and while it is 0 the only
+range CLUSTER.RANGES names is the default, so a node of one range serves
+such a Hello as before. The server's databases take what tells the
+database a Hello naming no range enters (`Databases::set_entering`), and
+a node of ranges sets it as it serves them
+(`server/src/cluster/ranged/homed.rs`), so a Hello naming nothing enters
+the default range's database `RANGE_n` and is checked there as entered,
+a range keeping bounds refusing a client that does not read them
+(D3619). A default range the node does not serve now, let go or fenced,
+is refused with SQLSTATE 08004, which a client tries again or at its
+next host, as it may be served there. A node started with the setting
+naming a range CLUSTER.RANGES does not refuses to start, SQLCODE -910.
+A dispatcher that maps a request naming no tenant to a configured
+default keeps the clients that predate tenants working, which is how a
+virtual host server serves a request naming no host by its default
+host. A program serving a range's database as its default sets nothing,
+so a Hello there enters what it names as before.
+
+The tests serve a client naming nothing in the range of a node of one
+range, a client of no capabilities too, and on a node of two in the
+range the setting names as it changes, refused with 08004 for a default
+not served and at start for one not named
+(`server/src/cluster/tests/ranged_default.rs`), and a client naming
+nothing at a standby once it takes its one range
+(`turboreld/test/cluster/followed.rs`).
+
+#### D4261. A node of several ranges and no default refuses a session naming nothing with SQLSTATE 08T05, naming its ranges, and its own database is entered by naming NODE
+
+With several ranges and no default, nothing says which range a Hello
+naming nothing is for, and entering the node's own database would sign
+the client in to a database that is not the one it means. A protection
+mechanism should deny access by default and grant it only by an explicit
+permission, so a mistake is a refusal noticed rather than an access
+unseen (J. H. Saltzer and M. D. Schroeder, "The Protection of
+Information in Computer Systems", Proc. IEEE 63(9), 1975, §I.A.3, the
+principle of fail-safe defaults). So the Hello is refused before the
+user is proved, with SQLSTATE 08T05 of its own, a connection exception,
+its message naming the ranges the node serves. A subclass of its own
+lets a client tell it from 08004, which a client tries again, as this
+one holds until the client names a range, a range's database or the
+node's own.
+
+An operator enters the node's own database by naming the database
+`NODE`, as an identifier, so `node` names it too. The name is the node's
+on a compute node or follower, so a database such a node lists in
+SERVER.DATABASES under it is reached by no Hello. A name was preferred to
+a capability or an attribute of the Hello, as every client names a
+database already and a connection URI carries it as its path. The test
+of ranges served apart enters the node's own database by NODE
+(`server/src/cluster/tests/ranged.rs`), and that of the default refuses
+a client naming nothing on a node of two ranges with 08T05, its message
+naming both (`server/src/cluster/tests/ranged_default.rs`).
+
+#### D4262. The database settings given a node at start reach its default range, those read as it opens before it opens and the others once the node writes it
+
+Before a node served several ranges, the database settings given at
+start by `--set` or the file were its one range's, set before the range
+opened if read as it opens and once the node wrote it otherwise, a
+follower's waiting until it took the range as a standby (D4070). D4125
+made them the node's own database's alone, so a limit or wait a client
+meets, a timeout or the trust of local clients, no longer reached the
+range clients use. They now reach the default range too, as the program's
+maker of ranges (`turboreld/src/ranges.rs`) holds them, those that are
+the node's settings left out, as each range is given those already
+(D4125). A range made as the default is given, before it opens, those of
+its settings read as a database opens, and once its node writes it the
+others, logged as SET DATABASE logs them, before the owner `--owner`
+names is made, by the one wait (`users::once_serving`). A setting the
+range does not declare, as one of a plug-in the node's database hosts,
+is passed by. No other range takes them, as the line given one node
+must not be written into every range it takes, and a node of several
+ranges and no default keeps them on its own database alone.
+
+A range made new holds no user, so no client of its own signs in before
+its owner is made, and the default range's settings are set before that.
+Any other range is given its settings in SQL by its owner, as the
+Operator's Guide shows. Every setting of where and how the server takes
+connections, its TLS and client CA among them, is the node's and reaches
+every range at once (D4103). The test starts a writer of one range with
+a database's timeout, finds it logged in the range and its trust of
+local clients set as the range opened, then a follower replaying it,
+and a standby logging its own once it takes the range
+(`turboreld/test/cluster/followed.rs`).
 
 ## 2. Project layout
 
