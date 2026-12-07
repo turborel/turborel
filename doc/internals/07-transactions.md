@@ -419,7 +419,7 @@ branch that gave up its reads at prepare could meet a branch on another
 range that wrote them, a write skew no serial order gives. A branch that
 changed definitions keeps them staged while it waits and publishes them
 with its commit (D3780), and changes no rows, as one kept again after a
-crash would make its rows before its definitions were published.
+crash would make its rows before its definitions are published.
 
 A branch told to commit takes its commit timestamp then, as any commit
 does, and its commit record names its transaction's global timestamp
