@@ -84,6 +84,13 @@ pub(super) fn committed(
         return Err(e);
     }
     spanned.ranger.reached(Point::Decided);
+    told(st, spanned, global);
+    Ok(())
+}
+
+/// Tells each branch of `spanned` its transaction committed at `global`,
+/// and forgets the decision once every range learned it.
+fn told(st: &State, spanned: &Spanned, global: u64) {
     let mut all = false;
     for (at, (range, branch)) in spanned.branches.iter().enumerate() {
         spanned.ranger.reached(Point::Committing(at));
@@ -97,7 +104,6 @@ pub(super) fn committed(
         // branch asking it then is answered as it was told.
         drop(st.forgotten(&spanned.name));
     }
-    Ok(())
 }
 
 /// Tells every branch of `spanned` to roll back. A branch not told rolls
