@@ -29,7 +29,10 @@ fn database() -> Database {
         "CREATE TABLE S.T (K INTEGER PRIMARY KEY, V VARCHAR(20))",
         "CREATE TABLE S.U (K INTEGER PRIMARY KEY, T INTEGER REFERENCES S.T)",
         "CREATE FUNCTION S.TWICE (N INTEGER) RETURNS INTEGER CONTAINS SQL BEGIN DECLARE M INTEGER; SET M = N * 2; RETURN M; END",
-        "INSERT INTO S.T VALUES (1, 'one, \"1\"'), (2, NULL), (3, '')",
+        "INSERT INTO S.T VALUES (1, 'one, \"1\"'), (2, NULL), (3, 'three')",
+        "CREATE SCHEMA E",
+        "CREATE TABLE E.BLANK (K INTEGER PRIMARY KEY, V VARCHAR(5))",
+        "INSERT INTO E.BLANK VALUES (1, ''), (2, NULL)",
         "INSERT INTO S.U VALUES (10, 1), (20, 2)",
     ] {
         s.direct(sql).map(drop).unwrap();
@@ -57,7 +60,8 @@ fn run_back(path: &Path) -> Database {
 /// text file beside the script and `\import` of it. A routine's body that
 /// holds a semicolon is ended by another delimiter. Each script, run back
 /// by the program into an empty database, makes the same tables, rows and
-/// function.
+/// function, an empty string kept apart from a null but by the text dump
+/// of one schema.
 #[test]
 fn a_dump_runs_back_into_an_empty_database() {
     let db = database();
@@ -82,9 +86,13 @@ fn a_dump_runs_back_into_an_empty_database() {
     let empty = run_back(&plain);
     assert_eq!(rows_of(&empty, "SELECT COUNT(*) FROM S.T"), ["0"]);
     assert_eq!(rows_of(&empty, "VALUES S.TWICE(21)"), ["42"]);
-    for file in [&inserts, &csv, &text] {
+    // A text file has no way to hold an empty string apart from the null
+    // text, so the text dump is of S alone, and E's empty string goes by
+    // the others.
+    let blank = "SELECT K, V, V IS NULL FROM E.BLANK ORDER BY K";
+    for (file, whole) in [(&inserts, true), (&csv, true), (&text, false)] {
         let copy = run_back(file);
-        for sql in tables {
+        for sql in tables.iter().chain(whole.then_some(&blank)) {
             assert_eq!(rows_of(&copy, sql), rows_of(&db, sql), "{sql} of {}", file.display());
         }
     }
