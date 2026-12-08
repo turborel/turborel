@@ -104,10 +104,6 @@ impl BranchLink for Told {
         let first = !self.0.swap(true, Ordering::AcqRel);
         Ok(first.then(|| Message::Decided(Decision::Committed(GLOBAL)).encode()))
     }
-
-    fn own(&self) -> u64 {
-        1
-    }
 }
 
 impl Ranger for Anchors {
