@@ -1239,3 +1239,5 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	decision	D4310		
 07-transactions	decision	D4303		
 07-transactions	decision	D4304		
+08-log	decision	D4304		
+12-replication	decision	D4304		
