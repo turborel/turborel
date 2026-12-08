@@ -464,7 +464,14 @@ impl Cluster {
             let branches: Vec<String> =
                 n.db.prepared_branches().iter().map(|b| format!("{:02x?} at {} told {:?}", b.name, b.time, b.global)).collect();
             let alive = n.alive.load(Ordering::Acquire);
-            format!("range {} node {} alive {alive} prepared [{}] jobs {:?}", n.range, n.id, branches.join(", "), n.db.jobs())
+            let shown: Vec<String> =
+                n.db.transactions_over_ranges()
+                    .iter()
+                    .map(|t| {
+                        format!("{:02x?} {:?} anchor {} awaiting {:?}", t.name.get(8..).unwrap_or_default(), t.state, t.anchor, t.awaiting)
+                    })
+                    .collect();
+            format!("range {} node {} alive {alive} prepared [{}] shown [{}]", n.range, n.id, branches.join(", "), shown.join(", "))
         };
         let pipes: Vec<String> = locked(&self.pipes).iter().filter_map(Weak::upgrade).map(|p| p.described()).collect();
         let dead: Vec<u64> = locked(&self.dead).iter().map(|n| n.id).collect();
