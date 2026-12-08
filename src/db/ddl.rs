@@ -541,6 +541,9 @@ impl Database {
             Ok(())
         });
         taken.into_iter().for_each(Dropped::discard);
+        // [EXTENSION] RULES.md D4299. A decision kept as a branch's DONE was
+        // lost is asked of its range by the outcomes job.
+        self.request_outcomes();
         outcome
     }
 

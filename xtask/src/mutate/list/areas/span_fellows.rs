@@ -5,7 +5,8 @@
 //! that remembers nothing ended, a decision kept shown as a branch
 //! prepared, the views shown to every user, and an anchor that waits as
 //! it may not (D4297), and a branch whose PREPARED is lost noted as one
-//! with no link (D4298), each broken.
+//! with no link (D4298), and an anchor that asks no range whether it
+//! learned a decision kept (D4299), each broken.
 
 use super::super::{Mutation, Package};
 
@@ -16,11 +17,13 @@ const REFUSED: &str = "replicated_state::branches::fellows::a_branch_asked_befor
 const SEEN: &str = "replicated_state::branches::fellows::the_views_show_their_rows_as_the_cluster_views_do";
 /// The test of a branch whose PREPARED is lost.
 const UNANSWERED: &str = "replicated_state::branches::decided::a_branch_whose_prepared_answer_is_lost_learns_its_decision_from_the_anchor";
+/// The test of a decision whose DONE is lost.
+const LEARNED: &str = "replicated_state::branches::decided::a_decision_whose_done_is_lost_is_asked_and_forgotten";
 /// The test of an anchor's wait.
 const AHEAD: &str = "replicated_state::branches::prepared::an_anchor_waits_for_no_older_transaction_undecided";
 
 /// Each mechanism taken away, which its tests must then fail.
-pub const SPAN_FELLOWS: [Mutation; 10] = [
+pub const SPAN_FELLOWS: [Mutation; 11] = [
     Mutation {
         name: "span-fellows-told",
         package: Package::Core,
@@ -109,6 +112,16 @@ pub const SPAN_FELLOWS: [Mutation; 10] = [
         original: "st.tx.branches.unserve(&open.name);",
         replacement: "drop(&open.name);",
         integration: &[UNANSWERED],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-anchor-asks-learned",
+        package: Package::Core,
+        breaks: "an anchor asks no range whether it learned a decision kept, so one whose DONE was lost is kept for good",
+        file: "src/db/rollback/branch/outcome.rs",
+        original: "        undecided |= self.ask_learned(&*ranger, &types)?;",
+        replacement: "        undecided |= false;",
+        integration: &[LEARNED],
         unit: &[],
     },
     Mutation {

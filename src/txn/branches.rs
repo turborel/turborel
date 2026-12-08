@@ -196,8 +196,8 @@ impl Branches {
             // An anchor not yet decided rolls back rather than wait as it
             // may not (RULES.md D4297).
             if let Some(e) = anchor.then(|| ahead::refused(tx.lock_wait, name, &before)).flatten() {
-                if let Some(branch) = held.get_mut(name) {
-                    (branch.global, branch.staged) = (None, staged);
+                if let Some(undone) = held.get_mut(name) {
+                    (undone.global, undone.staged) = (None, staged);
                 }
                 self.moved.notify_all();
                 return Err(e);

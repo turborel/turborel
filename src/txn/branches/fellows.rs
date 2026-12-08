@@ -113,6 +113,28 @@ impl Branches {
         }
     }
 
+    /// \[EXTENSION\] Whether the branch `name` learned the decision its
+    /// anchor keeps, asked LEARNED? (RULES.md D4299). It did if it is
+    /// remembered ended committed. One not remembered did if `open`, the
+    /// database opened and writing with its branches kept again, and it is
+    /// neither served, kept, nor left by the last log read to keep again:
+    /// the anchor committed only once every branch prepared, and keeps the
+    /// decision, so no one rolled the branch back and it ended committed.
+    /// A database not so open may not yet have kept its branches again,
+    /// so it says nothing of one it does not remember.
+    pub(crate) fn learned_here(&self, name: &[u8], open: bool) -> bool {
+        match self.learned_last(name) {
+            Some(Decision::Committed(_)) => return true,
+            Some(_) => return false,
+            None if !open => return false,
+            None => {}
+        }
+        let served = lock(&self.serving).map_or(true, |serving| serving.contains_key(name));
+        let kept = lock(&self.held).map_or(true, |held| held.contains_key(name));
+        let left = lock(&self.left).map_or(true, |left| left.iter().any(|b| b.name == name));
+        !(served || kept || left)
+    }
+
     /// The fellows of the branch `name` kept here, those its anchor
     /// cannot tell it its decision are asked.
     pub(crate) fn fellows_of(&self, name: &[u8]) -> Vec<u64> {

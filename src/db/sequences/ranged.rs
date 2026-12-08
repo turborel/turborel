@@ -144,6 +144,7 @@ impl State {
                     | Message::RollbackTo(_)
                     | Message::Outcome(..)
                     | Message::AskPrepared(..)
+                    | Message::AskLearned(_)
                     | Message::Refused
                     | Message::Define(_)
                     | Message::Match(_)

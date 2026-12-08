@@ -27,7 +27,7 @@ pub(super) use keyed::located;
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::db::{Database, Session};
+use crate::db::{Database, Session, State};
 use crate::error::{Code, Result, SqlError};
 use crate::span::gate::{self, Bounded};
 use crate::span::wire::{Hand, Message, Open};
@@ -108,6 +108,10 @@ impl Database {
                 return Ok(());
             }
             Some(Message::AskPrepared(name, _)) => return link.send(self.snapshot()?.tx.branches.asked_prepared(&name).encode()),
+            // [EXTENSION] RULES.md D4299. Whether its branch learned the decision its anchor keeps.
+            Some(Message::AskLearned(name)) => {
+                return link.send(Message::Done(u64::from(self.learned_here(&name)?)).encode());
+            }
             // [EXTENSION] A block of a sequence generator's values (RULES.md D3787).
             Some(Message::Next(sequence, count)) => return send_block(link, self.sequence_block(&sequence, count)),
             _ => return Ok(()),
@@ -138,6 +142,22 @@ impl Database {
                 served.and(rolled)
             }
         }
+    }
+
+    /// \[EXTENSION\] Whether the branch `name` learned the decision its
+    /// anchor keeps (`Branches::learned_here`, RULES.md D4299). The
+    /// database counts as open while one service writes throughout, not
+    /// being opened again, held (following another, deposed, retired or
+    /// awaiting its group's state) or stopped by its log, so its branches
+    /// were kept again before it looked. A writer of a replicated group
+    /// is open so once promoted, which holds it no more.
+    fn learned_here(&self, name: &[u8]) -> Result<bool> {
+        let service = self.service();
+        let open = |st: &State| self.refuse_while_reopening().is_ok() && st.tx.held().is_none() && st.tx.stopped_by().is_none();
+        let st = self.snapshot()?;
+        let learned = st.tx.branches.learned_here(name, open(&st));
+        let after = self.snapshot()?;
+        Ok(learned && open(&after) && self.service() == service)
     }
 
     /// Waits on `link` for the decision of the branch `name`, prepared,
@@ -304,6 +324,7 @@ fn answered(
         | Message::Away(..)
         | Message::Outcome(..)
         | Message::AskPrepared(..)
+        | Message::AskLearned(_)
         | Message::Refused
         | Message::Defined(..)
         | Message::Decided(_)
