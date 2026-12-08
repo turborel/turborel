@@ -869,7 +869,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	945204e2529a9c1b	
 11-server	tree	server/src/native	0a22c7b215cc4c4d	
-12-replication	chapter	-	312adb928c3a0377	
+12-replication	chapter	-	0d0e29c9f3304bfe	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	f3e01645d1d291e4	
@@ -888,7 +888,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1501	96c5c41e43d656a2	
 12-replication	decision	D1502	3bcd490518698e19	
 12-replication	decision	D1503	5f8dcb3f6936bc2e	
-12-replication	decision	D1504	685e25586d73c953	
+12-replication	decision	D1504	77a6652654f5745b	
 12-replication	decision	D1505	cda210a8e974e931	
 12-replication	decision	D1506	0728f0f1f792a6c5	
 12-replication	decision	D1507	229d41c69533502d	D1507 now says the fragment grows only compatibly at version 1, which the chapter does not describe
@@ -1030,7 +1030,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D4270	84a555ffac40ac93	
 12-replication	decision	D4271	423ca5eab1e48b53	
 12-replication	decision	D4280	22ab0b35f73ffcbf	
-12-replication	decision	D4285	0000000000000000	
+12-replication	decision	D4285	c10a32e88f7898d4	
 12-replication	decision	D4304	b60743bda23d1d25	D4304 gained the end of a branch none of whose records reached the log, which this chapter does not describe, so it stays true
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	
@@ -1047,7 +1047,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	tree	replication/src	a3df365d013e8854	
 12-replication	tree	replication/src/driver	9b0d0acdf781ee20	
 12-replication	tree	replication/src/vr	d4d6c17e607aaf50	
-12-replication	tree	src/db/standby	dc31c48c57777397	
+12-replication	tree	src/db/standby	701702dbe17a50fb	
 12-replication	tree	src/parts	c941f5511cb2cc35	
 12-replication	tree	src/spread	18603e9d526c8590	
 13-plugins	chapter	-	b7e95556ba85654c	
