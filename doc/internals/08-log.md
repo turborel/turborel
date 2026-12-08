@@ -343,7 +343,7 @@ stopped, so no append that checked before the stop begins a segment after
 it (D3824). A group's journal is kept beneath those views, through the
 database's file manager, as it outlasts every service and its driver
 alone writes it, so its log goes on beginning segments after the service
-it was opened in has ended (D4313). Closing such a database takes no checkpoint, as none can claim
+that opened it ends (D4313). Closing such a database takes no checkpoint, as none can claim
 what the log may have lost. It is closed as a crash leaves it and gives
 its directory's lock up, and recovers as it opens (D3823). The server
 gives up the lock of a database it opened whenever it closes it or the
