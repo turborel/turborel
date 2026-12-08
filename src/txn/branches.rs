@@ -385,6 +385,9 @@ impl State {
     ///
     /// As `prepare`'s.
     pub(crate) fn prepare_again(&self, (tx, staged): (&Arc<Txn>, Option<Staged>), (name, time): (&[u8], u64)) -> Result<()> {
+        // Its prepare record stands in the log under the id it had, so it
+        // ends with an abort record durable whatever this prepare meets.
+        tx.note_reached();
         self.prepare_at((tx, staged), (name, time), (&[], KEPT_AGAIN))
     }
 

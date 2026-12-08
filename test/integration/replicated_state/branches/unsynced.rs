@@ -30,7 +30,7 @@ const SCHEMA: &str = "CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER 
 /// T made on each with the tag range 1 drew, range 1 holding the keys
 /// below 1000, range 2 those below 5000 and range 3 the rest. Locks are
 /// not waited for, so one held is told at once.
-fn three() -> ([Database; 3], [Arc<HeldLog>; 3], [Bounds; 3], Arc<LocalRanges>) {
+pub(super) fn three() -> ([Database; 3], [Arc<HeldLog>; 3], [Bounds; 3], Arc<LocalRanges>) {
     let logs: [Arc<HeldLog>; 3] = std::array::from_fn(|_| Arc::new(HeldLog::default()));
     let dbs: [Database; 3] = std::array::from_fn(|i| {
         let db = Database::new();
@@ -111,7 +111,7 @@ fn failed_commit(dbs: &[Database; 3], logs: &[Arc<HeldLog>; 3], failing: usize) 
 /// transaction, and commits, which fails while a branch holds its lock. A
 /// database whose log failed a sync takes no more changes, so its range
 /// is written again only once opened again from its log.
-fn writes_again(db: &Database, key: u32) -> Result<(), String> {
+pub(super) fn writes_again(db: &Database, key: u32) -> Result<(), String> {
     let s = db.session("APP");
     exec(&s, &format!("INSERT INTO T VALUES ({key}, 11)")).map_err(|e| format!("{e:?}"))?;
     s.commit().map_err(|e| format!("{e:?}"))

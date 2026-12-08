@@ -22,5 +22,6 @@ mod saved;
 mod served;
 mod spanned;
 mod tagged;
+mod unlogged;
 mod unsynced;
 mod unwritten;

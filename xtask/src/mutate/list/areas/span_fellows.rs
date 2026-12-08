@@ -37,6 +37,8 @@ const PREPARE_DOUBTED: &str =
     "replicated_state::branches::unwritten::a_branch_whose_prepare_was_answered_in_doubt_stays_prepared_when_rolled_back";
 const HANDED_HELD: &str = "replicated_state::branches::handed::refused::a_hand_off_branch_whose_abort_is_refused_stays_prepared";
 const COMMIT_HELD: &str = "replicated_state::branches::unwritten::a_branch_committing_keeps_what_it_holds_until_its_record_is_durable";
+/// The test of a branch none of whose records reached the log.
+const UNLOGGED: &str = "replicated_state::branches::unlogged::a_branch_none_of_whose_records_reached_the_log_ends_at_once_when_rolled_back";
 /// The test of a branch that only read.
 const READER: &str = "replicated_state::branches::prepared::a_branch_that_only_read_ends_with_a_commit_record";
 /// The tests of an anchor whose commit was refused.
@@ -53,7 +55,7 @@ const PROMOTING: &str =
     "replicated_state::branches::promoted::a_standby_being_promoted_serves_no_statement_until_its_branches_are_kept_again";
 
 /// Each mechanism taken away, which its tests must then fail.
-pub const SPAN_FELLOWS: [Mutation; 24] = [
+pub const SPAN_FELLOWS: [Mutation; 25] = [
     Mutation {
         name: "span-fellows-told",
         package: Package::Core,
@@ -202,6 +204,16 @@ pub const SPAN_FELLOWS: [Mutation; 24] = [
         original: "if !ended.as_ref().err().is_some_and(|e| e.code == Code::InDoubt) {",
         replacement: "if true {",
         integration: &[ABORT_HELD, PREPARE_DOUBTED],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-unlogged-branch-held",
+        package: Package::Core,
+        breaks: "a branch none of whose records reached the log, rolled back on a database taking no change, is held in doubt with its locks though the log holds nothing of it",
+        file: "src/txn/end.rs",
+        original: "            None if !tx.reached_log() => Ok(()),\n",
+        replacement: "",
+        integration: &[UNLOGGED],
         unit: &[],
     },
     Mutation {
