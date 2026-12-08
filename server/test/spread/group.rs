@@ -149,7 +149,7 @@ impl Node {
     }
 
     /// Where its replica stands, in words, for a failure's message.
-    fn standing(&self) -> String {
+    pub(crate) fn standing(&self) -> String {
         self.replica.as_ref().map_or_else(|| "stopped".to_owned(), |r| format!("holds {:?}, {}", r.driver().holds(), r.driver().describe()))
     }
 }

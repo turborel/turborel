@@ -180,3 +180,51 @@ pub(crate) fn compared_with(case: &Case<'_>, extra: &Extra<'_>) -> Group {
     }
     group
 }
+
+/// Verifies: [DESIGN] repro only. The primary cut off a delay into the
+/// setup, and the time until another serves.
+#[test]
+fn repro_cut_during_setup() {
+    let delay: u64 = std::env::var("REPRO_DELAY_MS").map_or(3000, |v| v.parse().unwrap());
+    let dims = 128;
+    let filled: Vec<String> = (0..3000_u32)
+        .step_by(250)
+        .map(|first| {
+            let values: Vec<String> = (first..first + 250).map(|k| format!("({k}, {}, {})", dense(k, dims), k % 3)).collect();
+            format!("INSERT INTO T VALUES {}", values.join(", "))
+        })
+        .chain(["CREATE INDEX TV ON T (V) USING diskann WITH (DISKANN.METRIC = EUCLIDEAN, DISKANN.SEARCH_LIST = 40)".to_owned()])
+        .collect();
+    let tables = format!("CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V VECTOR({dims}, FLOAT32), C INTEGER)");
+    let case = Case { name: "repro-cut", tables: &tables, filled, counted: "SELECT COUNT(*), SUM(C) FROM T", queries: &[], cut: "" };
+    let group = Group::new("repro-cut", 3);
+    group.on_primary(|db: &Database| db.set_setting("EXECUTOR.DEGREE", &Value::Exact(Decimal::new(1, 0))).map_err(|e| e.code));
+    let first = group.primary();
+    let began = std::time::Instant::now();
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            std::thread::sleep(std::time::Duration::from_millis(delay));
+            group.cut(first, true);
+            let cut_at = std::time::Instant::now();
+            let mut said = std::time::Instant::now();
+            loop {
+                if let Some(at) = group.nodes.iter().enumerate().position(|(i, n)| i != first && n.serves()) {
+                    eprintln!("REPRO delay {delay} ms: member {at} serves {:?} after the cut", cut_at.elapsed());
+                    break;
+                }
+                if said.elapsed() > std::time::Duration::from_secs(5) {
+                    eprintln!("REPRO delay {delay} ms: {:?} after the cut: {:?}", cut_at.elapsed(), group.nodes.iter().map(|n| n.standing()).collect::<Vec<_>>());
+                    said = std::time::Instant::now();
+                }
+                if cut_at.elapsed() > std::time::Duration::from_secs(600) {
+                    eprintln!("REPRO STUCK delay {delay}");
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            group.cut(first, false);
+        });
+        made(&group, &case);
+    });
+    eprintln!("REPRO delay {delay} ms: setup done {:?}", began.elapsed());
+}
