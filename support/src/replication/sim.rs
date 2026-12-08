@@ -75,8 +75,8 @@ pub struct Faults {
     pub crash: u32,
     /// The most moments a replica crashed stays down.
     pub down_moments: u64,
-    /// Per mille of journal writes on which the disk fails, and its replica
-    /// crashes (fail-stop).
+    /// Per mille of journal writes, while faulty, on which the disk fails,
+    /// and its replica crashes (fail-stop).
     pub disk_error: u32,
     /// Per mille of crashes in which the replica's journal is lost, one
     /// replica at a time. Made again, it recovers from the group.

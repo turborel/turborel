@@ -386,7 +386,10 @@ impl Cluster {
                 Err(_) => self.turn(),
             }
         };
-        db.set_lock_wait(LockWait::NoWait).unwrap();
+        // The setting is logged, so it waits for the log as a start does.
+        while db.set_lock_wait(LockWait::NoWait).is_err() {
+            self.turn();
+        }
         let id = self.next.fetch_add(1, Ordering::AcqRel);
         let world = Arc::clone(&self.world);
         let ranger = Arc::new(SimRanger {
