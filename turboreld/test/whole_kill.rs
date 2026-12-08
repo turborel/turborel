@@ -227,7 +227,11 @@ type Told = Arc<Mutex<Vec<i64>>>;
 /// a failure it connects again to the next member, as a client of a member
 /// killed or no longer primary does, so it follows the primary a view
 /// change under load moves (RULES.md D57).
-fn load((ports, mut at): (Vec<u16>, usize), (client, round): (usize, i64), (told, count, stop): (Told, Arc<AtomicUsize>, Arc<AtomicBool>)) {
+fn load(
+    (ports, mut at): (Vec<u16>, usize),
+    (client, round): (usize, i64),
+    (told, count, stop): (Told, Arc<AtomicUsize>, Arc<AtomicBool>),
+) {
     let text = "x".repeat(WIDTH);
     let mut next = i64::try_from(client).unwrap() * CLIENT_KEYS + round * ROUND_KEYS;
     let mut c = None;
