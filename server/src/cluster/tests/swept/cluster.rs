@@ -451,7 +451,7 @@ impl Cluster {
         self.eventually(|| {
             let nodes: Vec<Option<Arc<Node>>> = RANGES.iter().map(|r| self.node(*r)).collect();
             let up = nodes.iter().all(|n| n.as_ref().is_some_and(|n| n.db.prepared_branches().is_empty() && n.db.log_failure().is_none()));
-            up && self.world.calm() && locked(&self.dead).is_empty() && self.kept().iter().all(|(_, kept)| *kept == 0)
+            up && self.world.calm() && locked(&self.dead).is_empty()
         })
     }
 

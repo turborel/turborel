@@ -107,23 +107,6 @@ impl Branches {
         )
     }
 
-    /// \[EXTENSION\] The decisions kept here whose transaction no session
-    /// is committing now, each with the ranges yet to learn it, which its
-    /// anchor asks (RULES.md D4299).
-    pub(crate) fn unlearned(&self) -> Vec<(Vec<u8>, Vec<u64>)> {
-        let committing = lock(&self.coordinating).map(|c| c.clone()).unwrap_or_default();
-        lock(&self.decided).map_or_else(
-            |_| Vec::new(),
-            |decided| {
-                decided
-                    .iter()
-                    .filter(|(name, d)| !committing.contains(*name) && !d.awaiting.is_empty())
-                    .map(|(name, d)| (name.clone(), d.awaiting.iter().copied().collect()))
-                    .collect()
-            },
-        )
-    }
-
     /// Takes `kept`, an image's decisions, in place of any kept.
     pub(crate) fn restore(&self, kept: &[(Vec<u8>, Timestamp, Vec<u64>)]) {
         if let Ok(mut decided) = lock(&self.decided) {

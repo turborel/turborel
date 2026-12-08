@@ -74,38 +74,21 @@ pub(super) fn committed(
     }
     spanned.ranger.reached(Point::Prepared);
     let global = global.max(time);
-    decided(spanned, st.commit_prepared((&spanned.name, global), publish))?;
-    spanned.ranger.reached(Point::Decided);
-    told(st, spanned, global);
-    Ok(())
-}
-
-/// Tells every branch of `spanned` to roll back if the anchor's commit,
-/// `committed`, failed so that the transaction rolled back, and gives its
-/// failure.
-fn decided<T>(spanned: &Spanned, committed: Result<(T, Result<()>, bool)>) -> Result<()> {
-    match committed {
-        Ok((_, Ok(()), _)) => Ok(()),
-        // An anchor refused its wait rolled back, and so does every branch,
-        // told so (RULES.md D4297).
-        Err(e) => {
-            if e.code == Code::Conflict {
-                aborted(spanned);
-            }
-            Err(e)
-        }
+    let (_, ended, recorded) = st.commit_prepared((&spanned.name, global), publish)?;
+    if let Err(e) = ended {
         // A commit refused before its record was written rolled back, and
         // so does every branch, told so (RULES.md D4235). One whose record
         // was appended but not synced is held in doubt and tells no branch,
         // as each asks and is answered as this range's state stands
         // (RULES.md D25).
-        Ok((_, Err(e), recorded)) => {
-            if !recorded {
-                aborted(spanned);
-            }
-            Err(e)
+        if !recorded {
+            aborted(spanned);
         }
+        return Err(e);
     }
+    spanned.ranger.reached(Point::Decided);
+    told(st, spanned, global);
+    Ok(())
 }
 
 /// Tells each branch of `spanned` its transaction committed at `global`,

@@ -158,8 +158,6 @@ pub const HANDED: u8 = 28;
 pub const ASK_PREPARED: u8 = 33;
 /// \[EXTENSION\] REFUSED.
 pub const REFUSED: u8 = 34;
-/// \[EXTENSION\] LEARNED? (RULES.md D4299).
-pub const ASK_LEARNED: u8 = 35;
 
 /// What a message is called in an error about it.
 const WHAT: &str = "message of a branch";
@@ -297,10 +295,6 @@ pub enum Message {
     AskPrepared(Vec<u8>, u64),
     /// The branch asked was not prepared, and now never will be.
     Refused,
-    /// Asks whether the branch of the transaction of this name, whose
-    /// decision its anchor keeps, learned it, answered DONE 1 if it did
-    /// and DONE 0 if not yet (RULES.md D4299).
-    AskLearned(Vec<u8>),
 }
 
 /// The byte of `level`.
@@ -328,9 +322,7 @@ impl Message {
             Message::Write(table, changes) => return write_bytes(table, changes.iter()),
             Message::Mark => out.put_u8(MARK),
             Message::Undo => out.put_u8(UNDO),
-            asked @ (Message::Prepare(..) | Message::AskPrepared(..) | Message::Refused | Message::AskLearned(_)) => {
-                fellows::put(&mut out, asked);
-            }
+            asked @ (Message::Prepare(..) | Message::AskPrepared(..) | Message::Refused) => fellows::put(&mut out, asked),
             Message::Commit(global) => put_number(&mut out, COMMIT, *global),
             Message::Abort => out.put_u8(ABORT),
             Message::Savepoints(ids) => {
@@ -388,7 +380,7 @@ impl Message {
             }
             MARK => Message::Mark,
             UNDO => Message::Undo,
-            kind @ (PREPARE | ASK_PREPARED | REFUSED | ASK_LEARNED) => fellows::message(kind, &mut r)?,
+            kind @ (PREPARE | ASK_PREPARED | REFUSED) => fellows::message(kind, &mut r)?,
             COMMIT => Message::Commit(r.u64()?),
             ABORT => Message::Abort,
             SAVEPOINTS => {

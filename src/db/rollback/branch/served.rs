@@ -108,10 +108,6 @@ impl Database {
                 return Ok(());
             }
             Some(Message::AskPrepared(name, _)) => return link.send(self.snapshot()?.tx.branches.asked_prepared(&name).encode()),
-            // [EXTENSION] RULES.md D4299. Whether its branch learned the decision its anchor keeps.
-            Some(Message::AskLearned(name)) => {
-                return link.send(Message::Done(u64::from(self.learned_here(&name)?)).encode());
-            }
             // [EXTENSION] A block of a sequence generator's values (RULES.md D3787).
             Some(Message::Next(sequence, count)) => return send_block(link, self.sequence_block(&sequence, count)),
             _ => return Ok(()),
@@ -127,38 +123,18 @@ impl Database {
             Ok(Next::Prepared) => self.decided(&open.name, link, &types),
             Ok(Next::Ended) => Ok(()),
             // The link closed or failed before the branch prepared, so it
-            // ends rolled back, never as a session dropped may end. One
-            // prepared whose PREPARED was lost, or whose prepare failed
-            // once its record was written, is kept prepared, so it asks
-            // its anchor as a branch whose link is lost does (RULES.md
-            // D4298).
+            // ends rolled back, never as a session dropped may end.
             Ok(Next::On) | Err(_) => {
                 let rolled = session.rollback();
-                let st = self.snapshot()?;
-                st.tx.branches.not_prepared(&open.name);
-                st.tx.branches.unserve(&open.name);
-                drop(st);
-                self.request_outcomes();
+                self.snapshot()?.tx.branches.not_prepared(&open.name);
                 served.and(rolled)
             }
         }
     }
 
-    /// \[EXTENSION\] Whether the branch `name` learned the decision its
-    /// anchor keeps (`Branches::learned_here`, RULES.md D4299), from its
-    /// branches only while the database stood open (`while_open`), and
-    /// else from what it remembers alone.
-    fn learned_here(&self, name: &[u8]) -> Result<bool> {
-        match self.while_open(|st| st.tx.branches.learned_here(name, true))? {
-            Some(learned) => Ok(learned),
-            None => Ok(self.snapshot()?.tx.branches.learned_here(name, false)),
-        }
-    }
-
     /// Waits on `link` for the decision of the branch `name`, prepared,
     /// and applies it. A link lost leaves the branch prepared, and it asks
-    /// its anchor range for the decision (`outcome.rs`), as it does when a
-    /// decision failed here and the answer telling so is lost.
+    /// its anchor range for the decision (`outcome.rs`).
     fn decided(&self, name: &[u8], link: &dyn BranchLink, types: &TypeRegistry) -> Result<()> {
         let lost = || {
             if let Ok(st) = self.snapshot() {
@@ -176,15 +152,9 @@ impl Database {
                 Some(_) => Err(SqlError::new(Code::Connection, "[EXTENSION] RULES.md D3788: a branch prepared takes only its decision")),
             };
             let answer = ended.as_ref().map_or_else(|e| Message::Failed(e.clone()), |()| Message::Done(0));
-            let sent = link.send(answer.encode());
+            link.send(answer.encode())?;
             if ended.is_ok() {
-                return sent;
-            }
-            // A branch still prepared whose answer is lost has its link
-            // lost, so it asks its anchor as any such branch does (RULES.md
-            // D4298).
-            if sent.is_err() {
-                return lost();
+                return Ok(());
             }
         }
     }
@@ -319,7 +289,6 @@ fn answered(
         | Message::Away(..)
         | Message::Outcome(..)
         | Message::AskPrepared(..)
-        | Message::AskLearned(_)
         | Message::Refused
         | Message::Defined(..)
         | Message::Decided(_)

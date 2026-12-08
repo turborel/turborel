@@ -5,8 +5,7 @@
 //! counting clock stands for every range's hybrid clock, which keeps its
 //! readings rising across them all. A test may lose every link at once,
 //! as a coordinator's crash loses them, or the link the next message of a
-//! kind is sent on, as a link cut as it is sent, or the link a range's
-//! next answer of a kind is sent on. The ranges count the
+//! kind is sent on, as a link cut as it is sent. The ranges count the
 //! messages the coordinator sends, and may hold each one a while before
 //! it goes, as a link of that delay would. A test may run something just
 //! before a message of a kind goes, as another node does at that moment.
@@ -129,9 +128,6 @@ struct Sent {
     /// The kind of the next message whose link is lost as it is sent, 0
     /// for none.
     cut: AtomicU8,
-    /// The kind of the next answer of a range whose link is lost as it is
-    /// sent, 0 for none.
-    answer_cut: AtomicU8,
     /// What runs just before the next message whose bytes begin so is
     /// sent, once.
     before: Mutex<Option<Before>>,
@@ -179,13 +175,6 @@ impl LocalRanges {
     /// link was lost, and the branch hears it closed.
     pub fn cut_at(&self, kind: u8) {
         self.sent.cut.store(kind, Ordering::SeqCst);
-    }
-
-    /// Loses the link a range's next answer of kind `kind` is sent on, in
-    /// its place, as a link cut as the answer is sent: the range is told
-    /// the link was lost, and the node hears it closed.
-    pub fn cut_answer_at(&self, kind: u8) {
-        self.sent.answer_cut.store(kind, Ordering::SeqCst);
     }
 
     /// Runs `act` once, just before the next message whose bytes begin
@@ -241,25 +230,6 @@ impl BranchLink for Shared {
     }
 }
 
-/// A link's far end, which a range answers on, and the cut its answers
-/// may meet.
-struct Answering(End, Arc<Sent>);
-
-impl BranchLink for Answering {
-    fn send(&self, message: Vec<u8>) -> Result<()> {
-        let kind = message.first().copied().unwrap_or(0);
-        if kind != 0 && self.1.answer_cut.compare_exchange(kind, 0, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
-            self.0.close();
-            return Err(lost());
-        }
-        self.0.send(message)
-    }
-
-    fn recv(&self, wait: Duration) -> Result<Option<Vec<u8>>> {
-        self.0.recv(wait)
-    }
-}
-
 impl Ranger for LocalRanges {
     fn own(&self) -> u64 {
         self.clock.own()
@@ -269,8 +239,7 @@ impl Ranger for LocalRanges {
         let Some(db) = self.ranges.lock().unwrap_or_else(PoisonError::into_inner).get(&range).cloned() else { return Err(lost()) };
         let (near, far) = link();
         let clock = Arc::clone(&self.clock);
-        let answering = Answering(far, Arc::clone(&self.sent));
-        let served = thread::spawn(move || db.serve_branch(&answering, &*clock));
+        let served = thread::spawn(move || db.serve_branch(&far, &*clock));
         let near = Arc::new(near);
         self.links.lock().unwrap_or_else(PoisonError::into_inner).push((Arc::clone(&near), served));
         Ok(Box::new(Shared(near, Arc::clone(&self.sent))))

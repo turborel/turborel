@@ -9,14 +9,6 @@
 //! (RULES.md D4237), the job's rounds apart by a wait drawn under a doubling
 //! ceiling (`Branches::next_wait`). The anchor is the range its name
 //! begins with (`span/branches.rs`).
-//!
-//! The same job asks, for each decision kept here that a branch has not
-//! said it learned, its range LEARNED?, as the coordinator of two-phase
-//! commit sends its decision again until each participant acknowledges it
-//! (Bernstein, Hadzilacos and Goodman, "Concurrency Control and Recovery
-//! in Database Systems", Addison-Wesley, 1987, chapter 7). A branch whose
-//! DONE was lost said so once and never again, so without asking the
-//! decision would be kept for good (RULES.md D4299).
 
 use std::time::Duration;
 
@@ -28,10 +20,6 @@ use crate::span::wire::{Decision, Message};
 use crate::span::{BranchLink, Ranger};
 use crate::txn::NO_TRANSACTION;
 use crate::value::types::TypeRegistry;
-
-// Unit tests of the job's asking (RULES.md R-TEST-1).
-#[cfg(test)]
-mod tests;
 
 impl State {
     /// Writes the end record of the transaction over ranges `name`, whose
@@ -55,40 +43,13 @@ impl Database {
     /// its global timestamp while the decision is kept, not yet decided
     /// while it is committing here or its branch is prepared here, and
     /// else rolled back, as a transaction this range keeps no decision of
-    /// never commits. Asking learns nothing (RULES.md D4237). It answers
-    /// not yet decided unless the database stood open throughout
-    /// (`while_open`), as one being opened again has yet to keep its
-    /// decisions again, and a decision it does not see is no rollback
-    /// (RULES.md D4299).
+    /// never commits. Asking learns nothing (RULES.md D4237).
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if the database is closed.
     pub fn branch_outcome(&self, name: &[u8]) -> Result<Decision> {
-        Ok(self.while_open(|st| st.tx.branches.outcome(name))?.unwrap_or(Decision::Undecided))
-    }
-
-    /// \[EXTENSION\] What `read` gives of the branches and decisions kept
-    /// here, if one service stood open and writing from before it read to
-    /// after: not being opened again, held (following another, deposed,
-    /// retired or awaiting its group's state) or stopped by its log, so its
-    /// branches and decisions were kept again before it read (RULES.md
-    /// D4299). A writer of a replicated group is open so once promoted,
-    /// which holds it no more. None otherwise.
-    ///
-    /// # Errors
-    ///
-    /// SQLCODE -910 if the database is closed.
-    pub(in crate::db) fn while_open<T>(&self, read: impl FnOnce(&State) -> T) -> Result<Option<T>> {
-        let service = self.service();
-        let open = |st: &State| self.refuse_while_reopening().is_ok() && st.tx.held().is_none() && st.tx.stopped_by().is_none();
-        let before = self.snapshot()?;
-        if !open(&before) {
-            return Ok(None);
-        }
-        let read = read(&before);
-        let after = self.snapshot()?;
-        Ok((open(&after) && self.service() == service).then_some(read))
+        Ok(self.snapshot()?.tx.branches.outcome(name))
     }
 
     /// \[EXTENSION\] Notes that the branch of the transaction `name` on
@@ -110,7 +71,7 @@ impl Database {
     /// Asks for the job that asks the decisions of the branches kept here
     /// with no link to tell them.
     pub(in crate::db) fn request_outcomes(&self) {
-        let unserved = self.snapshot().is_ok_and(|st| !st.tx.branches.unserved().is_empty() || !st.tx.branches.unlearned().is_empty());
+        let unserved = self.snapshot().is_ok_and(|st| !st.tx.branches.unserved().is_empty());
         if unserved {
             self.request_branch_outcomes();
         }
@@ -118,11 +79,9 @@ impl Database {
 
     /// The outcomes job's work. It asks the anchor range of each branch
     /// kept here with no link for its transaction's decision, and commits
-    /// or rolls back each that learns one, and asks LEARNED? for each
-    /// decision kept here not yet learned (`ask_learned`). While any branch
-    /// or decision is still waited on, it asks to run again after a wait
-    /// drawn as `Branches::next_wait` says, between the ranger's tick and
-    /// CLUSTER.LOG_WAIT_MS. It does nothing while the
+    /// or rolls back each that learns one. While any has not, it asks to
+    /// run again after a wait drawn as `Branches::next_wait` says, between
+    /// the ranger's tick and CLUSTER.LOG_WAIT_MS. It does nothing while the
     /// database is given no ranger, whose setting asks for it again.
     ///
     /// # Errors
@@ -155,7 +114,6 @@ impl Database {
             };
             undecided |= ended.is_err() && self.snapshot()?.tx.branches.unserved().contains(&name);
         }
-        undecided |= self.ask_learned(&*ranger, &types)?;
         let now = self.snapshot()?;
         let branches = &now.tx.branches;
         if !undecided {
@@ -163,25 +121,6 @@ impl Database {
             return Ok(None);
         }
         Ok(Some(branches.next_wait(ranger.outcome_waits(), seed)))
-    }
-
-    /// \[EXTENSION\] Asks LEARNED? of each range yet to learn a decision
-    /// kept here, noting each that did (RULES.md D4299). Whether any is
-    /// still awaited, for the next round.
-    ///
-    /// # Errors
-    ///
-    /// SQLCODE -910 if the database is closed. A range not reached is
-    /// asked again next round.
-    fn ask_learned(&self, ranger: &dyn Ranger, types: &TypeRegistry) -> Result<bool> {
-        for (name, ranges) in self.snapshot()?.tx.branches.unlearned() {
-            for range in ranges {
-                if let Ok((_, Message::Done(1))) = asked_of(ranger, range, &Message::AskLearned(name.clone()), types) {
-                    self.branch_learned(&name, range)?;
-                }
-            }
-        }
-        Ok(!self.snapshot()?.tx.branches.unlearned().is_empty())
     }
 }
 
