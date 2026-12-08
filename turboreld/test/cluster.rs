@@ -12,12 +12,14 @@
 //! `cluster/dropped.rs`. A follower and a standby given the database's
 //! settings at start are in `cluster/followed.rs`.
 
+mod bounded;
 mod dropped;
 mod followed;
 mod links;
 mod routed;
 
 use std::fmt::Write as _;
+use std::net::TcpStream;
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -32,10 +34,23 @@ use turborel_test_support::history::{Level, check, run};
 use turborel_test_support::ranges::RangesStore;
 use turborel_test_support::tls::{Pki, pki};
 
+use bounded::{Bounded, HISTORY_WITHIN};
 use links::Link;
 
 /// How long a node is given to start and serve.
 const PATIENCE: Duration = Duration::from_secs(60);
+
+/// How long a test waits for a node's answer to each read or write of a
+/// connection. A node killed may leave a read with no end on some systems,
+/// so no wait of a test on a node is without a limit.
+const ANSWER_WITHIN: Duration = Duration::from_secs(10);
+
+/// `stream`, each read and write of it bounded by `ANSWER_WITHIN`.
+fn answered(stream: TcpStream) -> TcpStream {
+    stream.set_read_timeout(Some(ANSWER_WITHIN)).unwrap();
+    stream.set_write_timeout(Some(ANSWER_WITHIN)).unwrap();
+    stream
+}
 
 /// The cluster's ports: log nodes', the page node's, compute nodes' SQL.
 struct Ports {
@@ -133,7 +148,7 @@ impl Cluster {
                     Err(_) => std::thread::sleep(Duration::from_millis(100)),
                 }
             };
-            connection.set_read_timeout(Some(Duration::from_secs(10)))?;
+            connection.set_read_timeout(Some(ANSWER_WITHIN))?;
             Ok(connection)
         });
         Arc::new(Ranges::new(open, SCHEMA_DEFAULT))
@@ -191,11 +206,14 @@ impl Cluster {
     /// clients. A compute node listens only once its range takes writes
     /// (RULES.md D3111).
     fn ready(&self) {
-        let says = |name: &String| {
-            let told = std::fs::read_to_string(self.nodes.scratch.path(&format!("{name}.log.err"))).unwrap_or_default();
-            told.contains("turboreld: listening at")
-        };
-        assert!(eventually(|| self.serving.iter().all(says)), "every compute node listens:\n{}", self.told());
+        assert!(eventually(|| self.serving.iter().all(|name| self.listening(name))), "every compute node listens:\n{}", self.told());
+    }
+
+    /// Whether the node kept in the directory `name` says it listens for
+    /// clients.
+    fn listening(&self, name: &str) -> bool {
+        let told = std::fs::read_to_string(self.nodes.scratch.path(&format!("{name}.log.err"))).unwrap_or_default();
+        told.contains("turboreld: listening at")
     }
 
     /// Every node's diagnostics, for a test that fails.
@@ -253,7 +271,6 @@ impl Drop for Cluster {
     }
 }
 
-/// Whether `done` comes true within `PATIENCE`.
 /// Whether a client is told to run a transaction that failed so again:
 /// one refused for a conflict (SQLSTATE 40001), one whose outcome is
 /// unknown, one refused while a range's compute node claims it again
@@ -267,6 +284,7 @@ fn told_again(e: &RangeError) -> bool {
     }
 }
 
+/// Whether `done` comes true within `PATIENCE`.
 fn eventually(mut done: impl FnMut() -> bool) -> bool {
     let began = Instant::now();
     while began.elapsed() < PATIENCE {
@@ -281,8 +299,16 @@ fn eventually(mut done: impl FnMut() -> bool) -> bool {
 /// Faults, in turn, until `stop`: range 1's compute node killed and
 /// another started in its place in a new directory, log node 3 killed and
 /// started again, the page node killed and started again, and range 1's
-/// compute node cut off from every log and page node and joined again.
-fn faults(cluster: &mut Cluster, stop: &AtomicBool, round: &mut u32) {
+/// compute node cut off from every log and page node and joined again. A
+/// compute node started in place of one killed is waited for until it
+/// listens, so the next fault comes once it serves, as it may start slowly.
+/// One that does not listen within `PATIENCE` sets `halted`, which cuts the
+/// history short, and is told.
+///
+/// # Errors
+///
+/// The step that did not end, with every node's diagnostics.
+fn faults(cluster: &mut Cluster, (stop, halted): (&AtomicBool, &AtomicBool), round: &mut u32) -> Result<(), String> {
     let pause = Duration::from_millis(800);
     while !stop.load(Ordering::Acquire) {
         std::thread::sleep(pause);
@@ -291,6 +317,10 @@ fn faults(cluster: &mut Cluster, stop: &AtomicBool, round: &mut u32) {
                 Cluster::kill(&mut cluster.compute[0]);
                 cluster.serving[0] = format!("compute1-{round}");
                 cluster.compute[0] = spawn(&cluster.nodes.compute_line(1, &cluster.serving[0]));
+                if !eventually(|| stop.load(Ordering::Acquire) || cluster.listening(&cluster.serving[0])) {
+                    halted.store(true, Ordering::Release);
+                    return Err(format!("range 1's compute node {} never listened:\n{}", cluster.serving[0], cluster.told()));
+                }
             }
             1 => {
                 for link in &cluster.nodes.cut {
@@ -314,6 +344,7 @@ fn faults(cluster: &mut Cluster, stop: &AtomicBool, round: &mut u32) {
         }
         *round += 1;
     }
+    Ok(())
 }
 
 /// Verifies: [EXTENSION] RULES.md D3100 to D3109, D3792. Six processes
@@ -344,7 +375,8 @@ fn a_cluster_of_processes_stays_serializable_through_kills() {
         cluster.ready();
         let ranges = cluster.client();
         cluster.writes(&ranges, &format!("workload {n}"));
-        let mut store = RangesStore::new(Arc::clone(&ranges), &workload, false);
+        let halted = AtomicBool::new(false);
+        let mut store = Bounded::new(RangesStore::new(Arc::clone(&ranges), &workload, false), &halted);
         let spec = Spec {
             workload: workload.clone(),
             sessions: 3,
@@ -354,13 +386,16 @@ fn a_cluster_of_processes_stays_serializable_through_kills() {
             rollbacks: 30,
         };
         let stop = AtomicBool::new(false);
-        let history = std::thread::scope(|scope| {
-            let faulting = scope.spawn(|| faults(&mut cluster, &stop, &mut round));
+        let (history, faulted) = std::thread::scope(|scope| {
+            let faulting = scope.spawn(|| faults(&mut cluster, (&stop, &halted), &mut round));
             let history = run(&mut store, &spec, 7);
             stop.store(true, Ordering::Release);
-            faulting.join().unwrap();
-            history
+            (history, faulting.join().unwrap())
         });
+        if let Err(stuck) = faulted {
+            panic!("{workload:?}: the faults stopped: {stuck}");
+        }
+        assert!(!store.cut_short, "{workload:?}: the history ran past {HISTORY_WITHIN:?}:\n{}", cluster.told());
         let checked = check(&history);
         assert_eq!(checked.forbidden.len(), 0, "{workload:?}:\n{}", checked.report());
         assert!(checked.committed > 20, "{workload:?}: {} committed", checked.committed);

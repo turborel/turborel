@@ -18,7 +18,7 @@ use turborel_test_support::Scratch;
 use turborel_test_support::client::rows;
 use turborel_test_support::tls::{Pki, pki};
 
-use super::{eventually, line, spawn};
+use super::{answered, eventually, line, spawn};
 
 /// The page node's owner, whom `--owner` makes as it first starts.
 const OWNER: &str = "OWNER";
@@ -110,7 +110,7 @@ impl Dropping {
     fn connected(&self, port: u16, user: &str, offer: &Offer) -> Connection<std::net::TcpStream> {
         let mut last = None;
         let reached = eventually(|| {
-            let stream = std::net::TcpStream::connect(("127.0.0.1", port)).ok();
+            let stream = std::net::TcpStream::connect(("127.0.0.1", port)).ok().map(answered);
             last = stream.and_then(|stream| Connection::open_offering(stream, (user, &mut Trust), offer.clone()).ok());
             last.is_some()
         });

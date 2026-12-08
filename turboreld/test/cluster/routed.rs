@@ -7,21 +7,28 @@ use std::net::TcpStream;
 use std::sync::Arc;
 
 use turborel_client::connection::{self, Connection, Mechanism, Outcome, Trust};
-use turborel_client::ranges::{Proof, RangeError, Ranges, SCHEMA_DEFAULT, at, in_the_clear, through};
+use turborel_client::ranges::{Open, Proof, RangeError, Ranges, SCHEMA_DEFAULT, at, in_the_clear, through};
 use turborel_client::settings::Settings;
 use turborel_client::told::Offer;
 
-use super::{Cluster, eventually, told_again};
+use super::{ANSWER_WITHIN, Cluster, answered, eventually, told_again};
 
 /// The accounts, `a0` up.
 const ACCOUNTS: [&str; 8] = ["a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7"];
 
 /// A client of the cluster's ranges told compute node 1's address alone,
-/// its transactions run on range 1's writer.
+/// its transactions run on range 1's writer, each wait on it bounded by
+/// `ANSWER_WITHIN`.
 fn routed(cluster: &Cluster) -> Arc<Ranges> {
     let proof: Proof = Arc::new(|| -> Box<dyn Mechanism> { Box::new(Trust) });
     let connect = through(vec![format!("127.0.0.1:{}", cluster.nodes.ports.compute[0])], "X", (in_the_clear(), proof));
-    Arc::new(Ranges::new(at(connect, 1), SCHEMA_DEFAULT))
+    let reach = at(connect, 1);
+    let open: Open = Arc::new(move || {
+        let mut connection = reach()?;
+        connection.set_read_timeout(Some(ANSWER_WITHIN))?;
+        Ok(connection)
+    });
+    Arc::new(Ranges::new(open, SCHEMA_DEFAULT))
 }
 
 /// `step` run until it is done, run again while it fails as a client is
@@ -58,13 +65,14 @@ fn total(cluster: &Cluster, ranges: &Arc<Ranges>) -> i64 {
 /// Opens a connection to the compute node at `port` as a client of an
 /// earlier release would, asking for no capability, `range` among them.
 fn unaware(port: u16) -> Result<(), String> {
-    let stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let stream = answered(TcpStream::connect(("127.0.0.1", port)).unwrap());
     Connection::open_offering(stream, ("X", &mut Trust), Offer::none()).map(drop).map_err(|refused| refused.sqlstate)
 }
 
 /// The keys range `range`'s table KV holds, read at its compute node.
 fn keys_of(cluster: &Cluster, range: usize) -> Vec<String> {
     let mut c = connection::connect(("127.0.0.1", cluster.nodes.ports.compute[range - 1]), "X", &mut Trust).unwrap();
+    c.set_read_timeout(Some(ANSWER_WITHIN)).unwrap();
     match c.query("SELECT K FROM KV.KV ORDER BY K").unwrap() {
         Outcome::Rows { rows, .. } => rows.iter().map(|row| row[0].to_string()).collect(),
         Outcome::Done(_) => Vec::new(),
@@ -83,19 +91,22 @@ fn any_node_sends_a_client_to_its_range() {
     let cluster = Cluster::start();
     cluster.ready();
     let [one, two] = cluster.nodes.ports.compute;
-    let stream = TcpStream::connect(("127.0.0.1", one)).unwrap();
+    let stream = answered(TcpStream::connect(("127.0.0.1", one)).unwrap());
     let refused = Connection::open_offering(stream, ("X", &mut Trust), Offer::default().range(2)).unwrap_err();
     assert_eq!(refused.sqlstate, "08T03", "{refused}");
     assert_eq!(refused.diagnostics.as_ref().and_then(|told| told.detail.clone()), Some(format!("localhost:{two}")));
-    let stream = TcpStream::connect(("127.0.0.1", one)).unwrap();
+    let stream = answered(TcpStream::connect(("127.0.0.1", one)).unwrap());
     Connection::open_offering(stream, ("X", &mut Trust), Offer::default().range(1)).unwrap().query("VALUES 1").unwrap();
     let first = routed(&cluster);
     cluster.prepares(&first);
     let mut marked = connection::connect(("127.0.0.1", two), "X", &mut Trust).unwrap();
+    marked.set_read_timeout(Some(ANSWER_WITHIN)).unwrap();
     marked.query("CREATE SCHEMA RANGES CREATE TABLE RANGE_TWO (N INTEGER)").unwrap();
     marked.query("COMMIT").unwrap();
     let settings = Settings::from_uri(&format!("turborel://X@127.0.0.1:{one}/?range=2&tls_mode=disable")).unwrap();
-    settings.connect().unwrap().query("SELECT COUNT(*) FROM RANGES.RANGE_TWO").unwrap();
+    let mut counted = settings.connect().unwrap();
+    counted.set_read_timeout(Some(ANSWER_WITHIN)).unwrap();
+    counted.query("SELECT COUNT(*) FROM RANGES.RANGE_TWO").unwrap();
     assert_eq!(unaware(one), Ok(()), "range 1 serves it");
     assert_eq!(unaware(two), Ok(()), "range 2 serves it");
     done(&cluster, "the accounts are opened", || {
