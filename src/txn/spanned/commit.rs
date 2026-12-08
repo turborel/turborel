@@ -74,7 +74,17 @@ pub(super) fn committed(
     }
     spanned.ranger.reached(Point::Prepared);
     let global = global.max(time);
-    let (_, ended, recorded) = st.commit_prepared((&spanned.name, global), publish)?;
+    let (_, ended, recorded) = match st.commit_prepared((&spanned.name, global), publish) {
+        Ok(committed) => committed,
+        Err(e) => {
+            // An anchor refused its wait rolled back, and so does every
+            // branch, told so (RULES.md D4297).
+            if e.code == Code::Conflict {
+                aborted(spanned);
+            }
+            return Err(e);
+        }
+    };
     if let Err(e) = ended {
         // A commit refused before its record was written rolled back, and
         // so does every branch, told so (RULES.md D4235). One whose record

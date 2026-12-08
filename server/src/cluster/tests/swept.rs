@@ -292,3 +292,15 @@ fn a_participant_killed_after_it_prepared_learns_the_decision() {
     let (_, counts) = swept(3, &Workload::ListAppend { keys: KEYS }, (faults, 40));
     assert!(counts.participants > 0, "a participant was killed: {counts:?}");
 }
+
+/// Verifies: [EXTENSION] RULES.md D4297. Seed 1 of the sweep, whose
+/// anchors find branches before them in the global order as they commit,
+/// runs each workload to its checks. Regression test (R-TEST-7). An anchor
+/// on the sweep's one thread waited for a branch that only a later turn
+/// of that thread would decide, and the sweep hung.
+#[test]
+fn an_anchor_on_the_sweeps_one_thread_waits_for_no_branch() {
+    for workload in workloads() {
+        swept(1, &workload, (SWEPT, TXNS));
+    }
+}
