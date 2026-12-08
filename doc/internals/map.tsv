@@ -414,7 +414,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	tree	src/engine/tree	21035bcdb0d80eb8	a B-link tree may now hold back the taking out of leaves its deletes leave sparse until one thread takes them out, which the tables chapter does not describe, so it stays true
 06-tables	tree	src/index	edebb08417905864	Rank's statistics moved to a capability an index hands out, in a module of its own, and what the chapter says of indexes and Rank stays true
 06-tables	tree	src/storage	ad2f3702b76011d5	A table storage now gives its history through a trait of its own, which chapter 12 covers, and no table layout changed
-07-transactions	chapter	-	9e324a22f4b68f41	
+07-transactions	chapter	-	b0a6cd3ce9beb0fc	
 07-transactions	decision	D1236	7604e29620c090f5	
 07-transactions	decision	D1259	e3568c0d929a50d5	
 07-transactions	decision	D1505	cda210a8e974e931	
@@ -445,7 +445,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	decision	D4236	a88cb9af1ee25cf9	
 07-transactions	decision	D4237	ba0c0ca1c553874c	
 07-transactions	decision	D4238	a079c7c933e92692	
-07-transactions	decision	D4239		
+07-transactions	decision	D4239	ee814da8c215b2b2	
 07-transactions	decision	D4250	21a2067ce1ec42f2	
 07-transactions	decision	D4251	af70e14e00e42bb5	
 07-transactions	decision	D4252	d3b2af4b8cfaa7d8	
