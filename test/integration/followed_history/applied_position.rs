@@ -1,5 +1,5 @@
 //! The position a following database answers it has applied (RULES.md
-//! D194, D1504). It passes no record its replay has not applied, so a
+//! D194, D1504, D4285). It passes no record its replay has not applied, so a
 //! read that waits for it reads every commit before it.
 
 use std::path::Path;
@@ -73,4 +73,47 @@ fn a_replay_that_fails_moves_no_position_applied() {
     assert!(failed.is_err(), "the extent is not whole");
     assert_eq!(standby.applied_position().unwrap(), Some(before.0), "nothing of the failed replay was applied");
     assert_eq!(rows(&standby.session("B"), "SELECT K FROM S").unwrap(), Vec::<String>::new());
+}
+
+/// Verifies: [EXTENSION] RULES.md D4285, D1504, D1512. A following
+/// database told it replayed through a position its log holds no record
+/// of its own up to moves its position applied there, and never past what
+/// it was told or back. A read of a log node behind its writer answers
+/// through where that node committed, short of the writer's last record,
+/// so the position applied stays short of the writer's and a part asked
+/// at the writer's snapshot is declined. Positions past the last record
+/// that hold only the group's own records, as a claim or a floor, are
+/// passed once a read through them gave none. A primary's position is its
+/// log's end, whatever it is told.
+#[test]
+fn a_following_database_passes_only_positions_a_read_found_no_record_through() {
+    let log = Arc::new(MemoryLog::new());
+    let primary = Database::new();
+    primary.set_log(Arc::clone(&log) as Arc<dyn Log>).unwrap();
+    primary.schema("CREATE SCHEMA AUTHORIZATION B CREATE TABLE S (K INTEGER)").unwrap();
+    let standby = Database::new();
+    standby.set_log(Arc::new(MemoryLog::new())).unwrap();
+    let last = Standby::replay(&standby, &mut log.read_from(Lsn(0))).unwrap();
+    let s = primary.session("B");
+    s.run("INSERT INTO S VALUES (1)").unwrap();
+    s.commit().unwrap();
+    let writer = log.end().0 - 1;
+    assert!(writer > last.0, "the writer wrote past what the standby replayed");
+
+    standby.replayed_through(last).unwrap();
+    assert_eq!(standby.applied_position().unwrap(), Some(last.0), "a node behind told no more than was replayed");
+    assert!(standby.applied_position().unwrap() < Some(writer), "short of the writer's snapshot, so its part is declined");
+    standby.replayed_through(Lsn(1)).unwrap();
+    assert_eq!(standby.applied_position().unwrap(), Some(last.0), "never back");
+
+    let rest: Vec<_> = log.read_from(Lsn(last.0 + 1)).collect();
+    let replayed = Standby::replay(&standby, &mut rest.into_iter()).unwrap();
+    assert_eq!(replayed.0, writer);
+    standby.replayed_through(Lsn(writer + 2)).unwrap();
+    assert_eq!(standby.applied_position().unwrap(), Some(writer + 2), "the group's own records after the last passed");
+    assert_eq!(rows(&standby.session("B"), "SELECT K FROM S").unwrap(), ["1"]);
+
+    let end = primary.applied_position().unwrap();
+    primary.replayed_through(Lsn(writer + 9)).unwrap();
+    assert_eq!(primary.applied_position().unwrap(), end, "a primary passes nothing");
 }

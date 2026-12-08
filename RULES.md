@@ -52001,11 +52001,18 @@ can read them (Leis, Boncz, Kemper and Neumann, "Morsel-Driven
 Parallelism", SIGMOD 2014) then stopped for as long as the writer was
 quiet.
 
-A read of the log answers through where the group committed and every
-record of the database's from the position asked, of which it gives at
-least one if there is any. A read that gave none so found no record of
-the database's from the position past those replayed through the
-position committed. The follower then tells its database it has
+A read of the log is answered by one log node, which reads where it
+knows the log committed and then its own log from the position asked,
+giving the database's records through that position and stopping past
+its byte bound only once it gave one (`service/member.rs`). A node behind
+the group knows less committed, never a record that was not, as a
+committed prefix of the log is the same at every replica and survives
+every view change [VRR §4.2]. Its log holds every record from its floor through what it knows
+committed, and a read from before its first record is refused. A read
+that gave none so found no record of the database's from the position
+past those replayed through the position the same answer named, which
+is short of the writer's if the node is behind, so the follower still
+declines a part it cannot read. The follower then tells its database it has
 replayed through it (`Database::replayed_through`), which moves the
 position applied there (D1504) as a replay does, taking turns with
 replay. A database not following, or stopped before a restore's mark
@@ -52019,8 +52026,9 @@ weighed and not taken. A writer that claimed after another wrote knows
 the positions before its claim only as the group committed them, not
 which of them hold its database's records. The follower knows what its
 read found, so it decides. The tests
-`a_writer_whose_claim_ends_its_log_spreads_over_its_followers` and
-`a_database_following_with_no_mark_moves_through_its_groups_own_records`
+`a_writer_whose_claim_ends_its_log_spreads_over_its_followers`,
+`a_following_database_passes_only_positions_a_read_found_no_record_through`
+and `a_database_following_with_no_mark_moves_through_its_groups_own_records`
 hold it.
 
 ## 2. Project layout
