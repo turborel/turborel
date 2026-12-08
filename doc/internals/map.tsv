@@ -414,7 +414,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	tree	src/engine/tree	21035bcdb0d80eb8	a B-link tree may now hold back the taking out of leaves its deletes leave sparse until one thread takes them out, which the tables chapter does not describe, so it stays true
 06-tables	tree	src/index	edebb08417905864	Rank's statistics moved to a capability an index hands out, in a module of its own, and what the chapter says of indexes and Rank stays true
 06-tables	tree	src/storage	ad2f3702b76011d5	A table storage now gives its history through a trait of its own, which chapter 12 covers, and no table layout changed
-07-transactions	chapter	-	b0a6cd3ce9beb0fc	
+07-transactions	chapter	-	099eecd3eac44a0c	
 07-transactions	decision	D1236	7604e29620c090f5	
 07-transactions	decision	D1259	e3568c0d929a50d5	
 07-transactions	decision	D1505	cda210a8e974e931	
@@ -449,6 +449,15 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	decision	D4250	21a2067ce1ec42f2	
 07-transactions	decision	D4251	af70e14e00e42bb5	
 07-transactions	decision	D4252	d3b2af4b8cfaa7d8	
+07-transactions	decision	D4297	fda913472f49328f	
+07-transactions	decision	D4298	db8a7c5121abce70	
+07-transactions	decision	D4299	6dbeff069fdfbd45	
+07-transactions	decision	D4300	358a3b845041f995	
+07-transactions	decision	D4301	fa339e4a2c5eef37	
+07-transactions	decision	D4302	8df298f695fdc8f9	
+07-transactions	decision	D4303	cc9f92752feb4f94	
+07-transactions	decision	D4304	ba8eac00ebd44f10	
+07-transactions	decision	D4310	81311425e4ed71ca	
 07-transactions	decision	D44	b9b90085ec7f7425	
 07-transactions	decision	D440	7a57da8141f71faa	
 07-transactions	decision	D441	3b308dd343859def	
@@ -491,7 +500,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	29a5eb9e8872801b	src/txn gains the note of a definition in flight, which the commit section already tells (D4147), and the end of a transaction over ranges and the decisions its anchor keeps (D3777); and src/txn gains a commit wait that gives its worker up, the hints its index entries carry, a service end kept with its transactions that its files watch, and a session that makes each transaction in the object of its last, and the end of a transaction over ranges and the decisions its anchor keeps (D3777); the log, storage, index and session texts tell each, and the transaction rules this chapter tells are unchanged; and src/txn gains the note of a definition in flight, which the commit section already tells (D4147), and the end of a transaction over ranges and the decisions its anchor keeps (D3777)
-08-log	chapter	-	d8db23e32fed1e73	
+08-log	chapter	-	1e800a4457620d15	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -563,7 +572,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D38	2274628ff1bacfe1	
 08-log	decision	D3820	33b6d6cffc4089b1	
 08-log	decision	D3821	b0eeeddd45b6249f	
-08-log	decision	D3822	687cd63db7a033f5	
+08-log	decision	D3822	4c7dc84f0cb9e40f	
 08-log	decision	D3823	fabefd999c98cfec	
 08-log	decision	D3824	b9bd9c389525deb1	
 08-log	decision	D3825	8e031f5b72bfbd1f	D3825 lost only its claim that 64 s is the most a replica waits, and the chapter says only that the wait doubles up to a cap
@@ -859,7 +868,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	945204e2529a9c1b	
 11-server	tree	server/src/native	0a22c7b215cc4c4d	
-12-replication	chapter	-	4957e9556ee244a6	
+12-replication	chapter	-	a0ac0e38f6eb9def	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	f3e01645d1d291e4	
@@ -1034,7 +1043,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	tree	replication/src	a3df365d013e8854	
 12-replication	tree	replication/src/driver	9b0d0acdf781ee20	
 12-replication	tree	replication/src/vr	d4d6c17e607aaf50	
-12-replication	tree	src/db/standby	f640ed3f1785db83	
+12-replication	tree	src/db/standby	dc31c48c57777397	
 12-replication	tree	src/parts	c941f5511cb2cc35	
 12-replication	tree	src/spread	18603e9d526c8590	
 13-plugins	chapter	-	b7e95556ba85654c	
@@ -1100,7 +1109,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-14-cluster	chapter	-	862ae5e1ee8a960e	
+14-cluster	chapter	-	d670374489706cd6	
 14-cluster	decision	D1550	b31008321c8e36b4	
 14-cluster	decision	D1551	8200dc6887d10a6f	
 14-cluster	decision	D1621	6217a09a0a92a91a	
@@ -1234,12 +1243,3 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	tree	client/src/ranges	d5f013a3590ad31d	
 14-cluster	tree	replication/src/service	7a132df295a6e95c	
 14-cluster	tree	server/src/cluster	02ea4174311acd20	
-07-transactions	decision	D4297		
-07-transactions	decision	D4298		
-07-transactions	decision	D4299		
-07-transactions	decision	D4300		
-07-transactions	decision	D4301		
-07-transactions	decision	D4302		
-07-transactions	decision	D4310		
-07-transactions	decision	D4303		
-07-transactions	decision	D4304		
