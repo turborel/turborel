@@ -536,7 +536,8 @@ prepares under the branch's name and hybrid time. Its reads are not
 logged, so it counts as having read the whole of each table the branch
 joined, which refuses more than it must and never less. No branch kept
 again refuses another kept again, as their first prepares ordered them
-against each other. Commit records
+against each other, and an opening that finds one refused says its log
+is broken rather than guess either's outcome (D4304). Commit records
 name the global timestamps of the branches that committed, and a
 checkpoint's image carries the greatest of them, so a range's clock
 reads past them however far back its log is cut (D3777).
@@ -632,7 +633,9 @@ returns once the group has committed the record, so the commit point
 stays the core's. A following database applies records by the same
 replay, and when promoted it aborts every transaction its log left open
 (D57), but for a branch over ranges prepared, which it keeps again as
-recovery does (8.9). A commit record carries the floor its reader on a replica moves
+recovery does (8.9). An anchor's branch is not kept again, so it is
+aborted with the rest, and the promoted database serves no statement
+until the branches it keeps hold their locks again (D4304). A commit record carries the floor its reader on a replica moves
 its covered timestamp by, and an abort record the timestamp its
 transaction took, so every timestamp is named by a record (D1500,
 D1501). A member promoted begins no timeline, as its log goes on with
