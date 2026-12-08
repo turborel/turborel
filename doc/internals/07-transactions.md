@@ -433,6 +433,11 @@ time past every global timestamp committed on its range. So a snapshot
 sees the transactions over ranges committed on a range as a run of their
 global order, never one without another before it. The wait is for
 decisions and for commits ahead in that order, which wait for no lock.
+The anchor's branch, whose commit is the decision, waits for an
+undecided branch only if its own transaction is the older, and for none
+under NOWAIT, and else its transaction rolls back
+(`txn/branches/ahead.rs`, D4297). So no two decisions wait for each
+other.
 
 The branch on the transaction's anchor range is the coordinator's own.
 It prepares last, naming the other ranges, and commits first, and its

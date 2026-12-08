@@ -1700,6 +1700,7 @@ as the core of its verification approach (§8).
 | D4265 | The maintenance job whose thread is stopped is due while a table is noted, as its thread would have looked again |
 | D4270 | A state transfer refused room again after its limit was raised is told at once, as the export it is served may have grown past the limit told |
 | D4296 | A branch prepared that commits having written nothing is moved from its prepared place among the validated to its commit, so it holds what it read no more |
+| D4297 | An anchor told its global timestamp waits for an undecided transaction before it only if its own is the older, and for none under NOWAIT, and else its transaction rolls back |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -50968,6 +50969,51 @@ range a transaction coordinated there wrote into, the merge committing
 at its first try (`branches/handed.rs`). The examples of `turborel
 range` have the ranges client write before it moves a boundary
 (`cli/test/manual/ranges.rs`).
+
+#### D4297. An anchor told its global timestamp waits for an undecided transaction before it only if its own is the older, and for none under NOWAIT, and else its transaction rolls back
+
+A branch told its global timestamp waits for every branch on its range
+before it in the global order, undecided or decided and not yet
+committed (D3777). The anchor's branch commits first, and its commit
+record is the decision, so while it waits its transaction stays
+undecided. Two transactions over the same two ranges, each anchored on
+one, could each prepare a branch on the other's anchor range below the
+other's global timestamp. Each anchor then waited for the other's
+branch, which waited for the other's decision, a deadlock over two
+ranges that no range's graph of waits holds whole. On one thread the
+wait could not end even with no cycle. The seed sweep drives every
+session from its thread, so an anchor that found a branch ahead of it
+waited for a decision only a later turn of that thread would bring, and
+the sweep hung.
+
+An anchor that has not written its decision may still roll back, as
+presumed abort reads a transaction with no commit record. So the anchor
+waits as a lock request does under wait-die (D. J. Rosenkrantz, R. E.
+Stearns and P. M. Lewis, "System Level Concurrency Control for
+Distributed Database Systems", ACM TODS 3(2), 1978). It waits for an
+undecided branch only if its own transaction is the older, by the
+anchor's clock reading its name holds (D3773), and else its transaction
+rolls back with SQLSTATE 40001 and every branch is told. A branch
+decided ahead of it waits only for branches with times below a smaller
+global timestamp, each of them ahead of the anchor too, so a wait through
+one is judged as a wait for them. Every wait of a decision is then for a
+younger transaction, and no cycle closes. Under LOCKS.WAIT NOWAIT,
+which a program running several sessions on one thread sets, the anchor
+waits for no branch at all, as nothing would end the wait. A
+participant waits as before, since its transaction is decided and must
+commit, and its wait holds no decision back.
+
+Wound-wait was weighed. It rolls back the younger holder, which here is
+a branch prepared and perhaps decided elsewhere, which no range may
+undo. A timeout was ruled out, as LOCKS.TIMEOUT_MS is none by default
+and any bound either aborts transactions that would have committed or
+leaves a deadlock standing for its length. Writing the decision before
+the wait, as a record of its own, keeps every commit but adds a record
+and a sync to each commit over ranges, and was not needed once the wait
+cannot cycle. The integration test commits an anchor that finds an
+undecided branch before it under NOWAIT, then an older and a younger
+anchor under WAIT (`branches/prepared.rs`), and the sweep runs seed 1,
+which hung, to its checks (`server/src/cluster/tests/swept.rs`).
 
 #### D4220. A call that reads the CPU clock leaves out what its reads cost, so CPU_MICROS estimates a call that reads none
 
