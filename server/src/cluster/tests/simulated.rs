@@ -273,6 +273,12 @@ impl Run {
     /// Starts a compute node writing range 1 once the page node keeps a
     /// checkpoint of it, and gives its database.
     fn compute_node(&mut self) -> Database {
+        self.compute_node_at("compute1:7400")
+    }
+
+    /// Starts a compute node as `compute_node` does, taking clients at
+    /// `address`.
+    fn compute_node_at(&mut self, address: &str) -> Database {
         let asked: Arc<dyn Ask> = Arc::new(Pages { sim: Arc::clone(&self.sim), node: Arc::clone(&self.pages) });
         let pinned = self.eventually(|| PagesTarget::pin(1, std::slice::from_ref(&asked)).is_ok());
         assert!(pinned, "the page node keeps a checkpoint: {:?}", self.pages.failure(1));
@@ -282,7 +288,7 @@ impl Run {
             range: 1,
             log_nodes: BTreeMap::new(),
             page_nodes: Vec::new(),
-            address: "compute1:7400".into(),
+            address: address.into(),
             tick: TICK,
             log_wait: TICK.saturating_mul(100),
             patience: Duration::from_secs(60),
@@ -482,3 +488,5 @@ fn an_append_a_member_failed_part_way_is_made_once() {
 fn a_writer_told_of_no_claim_by_a_node_behind_serves_again() {
     converge(761_u64);
 }
+
+mod refused;

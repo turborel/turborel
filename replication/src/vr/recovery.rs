@@ -143,6 +143,7 @@ impl Vr {
             log,
         };
         self.send(m.replica, &Message::RecoveryResponse(response), out);
+        self.answered_recovery(m.replica);
     }
 
     /// This primary's log, as a window, for a replica recovering.

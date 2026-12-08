@@ -1659,8 +1659,14 @@ as the core of its verification approach (§8).
 | D4260 | A session naming no range and no database enters the node's default range, the one CLUSTER.DEFAULT_RANGE names or else the only range CLUSTER.RANGES names |
 | D4261 | A node of several ranges and no default refuses a session naming nothing with SQLSTATE 08T05, naming its ranges, and its own database is entered by naming NODE |
 | D4262 | The database settings given a node at start reach its default range, those read as it opens before it opens and the others once the node writes it |
+| D4265 | The maintenance job whose thread is stopped is due while a table is noted, as its thread would have looked again |
 | D4270 | A state transfer refused room again after its limit was raised is told at once, as the export it is served may have grown past the limit told |
 | D4271 | The limit a fetch refused room tells counts the files its database keeps, its own staging left out, so it is the least that admits the export |
+| D4280 | A primary's count toward silence starts again, and one fallen silent beats again, once the members whose RECOVERY it answered make a quorum with itself |
+| D4281 | The work a node does at start once it writes its log, failed as a view change ended its service, is done again once it writes again |
+| D4282 | A compute node's try to serve again that failed puts the next off a tick, doubled at each failure in a row up to its wait for the log |
+| D4283 | A compute node shows its failed tries to serve again and the last failure in CLUSTER_RANGES, and logs a failure only when it changes |
+| D4284 | A compute node's try after one that failed joins its range from the newest checkpoint, not the position it had applied |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -39280,6 +39286,35 @@ transaction waits on. The pass collecting garbage is asked for as before
 (D920, D925). Under JOBS.POLICY MANUAL the round does not count as asked,
 as no thread looks again by itself.
 
+#### D4265. The maintenance job whose thread is stopped is due while a table is noted, as its thread would have looked again
+
+A round of the maintenance job that did no work while a table is still
+due counts as asked until its thread looks again a second later, so no
+end of a transaction asks for it meanwhile (D2810). Setting JOBS.POLICY
+to PAUSED or MANUAL, or closing the database, stops and joins the
+thread (D55). So it never looked again, and the job still counted as
+asked. No end asked for it, its table noted, and it stayed idle. Under
+PAUSED it showed no work due, under MANUAL `Database::run_due` did none,
+and back under AUTOMATIC no thread started, as only a job due gets one.
+A close that failed left it so too.
+
+So when the job had a thread and the policy or a close stopped it, a
+table still noted asks for the job (`Database::maintenance_stopped`).
+It is due with no thread, as work asked for under PAUSED is, and it
+counts as asked in truth, until a run takes the tables. A thread started
+again takes it at once. A job with no thread is not asked so, as under
+MANUAL no round counts as asked by itself. The other jobs are left as
+they are, as none counts as asked in the meantime. A unit test puts
+the job in that state, its thread idle, and pauses, and a mutation that
+asks for nothing as the thread stops fails it.
+
+The policy's own test asked for work under PAUSED by a single row. That
+leaves no maintenance due once the job has done its work, so the job was
+due only when PAUSED cut a round short, and under load the thread was
+done first and the job idle, as it should be. The test now asks by a
+batch that leaves maintenance due either way, and another pauses only
+once the thread is idle.
+
 #### D2831. A free waits out a latch or a pin on its page's frame a bounded while, as another thread may hold either for a moment
 
 A frame's latch and its pins are not only its page's reader's. A read
@@ -50309,6 +50344,172 @@ and sees it refused again with the same export and limit, then to the
 limit told and sees it install (`turborel-replication`'s
 `test/transfer_room.rs`). The test of D4270 no longer needs its group to
 outgrow the margin a stale look left, only to grow.
+
+#### D4280. A primary's count toward silence starts again, and one fallen silent beats again, once the members whose RECOVERY it answered make a quorum with itself
+
+A program made a group of two in place by ALTER DATABASE REPLICATION
+MEMBERS serves as the primary of the new epoch before its second member
+is started (D2930). No member answers it, so after two view timeouts it
+falls silent (D4182). The second member, started later, recovers from
+it, as a new member joins by VR's recovery [VRR §4.3]. The primary's
+RECOVERYRESPONSE carries its view and log, and the member is then
+normal in that view. But a silent primary sends it no heartbeat, and so
+draws no echo of a beat, which alone started its count again. The
+member heard nothing for a view timeout, began a view change, and the
+primary, asked, followed it. The next view's primary is the second
+member, so every group grown from one moved its service off the
+program its clients and owner were connected to once its new member
+took longer than two view timeouts to start, as an operator's always
+does. An owner's next change of members, sent to the first program,
+was refused there as a backup's for good (SQLCODE -917).
+
+Silence is the step down of Ongaro's "Consensus: Bridging Theory and
+Practice" (2014), section 6.2, for a leader a majority has not answered
+within an election timeout. It exists so that a backup that hears only
+a primary cut off from a quorum stops holding to its view. A member
+that recovered from the primary has reached it, as its RECOVERY came
+and the answer went, and it holds the primary's view. So once the
+members whose RECOVERY a silent primary answered make a quorum with
+itself, the primary starts its count again and beats, its PREPAREs
+sent again too (`Vr::answered_recovery`, `vr/lease.rs`). Those members
+echo the beats, and the count goes on as D4182 has it. If none echoes,
+the primary falls silent again two view timeouts later. The members
+answered are forgotten whenever the count starts again. A primary not
+yet silent counts them the same way, since a member whose RECOVERY it
+answered a moment before it would have fallen silent echoes no beat
+until it has recovered, and would else find it silent once it had.
+
+The lease is unchanged, as it is confirmed only by echoes of beats
+(D1417). Beating again only sends what a primary a quorum answers sends
+anyway. In the partition of D4182 no member recovers, so the primary
+stays silent and the stall it ends stays ended. A member cut off alone
+and started again recovers from the primary, but alone it makes no
+quorum with it in a group of three or more, so it wakes nothing there.
+
+The tests are a unit test of a primary of two and of four
+(`vr/lease/tests.rs`), a group of one grown whose second member starts
+three view timeouts late, which failed every time before the change
+(`replication/test/reconfigure.rs`), and the program made a group in
+place and grown to three (`turboreld/test/grouped.rs`). Run ten at once on four cores kept
+busy, that test failed 13 times in 150 before the change and none in 300
+after it, each failure the second member's view change.
+
+#### D4281. The work a node does at start once it writes its log, failed as a view change ended its service, is done again once it writes again
+
+A member of a group sets the settings given it at start, and makes the
+owner `--owner` names, only once it serves as primary, as only the
+writer logs (D57, D4070). That work ran once. A view change that ended
+the member's service while the work ran, as a member of a group under
+load saw, failed the setting being made with a connection lost (D1618),
+and the work was told failed and never tried again. A setting given to
+that member alone, or an owner named only there, was then lost until
+the member was started again, though it served again later. The
+member's log told an error and the group went on without it.
+
+The start work now waits for the member to write again when it failed
+as the member stopped writing, and is done again then, until it is done
+(`users::once_serving`). Each part is the same done twice, as a setting
+set again to its value changes nothing and an owner made already is
+kept (D1449). A failure while the member still writes is the work's
+own, such as a setting refused, and is told and not tried again as
+before. Whether the member still writes is asked as the failure comes
+back, so a failure that came as the service ended finds it not writing.
+
+The test is a unit test of the work failed once as the service ended
+and done once the member writes again, and failed while it writes and
+not tried again (`users/tests.rs`).
+
+#### D4282. A compute node's try to serve again that failed puts the next off a tick, doubled at each failure in a row up to its wait for the log
+
+A compute node whose log failed, or whose try to serve again failed,
+tries again at its next watch (D3116). A try that fails the same way
+every time, as a promotion refused by a conflict among the transactions
+it rolls back, was so made at every tick for as long as the fault
+stood. Each try reopens the database and replays the log, so the node
+spent its whole time on tries that could not succeed and loaded the log
+and page nodes with its reads.
+
+Each failed try now puts the next off (`compute/tried.rs`). The wait
+after the first failure is one tick, the watch's own period, so a
+single failure is tried again as soon as before. Each failure in a row
+after it doubles the wait, the binary exponential backoff of
+Metcalfe and Boggs [Ethernet: Distributed Packet Switching for Local
+Computer Networks, CACM 19(7), 1976], which keeps the share of
+its time a node spends on tries falling as a fault lasts, whatever its
+length, with no estimate of the fault made. The wait never passes the
+node's patience, CLUSTER.LOG_WAIT_MS on a node of a server, the longest
+the node waits for the log nodes at any step. A fault cleared is then
+met within one such wait, which is no longer than a commit already
+waits on a log lost, so a range whose writer can serve again takes
+writes no later than its operator set any wait to be. Both bounds are
+settings already, the tick and the wait for the log, so the backoff has
+no tuning value of its own. A try that serves clears the count, so the
+next fault starts again from a tick.
+
+The tests are a unit test of the wait at each count, its bound
+included, and of a try due only once the wait passed, and a test in
+the simulator of eight promotions refused alike, each try made no
+sooner than the wait after the one before (`compute/tried/tests.rs`,
+`cluster/tests/simulated/refused.rs`).
+
+#### D4283. A compute node shows its failed tries to serve again and the last failure in CLUSTER_RANGES, and logs a failure only when it changes
+
+A compute node that failed to serve again told the failure as an event
+at every try and showed only WAITING. A node failing the same way at
+every tick filled its log with one line repeated, and an operator
+reading CLUSTER_RANGES saw a range waiting with nothing of why or for
+how long. Its watch looked like a hang. A system's state is best shown
+as a value an operator reads, with the log kept for the changes worth
+reading [Beyer et al., Site Reliability Engineering, O'Reilly, 2016,
+ch. 6].
+
+CLUSTER_RANGES now has FAILED_TRIES, the node's tries to serve the
+range again that failed in a row, and LAST_FAILURE, the last one's
+message, on a compute node, each NULL on a log or page node where no
+writer tries. A node serving shows 0 and NULL. LAST_FAILURE is shown
+as an address is, to the owner and a holder of REPLICATION_ADMIN and
+NULL to a monitor or an operator, as a failure may name the address of
+a node, and it is cut at the length of an address. A failure is told
+as an event when it is the first in a row or differs from the one
+before, so a node failing alike tells it once. Two failures differ when
+their codes or their words do, the numbers they name aside, as a
+position or an epoch that moves at each try does not make another
+failure.
+
+The tests are a unit test of what is told as the failures change and
+of the count and the last failure kept and cleared, and the test in the
+simulator, whose range shows the eight refusals and the refusal's
+words, whose log tells the refusal once, and which shows no failure
+once it serves (`compute/tried/tests.rs`,
+`cluster/tests/simulated/refused.rs`).
+
+#### D4284. A compute node's try after one that failed joins its range from the newest checkpoint, not the position it had applied
+
+A try to serve again opens the database again in place, from the
+checkpoint the node pinned as it started (D57, D3107), and replays the
+log from there through its claim. A node that started early and failed
+at every try so replayed the range's whole log each time, the cost of
+a try growing with the log.
+
+A try could not go on from the position the database had applied. A
+log that failed leaves changes whose records may never have been
+committed, and a promotion that failed may have rolled back part of
+the transactions it ends, their records taken from those it held. The
+state it stands in is then one no prefix of the log describes. Only a
+state opened from a checkpoint and the log committed after it is,
+which is what recovery from a checkpoint rests on [Mohan et al., ARIES,
+ACM TODS 17(1), 1992]. So the start is moved instead to a later
+checkpoint. A try after one that failed joins the range as a node does
+after a restore (D3753). It pins the newest checkpoint its page node
+keeps, which holds only the log the range committed, opens the
+database again over it and replays from there. A first try after the
+log failed opens again in place as before, which keeps the store's
+cache, as most such tries serve.
+
+The test is the test in the simulator, whose first try replays from
+the checkpoint the node opened from and each try after from past it,
+the last from no later than the newest checkpoint
+(`cluster/tests/simulated/refused.rs`).
 
 ## 2. Project layout
 

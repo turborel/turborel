@@ -5,7 +5,8 @@
 //! it knows. Its range is the one it writes, with the claim it writes
 //! under, or the later one of the writer that fenced it, the log node that
 //! last answered it as primary and the view that answer named, the page
-//! node it last read from and the checkpoint it opened from.
+//! node it last read from and the checkpoint it opened from, and its tries
+//! to serve again that failed in a row (RULES.md D4283).
 
 use std::sync::atomic::Ordering;
 
@@ -55,6 +56,7 @@ impl Cluster for Writer {
             Phase::Fenced(epoch, leader) => (FENCED, Some(leader).filter(|l| !l.is_empty()), Some(epoch)),
             Phase::Restoring => (RESTORING, Some(self.address.clone()), own),
         };
+        let (failed, last_failure) = self.tried.shown();
         vec![RangeRow {
             range: client.group(),
             writer,
@@ -66,6 +68,7 @@ impl Cluster for Writer {
             log_position: Some(self.log.known_committed().0),
             state,
             kept: RangeKept::default(),
+            tried: (Some(failed), last_failure),
         }]
     }
 }

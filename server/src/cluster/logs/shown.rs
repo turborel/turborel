@@ -92,6 +92,7 @@ impl Cluster for Groups {
                 log_position: Some(status.committed.0),
                 state,
                 kept: RangeKept::default(),
+                tried: (None, None),
             }
         };
         self.all_held().into_iter().map(row).collect()

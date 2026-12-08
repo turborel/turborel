@@ -37,7 +37,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	replication/src	a3df365d013e8854	the client's range commands and the log service's member add parts chapters 12 and 14 describe, and the outline here stays true
 01-system	tree	server/src	945204e2529a9c1b	the server tree gained the permit a commit gives up while it waits for the log sync, which this outline of the system does not describe
 01-system	tree	src/db	fe3db414cd4bc8bf	the trees it rests on gain SCRIPT DATABASE, one more direct statement, and the client command that writes its rows to files; the layers and crates stand as told
-01-system	tree	turboreld/src	4741c0b37d174f9c	the server and program trees gain a node of several ranges, each a database of its own which chapter 14 describes, and this chapter stays true
+01-system	tree	turboreld/src	08b36fa647f51d09	a test module added under turboreld/src and the start work tried again, the layout the chapter tells unchanged
 02-invariants	chapter	-	104b9e28b9bb2e34	
 02-invariants	decision	D15	8de599b9a4a0325a	
 02-invariants	decision	D1640	380352dcafd3a842	D1640 now names the one known bit; the chapter already says readers are safe by feature sets
@@ -664,7 +664,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	tree	src/disk/shadow	0b508c136bcbab20	
 09-storage	tree	src/files	94aa289a52c5b41d	a service opens its files through a view that makes none of the database own files once the service ended, which the log chapter tells; the account of the file manager stays true
 09-storage	tree	src/hash	3e4c3bbc1dafa1ec	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-10-runtime	chapter	-	8532654ebf8bedf4	
+10-runtime	chapter	-	be11c891b17b744f	
 10-runtime	decision	D1159	f300b252b1473303	
 10-runtime	decision	D1246	5c90a414a00969e1	
 10-runtime	decision	D1472	1dd0b5bd2666755a	D1472 now runs each stack case in a process of its own; one builder still gives every thread one measured stack
@@ -685,6 +685,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D2545	1e1c5672bd49cb41	What it rests on changed in wording or by a merge alone, and nothing the chapter says changed
 10-runtime	decision	D2546	83c55e0b566d7272	
 10-runtime	decision	D2547	bf31c84e1d619f8b	
+10-runtime	decision	D2810	f8b6629dd576810f	
 10-runtime	decision	D2892	ccf03ec5a05cc486	
 10-runtime	decision	D29	aba464feceebeae1	
 10-runtime	decision	D290	2fb0af2eee26e4f5	
@@ -711,6 +712,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D40	073ebb54372ea65e	D40 says a setting change is told once, a fact of the events the chapter does not state
 10-runtime	decision	D405	e3f01a47c7bf4bba	
 10-runtime	decision	D4220	43f5538ebb203bdc	D4220 changed only in how often its test failed under load
+10-runtime	decision	D4265	f9eed3cfa63b6ba0	D4265 now also tells how the policy test asks by a batch, and the chapter still says a stopped maintenance thread leaves a noted table due
 10-runtime	decision	D44	b9b90085ec7f7425	
 10-runtime	decision	D54	e092ec8323932f02	
 10-runtime	decision	D55	1f02fdd3cdc4d082	
@@ -831,7 +833,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	945204e2529a9c1b	
 11-server	tree	server/src/native	0a22c7b215cc4c4d	
-12-replication	chapter	-	d0df8c1a4b48a267	
+12-replication	chapter	-		
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	f3e01645d1d291e4	
@@ -991,6 +993,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D4201	8abaf8186ea705f8	
 12-replication	decision	D4270	84a555ffac40ac93	
 12-replication	decision	D4271	423ca5eab1e48b53	
+12-replication	decision	D4280	22ab0b35f73ffcbf	
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	
 12-replication	decision	D57	87f1e2e2a0d31475	
@@ -1072,7 +1075,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-14-cluster	chapter	-	bfecd82bba8599d3	
+14-cluster	chapter	-	109bc5f5b6724647	
 14-cluster	decision	D1550	b31008321c8e36b4	
 14-cluster	decision	D1551	8200dc6887d10a6f	
 14-cluster	decision	D1621	6217a09a0a92a91a	
@@ -1171,6 +1174,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D4260	ddf51446e50ea622	
 14-cluster	decision	D4261	881fa34adbb1d4d9	
 14-cluster	decision	D4262	5780d7bb746337ee	
+14-cluster	decision	D4282	90b100066369ae1c	
+14-cluster	decision	D4283	581c20bf1a3be0a2	
+14-cluster	decision	D4284	8fd637e523b5c8ae	
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	
 14-cluster	tree	client/src/ranges	d64f285c47d3aa9e	the client waits on held steps and hops back until its wait limit, which this chapter states only as asking again, so it stays true

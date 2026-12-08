@@ -118,11 +118,14 @@ fn follower(cluster: &mut Cluster, (name, port): (&str, u16), (more, words): (&[
 /// and the client CA and STORAGE.MAX_BYTES as the node's. Each node's
 /// database of range 1, which writes nothing yet, shows the writer's 3000
 /// replayed, and the client CA and STORAGE.MAX_BYTES as the node's, given
-/// them too. On Unix a SIGHUP of the follower, its file now holding its
-/// clients READ_ONLY, takes the hold on its own database and leaves range
-/// 1's settings, telling no failure. The writer killed, the standby takes
-/// the range, logs its 5000 and makes X its owner, so the follower holds
-/// both. X sets the range's timeout to 7000 at the standby, in a session
+/// them too. The follower's are asked before the standby starts, and on
+/// Unix a SIGHUP of the follower, its file now holding its clients
+/// READ_ONLY, takes the hold on its own database and leaves range 1's
+/// settings, telling no failure. A standby on a machine slow enough to
+/// miss the writer for two view timeouts takes the range at once, so its
+/// range shows the writer's 3000 or its own 5000. The writer killed, the
+/// standby takes the range, logs its 5000 and makes X its owner, so the
+/// follower holds both. X sets the range's timeout to 7000 at the standby, in a session
 /// naming the range, and the follower replays it. A client naming nothing
 /// at the standby is served by range 1, seeing the 7000, while the
 /// standby's own database keeps its 5000. Regression test (R-TEST-7). A
@@ -155,28 +158,35 @@ fn a_follower_and_a_standby_give_their_default_range_the_settings_given_at_start
     let ports = turborel_test_support::ports::ports(2);
     let (plain, standby) = (ports[0], ports[1]);
     let (file, pid) = follower(&mut cluster, ("follower", plain), (&[], &[]));
-    let taking = [("CLUSTER.STANDBY", "ON".to_owned()), ("CLUSTER.ADDRESS", format!("localhost:{standby}"))];
-    let owning = ["--owner".to_owned(), "X".to_owned(), "--password-file".to_owned(), password.display().to_string()];
-    follower(&mut cluster, ("standby", standby), (&taking, &owning));
-    assert!(eventually(|| listens(&cluster, "follower") && listens(&cluster, "standby")), "both start:\n{}", cluster.told());
+    assert!(eventually(|| listens(&cluster, "follower")), "the follower starts:\n{}", cluster.told());
     let own = shown(("5000", "DATABASE"), "NODE");
     let range = shown(("3000", "DATABASE"), "NODE");
-    for port in [plain, standby] {
-        let mut seen = (Vec::new(), Vec::new());
-        let holds = eventually(|| {
-            seen = (rows_at(port, own_one(), SHOWN), rows_at(port, range_one(), SHOWN));
-            seen == (own.clone(), range.clone())
-        });
-        assert!(holds, "the node's own settings, and the range's: {seen:?}\n{}", cluster.told());
-    }
+    let taken = shown(("5000", "DATABASE"), "NODE");
+    // Asked before the standby starts, as a standby on a machine slow
+    // enough to miss the writer for two view timeouts takes the range at
+    // once and logs its own 5000 there.
+    let mut seen = (Vec::new(), Vec::new());
+    let holds = eventually(|| {
+        seen = (rows_at(plain, own_one(), SHOWN), rows_at(plain, range_one(), SHOWN));
+        seen == (own.clone(), range.clone())
+    });
+    assert!(holds, "the follower's own settings, and the range's: {seen:?}\n{}", cluster.told());
     #[cfg(unix)]
     reloaded(&cluster, (plain, &file, pid), &range);
     #[cfg(not(unix))]
     drop((file, pid));
+    let taking = [("CLUSTER.STANDBY", "ON".to_owned()), ("CLUSTER.ADDRESS", format!("localhost:{standby}"))];
+    let owning = ["--owner".to_owned(), "X".to_owned(), "--password-file".to_owned(), password.display().to_string()];
+    follower(&mut cluster, ("standby", standby), (&taking, &owning));
+    assert!(eventually(|| listens(&cluster, "standby")), "the standby starts:\n{}", cluster.told());
+    let holds = eventually(|| {
+        seen = (rows_at(standby, own_one(), SHOWN), rows_at(standby, range_one(), SHOWN));
+        seen.0 == own && (seen.1 == range || seen.1 == taken)
+    });
+    assert!(holds, "the standby's own settings, and the range's: {seen:?}\n{}", cluster.told());
     Cluster::kill(&mut cluster.compute[0]);
     let owner = "SELECT IS_OWNER FROM INFORMATION_SCHEMA.USERS WHERE USER_NAME = 'X'";
     assert!(eventually(|| rows_at(plain, range_one(), owner) == ["YES"]), "the standby makes X the range's owner:\n{}", cluster.told());
-    let taken = shown(("5000", "DATABASE"), "NODE");
     assert!(eventually(|| rows_at(plain, range_one(), SHOWN) == taken), "the standby logs its 5000:\n{}", cluster.told());
     let logged = shown(("7000", "DATABASE"), "NODE");
     let set = || {

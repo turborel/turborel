@@ -258,7 +258,24 @@ impl Database {
     /// Takes JOBS.POLICY as it is, so a thread runs for each job due, or
     /// every thread is stopped.
     pub(super) fn apply_job_policy(&self) {
+        let threaded = self.maintenance_threaded();
         self.background().jobs.apply(self, self.job_policy());
+        self.maintenance_stopped(threaded);
+    }
+
+    /// Whether the maintenance job has a thread of its own.
+    fn maintenance_threaded(&self) -> bool {
+        self.background().jobs.threaded_now(self.background().maintenance)
+    }
+
+    /// \[DESIGN\] RULES.md D4265. If the maintenance job's thread, which it
+    /// had (`threaded`), was stopped, a round of it that was to look again
+    /// later never does. So a table still noted leaves the job due, as work
+    /// asked for with no thread is, and a thread started again takes it.
+    fn maintenance_stopped(&self, threaded: bool) {
+        if threaded && !self.maintenance_threaded() && self.snapshot().is_ok_and(|st| st.tx.maintenance_due()) {
+            self.request_maintenance();
+        }
     }
 
     /// Has its scans' read-ahead read by its read-ahead job, asked for
@@ -401,7 +418,9 @@ impl Database {
     /// Stops and joins every job's thread, as the database closes. None
     /// starts until `background_reopened`.
     pub(super) fn background_closing(&self) {
+        let threaded = self.maintenance_threaded();
         self.background().jobs.closing(self);
+        self.maintenance_stopped(threaded);
         if let Ok(st) = self.snapshot() {
             st.jobs.workers().stop();
         }
@@ -410,5 +429,38 @@ impl Database {
     /// Lets the jobs start again, as JOBS.POLICY says, after a close failed.
     pub(super) fn background_reopened(&self) {
         self.background().jobs.reopened(self, self.job_policy());
+    }
+}
+
+// Unit tests of the maintenance job stopped (RULES.md R-TEST-1).
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::QualifiedName;
+    use crate::threads::JobState;
+
+    /// Verifies: [DESIGN] RULES.md D4265, D2810. A round of the
+    /// maintenance job that looked again later counts as asked, a table
+    /// noted. PAUSED stops its thread, and the job is due, not idle, so
+    /// AUTOMATIC starts its thread again.
+    #[test]
+    fn a_stopped_maintenance_thread_leaves_its_noted_tables_due() {
+        let db = Database::new();
+        db.request_maintenance();
+        let began = std::time::Instant::now();
+        let state = |of: &Database| of.jobs().into_iter().find(|j| j.label == MAINTENANCE).unwrap();
+        while !(state(&db).state == JobState::Idle && state(&db).threaded && state(&db).runs >= 1) {
+            assert!(began.elapsed() < Duration::from_secs(30), "{:?}", state(&db));
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let st = db.snapshot().unwrap();
+        st.tx.note_maintenance(&QualifiedName { auth: "A".into(), ident: "T".into() });
+        st.tx.maintenance_looks_again();
+        assert!(!st.tx.ask_maintenance(), "no end asks while it looks again");
+        db.set_job_policy(JobPolicy::Paused).unwrap();
+        let paused = state(&db);
+        assert_eq!((paused.state, paused.threaded), (JobState::Due, false));
+        db.set_job_policy(JobPolicy::Automatic).unwrap();
+        assert!(state(&db).threaded, "started again for the work due");
     }
 }

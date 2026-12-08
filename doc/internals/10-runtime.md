@@ -48,6 +48,10 @@ Under MANUAL the program, or a test, runs every due job on its own
 thread, so no test waits on a timer. A job's run says when to run again,
 at once, after a while, or when asked. A failure is told as an event, and
 a panic is caught, counted and told, and the thread goes on (D40, D55).
+A run that means to look again later counts on its thread to do so. The
+maintenance job counts as asked meanwhile, so no transaction's end asks
+for it (D2810). When MANUAL, PAUSED or a close stops its thread, a
+table still noted leaves it due (D4265).
 
 A part below the database that knows no database asks for a job through
 a handle that holds the database weakly. The buffer pool asks for
@@ -344,8 +348,8 @@ and the pool's calls into its eviction policy all keep that rule.
 
 - Decisions D3, D19, D29, D38, D40, D44, D54, D55, D56, D57, D164, D222,
   D233, D247, D290, D298, D683, D746, D765, D972, D1159, D1246, D1472,
-  D1486, D2960, D2961, D2962, D2963, D2964, D2965, D3460, D3700,
-  D3701, D3858 and D3910, and
+  D1486, D2810, D2960, D2961, D2962, D2963, D2964, D2965, D3460, D3700,
+  D3701, D3858, D3910 and D4265, and
   rules R-ERR-1, R-ERR-4, R-SAFE-1 and R-SAFE-5, in RULES.md.
 - The contracts `BackgroundJob`, `Clock`, `Diagnostics`, `LimitSource` and `Spill`.
 - The modules `src/threads`, `src/memory`, `src/clock`,

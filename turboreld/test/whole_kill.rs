@@ -131,7 +131,7 @@ fn all_done(c: &mut Connection<std::net::TcpStream>, sql: &[&str]) -> bool {
 }
 
 impl Group {
-    /// Three members started new, the first given `--owner ADMIN`, each with
+    /// Three members started new, each given `--owner ADMIN` and
     /// `sizes`.
     fn start(sizes: Sizes) -> Group {
         let scratch = Scratch::new("turboreld-whole-kill");
@@ -221,19 +221,22 @@ impl Drop for Group {
 /// The first keys of the transactions told committed, shared by the clients.
 type Told = Arc<Mutex<Vec<i64>>>;
 
-/// Client `client` committing transactions at the member at `port` in
-/// round `round` until `stop`, each of `ROWS` rows, the first key of each
-/// told committed kept in `told` and counted in `count`. It connects again
-/// after a failure, as a client of a member killed does, until `stop`.
-fn load(port: u16, (client, round): (usize, i64), (told, count, stop): (Told, Arc<AtomicUsize>, Arc<AtomicBool>)) {
+/// Client `client` committing transactions in round `round` until `stop`,
+/// first at the member of `ports` at `at`, each of `ROWS` rows, the first
+/// key of each told committed kept in `told` and counted in `count`. After
+/// a failure it connects again to the next member, as a client of a member
+/// killed or no longer primary does, so it follows the primary a view
+/// change under load moves (RULES.md D57).
+fn load((ports, mut at): (Vec<u16>, usize), (client, round): (usize, i64), (told, count, stop): (Told, Arc<AtomicUsize>, Arc<AtomicBool>)) {
     let text = "x".repeat(WIDTH);
     let mut next = i64::try_from(client).unwrap() * CLIENT_KEYS + round * ROUND_KEYS;
     let mut c = None;
     while !stop.load(Ordering::Relaxed) {
         if c.is_none() {
-            c = connected(port);
+            c = connected(ports[at]);
         }
         let Some(conn) = c.as_mut() else {
+            at = (at + 1) % ports.len();
             std::thread::sleep(PACE);
             continue;
         };
@@ -246,13 +249,15 @@ fn load(port: u16, (client, round): (usize, i64), (told, count, stop): (Told, Ar
             count.fetch_add(1, Ordering::Relaxed);
         } else {
             c = None;
+            at = (at + 1) % ports.len();
         }
         std::thread::sleep(PACE);
     }
 }
 
-/// Loads the member at `port` from `CLIENTS` clients in round `round`
-/// until `ROUND_COMMITS` more transactions are told committed, then kills
+/// Loads the group from `CLIENTS` clients in round `round`, first at the
+/// member at `port` and then at whichever member serves, until
+/// `ROUND_COMMITS` more transactions are told committed, then kills
 /// the whole group while they still run. The first keys told committed are
 /// added to `told`.
 fn load_then_kill(group: &mut Group, port: u16, round: i64, told: &Told) {
@@ -260,7 +265,9 @@ fn load_then_kill(group: &mut Group, port: u16, round: i64, told: &Told) {
     let clients: Vec<_> = (1..=CLIENTS)
         .map(|client| {
             let shared = (Arc::clone(told), Arc::clone(&count), Arc::clone(&stop));
-            std::thread::spawn(move || load(port, (client, round), shared))
+            let at = group.ports.sql.iter().position(|&p| p == port).unwrap();
+            let ports = (group.ports.sql.clone(), at);
+            std::thread::spawn(move || load(ports, (client, round), shared))
         })
         .collect();
     let loaded = eventually(|| count.load(Ordering::Relaxed) >= ROUND_COMMITS);
@@ -272,21 +279,28 @@ fn load_then_kill(group: &mut Group, port: u16, round: i64, told: &Told) {
     assert!(loaded, "the clients committed {ROUND_COMMITS} transactions: {}\n{}", count.load(Ordering::Relaxed), group.told());
 }
 
-/// Makes T at the first member once it serves, and gives its SQL port.
+/// Makes T at whichever member serves, the first unless a view change
+/// under load moved its service, and gives that member's SQL port.
 fn made_table(group: &Group) -> u16 {
-    let first = group.ports.sql[0];
+    let mut made_at = None;
     let created = eventually(|| {
-        connected(first).is_some_and(|mut c| {
-            let made = all_done(
-                &mut c,
-                &["CREATE SCHEMA AUTHORIZATION ADMIN CREATE TABLE T (ID INTEGER PRIMARY KEY, F VARCHAR(2000) NOT NULL)", "COMMIT WORK"],
-            );
-            drop(c.terminate());
-            made
-        })
+        made_at = group.ports.sql.iter().copied().find(|&port| made_at_member(port));
+        made_at.is_some()
     });
-    assert!(created, "the first member serves and makes T\n{}", group.told());
-    first
+    assert!(created, "a member serves and makes T\n{}", group.told());
+    made_at.unwrap()
+}
+
+/// Whether the member at `port` made T, or holds it already, as after a
+/// CREATE whose outcome a view change left unknown.
+fn made_at_member(port: u16) -> bool {
+    let create = "CREATE SCHEMA AUTHORIZATION ADMIN CREATE TABLE T (ID INTEGER PRIMARY KEY, F VARCHAR(2000) NOT NULL)";
+    let made = connected(port).is_some_and(|mut c| {
+        let made = all_done(&mut c, &[create, "COMMIT WORK"]);
+        drop(c.terminate());
+        made
+    });
+    made || held_keys(port).is_some()
 }
 
 /// The keys of T the member at `port` holds, if it answers a read.
