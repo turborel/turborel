@@ -464,6 +464,8 @@ struct Places {
     mark: Option<(u64, Lsn, Mark)>,
     /// Where the last state was written.
     state: Option<Lsn>,
+    /// Whether a record was read, so where the journal begins is known.
+    begun: bool,
 }
 
 /// A RETAIN entry applied. The records through `through` are let go, and
@@ -508,11 +510,13 @@ fn truncate(recovered: &mut Recovered, written: &mut BTreeMap<u64, Lsn>, after: 
 fn record(recovered: &mut Recovered, r: &mut Reader<'_>, (at, places): (Lsn, &mut Places)) -> Result<()> {
     let position = r.u64()?;
     let marked = flag(r)?;
-    // The log's first entry, the entries before it let go with the
-    // records they wrote. The journal begins before it.
-    if recovered.records.is_empty() && position > recovered.first.0.saturating_add(1) {
+    // The log's first record, the entries before it let go with the
+    // records they wrote. The journal begins before it. A record after
+    // follows the one before, or the truncation or retention since.
+    if !places.begun && position > recovered.first.0.saturating_add(1) {
         recovered.first = Lsn(position.saturating_sub(1));
     }
+    places.begun = true;
     let kept = position.checked_sub(recovered.first.0).and_then(|n| n.checked_sub(1)).and_then(|n| usize::try_from(n).ok());
     let kept = kept.filter(|&n| n <= recovered.records.len());
     let kept = kept.ok_or_else(|| r.corrupt("it writes a record past the position after the last, or one let go"))?;

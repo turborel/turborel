@@ -178,10 +178,18 @@ fn spilling() -> Vec<(&'static str, Value)> {
 fn until(group: &[Member], what: &str, done: &dyn Fn() -> bool) {
     let began = Instant::now();
     while !done() {
-        let drivers: Vec<String> = group.iter().map(|m| m.driver.describe()).collect();
+        let drivers: Vec<String> = group.iter().map(seen).collect();
         assert!(began.elapsed() < PATIENCE, "never {what}: {drivers:?}");
         thread::sleep(Duration::from_millis(10_u64));
     }
+}
+
+/// What `m` shows of itself, for a test that fails.
+fn seen(m: &Member) -> String {
+    let login = m.db.login_service().err().map(|e| e.msg);
+    let failures = m.failures.0.lock().unwrap();
+    let last: Vec<&String> = failures.iter().rev().take(3).collect();
+    format!("{}, rejoining {}, failed {:?}, login {login:?}, told {last:?}", m.driver.describe(), m.driver.rejoining(), m.driver.failed())
 }
 
 /// The member serving as primary, if one serves and takes logins.
@@ -207,6 +215,7 @@ fn made(group: &[Member]) {
 /// time, each batch tried again while it is refused, unless the primary
 /// holds its last row, as a commit in doubt may have committed.
 fn loaded(group: &[Member], first: u32, count: u32) {
+    let last: Mutex<Option<String>> = Mutex::new(None);
     for from in (first..first + count).step_by(100) {
         let to = (from + 100).min(first + count);
         until(group, &format!("loaded {from}"), &|| {
@@ -217,7 +226,13 @@ fn loaded(group: &[Member], first: u32, count: u32) {
             }
             let s = p.db.session("APP");
             let v = "v".repeat(WIDTH);
-            (from..to).try_for_each(|k| s.run(&format!("INSERT INTO W VALUES ({k}, '{v}')")).map(|_| ())).and_then(|()| s.commit()).is_ok()
+            let done = (from..to).try_for_each(|k| s.run(&format!("INSERT INTO W VALUES ({k}, '{v}')")).map(|_| ())).and_then(|()| s.commit());
+            let refused = done.as_ref().err().map(|e| format!("{:?} {}", e.code, e.msg));
+            if refused.is_some() && *last.lock().unwrap() != refused {
+                eprintln!("loading {from} refused: {refused:?}");
+                last.lock().unwrap().clone_from(&refused);
+            }
+            done.is_ok()
         });
     }
 }
@@ -352,9 +367,8 @@ fn a_group_refused_its_openings_after_a_deposition_takes_changes_once_raised() {
 /// opens. Every member's limit is then set to leave no room for its
 /// opening again, and every member is started again in place, so none
 /// serves. Once the limits are raised, the group commits rows and every
-/// member holds them. Regression test (R-TEST-7): after the whole group was
-/// killed, a member's journal no longer opened, and the group took no
-/// change once the limits were raised.
+/// member holds them. The journal a kill leaves past a truncation is the
+/// retention tests' (D4312).
 #[test]
 fn a_group_killed_whole_and_refused_its_openings_takes_changes_once_raised() {
     let given = spilling();

@@ -114,6 +114,11 @@ after that record and before the last stay past the cut, so a journal
 opened again reads them behind where it then knows it begins. Each
 tells nothing, as nothing begins the log again before where it lets it
 go, and the journal holds every record its last retention kept (D3800).
+The segment the cut keeps may begin with records a view change truncated
+and wrote again after. Opened again, the journal takes itself to begin
+before the first record it reads, so a truncation before that moves the
+beginning back to it, and the retention read later lets go what it let go
+(D4312).
 
 A driver also tells the other members the room its database's files
 leave under STORAGE.MAX_BYTES, in a frame of its own beside the state
