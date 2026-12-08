@@ -204,8 +204,10 @@ fn repro_cut_during_setup() {
     std::thread::scope(|scope| {
         scope.spawn(|| {
             std::thread::sleep(std::time::Duration::from_millis(delay));
-            group.cut(first, true);
+            group.silence(first, true);
             let cut_at = std::time::Instant::now();
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+            group.silence(first, false);
             let mut said = std::time::Instant::now();
             loop {
                 if let Some(at) = group.nodes.iter().enumerate().position(|(i, n)| i != first && n.serves()) {
@@ -222,7 +224,6 @@ fn repro_cut_during_setup() {
                 }
                 std::thread::sleep(std::time::Duration::from_millis(50));
             }
-            group.cut(first, false);
         });
         made(&group, &case);
     });
