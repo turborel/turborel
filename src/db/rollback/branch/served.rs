@@ -123,10 +123,18 @@ impl Database {
             Ok(Next::Prepared) => self.decided(&open.name, link, &types),
             Ok(Next::Ended) => Ok(()),
             // The link closed or failed before the branch prepared, so it
-            // ends rolled back, never as a session dropped may end.
+            // ends rolled back, never as a session dropped may end. One
+            // prepared whose PREPARED was lost, or whose prepare failed
+            // once its record was written, is kept prepared, so it asks
+            // its anchor as a branch whose link is lost does (RULES.md
+            // D4298).
             Ok(Next::On) | Err(_) => {
                 let rolled = session.rollback();
-                self.snapshot()?.tx.branches.not_prepared(&open.name);
+                let st = self.snapshot()?;
+                st.tx.branches.not_prepared(&open.name);
+                st.tx.branches.unserve(&open.name);
+                drop(st);
+                self.request_outcomes();
                 served.and(rolled)
             }
         }
