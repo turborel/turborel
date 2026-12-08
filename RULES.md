@@ -1714,6 +1714,7 @@ as the core of its verification approach (§8).
 | D4312 | A journal's truncation before where it was taken to begin moves that back, as the retention that cut its log follows |
 | D4313 | A group's journal is kept through the files beneath its database's services, as its driver alone writes it |
 | D4314 | A replica made again rejoins in a view it entered while its database opened, though it is that view's primary |
+| D4315 | A retention that lets every record go cuts the journal's log at its own entry |
 | D4280 | A primary's count toward silence starts again, and one fallen silent beats again, once the members whose RECOVERY it answered make a quorum with itself |
 | D4281 | The work a node does at start once it writes its log, failed as a view change ended its service, is done again once it writes again |
 | D4282 | A compute node's try to serve again that failed puts the next off a tick, doubled at each failure in a row up to its wait for the log |
@@ -51459,6 +51460,31 @@ them, tells `Rejoined` through the record committed
 (`turborel-replication`'s `test/rejoin.rs`). The group tests of D4313
 kill a group whole on files and have it take changes once its limits
 are raised.
+
+#### D4315. A retention that lets every record go cuts the journal's log at its own entry
+
+A retention cut a journal's log at the first record it kept (D3500,
+D1637), and one that kept no record cut nothing. A member's checkpoint
+lets go the log before what its database holds (D57), and at its
+storage limit the room left keeps no bytes of it (D3421), so a backup
+that had replayed every record let every record go. A quiet group at
+its limit then never cut its backups' logs. The primary refuses a change
+any member has no room for (D3640), so no record came to be kept, and
+the group refused changes until its limits were raised, though a
+checkpoint was the way out an operator would take.
+
+Now a retention that lets every record go keeps the log from its own
+entry, and the next sync cuts there once that entry is durable. The
+last state is written again after it, as for any cut (D3500). Opened
+again, the journal reads the retention first and begins after it, with
+no record held, and the records written after follow it (D3800). No
+mark is lost, as a mark is kept only with its record, and none is held.
+So the log a checkpoint leaves is at most the segment the retention is
+written in. The test lets every record of a journal on files of small
+segments go and finds the segments before dropped, the state kept, and
+the next record taken (`turborel-replication`'s `test/retention.rs`).
+A group keeping its journals in its directories has every member's
+checkpoint cut its log (`test/capped.rs`).
 
 #### D4220. A call that reads the CPU clock leaves out what its reads cost, so CPU_MICROS estimates a call that reads none
 

@@ -266,13 +266,14 @@ fn segments(m: &Member) -> Vec<u64> {
     numbers
 }
 
-/// Verifies: [DESIGN] RULES.md D4313, D3824, D57 [VRR §4.2]. In a group of
+/// Verifies: [DESIGN] RULES.md D4313, D4315, D3824, D57 [VRR §4.2]. In a group of
 /// three keeping its journals in its directories, the primary is cut off
 /// until another serves, and its database is deposed and opened again in
 /// place. A session begun on it before is refused a change after. The
 /// group then commits rows filling many segments. Every member, the one
-/// deposed among them, begins segments as its journal fills, so retention
-/// can let the first go, and none is told a segment it could not begin.
+/// deposed among them, begins segments as its journal fills, and none is
+/// told a segment it could not begin. Each member's checkpoint then cuts
+/// its log, even where its retention lets every record go (D4315).
 /// Regression test (R-TEST-7). The journal was kept through the files of
 /// the database's first service, whose end fenced them, so after the first
 /// opening again in place it never began a segment, its last grew without
@@ -301,7 +302,7 @@ fn a_deposed_primary_s_journal_begins_segments_after_it_is_opened_again() {
     for m in &group {
         assert_eq!(unbegun(m), Vec::<String>::new(), "{}", m.driver.describe());
         let numbers = segments(m);
-        assert!(numbers.len() > 10, "the journal began segments as it filled: {numbers:?}");
+        assert!(numbers.last().is_some_and(|&n| n > 10), "the journal began segments as it filled: {numbers:?}");
     }
 }
 

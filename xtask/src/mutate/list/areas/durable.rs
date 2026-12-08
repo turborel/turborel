@@ -40,7 +40,7 @@ const MADE: &str = "killed::a_checkpoint_while_a_user_is_made_never_loses_it_to_
 const WHOLE: &str = "whole_group::a_whole_group_stopped_at_once_after_retention_serves_again";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const DURABLE: [Mutation; 26] = [
+pub const DURABLE: [Mutation; 27] = [
     Mutation {
         name: "journal-sync-under-the-lock",
         package: Package::Replication,
@@ -299,6 +299,16 @@ pub const DURABLE: [Mutation; 26] = [
         original: "    if !places.begun && position",
         replacement: "    if recovered.records.is_empty() && position",
         integration: &["retention::a_journal_cut_before_a_truncation_still_refuses_a_gap"],
+        unit: &[],
+    },
+    Mutation {
+        name: "retention-of-every-record-cuts-nothing",
+        package: Package::Replication,
+        breaks: "a retention letting every record go cuts nothing, so a quiet member at its limit keeps its log",
+        file: "replication/src/journal.rs",
+        original: "self.written.values().next().copied().or(self.unsynced)",
+        replacement: "self.written.values().next().copied()",
+        integration: &["retention::a_retention_letting_every_record_go_cuts_the_log"],
         unit: &[],
     },
 ];
