@@ -476,3 +476,46 @@ fn a_retention_letting_every_record_go_cuts_the_log() {
     let (_, next) = LogJournal::open(Arc::clone(&files)).unwrap();
     assert_eq!((next.first, next.records.iter().map(|r| r.to_vec()).collect::<Vec<_>>()), (Lsn(40), vec![b"next".to_vec()]));
 }
+
+/// A journal on a log in memory that begins with a retention through 40,
+/// as one cut at its retention begins (D4315), then holds records 41 to
+/// 45, and then `after` its truncation is told, the records after it
+/// written again to 46.
+fn retained_then_truncated(after: u64) -> Arc<dyn Log> {
+    let log: Arc<dyn Log> = Arc::new(MemoryLog::new());
+    let (mut journal, _) = LogJournal::open(Arc::clone(&log)).unwrap();
+    journal.retain(Lsn(40)).unwrap();
+    for at in 41_u64..=45_u64 {
+        journal.persist(Lsn(at), format!("r{at}").as_bytes()).unwrap();
+    }
+    journal.truncate(Lsn(after)).unwrap();
+    for at in after + 1..=46_u64 {
+        journal.persist(Lsn(at), format!("again {at}").as_bytes()).unwrap();
+    }
+    log
+}
+
+/// Verifies: [DESIGN] RULES.md D4315, D4312, D3800. A journal whose log
+/// begins with a retention through 40 and holds records 41 to 45, then a
+/// truncation to 42 and the records after written again, opens beginning
+/// at 40, the retention's, holding 41 and 42 as first written and the
+/// rest as written again. A truncation after a retention moves where the
+/// journal begins no further back than the retention.
+#[test]
+fn a_journal_begun_by_a_retention_keeps_its_start_through_a_truncation() {
+    let (_, opened) = LogJournal::open(retained_then_truncated(42)).unwrap();
+    let records: Vec<Vec<u8>> = opened.records.iter().map(|r| r.to_vec()).collect();
+    let wanted: Vec<Vec<u8>> = ["r41", "r42", "again 43", "again 44", "again 45", "again 46"].iter().map(|r| r.as_bytes().to_vec()).collect();
+    assert_eq!((opened.first, records), (Lsn(40), wanted));
+}
+
+/// Verifies: [DESIGN] RULES.md D4315, D4312. A journal whose log holds a
+/// retention through 40 and then a truncation to 35, which no consensus
+/// writes as the records a retention lets go are committed, is refused as
+/// malformed (SQLCODE -916) rather than taken to begin before what its
+/// retention let go.
+#[test]
+fn a_truncation_below_a_retention_is_refused() {
+    let refused = LogJournal::open(retained_then_truncated(35)).err().map(|e| (e.code, e.msg.contains("truncates records a retention let go")));
+    assert_eq!(refused, Some((turborel::error::Code::Corrupt, true)));
+}
