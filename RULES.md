@@ -1661,6 +1661,7 @@ as the core of its verification approach (§8).
 | D4262 | The database settings given a node at start reach its default range, those read as it opens before it opens and the others once the node writes it |
 | D4265 | The maintenance job whose thread is stopped is due while a table is noted, as its thread would have looked again |
 | D4270 | A state transfer refused room again after its limit was raised is told at once, as the export it is served may have grown past the limit told |
+| D4280 | A primary's count toward silence starts again, and one fallen silent beats again, once the members whose RECOVERY it answered make a quorum with itself |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -50306,6 +50307,55 @@ larger export, and the member install once the limit is raised to that
 (`turborel-replication`'s `test/transfer_room.rs`). The test of D3660
 raises its limit to each limit told in turn, as a refusal of an export
 taken before the primary's checkpoint of its last rows is told again.
+
+#### D4280. A primary's count toward silence starts again, and one fallen silent beats again, once the members whose RECOVERY it answered make a quorum with itself
+
+A program made a group of two in place by ALTER DATABASE REPLICATION
+MEMBERS serves as the primary of the new epoch before its second member
+is started (D2930). No member answers it, so after two view timeouts it
+falls silent (D4182). The second member, started later, recovers from
+it, as a new member joins by VR's recovery [VRR §4.3]. The primary's
+RECOVERYRESPONSE carries its view and log, and the member is then
+normal in that view. But a silent primary sends it no heartbeat, and so
+draws no echo of a beat, which alone started its count again. The
+member heard nothing for a view timeout, began a view change, and the
+primary, asked, followed it. The next view's primary is the second
+member, so every group grown from one moved its service off the
+program its clients and owner were connected to once its new member
+took longer than two view timeouts to start, as an operator's always
+does. An owner's next change of members, sent to the first program,
+was refused there as a backup's for good (SQLCODE -917).
+
+Silence is the step down of Ongaro's "Consensus: Bridging Theory and
+Practice" (2014), section 6.2, for a leader a majority has not answered
+within an election timeout. It exists so that a backup that hears only
+a primary cut off from a quorum stops holding to its view. A member
+that recovered from the primary has reached it, as its RECOVERY came
+and the answer went, and it holds the primary's view. So once the
+members whose RECOVERY a silent primary answered make a quorum with
+itself, the primary starts its count again and beats, its PREPAREs
+sent again too (`Vr::answered_recovery`, `vr/lease.rs`). Those members
+echo the beats, and the count goes on as D4182 has it. If none echoes,
+the primary falls silent again two view timeouts later. The members
+answered are forgotten whenever the count starts again. A primary not
+yet silent counts them the same way, since a member whose RECOVERY it
+answered a moment before it would have fallen silent echoes no beat
+until it has recovered, and would else find it silent once it had.
+
+The lease is unchanged, as it is confirmed only by echoes of beats
+(D1417). Beating again only sends what a primary a quorum answers sends
+anyway. In the partition of D4182 no member recovers, so the primary
+stays silent and the stall it ends stays ended. A member cut off alone
+and started again recovers from the primary, but alone it makes no
+quorum with it in a group of three or more, so it wakes nothing there.
+
+The tests are a unit test of a primary of two and of four
+(`vr/lease/tests.rs`), a group of one grown whose second member starts
+three view timeouts late, which failed every time before the change
+(`replication/test/reconfigure.rs`), and the program made a group in
+place and grown to three (`turboreld/test/grouped.rs`). Run ten at once on four cores kept
+busy, that test failed 13 times in 150 before the change and none in 300
+after it, each failure the second member's view change.
 
 ## 2. Project layout
 

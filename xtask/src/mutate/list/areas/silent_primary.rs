@@ -5,7 +5,9 @@
 //! ticks taken in time sends no heartbeat and no PREPARE, a quorum's
 //! echo starting the count again, and a replica sends its DOVIEWCHANGE
 //! once f others started the view change. A primary asked for a view past
-//! the next starts the change to the asker's.
+//! the next starts the change to the asker's. A quorum recovered from a
+//! primary starts its count again, so one fallen silent beats again
+//! (D4280).
 
 use super::super::{Mutation, Package};
 
@@ -23,8 +25,13 @@ const GIVES_WAY: &str = "vr::asking::tests::a_primary_gives_its_view_up_to_a_mem
 /// The unit test of late ticks and a quorum's echo keeping a primary beating.
 const BEATING: &str = "vr::lease::tests::late_ticks_and_a_quorums_echo_keep_a_primary_beating";
 
+/// The unit test of a quorum's recoveries waking a silent primary.
+const RECOVERED: &str = "vr::lease::tests::a_silent_primary_beats_again_once_a_quorum_recovered_from_it";
+/// The test of a group of one grown, its second member started late.
+const GROWN: &str = "reconfigure::a_group_of_one_grown_keeps_its_primary_as_a_late_member_joins";
+
 /// Each mechanism taken away, which its tests must then fail.
-pub const SILENT_PRIMARY: [Mutation; 7] = [
+pub const SILENT_PRIMARY: [Mutation; 8] = [
     Mutation {
         name: "primary-never-silent",
         package: Package::Replication,
@@ -50,8 +57,8 @@ pub const SILENT_PRIMARY: [Mutation; 7] = [
         package: Package::Replication,
         breaks: "a primary counts late ticks toward its silence, so a stall of its own silences it",
         file: "replication/src/vr/lease.rs",
-        original: "(seen, ticks.saturating_add(u64::from(counted)))",
-        replacement: "(seen, ticks.saturating_add(1))",
+        original: "count.ticks = count.ticks.saturating_add(u64::from(counted));",
+        replacement: "count.ticks = count.ticks.saturating_add(1);",
         integration: &[],
         unit: &[BEATING],
     },
@@ -60,8 +67,8 @@ pub const SILENT_PRIMARY: [Mutation; 7] = [
         package: Package::Replication,
         breaks: "a quorum's echo never starts the count again, so every primary falls silent two view timeouts into its view",
         file: "replication/src/vr/lease.rs",
-        original: "} else { (confirmed, 0) };",
-        replacement: "} else { (confirmed, ticks.saturating_add(u64::from(counted))) };",
+        original: "            *count = Unanswered { seen: confirmed, ..Unanswered::default() };",
+        replacement: "            count.seen = confirmed;\n            count.ticks = count.ticks.saturating_add(u64::from(counted));",
         integration: &[ANSWERED],
         unit: &[BEATING],
     },
@@ -80,8 +87,8 @@ pub const SILENT_PRIMARY: [Mutation; 7] = [
         package: Package::Replication,
         breaks: "a primary falls silent after one view timeout, before a link silent that long is made again",
         file: "replication/src/vr/lease.rs",
-        original: "self.lead.unanswered.1 >= self.options.view_timeout_ticks.saturating_mul(SILENT_VIEW_TIMEOUTS)",
-        replacement: "self.lead.unanswered.1 >= self.options.view_timeout_ticks",
+        original: "self.lead.unanswered.ticks >= self.options.view_timeout_ticks.saturating_mul(SILENT_VIEW_TIMEOUTS)",
+        replacement: "self.lead.unanswered.ticks >= self.options.view_timeout_ticks",
         integration: &[],
         unit: &[SILENT],
     },
@@ -94,5 +101,15 @@ pub const SILENT_PRIMARY: [Mutation; 7] = [
         replacement: "if false {",
         integration: &[REJOINS],
         unit: &[GIVES_WAY],
+    },
+    Mutation {
+        name: "silent-primary-deaf-to-recovery",
+        package: Package::Replication,
+        breaks: "a primary counts no member that recovers from it, so a group grown from one moves its service to the member started late (RULES.md D4280)",
+        file: "replication/src/vr/recovery.rs",
+        original: "        self.answered_recovery(m.replica);",
+        replacement: "",
+        integration: &[GROWN],
+        unit: &[RECOVERED],
     },
 ];
