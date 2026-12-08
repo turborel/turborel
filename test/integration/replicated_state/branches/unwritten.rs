@@ -138,6 +138,8 @@ fn a_coordinator_whose_commit_record_was_not_written_keeps_no_decision() {
     assert_eq!(dbs[1].prepared_branches().len(), 1, "range 2 heard no ABORT");
     dbs[1].run_due().unwrap();
     assert!(dbs.iter().all(|db| db.prepared_branches().is_empty()), "no branch stays prepared");
+    // Range 2 read alone, as it was before it reached the anchor.
+    dbs[1].set_ranger(None).unwrap();
     let read = dbs[1].session("APP");
     assert_eq!(rows(&read, "SELECT COUNT(*) FROM T").unwrap(), ["0"], "range 2 rolled its row back");
     drop(read.rollback());
