@@ -50350,9 +50350,10 @@ and started again recovers from the primary, but alone it makes no
 quorum with it in a group of three or more, so it wakes nothing there.
 
 The tests are a unit test of a primary of two and of four
-(`vr/lease/tests.rs`) and the program made a group in place and grown
-to three
-(`turboreld/test/grouped.rs`). Run ten at once on four cores kept
+(`vr/lease/tests.rs`), a group of one grown whose second member starts
+three view timeouts late, which failed every time before the change
+(`replication/test/reconfigure.rs`), and the program made a group in
+place and grown to three (`turboreld/test/grouped.rs`). Run ten at once on four cores kept
 busy, that test failed 13 times in 150 before the change and none in 300
 after it, each failure the second member's view change.
 
