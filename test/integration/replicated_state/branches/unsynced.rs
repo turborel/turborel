@@ -12,6 +12,7 @@ use std::sync::atomic::Ordering;
 
 use turborel::catalog::QualifiedName;
 use turborel::db::Database;
+use turborel::log::{Log, Lsn};
 use turborel::span::wire::Decision;
 use turborel::span::{Bounds, Interval, Ranger};
 use turborel::threads::JobPolicy;
@@ -19,8 +20,13 @@ use turborel::txn::LockWait;
 use turborel::value::{Decimal, Value};
 use turborel_test_support::spans::LocalRanges;
 
-use crate::common::{exec, rows};
 use crate::common::held_log::HeldLog;
+use crate::common::{exec, rows};
+
+/// The kind byte of an abort record, after the version byte.
+const ABORT: u8 = 5;
+/// The kind byte of a prepare record.
+const PREPARED: u8 = 37;
 
 /// The schema of T.
 const SCHEMA: &str = "CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V INTEGER)";
@@ -29,11 +35,11 @@ const SCHEMA: &str = "CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER 
 /// T made on each with the tag range 1 drew, range 1 holding the keys
 /// below 1000, range 2 those below 5000 and range 3 the rest. Locks are
 /// not waited for, so one held is told at once.
-fn three() -> ([Database; 3], [Arc<HeldLog>; 3], [Bounds; 3]) {
+fn three() -> ([Database; 3], [Arc<HeldLog>; 3], [Bounds; 3], Arc<LocalRanges>) {
     let logs: [Arc<HeldLog>; 3] = std::array::from_fn(|_| Arc::new(HeldLog::default()));
     let dbs: [Database; 3] = std::array::from_fn(|i| {
         let db = Database::new();
-        db.set_log(Arc::clone(&logs[i]) as Arc<dyn turborel::log::Log>).unwrap();
+        db.set_log(Arc::clone(&logs[i]) as Arc<dyn Log>).unwrap();
         db.set_lock_wait(LockWait::NoWait).unwrap();
         db
     });
@@ -58,24 +64,37 @@ fn three() -> ([Database; 3], [Arc<HeldLog>; 3], [Bounds; 3]) {
     for (db, served) in dbs.iter().zip(&bounds) {
         db.set_span_bounds(served.clone()).unwrap();
     }
-    (dbs, logs, bounds)
+    (dbs, logs, bounds, ranges)
 }
 
 /// The range served by `dbs[at]` opened again from its log `log`, its
-/// jobs run only as a test asks, serving `bounds` and reaching range 1
-/// through `dbs[0]`.
-fn opened_again(dbs: &[Database; 3], at: usize, log: &Arc<HeldLog>, bounds: &Bounds) -> Database {
+/// jobs run only as a test asks, serving `bounds`. It takes the place of
+/// `dbs[at]` in `ranges`, range 1's ranger, and a range other than range
+/// 1 reaches the other two through a ranger of its own. Its due jobs are
+/// run, so a branch it keeps asks its anchor.
+fn opened_again(dbs: &[Database; 3], (at, log, bounds): (usize, &Arc<HeldLog>, &Bounds), ranges: &LocalRanges) -> Database {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
-    db.recover(Arc::clone(log) as Arc<dyn turborel::log::Log>).unwrap();
+    db.recover(Arc::clone(log) as Arc<dyn Log>).unwrap();
     db.set_span_bounds(bounds.clone()).unwrap();
+    let range = u64::try_from(at + 1).unwrap();
     if at != 0 {
-        let reaching = LocalRanges::new(u64::try_from(at + 1).unwrap());
+        let reaching = LocalRanges::new(range);
         reaching.hold(1, &dbs[0]);
+        for other in (2..=3).filter(|&r| r != range) {
+            reaching.hold(other, &dbs[usize::try_from(other - 1).unwrap()]);
+        }
         db.set_ranger(Some(reaching as Arc<dyn Ranger>)).unwrap();
+        ranges.hold(range, &db);
     }
     db.run_due().unwrap();
     db
+}
+
+/// Whether `log` holds an abort record after its last prepare record.
+fn aborted_after_prepare(log: &HeldLog) -> bool {
+    let kinds: Vec<u8> = log.read_from(Lsn(0)).map(|record| record.unwrap().1.get(1).copied().unwrap_or(0)).collect();
+    kinds.iter().rposition(|&k| k == PREPARED).is_some_and(|at| kinds[at..].contains(&ABORT))
 }
 
 /// Checks no range of `ranges` keeps a branch and none holds a row of T.
@@ -121,12 +140,13 @@ fn writes_again(db: &Database, key: u32) -> Result<(), String> {
 /// refused every writer of its rows.
 #[test]
 fn an_anchor_whose_prepare_record_failed_to_sync_rolls_its_branch_back() {
-    let (dbs, logs, bounds) = three();
+    let (dbs, logs, bounds, ranges) = three();
     failed_commit(&dbs, &logs, 0);
     let held = dbs[0].prepared_branches();
     assert_eq!(held.len(), 1, "the anchor holds its branch until it is opened again");
+    assert!(aborted_after_prepare(&logs[0]), "the anchor rolled its branch back, its abort record not durable");
     assert!(dbs[1..].iter().all(|db| db.prepared_branches().is_empty()), "the other branches rolled back");
-    let again = opened_again(&dbs, 0, &logs[0], &bounds[0]);
+    let again = opened_again(&dbs, (0, &logs[0], &bounds[0]), &ranges);
     assert_eq!(again.branch_outcome(&held[0].name).unwrap(), Decision::Aborted);
     rolled_back_everywhere(&[&again, &dbs[1], &dbs[2]]);
     assert_eq!(writes_again(&again, 1), Ok(()), "range 1 takes writes again");
@@ -144,10 +164,10 @@ fn an_anchor_whose_prepare_record_failed_to_sync_rolls_its_branch_back() {
 /// its locks refused every writer of its rows.
 #[test]
 fn a_branch_whose_prepare_record_failed_to_sync_learns_the_rollback() {
-    let (dbs, logs, bounds) = three();
+    let (dbs, logs, bounds, ranges) = three();
     failed_commit(&dbs, &logs, 1);
     assert_eq!(dbs[1].prepared_branches().len(), 1, "range 2 holds its branch until it is opened again");
-    let again = opened_again(&dbs, 1, &logs[1], &bounds[1]);
+    let again = opened_again(&dbs, (1, &logs[1], &bounds[1]), &ranges);
     rolled_back_everywhere(&[&dbs[0], &again, &dbs[2]]);
     assert_eq!(writes_again(&dbs[0], 1), Ok(()), "range 1's branch let its lock go");
     assert_eq!(writes_again(&again, 2000), Ok(()), "range 2 takes writes again");

@@ -316,7 +316,7 @@ pub const SPANNING: [Mutation; 37] = [
     Mutation {
         name: "span-anchor-unsynced-kept",
         package: Package::Core,
-        breaks: "an anchor whose prepare record failed to sync keeps its branch prepared, and its locks, with no one to decide it",
+        breaks: "an anchor whose prepare record failed to sync never rolls its branch back, so it writes no abort record and leaves its changes in place",
         file: "src/txn/spanned/commit.rs",
         original: "            drop(st.rollback_prepared(&spanned.name));\n",
         replacement: "",
