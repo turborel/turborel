@@ -37,7 +37,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	replication/src	a3df365d013e8854	the client's range commands and the log service's member add parts chapters 12 and 14 describe, and the outline here stays true
 01-system	tree	server/src	945204e2529a9c1b	the server tree gained the permit a commit gives up while it waits for the log sync, which this outline of the system does not describe
 01-system	tree	src/db	fe3db414cd4bc8bf	the trees it rests on gain SCRIPT DATABASE, one more direct statement, and the client command that writes its rows to files; the layers and crates stand as told
-01-system	tree	turboreld/src	4741c0b37d174f9c	the server and program trees gain a node of several ranges, each a database of its own which chapter 14 describes, and this chapter stays true
+01-system	tree	turboreld/src	08b36fa647f51d09	a test module added under turboreld/src and the start work tried again, the layout the chapter tells unchanged
 02-invariants	chapter	-	104b9e28b9bb2e34	
 02-invariants	decision	D15	8de599b9a4a0325a	
 02-invariants	decision	D1640	380352dcafd3a842	D1640 now names the one known bit; the chapter already says readers are safe by feature sets
