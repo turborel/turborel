@@ -1661,7 +1661,7 @@ as the core of its verification approach (§8).
 | D4262 | The database settings given a node at start reach its default range, those read as it opens before it opens and the others once the node writes it |
 | D4265 | The maintenance job whose thread is stopped is due while a table is noted, as its thread would have looked again |
 | D4270 | A state transfer refused room again after its limit was raised is told at once, as the export it is served may have grown past the limit told |
-| D4280 | A primary fallen silent beats again once the members whose RECOVERY it answered make a quorum with itself |
+| D4280 | A primary's count toward silence starts again, and one fallen silent beats again, once the members whose RECOVERY it answered make a quorum with itself |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -50308,7 +50308,7 @@ larger export, and the member install once the limit is raised to that
 raises its limit to each limit told in turn, as a refusal of an export
 taken before the primary's checkpoint of its last rows is told again.
 
-#### D4280. A primary fallen silent beats again once the members whose RECOVERY it answered make a quorum with itself
+#### D4280. A primary's count toward silence starts again, and one fallen silent beats again, once the members whose RECOVERY it answered make a quorum with itself
 
 A program made a group of two in place by ALTER DATABASE REPLICATION
 MEMBERS serves as the primary of the new epoch before its second member
@@ -50337,8 +50337,10 @@ itself, the primary starts its count again and beats, its PREPAREs
 sent again too (`Vr::answered_recovery`, `vr/lease.rs`). Those members
 echo the beats, and the count goes on as D4182 has it. If none echoes,
 the primary falls silent again two view timeouts later. The members
-answered are forgotten whenever an echo moves the count, and those
-answered before the primary fell silent count nothing.
+answered are forgotten whenever the count starts again. A primary not
+yet silent counts them the same way, since a member whose RECOVERY it
+answered a moment before it would have fallen silent echoes no beat
+until it has recovered, and would else find it silent once it had.
 
 The lease is unchanged, as it is confirmed only by echoes of beats
 (D1417). Beating again only sends what a primary a quorum answers sends

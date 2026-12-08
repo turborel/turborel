@@ -41,8 +41,8 @@ use crate::{Output, ReplicaId};
 
 /// \[DESIGN\] A primary's count toward its silence (RULES.md D4182,
 /// D4280). It is the beat a quorum echoed as last seen, the ticks taken in
-/// time since it moved or the view began, and the members whose RECOVERY
-/// it answered since then.
+/// time since it moved, the view began or a quorum recovered from it, and
+/// the members whose RECOVERY it answered since then.
 #[derive(Debug, Default)]
 pub(super) struct Unanswered {
     seen: Option<u64>,
@@ -127,13 +127,14 @@ impl Vr {
     }
 
     /// \[DESIGN\] Counts `member`, whose RECOVERY this replica answered, if
-    /// it is a primary fallen silent (RULES.md D4280). Once the members so
-    /// answered make a quorum with itself, it beats again. A member
-    /// recovered from it is normal in its view and echoes the beats it is
-    /// sent. Sent none, it would time the primary out and move the group to
-    /// the next view.
+    /// it is a primary normal in its view (RULES.md D4280). Once the members
+    /// so answered since the count last started make a quorum with itself,
+    /// the count starts again, as at a quorum's echo, and a primary fallen
+    /// silent beats again. A member recovered from it is normal in its view
+    /// and echoes the beats it is sent. Sent none, it would time the primary
+    /// out and move the group to the next view.
     pub(super) fn answered_recovery(&mut self, member: ReplicaId) {
-        if self.status != Status::Normal || !self.is_primary() || !self.lapsed() {
+        if self.status != Status::Normal || !self.is_primary() {
             return;
         }
         let quorum = self.quorum();

@@ -84,10 +84,12 @@ fn recovering(vr: &mut Vr, member: u32) {
 
 /// Verifies: [DESIGN] RULES.md D4280. A primary of two fallen silent, its
 /// one backup not yet started, beats again once it answers that backup's
-/// RECOVERY. A primary of four fallen silent stays silent when one member
-/// recovers from it and beats once a second does, as a quorum is three.
-/// MC/DC of waking, silent and the members answered making a quorum: each
-/// alone keeps it as it was.
+/// RECOVERY. One about to fall silent as it answers starts its count
+/// again, so the member just recovered is sent beats to echo. A primary of
+/// four fallen silent stays silent when one member recovers from it, as
+/// often as it asks, and beats once a second does, as a quorum is three.
+/// MC/DC of starting the count again, the members answered making a quorum
+/// or not.
 #[test]
 fn a_silent_primary_beats_again_once_a_quorum_recovered_from_it() {
     let mut two = primary(2);
@@ -97,10 +99,15 @@ fn a_silent_primary_beats_again_once_a_quorum_recovered_from_it() {
     recovering(&mut two, 2);
     assert!(!two.lapsed(), "a quorum with itself recovered from it");
     assert!(heartbeats(&mut two, 2, true) > 0, "it beats again");
+    let mut late = primary(2);
+    heartbeats(&mut late, timeout - 1, true);
+    recovering(&mut late, 2);
+    assert!(heartbeats(&mut late, timeout - 1, true) > 0, "the count started again as it answered");
+    assert!(!late.lapsed());
     let mut four = primary(4);
-    recovering(&mut four, 2);
     heartbeats(&mut four, timeout, true);
-    assert!(four.lapsed(), "a RECOVERY before it fell silent counts nothing");
+    assert!(four.lapsed());
+    recovering(&mut four, 3);
     recovering(&mut four, 3);
     assert!(four.lapsed(), "itself and one member are no quorum of four");
     assert_eq!(heartbeats(&mut four, 4, true), 0, "still silent");
