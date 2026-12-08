@@ -142,7 +142,7 @@ fn filled(db: &Database) {
     let s = db.session("APP");
     for first in (0_i64..3_000_i64).step_by(500) {
         let values: Vec<String> =
-            (first..first + 500_i64).map(|k| format!("({k}, {}, {})", k % 11_i64, (k * 37_i64) % 3_000_i64)).collect();
+            (first..first.saturating_add(500)).map(|k| format!("({k}, {}, {})", k % 11_i64, k.saturating_mul(37) % 3_000_i64)).collect();
         s.run(&format!("INSERT INTO R VALUES {}", values.join(", "))).unwrap();
     }
     s.commit().unwrap();

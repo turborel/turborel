@@ -887,7 +887,12 @@ stated in the offer that began its link, members sharing the part's room
 of threads in order, the last a share (D1518). A node of one thread counts the same with its
 one thread here, and spreads a part of degree 1 that its members are
 worth (D1511, D1518). A cluster range's followers take parts in the
-same way, and chapter 14 tells how its writer finds them.
+same way, and chapter 14 tells how its writer finds them. Their log
+holds the service's own records beside the database's, a claim or a
+floor, which no follower's replay reaches. So a follower whose read of
+the log gives no record past those it replayed has replayed through
+where that read's node knows the log committed, and serves a part whose
+position is such a record (D4285).
 
 ## 12.11 Work left on a stopped member
 
