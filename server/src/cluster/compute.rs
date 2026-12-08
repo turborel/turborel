@@ -66,6 +66,7 @@ use super::shown as cluster_shown;
 use crate::replication::{Ask, RangeParts};
 
 pub mod linked;
+mod phase;
 mod restore;
 mod shown;
 mod tried;
@@ -577,31 +578,6 @@ pub fn dropped(range: u64) -> SqlError {
 /// Registers the cluster's views of `writer` with `db`, its database.
 pub(super) fn show_cluster(db: &Database, writer: &Arc<Writer>) -> Result<()> {
     cluster_shown::register(db, writer, false)
-}
-
-impl Writer {
-    /// It stands at `phase` now.
-    fn entered(&self, phase: Phase) {
-        *self.phase.lock().unwrap_or_else(PoisonError::into_inner) = phase;
-    }
-
-    /// Where it stands.
-    fn phase(&self) -> Phase {
-        self.phase.lock().unwrap_or_else(PoisonError::into_inner).clone()
-    }
-
-    /// \[EXTENSION\] Whether it writes its range now, as a connection
-    /// naming the range is served by the node that does (RULES.md D3610,
-    /// D4100). It does from its claim on, while it claims again or waits to,
-    /// as its claim is the one in force. It does not while its range is
-    /// restored, as its claim then names no address, nor once another
-    /// writer fenced it.
-    pub(super) fn writes(&self) -> bool {
-        match self.phase() {
-            Phase::Claiming | Phase::Serving | Phase::Waiting => true,
-            Phase::Fenced(..) | Phase::Restoring => false,
-        }
-    }
 }
 
 /// The error of a status told by a log node behind the group, which knows

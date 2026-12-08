@@ -228,7 +228,7 @@ pub const CLUSTER: [Mutation; 31] = [
         name: "cluster-restoring-writes",
         package: Package::Server,
         breaks: "a compute node restoring its range serves a connection naming it, whose claim names no address",
-        file: "server/src/cluster/compute.rs",
+        file: "server/src/cluster/compute/phase.rs",
         original: "            Phase::Fenced(..) | Phase::Restoring => false,",
         replacement: "            Phase::Fenced(..) => false,\n            Phase::Restoring => true,",
         integration: &[],
