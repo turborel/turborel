@@ -22,6 +22,8 @@ use super::super::pages::restore_cut::{self, Step};
 use super::nodes::{LogNodes, TICK, compute, compute_config, page_node_of};
 use super::{addresses, eventually, listening_at, log_node, node_ports};
 
+mod claims;
+
 /// Three log nodes and a page node keeping one range, its store in its
 /// scratch directory.
 struct Cluster {

@@ -21,6 +21,8 @@ use super::clock::{Clock, passed, wall};
 use crate::replication::{Ask, Asking, LinkSeen};
 
 mod changes;
+#[cfg(test)]
+pub(crate) mod claim_held;
 mod followed;
 
 /// An error of the client's, the service's answer `what` said.
@@ -226,6 +228,10 @@ impl LogClient {
         let request = Request::Claim { group: self.group, nonce, address: address.to_owned(), link: link.to_owned() };
         let claimed = self.ask(&request, true)?;
         let Answer::Claimed { view, at } = claimed else { return Err(unexpected("a claim", &claimed)) };
+        #[cfg(test)]
+        if address.is_empty() {
+            claim_held::point(self.group, claim_held::Kind::Fence, at.0)?;
+        }
         self.sync(at, view)?;
         Ok(at.0)
     }
@@ -241,6 +247,8 @@ impl LogClient {
     pub fn claim_ordered(&self, order: &[u8]) -> Result<u64> {
         let claimed = self.ask(&Request::Ordered { group: self.group, order: order.to_vec() }, true)?;
         let Answer::Claimed { view, at } = claimed else { return Err(unexpected("a claim by an order", &claimed)) };
+        #[cfg(test)]
+        claim_held::point(self.group, claim_held::Kind::Ordered, at.0)?;
         self.sync(at, view)?;
         Ok(at.0)
     }
