@@ -201,13 +201,14 @@ fn repro_cut_during_setup() {
     group.on_primary(|db: &Database| db.set_setting("EXECUTOR.DEGREE", &Value::Exact(Decimal::new(1, 0))).map_err(|e| e.code));
     let first = group.primary();
     let began = std::time::Instant::now();
+    let done = std::sync::atomic::AtomicBool::new(false);
     std::thread::scope(|scope| {
         scope.spawn(|| {
             std::thread::sleep(std::time::Duration::from_millis(delay));
-            group.silence(first, true);
+            group.cut(first, true);
             let cut_at = std::time::Instant::now();
             std::thread::sleep(std::time::Duration::from_millis(1500));
-            group.silence(first, false);
+            group.cut(first, false);
             let mut said = std::time::Instant::now();
             loop {
                 if let Some(at) = group.nodes.iter().enumerate().position(|(i, n)| i != first && n.serves()) {
@@ -218,6 +219,10 @@ fn repro_cut_during_setup() {
                     eprintln!("REPRO delay {delay} ms: {:?} after the cut: {:?}", cut_at.elapsed(), group.nodes.iter().map(|n| n.standing()).collect::<Vec<_>>());
                     said = std::time::Instant::now();
                 }
+                if done.load(std::sync::atomic::Ordering::SeqCst) {
+                    eprintln!("REPRO delay {delay} ms: no other serves; setup done {:?} after the cut", cut_at.elapsed());
+                    break;
+                }
                 if cut_at.elapsed() > std::time::Duration::from_secs(600) {
                     eprintln!("REPRO STUCK delay {delay}");
                     break;
@@ -226,6 +231,7 @@ fn repro_cut_during_setup() {
             }
         });
         made(&group, &case);
+        done.store(true, std::sync::atomic::Ordering::SeqCst);
     });
     eprintln!("REPRO delay {delay} ms: setup done {:?}", began.elapsed());
 }
