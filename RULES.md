@@ -1662,6 +1662,7 @@ as the core of its verification approach (§8).
 | D4265 | The maintenance job whose thread is stopped is due while a table is noted, as its thread would have looked again |
 | D4270 | A state transfer refused room again after its limit was raised is told at once, as the export it is served may have grown past the limit told |
 | D4280 | A primary's count toward silence starts again, and one fallen silent beats again, once the members whose RECOVERY it answered make a quorum with itself |
+| D4281 | The work a node does at start once it writes its log, failed as a view change ended its service, is done again once it writes again |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -50356,6 +50357,31 @@ three view timeouts late, which failed every time before the change
 place and grown to three (`turboreld/test/grouped.rs`). Run ten at once on four cores kept
 busy, that test failed 13 times in 150 before the change and none in 300
 after it, each failure the second member's view change.
+
+#### D4281. The work a node does at start once it writes its log, failed as a view change ended its service, is done again once it writes again
+
+A member of a group sets the settings given it at start, and makes the
+owner `--owner` names, only once it serves as primary, as only the
+writer logs (D57, D4070). That work ran once. A view change that ended
+the member's service while the work ran, as a member of a group under
+load saw, failed the setting being made with a connection lost (D1618),
+and the work was told failed and never tried again. A setting given to
+that member alone, or an owner named only there, was then lost until
+the member was started again, though it served again later. The
+member's log told an error and the group went on without it.
+
+The start work now waits for the member to write again when it failed
+as the member stopped writing, and is done again then, until it is done
+(`users::once_serving`). Each part is the same done twice, as a setting
+set again to its value changes nothing and an owner made already is
+kept (D1449). A failure while the member still writes is the work's
+own, such as a setting refused, and is told and not tried again as
+before. Whether the member still writes is asked as the failure comes
+back, so a failure that came as the service ended finds it not writing.
+
+The test is a unit test of the work failed once as the service ended
+and done once the member writes again, and failed while it writes and
+not tried again (`users/tests.rs`).
 
 ## 2. Project layout
 

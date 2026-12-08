@@ -63,7 +63,9 @@ member's certificate.
 A new database is made by the group as its nodes first start, each over
 an empty directory. Each is given `--owner NAME`, which tells the node the
 group is new. The owner is made once a node serves, as a majority of the
-nodes are up. The settings fixed when the database is made, and every
+nodes are up. A node whose service ends while it makes the owner, or
+sets the settings it was given at start, does that again once it serves
+again. The settings fixed when the database is made, and every
 other setting, are the database's, replicated with it, but for the
 node's own. Those are each node's, kept with no database and never sent
 to the others. They are the REPLICATION settings, STORAGE.MAX_BYTES,
