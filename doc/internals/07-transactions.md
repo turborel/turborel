@@ -473,7 +473,8 @@ undecided until its database is opened again and recovery reads the
 log. A prepared branch whose own commit record the log refuses
 never rolls back alone. It keeps its changes and locks, its database takes no
 change until it is opened again, and recovery keeps the branch to ask
-the anchor (D4236). A branch that asks its anchor learns the decision only once it
+the anchor (D4236). It stays held in doubt meanwhile, shown committing,
+never rolled back (D4310). A branch that asks its anchor learns the decision only once it
 says it committed, so one whose commit fails asks again and is answered
 as before (D4237). An anchor's branch that wrote no row of its own range still
 commits with a commit record, as it logs its prepare record, so its
@@ -505,7 +506,7 @@ to show them (`txn/branches/shown.rs`, D4252).
   D452, D453, D454, D455, D456, D470, D533, D743, D746, D747, D844,
   D851, D920, D925, D1236, D1259, D1886, D1889, D3775, D3776, D3777,
   D3780, D4147, D4232, D4233, D4235, D4236, D4237, D4238, D4239, D4250, D4251,
-  D4252, D4297, D4298, D4299, D4300, D4301 and D4302 in RULES.md.
+  D4252, D4297, D4298, D4299, D4300, D4301, D4302 and D4310 in RULES.md.
 - The contracts `TableStorage`, `StorageEngine`, `Index` and `Log`.
 - The modules `src/txn`, `src/storage`, `src/engine/rows`,
   `src/engine/columns`, `src/db` and `test/integration`.

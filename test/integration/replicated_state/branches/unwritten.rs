@@ -18,7 +18,7 @@ use turborel::disk::io::Durability;
 use turborel::error::{Code, Result, SqlError};
 use turborel::log::{Log, LogCapabilities, Lsn, MemoryLog, Records};
 use turborel::span::wire::Decision;
-use turborel::span::{Bounds, Interval, Ranger};
+use turborel::span::{Bounds, Interval, Ranger, TxnState};
 use turborel::threads::JobPolicy;
 use turborel::txn::LockWait;
 use turborel::value::{Decimal, Value};
@@ -182,6 +182,9 @@ fn a_branch_whose_commit_record_was_refused_stays_to_be_decided() {
     let read = dbs[2].session("APP");
     assert_eq!(rows(&read, "SELECT COUNT(*) FROM T").unwrap(), ["1"], "range 3 committed its row");
     drop(read.rollback());
+    assert_eq!(dbs[1].prepared_branches().len(), 1, "range 2 holds its branch in doubt");
+    let shown = dbs[1].transactions_over_ranges();
+    assert!(shown.iter().all(|t| t.state != TxnState::RolledBack), "range 2 shows none rolled back: {shown:?}");
     let refused = exec(&dbs[1].session("APP"), "INSERT INTO T VALUES (3000, 40)").unwrap_err();
     assert_ne!(refused, Code::Conflict, "range 2 takes no change");
     let recovered = Database::new();

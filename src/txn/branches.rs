@@ -462,7 +462,10 @@ impl State {
         // sync failed may stand or not. It stays held, so the anchor answers
         // undecided until the database, taking no change, is opened again
         // and its recovery reads the log (RULES.md D25).
-        let in_doubt = recorded && ended.is_err() && self.tx.stopped_by().is_some();
+        // [EXTENSION] RULES.md D4310. A branch whose own commit record was
+        // refused is in doubt too, as the anchor may have committed, so it
+        // is neither ended nor shown or told to a fellow rolled back.
+        let in_doubt = (recorded || !anchor) && ended.is_err() && self.tx.stopped_by().is_some();
         if !in_doubt {
             self.tx.branches.ended(name, recorded.then_some(global));
         }
