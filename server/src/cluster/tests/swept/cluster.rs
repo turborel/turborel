@@ -471,6 +471,9 @@ impl Cluster {
     /// that fails.
     pub(super) fn describe(&self) -> String {
         let nodes: Vec<Arc<Node>> = locked(&self.nodes).values().cloned().collect();
+        // The transactions a decision is kept for, shown on every range.
+        let kept: Vec<Vec<u8>> =
+            nodes.iter().flat_map(|n| n.db.transactions_over_ranges()).filter(|t| t.state == TxnState::Kept).map(|t| t.name).collect();
         let each = |n: &Arc<Node>| {
             let branches: Vec<String> =
                 n.db.prepared_branches().iter().map(|b| format!("{:02x?} at {} told {:?}", b.name, b.time, b.global)).collect();
@@ -478,17 +481,18 @@ impl Cluster {
             let shown: Vec<String> =
                 n.db.transactions_over_ranges()
                     .iter()
-                    .filter(|t| !matches!(t.state, TxnState::Committed | TxnState::RolledBack))
+                    .filter(|t| !matches!(t.state, TxnState::Committed | TxnState::RolledBack) || kept.contains(&t.name))
                     .map(|t| {
                         format!("{:02x?} {:?} anchor {} awaiting {:?}", t.name.get(8..).unwrap_or_default(), t.state, t.anchor, t.awaiting)
                     })
                     .collect();
             let jobs: Vec<String> = n.db.jobs().iter().filter(|j| j.label.contains("branch")).map(|j| format!("{j:?}")).collect();
             format!(
-                "range {} node {} alive {alive} log failed {:?} prepared [{}] jobs {jobs:?}\nshown [{}]",
+                "range {} node {} alive {alive} log failed {:?} login {:?} prepared [{}] jobs {jobs:?}\nshown [{}]",
                 n.range,
                 n.id,
                 n.db.log_failure().map(|e| e.msg),
+                n.db.login_service().map_err(|e| e.msg),
                 branches.join(", "),
                 shown.join(", ")
             )
