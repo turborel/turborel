@@ -32,8 +32,21 @@
 //! primary a quorum answers never falls silent, so one member cut off
 //! alone moves nothing still.
 
+use std::collections::BTreeSet;
+
 use super::{Status, Vr};
 use crate::{Output, ReplicaId};
+
+/// \[DESIGN\] A primary's count toward its silence (RULES.md D4182,
+/// D4280). It is the beat a quorum echoed as last seen, the ticks taken in
+/// time since it moved or the view began, and the members whose RECOVERY
+/// it answered since then.
+#[derive(Debug, Default)]
+pub(super) struct Unanswered {
+    seen: Option<u64>,
+    ticks: u64,
+    recovered: BTreeSet<ReplicaId>,
+}
 
 /// \[DESIGN\] The view timeouts of no quorum's answer after which a
 /// primary falls silent, one a link may stay silent and one for it to be
@@ -103,15 +116,39 @@ impl Vr {
     /// count starts again whenever the beat a quorum echoed moves.
     pub(super) fn count_unanswered(&mut self, counted: bool) {
         let confirmed = self.quorum_beat();
-        let (seen, ticks) = self.lead.unanswered;
-        self.lead.unanswered = if confirmed == seen { (seen, ticks.saturating_add(u64::from(counted))) } else { (confirmed, 0) };
+        let count = &mut self.lead.unanswered;
+        if confirmed == count.seen {
+            count.ticks = count.ticks.saturating_add(u64::from(counted));
+        } else {
+            *count = Unanswered { seen: confirmed, ..Unanswered::default() };
+        }
+    }
+
+    /// \[DESIGN\] Counts `member`, whose RECOVERY this replica answered, if
+    /// it is a primary fallen silent (RULES.md D4280). Once the members so
+    /// answered make a quorum with itself, it beats again, as a primary a
+    /// quorum echoed. A member recovered from it is normal in its view and
+    /// echoes the beats it is sent, but it heard none while the primary was
+    /// silent, and so it timed the primary out and moved the group to the
+    /// next view however soon it came.
+    pub(super) fn answered_recovery(&mut self, member: ReplicaId) {
+        if self.status != Status::Normal || !self.is_primary() || !self.lapsed() {
+            return;
+        }
+        let quorum = self.quorum();
+        let count = &mut self.lead.unanswered;
+        count.recovered.insert(member);
+        if count.recovered.len().saturating_add(1) >= quorum {
+            count.ticks = 0;
+            count.recovered.clear();
+        }
     }
 
     /// \[DESIGN\] Whether this primary has fallen silent, no quorum having
     /// answered it for two view timeouts of the ticks it took in time
     /// (RULES.md D4182).
     pub(super) fn lapsed(&self) -> bool {
-        self.lead.unanswered.1 >= self.options.view_timeout_ticks.saturating_mul(SILENT_VIEW_TIMEOUTS)
+        self.lead.unanswered.ticks >= self.options.view_timeout_ticks.saturating_mul(SILENT_VIEW_TIMEOUTS)
     }
 
     /// Whether this replica, a backup normal in its view, heard from its

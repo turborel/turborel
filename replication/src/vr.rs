@@ -180,9 +180,9 @@ struct Lead {
     handing: Option<hand_over::Handing>,
     /// The tick it entered the view at (`vr/asking.rs`).
     began: u64,
-    /// \[DESIGN\] The beat a quorum echoed as last seen, and the ticks
-    /// taken in time since it moved or the view began (RULES.md D4182).
-    unanswered: (Option<u64>, u64),
+    /// \[DESIGN\] Its count toward silence (RULES.md D4182, D4280).
+    /// It is kept in `vr/lease.rs`.
+    unanswered: lease::Unanswered,
 }
 
 /// \[EXTENSION\] Viewstamped Replication, one replica's state machine.

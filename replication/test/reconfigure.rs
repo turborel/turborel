@@ -534,3 +534,39 @@ fn groups_reconfigure_through_faults_and_converge() {
     }
     assert!(with_files > 0_u64, "no reconfiguration done in 6 seeds of real databases");
 }
+
+/// Verifies: [DESIGN] RULES.md D4280, D4182, D2935. A group of one grown
+/// to two serves in the new epoch before its second member is started, so
+/// no member answers it, and it falls silent. The second member, started
+/// three view timeouts later, recovers from it, and the primary, a quorum
+/// of two with it, beats again. The view stays 0 with the first serving,
+/// through many view timeouts, and a record appended commits at both.
+#[test]
+fn a_group_of_one_grown_keeps_its_primary_as_a_late_member_joins() {
+    let mut group = serving(1);
+    group.step(ONE, Input::Append(record("a")));
+    group.settle();
+    group.step(ONE, Input::Reconfigure { record: record("r").to_vec(), configuration: members(&[1, 2]) });
+    group.settle();
+    for _ in 0_u32..30_u32 {
+        group.tick();
+        group.settle();
+    }
+    assert_eq!(epochs(&group.node(ONE).outputs), vec![(1, vec![1, 2])], "{:?}", group.node(ONE).outputs);
+    group.add(TWO);
+    for _ in 0_u32..50_u32 {
+        group.tick();
+        group.settle();
+    }
+    for id in [ONE, TWO] {
+        let outputs = &group.node(id).outputs;
+        let later = outputs.iter().any(|o| matches!(o, Output::Event(ReplicaEvent::ViewChanged { view, .. }) if *view > 0));
+        assert!(!later, "{id:?} stayed in view 0: {outputs:?}");
+    }
+    assert_eq!(group.node(TWO).applied, [record("a"), record("r")]);
+    group.step(ONE, Input::Append(record("c")));
+    group.settle();
+    group.tick();
+    group.settle();
+    assert_eq!(group.node(TWO).applied, [record("a"), record("r"), record("c")], "a record commits at both");
+}

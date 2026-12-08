@@ -45,21 +45,12 @@ fn stop(node: Running) {
 /// an outcome unknown, or once done, it is done and changes nothing
 /// (RULES.md D2939).
 fn owned(running: &Running, sql: &str) -> bool {
-    let began = std::time::Instant::now();
-    let seen = std::cell::RefCell::new(Vec::new());
-    let done = eventually(|| {
+    eventually(|| {
         let mut owner = connect(running, "OWNER");
-        let got = owner.query(sql);
-        let done = got.is_ok();
-        let what = match &got { Ok(_) => "ok".to_owned(), Err(e) => format!("{e:?}") };
-        let mut seen = seen.borrow_mut();
-        if seen.last().map(|(_, w): &(u128, String)| w != &what).unwrap_or(true) { seen.push((began.elapsed().as_millis(), what)); }
+        let done = owner.query(sql).is_ok();
         drop(owner.terminate());
         done
-    });
-    if !done { eprintln!("PROBE never owned: {:#?}", seen.borrow()); }
-    eprintln!("PROBE owned after {} ms: {:?}", began.elapsed().as_millis(), seen.borrow());
-    done
+    })
 }
 
 /// Verifies: [EXTENSION] RULES.md D2930, D2932, D2933, D2935. A program
@@ -97,8 +88,7 @@ fn a_program_grows_to_three_and_its_clients_connect_again() {
     let mut others = vec![running(config(&line(&scratch, (2, &ports[..2]), &pki)))];
     let read = "SELECT K FROM T ORDER BY K";
     assert!(eventually(|| rows_at(&first, "X", read) == ["1", "2"]), "connected again to the same address");
-    let grown = owned(&first, &format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(3)));
-    assert!(grown, "PROBE grown; the nodes told:\n{}", told_by(&scratch, &[1, 2, 3]));
+    assert!(owned(&first, &format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(3))));
     others.push(running(config(&line(&scratch, (3, &ports), &pki))));
     assert!(done_at(&first, "INSERT INTO T VALUES (3)") && done_at(&first, "COMMIT WORK"));
     for other in &others {
