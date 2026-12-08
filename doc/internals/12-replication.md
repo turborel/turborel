@@ -323,7 +323,9 @@ the rest by its group, and one deposed makes its journal durable before
 it is opened again in place (D4142). A replica made again after a
 crash takes no login and serves no read until its consensus tells it
 rejoined its group and its database holds the log through the position
-told (D4144, D4145). One that stopped cleanly, its journal durable
+told (D4144, D4145). A view it entered while its database opened counts
+as one entered by its group's word, though it is that view's primary
+(D4314). One that stopped cleanly, its journal durable
 through all it served, is not held. A plug-in's journal keeps the same entry (D4146).
 A checkpoint waits for a definition logged and not yet published, so
 an image never passes a record its catalog lacks and a replica killed

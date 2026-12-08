@@ -1248,3 +1248,4 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	tree	server/src/cluster	02ea4174311acd20	
 08-log	decision	D4313		
 12-replication	decision	D4312		
+12-replication	decision	D4314		

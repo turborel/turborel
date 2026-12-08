@@ -215,7 +215,6 @@ fn made(group: &[Member]) {
 /// time, each batch tried again while it is refused, unless the primary
 /// holds its last row, as a commit in doubt may have committed.
 fn loaded(group: &[Member], first: u32, count: u32) {
-    let last: Mutex<Option<String>> = Mutex::new(None);
     for from in (first..first + count).step_by(100) {
         let to = (from + 100).min(first + count);
         until(group, &format!("loaded {from}"), &|| {
@@ -226,13 +225,7 @@ fn loaded(group: &[Member], first: u32, count: u32) {
             }
             let s = p.db.session("APP");
             let v = "v".repeat(WIDTH);
-            let done = (from..to).try_for_each(|k| s.run(&format!("INSERT INTO W VALUES ({k}, '{v}')")).map(|_| ())).and_then(|()| s.commit());
-            let refused = done.as_ref().err().map(|e| format!("{:?} {}", e.code, e.msg));
-            if refused.is_some() && *last.lock().unwrap() != refused {
-                eprintln!("loading {from} refused: {refused:?}");
-                last.lock().unwrap().clone_from(&refused);
-            }
-            done.is_ok()
+            (from..to).try_for_each(|k| s.run(&format!("INSERT INTO W VALUES ({k}, '{v}')")).map(|_| ())).and_then(|()| s.commit()).is_ok()
         });
     }
 }

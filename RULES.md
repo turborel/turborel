@@ -1713,6 +1713,7 @@ as the core of its verification approach (§8).
 | D4311 | A restore's claims of its range are asked again while they fail, so a view change of the log group does not refuse it |
 | D4312 | A journal's truncation before where it was taken to begin moves that back, as the retention that cut its log follows |
 | D4313 | A group's journal is kept through the files beneath its database's services, as its driver alone writes it |
+| D4314 | A replica made again rejoins in a view it entered while its database opened, though it is that view's primary |
 | D4280 | A primary's count toward silence starts again, and one fallen silent beats again, once the members whose RECOVERY it answered make a quorum with itself |
 | D4281 | The work a node does at start once it writes its log, failed as a view change ended its service, is done again once it writes again |
 | D4282 | A compute node's try to serve again that failed puts the next off a tick, doubled at each failure in a row up to its wait for the log |
@@ -51385,7 +51386,11 @@ record a truncation removes, as both a view change and recovery keep
 every record committed and retention reaches only records committed
 (`vr/view_change.rs`, `vr/recovery.rs`), so the beginning taken from a
 retention is never moved. A record missing after the truncation is
-still refused, as the beginning moves to the truncation and no further.
+still refused, as the beginning moves to the truncation and no further,
+and only the first record the journal reads sets where it begins. A
+record read after a truncation emptied what was held was taken before to
+set the beginning again, so a journal missing the record just after the
+truncation opened without it.
 The tests cut a journal on files past a truncation and open it again
 from its retention, and refuse one that skips the record after the
 truncation (`turborel-replication`'s `test/retention.rs`).
@@ -51423,6 +51428,37 @@ every member begin segments after, a session of the service ended
 refused a change, and have such a group, deposed or killed whole and
 then refused every opening by its limits, take changes once the limits
 are raised (`turborel-replication`'s `test/capped.rs`).
+
+#### D4314. A replica made again rejoins in a view it entered while its database opened, though it is that view's primary
+
+A group killed whole and started again, or one whose members were all
+started again in place under a storage limit, took no login once a new
+primary served. Its primary was held as a replica made again (D4144),
+and every login was refused with SQLSTATE 08T02 for the rest of the
+run. A replica made again rejoins once it is normal in a view by its
+group's word, a view it entered or the view it held once it hears that
+view's primary (D4145). It counted as normal already whatever view it
+was normal in as its database first opened. A database replaying a
+long log opens late, and its replica takes part in view changes
+meanwhile [VRR §4.2], so a member could enter a view and become its
+primary before it opened. Counted as normal already, it had not entered
+that view, and as its primary it hears no other, so it never told
+`Rejoined`.
+
+Now a replica counts as normal already only in the view it was made
+again normal in (`Vr::restart`, `vr/rejoin.rs`). A view entered since,
+before its database opened, was entered by a view change, a recovery or
+a state transfer, which a quorum or the view's primary answers, so it
+rejoins there as in a view it entered after. The log the view started
+with holds every record committed before [VRR §4.2], and `Rejoined` is
+told with the op-number after the database opens, so the driver still
+serves only once its database holds what the replica may have served.
+The test kills a group of three whole and has it change views before
+any database opens, and every member, the new view's primary among
+them, tells `Rejoined` through the record committed
+(`turborel-replication`'s `test/rejoin.rs`). The group tests of D4313
+kill a group whole on files and have it take changes once its limits
+are raised.
 
 #### D4220. A call that reads the CPU clock leaves out what its reads cost, so CPU_MICROS estimates a call that reads none
 
