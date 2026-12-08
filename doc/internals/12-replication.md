@@ -121,7 +121,8 @@ beginning back to it, and the retention read later lets go what it let go
 (D4312).
 A retention that lets every record go keeps the log from its own entry,
 so a member at its storage limit, whose checkpoint keeps no bytes of the
-log, still cuts it (D4315).
+log, still cuts it. A truncation read below a retention is refused as
+malformed, as what a retention lets go is committed (D4315).
 
 A driver also tells the other members the room its database's files
 leave under STORAGE.MAX_BYTES, in a frame of its own beside the state
