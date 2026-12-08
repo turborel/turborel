@@ -41,7 +41,8 @@ const READER: &str = "replicated_state::branches::prepared::a_branch_that_only_r
 /// The tests of an anchor whose commit was refused.
 const ANCHOR_REFUSED: &str =
     "replicated_state::branches::unwritten::an_anchor_whose_commit_was_refused_ends_rolled_back_on_every_range_once_opened_again";
-const ANCHOR_MAY_STAND: &str = "replicated_state::branches::unwritten::an_anchor_whose_commit_record_may_stand_tells_no_branch_to_roll_back";
+const ANCHOR_MAY_STAND: &str =
+    "replicated_state::branches::unwritten::an_anchor_whose_commit_record_may_stand_tells_no_branch_to_roll_back";
 /// The test of a standby being promoted.
 const PROMOTING: &str =
     "replicated_state::branches::promoted::a_standby_being_promoted_serves_no_statement_until_its_branches_are_kept_again";

@@ -147,33 +147,44 @@ impl State {
                     st.joined = joined;
                     st.abandoned = abandoned;
                 }
-                if kept && !*recorded {
-                    // [EXTENSION] A branch prepared here promised to commit
-                    // as its anchor decides, so it is not rolled back. It
-                    // stays as it was, its locks held, and the database
-                    // takes no change until it is opened again and its
-                    // recovery keeps the branch (RULES.md D4236).
-                    self.tx.stop_changes(&e);
-                    return Err(e);
-                }
-                // [EXTENSION] RULES.md D4304. An anchor's commit record whose
-                // append was answered in doubt may stand, so the anchor keeps
-                // its branch undecided and tells no branch it rolled back.
-                // Its changes are stopped, so no abort record follows it.
-                if prepared && e.code == Code::InDoubt {
-                    *recorded = true;
-                }
-                // An anchor's branch lets its locks go only once its abort
-                // record is durable after its prepare record. Else it stays
-                // held in doubt until the database is opened again, and its
-                // recovery, finding no commit record, rolls it back, as
-                // presumed abort reads the log.
-                self.rollback_logged(tx, prepared)?;
-                // The transaction was rolled back, so a conflict is a
-                // serialization failure [ISO/IEC 9075:1992 §22.1].
-                tx.replied(Err(if e.code == Code::Conflict { e.with_state(SqlState::SERIALIZATION_FAILURE) } else { e }))
+                self.commit_refused(tx, e, (recorded, kept, prepared))
             }
         }
+    }
+
+    /// The end of `tx`, whose commit was refused with `e` before its record
+    /// was written or as its append was answered, as `commit_recording`
+    /// says of `recorded`, `kept` and `prepared`.
+    ///
+    /// # Errors
+    ///
+    /// `e`, or the rollback's.
+    fn commit_refused(&self, tx: &Txn, e: SqlError, (recorded, kept, prepared): (&mut bool, bool, bool)) -> Result<()> {
+        if kept && !*recorded {
+            // [EXTENSION] A branch prepared here promised to commit
+            // as its anchor decides, so it is not rolled back. It
+            // stays as it was, its locks held, and the database
+            // takes no change until it is opened again and its
+            // recovery keeps the branch (RULES.md D4236).
+            self.tx.stop_changes(&e);
+            return Err(e);
+        }
+        // [EXTENSION] RULES.md D4304. An anchor's commit record whose
+        // append was answered in doubt may stand, so the anchor keeps
+        // its branch undecided and tells no branch it rolled back.
+        // Its changes are stopped, so no abort record follows it.
+        if prepared && e.code == Code::InDoubt {
+            *recorded = true;
+        }
+        // An anchor's branch lets its locks go only once its abort
+        // record is durable after its prepare record. Else it stays
+        // held in doubt until the database is opened again, and its
+        // recovery, finding no commit record, rolls it back, as
+        // presumed abort reads the log.
+        self.rollback_logged(tx, prepared)?;
+        // The transaction was rolled back, so a conflict is a
+        // serialization failure [ISO/IEC 9075:1992 §22.1].
+        tx.replied(Err(if e.code == Code::Conflict { e.with_state(SqlState::SERIALIZATION_FAILURE) } else { e }))
     }
 
     /// \[DESIGN\] The commit of `tx`, which changed nothing. It read one
