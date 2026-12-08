@@ -45,12 +45,21 @@ fn stop(node: Running) {
 /// an outcome unknown, or once done, it is done and changes nothing
 /// (RULES.md D2939).
 fn owned(running: &Running, sql: &str) -> bool {
-    eventually(|| {
+    let began = std::time::Instant::now();
+    let seen = std::cell::RefCell::new(Vec::new());
+    let done = eventually(|| {
         let mut owner = connect(running, "OWNER");
-        let done = owner.query(sql).is_ok();
+        let got = owner.query(sql);
+        let done = got.is_ok();
+        let what = match &got { Ok(_) => "ok".to_owned(), Err(e) => format!("{e:?}") };
+        let mut seen = seen.borrow_mut();
+        if seen.last().map(|(_, w): &(u128, String)| w != &what).unwrap_or(true) { seen.push((began.elapsed().as_millis(), what)); }
         drop(owner.terminate());
         done
-    })
+    });
+    if !done { panic!("PROBE never owned: {:#?}", seen.borrow()); }
+    eprintln!("PROBE owned after {} ms: {:?}", began.elapsed().as_millis(), seen.borrow());
+    done
 }
 
 /// Verifies: [EXTENSION] RULES.md D2930, D2932, D2933, D2935. A program
