@@ -59,7 +59,7 @@ impl Database {
     /// not yet decided unless the database stood open throughout
     /// (`while_open`), as one being opened again has yet to keep its
     /// decisions again, and a decision it does not see is no rollback
-    /// (RULES.md D4299).
+    /// (RULES.md D4300).
     ///
     /// # Errors
     ///
@@ -73,7 +73,7 @@ impl Database {
     /// after: not being opened again, held (following another, deposed,
     /// retired or awaiting its group's state) or stopped by its log, so its
     /// branches and decisions were kept again before it read (RULES.md
-    /// D4299). A writer of a replicated group is open so once promoted,
+    /// D4300). A writer of a replicated group is open so once promoted,
     /// which holds it no more. None otherwise.
     ///
     /// # Errors

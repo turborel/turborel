@@ -1,6 +1,6 @@
 //! Unit tests of the outcomes job's asking of the ranges a decision kept
 //! here awaits, and of the anchor's answer while it is not open
-//! (`outcome.rs`, RULES.md D4299).
+//! (`outcome.rs`, RULES.md D4299, D4300).
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -62,7 +62,7 @@ fn the_outcomes_job_runs_again_while_a_decision_kept_is_awaited() {
     assert_eq!(db.ask_outcomes().unwrap(), None, "the job is idle once every range learned it");
 }
 
-/// Verifies: [EXTENSION] RULES.md D4299. An anchor that keeps no decision
+/// Verifies: [EXTENSION] RULES.md D4300. An anchor that keeps no decision
 /// of a transaction, is not committing it and holds no branch of it
 /// answers that it rolled back while it stands open, and not yet decided
 /// while it is held, as one following its log or opened again has yet to

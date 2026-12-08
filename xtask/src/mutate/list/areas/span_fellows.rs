@@ -6,8 +6,8 @@
 //! prepared, the views shown to every user, and an anchor that waits as
 //! it may not (D4297), and a branch whose PREPARED is lost noted as one
 //! with no link (D4298), and an anchor that asks no range whether it
-//! learned a decision kept, or asks once and goes idle, or answers while
-//! it is not open (D4299), each broken.
+//! learned a decision kept, or asks once and goes idle (D4299), and a
+//! range that answers while it is not open (D4300), each broken.
 
 use super::super::{Mutation, Package};
 
