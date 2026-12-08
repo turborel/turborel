@@ -147,6 +147,11 @@ impl Node {
     pub(crate) fn serving(&self) -> Option<u64> {
         self.replica.as_ref().and_then(|r| r.driver().serving())
     }
+
+    /// Where its replica stands, in words, for a failure's message.
+    fn standing(&self) -> String {
+        self.replica.as_ref().map_or_else(|| "stopped".to_owned(), |r| format!("holds {:?}, {}", r.driver().holds(), r.driver().describe()))
+    }
 }
 
 /// A group of members linked through relays, its databases in a scratch
@@ -320,12 +325,14 @@ impl Group {
     pub(crate) fn primary(&self) -> usize {
         let mut found = None;
         let wrote = *self.wrote.lock().unwrap();
+        let began: Vec<String> = self.nodes.iter().map(Node::standing).collect();
         assert!(
             self.applied(|| {
                 found = self.nodes.iter().position(Node::serves);
                 found.is_some()
             }),
-            "no member serves within {wrote:?} past the patience: {:?}",
+            "no member serves within {wrote:?} past the patience, standing {began:?} as the wait began and {:?} at its end: {:?}",
+            self.nodes.iter().map(Node::standing).collect::<Vec<_>>(),
             self.nodes.iter().map(|n| n.kept.all()).collect::<Vec<_>>()
         );
         found.unwrap()
