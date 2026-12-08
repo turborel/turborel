@@ -33,12 +33,13 @@ const AHEAD: &str = "replicated_state::branches::prepared::an_anchor_waits_for_n
 const IN_ORDER: &str = "db::rollback::branch::outcome::tests::the_outcomes_job_commits_in_the_global_order_and_waits_for_none";
 /// The tests of a branch holding its locks until its end is durable.
 const ABORT_HELD: &str = "replicated_state::branches::unwritten::a_branch_whose_abort_record_was_refused_keeps_what_it_holds";
+const PREPARE_DOUBTED: &str = "replicated_state::branches::unwritten::a_branch_whose_prepare_was_answered_in_doubt_stays_prepared_when_rolled_back";
 const COMMIT_HELD: &str = "replicated_state::branches::unwritten::a_branch_committing_keeps_what_it_holds_until_its_record_is_durable";
 /// The test of a branch that only read.
 const READER: &str = "replicated_state::branches::prepared::a_branch_that_only_read_ends_with_a_commit_record";
 
 /// Each mechanism taken away, which its tests must then fail.
-pub const SPAN_FELLOWS: [Mutation; 17] = [
+pub const SPAN_FELLOWS: [Mutation; 18] = [
     Mutation {
         name: "span-fellows-told",
         package: Package::Core,
@@ -177,6 +178,16 @@ pub const SPAN_FELLOWS: [Mutation; 17] = [
         original: "let ended = self.rollback_logged(&tx, true);",
         replacement: "let ended = self.rollback_logged(&tx, false);",
         integration: &[ABORT_HELD],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-rollback-in-doubt-ends",
+        package: Package::Core,
+        breaks: "a branch whose abort record is not durable is ended all the same, so it is shown rolled back and lets its place go",
+        file: "src/txn/branches.rs",
+        original: "if !ended.as_ref().err().is_some_and(|e| e.code == Code::InDoubt) {",
+        replacement: "if true {",
+        integration: &[ABORT_HELD, PREPARE_DOUBTED],
         unit: &[],
     },
     Mutation {

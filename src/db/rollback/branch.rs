@@ -129,7 +129,9 @@ impl Database {
     /// branch ended all the same (RULES.md D19).
     pub fn rollback_branch(&self, name: &[u8]) -> Result<()> {
         let ended = self.snapshot()?.rollback_prepared(name);
-        if !ended.as_ref().err().is_some_and(|e| e.code == Code::Api) {
+        // One whose abort record is not durable stays prepared, so it has
+        // not ended (RULES.md D4304).
+        if !ended.as_ref().err().is_some_and(|e| e.code == Code::Api || e.code == Code::InDoubt) {
             self.count_ended(false);
         }
         self.maintain_if_due();

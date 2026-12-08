@@ -191,7 +191,8 @@ impl State {
     ///
     /// SQLCODE -922 if its sync, or one before, failed, so it is in doubt.
     /// Syncs the abort record `tx` appended, of a branch whose prepare
-    /// record the log holds, before it lets its locks go (RULES.md D4304).
+    /// record the log may hold, before it lets its locks go (RULES.md
+    /// D4304).
     ///
     /// # Errors
     ///
@@ -199,6 +200,8 @@ impl State {
     /// database then takes no change until it is opened again.
     fn abort_durable(&self, tx: &Txn) -> Result<()> {
         let Some(log) = tx.origin.log.as_ref() else { return Ok(()) };
+        // None was appended while the database is held or its changes
+        // stopped, as a write answered in doubt stops them (D3401, D3822).
         let aborted = lock_builtin(&tx.state).aborted;
         let synced = match aborted {
             Some(lsn) => self.tx.sync(&**log, lsn),

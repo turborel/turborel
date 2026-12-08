@@ -322,6 +322,39 @@ fn a_promoted_standby_keeps_a_branch_prepared() {
     assert_eq!(table(&standby), ["1,13", "2,20", "3,30"]);
 }
 
+/// Verifies: [EXTENSION] RULES.md D4304, D3114, D57. A standby that
+/// replayed its primary's log only through a branch's prepare record, the
+/// abort record after it committed but not yet applied, and then replays
+/// the rest before it is promoted, as a writer catches up through its
+/// claim (`server/src/cluster/follow.rs`), keeps no branch, so no
+/// promotion keeps one again whose abort stands in the log. Promoted at
+/// once instead, it keeps the branch, as promotion keeps what was
+/// replayed and reads no more, which is why every writer catches up
+/// first.
+#[test]
+fn a_standby_promoted_after_its_catch_up_keeps_no_branch_rolled_back() {
+    let log = Arc::new(MemoryLog::new());
+    let primary = Database::new();
+    primary.set_log(Arc::clone(&log) as Arc<dyn Log>).unwrap();
+    base(&primary);
+    prepared(&primary, "undone", 81, &["UPDATE T SET V = 18 WHERE K = 1"]);
+    let prepared_through = log.end();
+    primary.rollback_branch(b"undone").unwrap();
+    let records = || log.read_from(Lsn(0)).filter(|r| r.as_ref().is_ok_and(|(at, _)| *at < prepared_through));
+    let standby = Database::new();
+    standby.set_log(Arc::new(MemoryLog::new())).unwrap();
+    Standby::replay(&standby, &mut records()).unwrap();
+    Standby::replay(&standby, &mut log.read_from(prepared_through)).unwrap();
+    standby.promote(Arc::new(MemoryLog::new())).unwrap();
+    assert_eq!(standby.prepared_branches().len(), 0, "the abort replayed ends it");
+    assert_eq!(table(&standby), ["1,10", "2,20", "3,30"]);
+    let early = Database::new();
+    early.set_log(Arc::new(MemoryLog::new())).unwrap();
+    Standby::replay(&early, &mut records()).unwrap();
+    early.promote(Arc::new(MemoryLog::new())).unwrap();
+    assert_eq!(early.prepared_branches().len(), 1, "promoted before its catch-up, it keeps what it replayed");
+}
+
 /// Verifies: [EXTENSION] RULES.md D4237, D3777. An anchor keeps its
 /// decision while a branch asks it, and lets it go only once that branch
 /// says it committed. Regression test (R-TEST-7): asking learned the

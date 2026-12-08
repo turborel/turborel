@@ -85,6 +85,7 @@ impl TxState {
             written,
             doomed,
             abandoned,
+            aborted,
             unrecoverable,
             first_write_external,
             forced,
@@ -106,6 +107,6 @@ impl TxState {
         kept_rows.clear();
         (*statement_start, *abandoned, *global, *logged, *wrote, *forced) = (0, 0, 0, false, false, false);
         (*statement_from, *doomed, *unrecoverable, *first_write_external, *spanned) = (None, None, None, None, None);
-        *bounded = None;
+        (*bounded, *aborted) = (None, None);
     }
 }

@@ -35,6 +35,8 @@ use crate::common::{exec, rows};
 const COMMIT: u8 = 4;
 /// The kind byte of an abort record.
 const ABORT: u8 = 5;
+/// The kind byte of a prepare record.
+const PREPARED: u8 = 37;
 
 /// A log in memory that refuses to append a commit record while
 /// `refusing` is set, and fails every sync once a commit record was
@@ -46,6 +48,7 @@ struct Faulty {
     unsyncing: AtomicBool,
     failing: AtomicBool,
     aborts_refused: AtomicBool,
+    prepare_in_doubt: AtomicBool,
     /// While set, a sync after a commit record was appended waits for a
     /// word on the channel, as a sync answered late does.
     held_sync: Mutex<Option<mpsc::Receiver<()>>>,
@@ -60,6 +63,10 @@ impl Log for Faulty {
         self.log.set_durability(durability);
     }
     fn append(&self, record: &[u8]) -> Result<Lsn> {
+        if self.prepare_in_doubt.load(Ordering::SeqCst) && record.get(1) == Some(&PREPARED) {
+            self.log.append(record)?;
+            return Err(SqlError::new(Code::InDoubt, "injected: the append was answered in doubt"));
+        }
         if self.aborts_refused.load(Ordering::SeqCst) && record.get(1) == Some(&ABORT) {
             return Err(SqlError::new(Code::Connection, "injected: the member is down"));
         }
@@ -244,10 +251,20 @@ fn a_branch_whose_abort_record_was_refused_keeps_what_it_holds() {
     assert_eq!(refused, Err(Code::InDoubt), "its abort is not in the log");
     let listed: Vec<Vec<u8>> = db.prepared_branches().into_iter().map(|b| b.name).collect();
     assert_eq!(listed, [b"first".to_vec()], "it stays prepared");
+    let shown = db.transactions_over_ranges();
+    assert!(shown.iter().all(|t| t.state != TxnState::RolledBack), "it is shown rolled back nowhere: {shown:?}");
+    let again = db.rollback_branch(b"first").map_err(|e| e.code);
+    assert_eq!(again, Err(Code::InDoubt), "asked again while changes are stopped, it stays prepared");
     let later = db.session("APP");
     let wrote = exec(&later, "UPDATE T SET V = 12 WHERE K = 1").and_then(|_| later.prepare_branch(b"second", 6, &[]).map_err(|e| e.code));
     assert!(wrote.is_err(), "no later branch prepares over its row");
     assert_eq!(db.prepared_branches().len(), 1);
+    let recovered = Database::new();
+    recovered.set_log(Arc::new(MemoryLog::new())).unwrap();
+    Standby::replay(&recovered, &mut log.read_from(Lsn(0))).unwrap();
+    recovered.promote(Arc::new(MemoryLog::new())).unwrap();
+    let kept: Vec<Vec<u8>> = recovered.prepared_branches().into_iter().map(|b| b.name).collect();
+    assert_eq!(kept, [b"first".to_vec()], "an opening keeps it again to ask the anchor");
 }
 
 /// Verifies: [EXTENSION] RULES.md D4304, D441. A branch prepared and told
@@ -284,4 +301,36 @@ fn a_branch_committing_keeps_what_it_holds_until_its_record_is_durable() {
     assert_eq!(commit.join().unwrap(), Ok(()));
     exec(&later, "UPDATE T SET V = 12 WHERE K = 1").unwrap();
     later.commit().unwrap();
+}
+
+/// Verifies: [EXTENSION] RULES.md D4304, D3822, D3401. A branch whose
+/// prepare record's append was answered in doubt, the record standing in
+/// the log, is held, and the database takes no change. Told to roll back
+/// it appends no abort record, so it stays prepared, its rollback answered
+/// in doubt, and an opening keeps it again to ask the anchor. Regression
+/// test (R-TEST-7): its rollback, writing no abort as one answered in
+/// doubt writes none, ended it and let its locks go while its prepare
+/// record stood.
+#[test]
+fn a_branch_whose_prepare_was_answered_in_doubt_stays_prepared_when_rolled_back() {
+    let log = Arc::new(Faulty::default());
+    let db = Database::new();
+    db.set_log(Arc::<Faulty>::clone(&log) as Arc<dyn Log>).unwrap();
+    db.schema(SCHEMA).unwrap();
+    db.set_lock_wait(LockWait::NoWait).unwrap();
+    let s = db.session("APP");
+    exec(&s, "INSERT INTO T VALUES (1, 10)").unwrap();
+    s.commit().unwrap();
+    exec(&s, "UPDATE T SET V = 11 WHERE K = 1").unwrap();
+    log.prepare_in_doubt.store(true, Ordering::SeqCst);
+    assert!(s.prepare_branch(b"doubted", 5, &[]).is_err(), "its prepare is in doubt");
+    log.prepare_in_doubt.store(false, Ordering::SeqCst);
+    assert_eq!(db.prepared_branches().len(), 1, "held, as its record may stand");
+    assert_eq!(db.rollback_branch(b"doubted").map_err(|e| e.code), Err(Code::InDoubt));
+    assert_eq!(db.prepared_branches().len(), 1, "still prepared");
+    let recovered = Database::new();
+    recovered.set_log(Arc::new(MemoryLog::new())).unwrap();
+    Standby::replay(&recovered, &mut log.read_from(Lsn(0))).unwrap();
+    recovered.promote(Arc::new(MemoryLog::new())).unwrap();
+    assert_eq!(recovered.prepared_branches().len(), 1, "an opening keeps it again to ask the anchor");
 }

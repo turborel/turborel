@@ -513,6 +513,9 @@ impl State {
     /// to commit. As `rollback`'s.
     pub(crate) fn rollback_prepared(&self, name: &[u8]) -> Result<()> {
         let (tx, staged) = self.tx.branches.abandoning(name)?;
+        // Its definitions are let go though it may stay prepared below, as
+        // its transaction rolls back and an opening makes them again from
+        // the log.
         staged.iter().for_each(Staged::discard);
         // [EXTENSION] RULES.md D4304. Its locks go and it ends only once its
         // abort record is durable after its prepare record. Else it stays

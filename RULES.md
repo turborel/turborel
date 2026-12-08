@@ -47286,7 +47286,9 @@ handle of the same file written (`files/fence/tests.rs`).
 A transaction rolled back appends an abort record, and a failed append
 stops the database's changes (D1258). Once the changes stopped, recovery
 undoes every transaction with no commit record, so the record says
-nothing a recovery needs. A session that rolls back after its database
+nothing a recovery needs. A branch prepared is not undone but kept
+again, so its rollback then leaves it prepared with its locks for the
+opening to keep and ask its anchor (D4304). A session that rolls back after its database
 was opened again in place would append it to the old service's log,
 whose segment may be created anew through the shared file manager over
 the new log's. So no abort record is appended once the database's
@@ -51221,14 +51223,32 @@ a transaction on one range still let theirs go before the sync, as no
 opening keeps them again. An abort record not appended or not synced
 leaves the branch prepared with its locks, the rollback answered in
 doubt, and the database taking no change until it is opened again,
-whose recovery keeps the branch and asks the anchor (D4236). Two
+whose recovery keeps the branch and asks the anchor (D4236). So does a
+rollback while the database is held or its changes stopped, which
+appends no abort record (D3822), a write of its prepare record answered
+in doubt among them, as that stops the changes. The branch is neither
+ended nor answered as rolled back meanwhile, and asked again it answers
+in doubt again. A promotion keeps only what its database replayed, so
+each writer replays its range's log through its claim first (D3114),
+and a branch whose abort record the log holds is not kept again. Two
 branches prepared over the same names then never stand in the log
 together. An opening that finds them refuses the log loudly, naming the
-branch, rather than guess either's outcome from a lock. The regression
-tests refuse a branch's abort record and find the branch still
-prepared with its row held and no later branch prepared over it, and
-hold a branch's commit sync and find its row held until the sync ends
-(`replicated_state/branches/unwritten.rs`).
+branch, rather than guess either's outcome from a lock. A commit's early
+release is kept for every other transaction, as any record after it in
+one view is synced after it. A branch's is not, as a record of a view
+that ended stands only if its own sync knew it held (D3102). Its commit
+record could so be lost while a later branch that took its locks
+prepared and synced in the next view, the two prepared together in the
+log. The regression tests refuse a branch's abort record and find the
+branch still prepared with its row held, shown rolled back nowhere, in
+doubt again when asked again and kept again by an opening, with no later
+branch prepared over it. They answer a branch's prepare in doubt and
+find its rollback leaves it prepared. They hold a branch's commit sync
+and find its row held until the sync ends
+(`replicated_state/branches/unwritten.rs`). A standby replaying a
+branch's abort record before it is promoted keeps no branch, and one
+promoted short of it keeps the branch, which is why a writer catches up
+first (`replicated_state/branches/prepared.rs`).
 
 #### D4310. A branch whose own commit record was refused stays held in doubt, neither ended nor shown rolled back
 
