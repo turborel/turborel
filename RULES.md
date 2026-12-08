@@ -51427,10 +51427,14 @@ asks its anchor and rolls back as it answers. An anchor's prepare record
 with no commit record keeps no branch and answers rolled back, as
 presumed abort reads the log (D3777) [Mohan, Lindsay and Obermarck, ACM
 TODS 11(4), 1986]. So every range ends rolled back with no row of the
-transaction, and the range opened again takes writes. The regression
-tests fail a range's log syncs as the commit prepares, then open the
-failed range again from its log and check each range
-(`replicated_state/branches/unsynced.rs`).
+transaction, and the range opened again takes writes. A prepare record
+whose append the log refused, a member down, keeps the branch too, as
+the record may have reached the log. That log takes and syncs the abort
+record, so the branch rolls back at once, its locks let go, and its
+range serves on. The regression tests fail a range's log syncs as the
+commit prepares, then open the failed range again from its log and
+check each range, and refuse an anchor's prepare record and check its
+range serves on (`replicated_state/branches/unsynced.rs`).
 
 #### D4233. A branch kept again holds the tables and views its definitions make, alter or drop, as it held them first
 

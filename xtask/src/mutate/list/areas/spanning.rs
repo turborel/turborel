@@ -50,8 +50,9 @@ const TAGGED: &str = "replicated_state::branches::spanned::a_base_table_takes_a_
 const COORDINATED: &str = "replicated_state::branches::spanned::a_transaction_commits_and_rolls_back_with_its_branches";
 /// The tests of prepare records that failed to sync, and of the
 /// coordinator's points.
-const ANCHOR_UNSYNCED: &str = "replicated_state::branches::unsynced::an_anchor_whose_prepare_record_failed_to_sync_rolls_its_branch_back";
 const BRANCH_UNSYNCED: &str = "replicated_state::branches::unsynced::a_branch_whose_prepare_record_failed_to_sync_learns_the_rollback";
+const ANCHOR_REFUSED: &str =
+    "replicated_state::branches::unsynced::an_anchor_whose_prepare_record_was_refused_rolls_its_branch_back_and_serves_on";
 const KEPT_HELD: &str = "replicated_state::branches::republished::a_branch_kept_again_holds_the_table_it_made_through_another_crash";
 const REMADE_TAGS: &str = "replicated_state::branches::tagged::a_table_made_again_after_a_crash_keeps_its_span_tag";
 const UNWRITTEN: &str = "replicated_state::branches::unwritten::a_coordinator_whose_commit_record_was_not_written_keeps_no_decision";
@@ -316,11 +317,11 @@ pub const SPANNING: [Mutation; 37] = [
     Mutation {
         name: "span-anchor-unsynced-kept",
         package: Package::Core,
-        breaks: "an anchor whose prepare record failed to sync never rolls its branch back, so it writes no abort record and leaves its changes in place",
+        breaks: "an anchor whose prepare record its log refused keeps its branch prepared, and its locks, on a range that serves on with no one to decide it",
         file: "src/txn/spanned/commit.rs",
         original: "            drop(st.rollback_prepared(&spanned.name));\n",
         replacement: "",
-        integration: &[ANCHOR_UNSYNCED],
+        integration: &[ANCHOR_REFUSED],
         unit: &[],
     },
     Mutation {
