@@ -132,7 +132,7 @@ impl Ranges {
         let open = range.open.get().ok_or_else(|| refused(&format!("range {} is not open yet", range.number)))?;
         range.restoring.store(true, Ordering::Release);
         let decided = (|| {
-            let fence = range.client.claim_ordered(order)?;
+            let fence = self.claimed_by(range, order)?;
             self.replayed_through(range, open)?;
             let check = |branch| bounds_kept(&open.db, range.number, branch);
             open.db.begin_restore_in_place(target, (Lsn(fence), order), &check)
@@ -141,6 +141,22 @@ impl Ranges {
             range.restoring.store(false, Ordering::Release);
         }
         decided
+    }
+
+    /// The epoch of `range`'s log claimed by `order`, the claim asked again
+    /// for as long as a node waits for the log nodes while it fails, as one
+    /// whose view ended before it committed is in doubt. The same order
+    /// claims again as surely, as it does when a restore is finished after
+    /// a crash (RULES.md D4311).
+    fn claimed_by(&self, range: &Range, order: &[u8]) -> Result<u64> {
+        let began = Instant::now();
+        loop {
+            match range.client.claim_ordered(order) {
+                Ok(epoch) => return Ok(epoch),
+                Err(e) if began.elapsed() > self.config.log_wait => return Err(e),
+                Err(_) => std::thread::sleep(self.config.tick),
+            }
+        }
     }
 
     /// Takes range `group` on again in place of the one kept, so its

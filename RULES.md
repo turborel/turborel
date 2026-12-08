@@ -1710,6 +1710,7 @@ as the core of its verification approach (§8).
 | D4303 | The job asking outcomes waits for no branch before the one it commits, asks the earliest prepared first, and commits those told in the global order |
 | D4304 | A branch prepared lets its locks go only once its end is durable in the log, and stays prepared if its end cannot be made so |
 | D4310 | A branch whose own commit record was refused stays held in doubt, neither ended nor shown rolled back |
+| D4311 | A restore's claims of its range are asked again while they fail, so a view change of the log group does not refuse it |
 | D4280 | A primary's count toward silence starts again, and one fallen silent beats again, once the members whose RECOVERY it answered make a quorum with itself |
 | D4281 | The work a node does at start once it writes its log, failed as a view change ended its service, is done again once it writes again |
 | D4282 | A compute node's try to serve again that failed puts the next off a tick, doubled at each failure in a row up to its wait for the log |
@@ -51331,6 +51332,25 @@ rolled back a transaction another range committed. The regression test
 refuses a branch's commit record and checks its range still holds the
 branch and shows none rolled back
 (`replicated_state/branches/unwritten.rs`).
+
+#### D4311. A restore's claims of its range are asked again while they fail, so a view change of the log group does not refuse it
+
+A restore in place claims its range's log twice before it is decided,
+the compute node's fence and the page node's claim by the order
+(D3750). A claim is appended by the group's primary and then synced in
+the view that took it, and a view change between the two leaves it in
+doubt (D3102). Each claim was asked once, so a restore asked as the log
+group changed its view, as a primary not heard within the view timeout
+on a loaded machine is replaced, was refused although nothing had gone
+wrong with the range. A test of the restore failed so on a hosted runner
+once in many runs. Asking a claim again settles it, as the same claim
+made again fences as surely as the first, and the page node already
+claims again by the same order as it finishes a restore after a crash.
+So the compute node asks its fence again within its patience, as it
+asks its claim as it joins the range again (D3753), and the page node
+asks its claim by the order again for as long as it waits for the log
+nodes (`compute/restore.rs`, `pages/restored.rs`). A claim refused for
+that whole time is refused as before, the range unchanged.
 
 #### D4220. A call that reads the CPU clock leaves out what its reads cost, so CPU_MICROS estimates a call that reads none
 

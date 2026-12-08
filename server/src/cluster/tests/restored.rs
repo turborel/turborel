@@ -430,7 +430,7 @@ fn reaches(c: &Cluster, values: &[i64], what: &str) {
     );
 }
 
-/// Verifies: [EXTENSION] RULES.md D3752. A restore cut short at each step
+/// Verifies: [EXTENSION] RULES.md D3752, D4311. A restore cut short at each step
 /// once it was decided, as a crash there leaves it, is finished whole: cut
 /// once its intent was put, the range stays whole as it was until the page
 /// node starts again and finishes it, shown RESTORING meanwhile (D4101);

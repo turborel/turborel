@@ -2,7 +2,9 @@
 //! D3753). ALTER RANGE on the node asks its restorer (`RangeRestorer`).
 //! The restorer makes the restore's order (`roles/ordered.rs`) and claims
 //! the range with no address and the nonce the order makes, which fences
-//! the node itself, so its sessions commit nothing meanwhile. It then asks
+//! the node itself, so its sessions commit nothing meanwhile. A claim that
+//! fails, as one whose view ended before it committed, is asked again
+//! within the node's patience (RULES.md D4311). It then asks
 //! the page node keeping the range by RESTORE with the order, which the
 //! page node claims the range by, and waits for its answer.
 //!
@@ -86,7 +88,11 @@ impl Writer {
         let nonce = ordered::nonce_of(group, &order);
         self.restoring.store(true, Ordering::Release);
         self.entered(Phase::Restoring);
-        let fence = self.log.client().claim(nonce, ("", ""));
+        // [EXTENSION] RULES.md D4311. A claim whose view ended as it was
+        // synced is in doubt, and asked again within the node's patience,
+        // as the same claim made again fences as surely.
+        let (clock, patience, tick) = &self.timing;
+        let fence = patiently(&**clock, (*patience, *tick), || self.log.client().claim(nonce, ("", "")));
         let asked = fence.as_ref().map_err(Clone::clone).and_then(|_| store.restore_range(target, &order));
         // A refusal before anything was decided leaves the range as it was,
         // so it claims again and serves on, unless another claimed since.
