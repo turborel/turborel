@@ -95,7 +95,9 @@ impl Branches {
         // not kept above and not held here was not committed then.
         let held = lock(&self.held).map_or(true, |held| held.contains_key(name));
         let committing = lock(&self.coordinating).map_or(true, |c| c.contains(name));
-        if held || committing { Decision::Undecided } else { Decision::Aborted }
+        // One left by the log read and not yet held again is no rollback
+        // (RULES.md D4301).
+        if held || committing || self.pending_again(name) { Decision::Undecided } else { Decision::Aborted }
     }
 
     /// The decisions kept, for a checkpoint's image: each transaction's

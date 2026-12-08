@@ -115,6 +115,10 @@ pub(crate) struct Branches {
     held: Mutex<BTreeMap<Vec<u8>, Branch>>,
     /// The branches the last log read left open, until they are kept again.
     left: Mutex<Vec<Left>>,
+    /// The names of the branches taken from `left` to keep again, until
+    /// each is held, so no answer finds one neither left nor held
+    /// (RULES.md D4301).
+    keeping: Mutex<BTreeSet<Vec<u8>>>,
     /// Signalled as a branch is decided or ends.
     moved: Condvar,
     /// The greatest global timestamp a commit here named.
@@ -267,9 +271,30 @@ impl Branches {
         }
     }
 
-    /// The branches noted left open, which are forgotten here.
+    /// The branches noted left open, which are forgotten here, each noted
+    /// as being kept again until `kept_again` says it is held.
     pub(crate) fn take_left(&self) -> Vec<Left> {
-        lock(&self.left).map(|mut left| std::mem::take(&mut *left)).unwrap_or_default()
+        let mut keeping = lock(&self.keeping);
+        let left = lock(&self.left).map(|mut left| std::mem::take(&mut *left)).unwrap_or_default();
+        if let Ok(keeping) = keeping.as_mut() {
+            keeping.extend(left.iter().map(|b| b.name.clone()));
+        }
+        left
+    }
+
+    /// Notes the branch `name`, taken from those left open, held again.
+    pub(crate) fn kept_again(&self, name: &[u8]) {
+        if let Ok(mut keeping) = lock(&self.keeping) {
+            keeping.remove(name);
+        }
+    }
+
+    /// \[EXTENSION\] Whether the branch `name` was left open by the last
+    /// log read and is not yet held again, so no answer reads its absence
+    /// from the branches held as its end (RULES.md D4301).
+    pub(crate) fn pending_again(&self, name: &[u8]) -> bool {
+        let left = lock(&self.left).map_or(true, |left| left.iter().any(|b| b.name == name));
+        left || lock(&self.keeping).map_or(true, |keeping| keeping.contains(name))
     }
 
     /// The branches kept, in the order of their names.

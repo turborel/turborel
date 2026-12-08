@@ -131,8 +131,7 @@ impl Branches {
         }
         let served = lock(&self.serving).map_or(true, |serving| serving.contains_key(name));
         let kept = lock(&self.held).map_or(true, |held| held.contains_key(name));
-        let left = lock(&self.left).map_or(true, |left| left.iter().any(|b| b.name == name));
-        !(served || kept || left)
+        !(served || kept || self.pending_again(name))
     }
 
     /// The fellows of the branch `name` kept here, those its anchor

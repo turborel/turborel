@@ -27,7 +27,7 @@ pub(super) use keyed::located;
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::db::{Database, Session, State};
+use crate::db::{Database, Session};
 use crate::error::{Code, Result, SqlError};
 use crate::span::gate::{self, Bounded};
 use crate::span::wire::{Hand, Message, Open};
@@ -145,19 +145,14 @@ impl Database {
     }
 
     /// \[EXTENSION\] Whether the branch `name` learned the decision its
-    /// anchor keeps (`Branches::learned_here`, RULES.md D4299). The
-    /// database counts as open while one service writes throughout, not
-    /// being opened again, held (following another, deposed, retired or
-    /// awaiting its group's state) or stopped by its log, so its branches
-    /// were kept again before it looked. A writer of a replicated group
-    /// is open so once promoted, which holds it no more.
+    /// anchor keeps (`Branches::learned_here`, RULES.md D4299), from its
+    /// branches only while the database stood open (`while_open`), and
+    /// else from what it remembers alone.
     fn learned_here(&self, name: &[u8]) -> Result<bool> {
-        let service = self.service();
-        let open = |st: &State| self.refuse_while_reopening().is_ok() && st.tx.held().is_none() && st.tx.stopped_by().is_none();
-        let st = self.snapshot()?;
-        let learned = st.tx.branches.learned_here(name, open(&st));
-        let after = self.snapshot()?;
-        Ok(learned && open(&after) && self.service() == service)
+        match self.while_open(|st| st.tx.branches.learned_here(name, true))? {
+            Some(learned) => Ok(learned),
+            None => Ok(self.snapshot()?.tx.branches.learned_here(name, false)),
+        }
     }
 
     /// Waits on `link` for the decision of the branch `name`, prepared,

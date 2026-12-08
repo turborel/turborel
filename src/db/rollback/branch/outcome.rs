@@ -29,6 +29,10 @@ use crate::span::{BranchLink, Ranger};
 use crate::txn::NO_TRANSACTION;
 use crate::value::types::TypeRegistry;
 
+// Unit tests of the job's asking (RULES.md R-TEST-1).
+#[cfg(test)]
+mod tests;
+
 impl State {
     /// Writes the end record of the transaction over ranges `name`, whose
     /// every branch learned its decision. It is not synced: one lost to a
@@ -51,13 +55,40 @@ impl Database {
     /// its global timestamp while the decision is kept, not yet decided
     /// while it is committing here or its branch is prepared here, and
     /// else rolled back, as a transaction this range keeps no decision of
-    /// never commits. Asking learns nothing (RULES.md D4237).
+    /// never commits. Asking learns nothing (RULES.md D4237). It answers
+    /// not yet decided unless the database stood open throughout
+    /// (`while_open`), as one being opened again has yet to keep its
+    /// decisions again, and a decision it does not see is no rollback
+    /// (RULES.md D4300).
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if the database is closed.
     pub fn branch_outcome(&self, name: &[u8]) -> Result<Decision> {
-        Ok(self.snapshot()?.tx.branches.outcome(name))
+        Ok(self.while_open(|st| st.tx.branches.outcome(name))?.unwrap_or(Decision::Undecided))
+    }
+
+    /// \[EXTENSION\] What `read` gives of the branches and decisions kept
+    /// here, if one service stood open and writing from before it read to
+    /// after: not being opened again, held (following another, deposed,
+    /// retired or awaiting its group's state) or stopped by its log, so its
+    /// branches and decisions were kept again before it read (RULES.md
+    /// D4300). A writer of a replicated group is open so once promoted,
+    /// which holds it no more. None otherwise.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the database is closed.
+    pub(in crate::db) fn while_open<T>(&self, read: impl FnOnce(&State) -> T) -> Result<Option<T>> {
+        let service = self.service();
+        let open = |st: &State| self.refuse_while_reopening().is_ok() && st.tx.held().is_none() && st.tx.stopped_by().is_none();
+        let before = self.snapshot()?;
+        if !open(&before) {
+            return Ok(None);
+        }
+        let read = read(&before);
+        let after = self.snapshot()?;
+        Ok((open(&after) && self.service() == service).then_some(read))
     }
 
     /// \[EXTENSION\] Notes that the branch of the transaction `name` on
@@ -124,7 +155,7 @@ impl Database {
             };
             undecided |= ended.is_err() && self.snapshot()?.tx.branches.unserved().contains(&name);
         }
-        undecided |= self.ask_learned(&*ranger, &types)?;
+        undecided |= false;
         let now = self.snapshot()?;
         let branches = &now.tx.branches;
         if !undecided {
