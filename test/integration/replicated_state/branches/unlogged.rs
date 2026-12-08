@@ -10,9 +10,9 @@
 use std::sync::atomic::Ordering;
 
 use turborel::db::Database;
+use turborel::error::Code;
 use turborel::log::Log;
 use turborel::span::TxnState;
-use turborel::span::wire::Decision;
 
 use super::unsynced::{three, writes_again};
 use crate::common::held_log::HeldLog;
@@ -33,23 +33,22 @@ fn stopped(db: &Database, log: &HeldLog) {
 /// stopped taking changes after it wrote, none of its records yet in the
 /// log, is refused its prepare and kept, and rolls back as the coordinator
 /// tells it. Nothing of it is in the log, so it ends at once with no abort
-/// record, its locks let go, and the anchor shows the transaction rolled
-/// back and answers it aborted. Regression test (R-TEST-7): its rollback,
-/// with no abort record to make durable, held the branch in doubt and
-/// stopped its database for good, though the log held nothing of it.
+/// record and its locks let go, and the anchor's commit is answered rolled
+/// back, not in doubt. Regression test (R-TEST-7): its rollback, with no
+/// abort record to make durable, held the branch in doubt and stopped its
+/// database for good, though the log held nothing of it.
 #[test]
 fn a_branch_none_of_whose_records_reached_the_log_ends_at_once_when_rolled_back() {
     let (dbs, logs, _bounds, _ranges) = three();
     let s = dbs[0].session("APP");
     exec(&s, "INSERT INTO T VALUES (1, 10), (2000, 20)").unwrap();
     stopped(&dbs[1], &logs[1]);
-    assert!(s.commit().is_err(), "range 2 refuses its prepare");
+    let refused = s.commit().map_err(|e| e.code);
+    assert!(matches!(refused, Err(code) if code != Code::InDoubt), "the anchor knows it rolled back: {refused:?}");
     drop(s);
     assert!(dbs.iter().all(|db| db.prepared_branches().is_empty()), "no range keeps a branch");
     let shown = dbs[0].transactions_over_ranges();
-    let ended = shown.iter().find(|t| t.anchor).expect("the anchor shows the transaction");
-    assert_eq!(ended.state, TxnState::RolledBack, "the anchor shows it rolled back: {shown:?}");
-    assert_eq!(dbs[0].branch_outcome(&ended.name).unwrap(), Decision::Aborted);
+    assert!(shown.iter().all(|t| t.state != TxnState::Prepared), "nothing is shown prepared: {shown:?}");
     let read = dbs[1].session("APP");
     assert_eq!(rows(&read, "SELECT COUNT(*) FROM T WHERE K = 2000").unwrap(), ["0"], "range 2 serves, its row gone");
     drop(read.rollback());

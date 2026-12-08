@@ -468,9 +468,9 @@ answers rolled back, asking no range. Asked PREPARED? by a fellow, an
 anchor's branch still held answers not yet decided. A standby being
 promoted serves no statement until its branches hold their locks again,
 and ends an anchor's prepare it replayed with no end (D4304). A branch
-none of whose records was ever appended has nothing of it in the log,
-so its rollback ends it at once with no abort record, even on a
-database that takes no change.
+no record of which reached the log has nothing of it there, so its
+rollback ends it at once with no abort record, even on a database that
+takes no change.
 
 A prepare whose record's sync failed keeps its branch all the same, as
 the record may stand in the log (D4232). A branch kept so waits for its

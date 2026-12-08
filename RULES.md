@@ -51283,8 +51283,9 @@ find its rollback leaves it prepared. They hold a branch's commit sync
 and find a definition of its table refused until the sync ends
 (`replicated_state/branches/unwritten.rs`). A branch whose database
 stops taking changes before it prepares ends at once rolled back if
-none of its records reached the log, the anchor answering aborted, and
-stays held if some did (`replicated_state/branches/unlogged.rs`). A split whose branch on the
+none of its records reached the log, the anchor's commit answered
+rolled back rather than in doubt, and stays held if some did
+(`replicated_state/branches/unlogged.rs`). A split whose branch on the
 range taking the keys is told to roll back while that range refuses its
 abort record keeps the branch prepared and in doubt
 (`replicated_state/branches/handed/refused.rs`). A standby replaying a
