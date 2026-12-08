@@ -291,15 +291,16 @@ impl Cluster {
     }
 
     /// Each node's step and jobs, but those busy. A node with branches
-    /// prepared is given its ranger again, which asks for the job that
-    /// asks their decisions, as a node's job thread runs it again after
-    /// its wait.
+    /// prepared, or decisions kept awaiting a range (RULES.md D4299), is
+    /// given its ranger again, which asks for the job that asks their
+    /// decisions or whether they were learned, as a node's job thread runs
+    /// it again after its wait.
     fn step_nodes(&self) {
         let nodes: Vec<Arc<Node>> = locked(&self.nodes).values().cloned().collect();
         for node in nodes.iter().filter(|n| n.alive.load(Ordering::Acquire) && !self.is_busy(n.id)) {
             // A node that stopped stays as it stopped.
             let _goes = node.compute.step();
-            if !node.db.prepared_branches().is_empty() {
+            if !node.db.prepared_branches().is_empty() || awaits(node) {
                 let ranger: Arc<dyn Ranger> = Arc::<SimRanger>::clone(&node.ranger);
                 drop(node.db.set_ranger(Some(ranger)));
             }
@@ -463,9 +464,7 @@ impl Cluster {
     /// The decisions kept on each range's node awaiting a range that has not
     /// said it learned them.
     pub(super) fn kept(&self) -> Vec<(u64, usize)> {
-        let awaiting =
-            |n: Arc<Node>| n.db.transactions_over_ranges().iter().filter(|t| t.state == TxnState::Kept && !t.awaiting.is_empty()).count();
-        RANGES.iter().map(|r| (*r, self.node(*r).map_or(0, awaiting))).collect()
+        RANGES.iter().map(|r| (*r, self.node(*r).map_or(0, |n| kept_awaiting(&n)))).collect()
     }
 
     /// Each range's node and the branches prepared on it, for a check
@@ -479,6 +478,7 @@ impl Cluster {
             let shown: Vec<String> =
                 n.db.transactions_over_ranges()
                     .iter()
+                    .filter(|t| !matches!(t.state, TxnState::Committed | TxnState::RolledBack))
                     .map(|t| {
                         format!("{:02x?} {:?} anchor {} awaiting {:?}", t.name.get(8..).unwrap_or_default(), t.state, t.anchor, t.awaiting)
                     })
@@ -520,4 +520,15 @@ impl Cluster {
         }
         self.pages.stop();
     }
+}
+
+/// The decisions `node` keeps awaiting a range that has not said it
+/// learned them.
+fn kept_awaiting(node: &Node) -> usize {
+    node.db.transactions_over_ranges().iter().filter(|t| t.state == TxnState::Kept && !t.awaiting.is_empty()).count()
+}
+
+/// Whether `node` keeps a decision awaiting a range.
+fn awaits(node: &Node) -> bool {
+    kept_awaiting(node) > 0
 }
