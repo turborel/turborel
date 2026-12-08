@@ -133,10 +133,7 @@ impl State {
                     participant.storage.settle(tx.id);
                 }
                 drop(gate);
-                let durable = self.durable(tx, lsn, at);
-                if kept && durable.is_ok() {
-                    tx.release();
-                }
+                let durable = self.durable_releasing(tx, (lsn, at), kept);
                 self.collect_ended(tx, &joined);
                 durable.and(published)
             }
@@ -215,6 +212,16 @@ impl State {
             self.tx.stop_changes(&SqlError::new(Code::Io, why.clone()));
             SqlError::new(Code::InDoubt, why).with_state(SqlState::TRANSACTION_RESOLUTION_UNKNOWN)
         })
+    }
+
+    /// `durable`, after which a branch prepared here, `kept`, lets its
+    /// locks go once its record is durable (RULES.md D4304).
+    fn durable_releasing(&self, tx: &Txn, (lsn, at): (Option<Lsn>, Timestamp), kept: bool) -> Result<()> {
+        let durable = self.durable(tx, lsn, at);
+        if kept && durable.is_ok() {
+            tx.release();
+        }
+        durable
     }
 
     fn durable(&self, tx: &Txn, lsn: Option<Lsn>, at: Timestamp) -> Result<()> {

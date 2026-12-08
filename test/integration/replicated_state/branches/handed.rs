@@ -11,7 +11,7 @@ use std::thread;
 
 use turborel::db::Database;
 use turborel::error::Code;
-use turborel::log::MemoryLog;
+use turborel::log::{Log, MemoryLog};
 use turborel::span::Ranger;
 use turborel::span::bounds::State;
 use turborel_test_support::spans::LocalRanges;
@@ -19,6 +19,7 @@ use turborel_test_support::spans::LocalRanges;
 use crate::common::{exec, rows};
 
 mod joined;
+mod refused;
 
 /// The schema of T.
 const SCHEMA: &str = "CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V INTEGER)";
@@ -29,10 +30,17 @@ const ROWS: i64 = 200;
 /// `count` ranges, each writer reaching every other, range 1's holding T
 /// with `ROWS` rows, owned by OPS and given every key; the rest made new.
 fn ranges(count: u64) -> (Vec<Database>, Vec<Arc<LocalRanges>>) {
-    let dbs: Vec<Database> = (0..count)
-        .map(|_| {
+    ranges_over((0..count).map(|_| Arc::new(MemoryLog::new()) as Arc<dyn Log>).collect())
+}
+
+/// `ranges` of as many ranges as `logs`, each logging to its own.
+fn ranges_over(logs: Vec<Arc<dyn Log>>) -> (Vec<Database>, Vec<Arc<LocalRanges>>) {
+    let count = u64::try_from(logs.len()).unwrap();
+    let dbs: Vec<Database> = logs
+        .into_iter()
+        .map(|log| {
             let db = Database::new();
-            db.set_log(Arc::new(MemoryLog::new())).unwrap();
+            db.set_log(log).unwrap();
             db
         })
         .collect();

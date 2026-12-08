@@ -34,6 +34,7 @@ const IN_ORDER: &str = "db::rollback::branch::outcome::tests::the_outcomes_job_c
 /// The tests of a branch holding its locks until its end is durable.
 const ABORT_HELD: &str = "replicated_state::branches::unwritten::a_branch_whose_abort_record_was_refused_keeps_what_it_holds";
 const PREPARE_DOUBTED: &str = "replicated_state::branches::unwritten::a_branch_whose_prepare_was_answered_in_doubt_stays_prepared_when_rolled_back";
+const HANDED_HELD: &str = "replicated_state::branches::handed::refused::a_hand_off_branch_whose_abort_is_refused_stays_prepared";
 const COMMIT_HELD: &str = "replicated_state::branches::unwritten::a_branch_committing_keeps_what_it_holds_until_its_record_is_durable";
 /// The test of a branch that only read.
 const READER: &str = "replicated_state::branches::prepared::a_branch_that_only_read_ends_with_a_commit_record";
@@ -177,7 +178,7 @@ pub const SPAN_FELLOWS: [Mutation; 18] = [
         file: "src/txn/branches.rs",
         original: "let ended = self.rollback_logged(&tx, true);",
         replacement: "let ended = self.rollback_logged(&tx, false);",
-        integration: &[ABORT_HELD],
+        integration: &[ABORT_HELD, HANDED_HELD],
         unit: &[],
     },
     Mutation {

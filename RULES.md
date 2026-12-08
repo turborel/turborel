@@ -51245,7 +51245,10 @@ doubt again when asked again and kept again by an opening, with no later
 branch prepared over it. They answer a branch's prepare in doubt and
 find its rollback leaves it prepared. They hold a branch's commit sync
 and find its row held until the sync ends
-(`replicated_state/branches/unwritten.rs`). A standby replaying a
+(`replicated_state/branches/unwritten.rs`). A split whose branch on the
+range taking the keys is told to roll back while that range refuses its
+abort record keeps the branch prepared and in doubt
+(`replicated_state/branches/handed/refused.rs`). A standby replaying a
 branch's abort record before it is promoted keeps no branch, and one
 promoted short of it keeps the branch, which is why a writer catches up
 first (`replicated_state/branches/prepared.rs`).
