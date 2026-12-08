@@ -483,7 +483,11 @@ impl Cluster {
                     .iter()
                     .filter(|t| !matches!(t.state, TxnState::Committed | TxnState::RolledBack) || kept.contains(&t.name))
                     .map(|t| {
-                        format!("{:02x?} {:?} anchor {} awaiting {:?}", t.name.get(8..).unwrap_or_default(), t.state, t.anchor, t.awaiting)
+                        let (name, state, anchor) = (t.name.get(8..).unwrap_or_default(), t.state, t.anchor);
+                        format!(
+                            "{name:02x?} {state:?} anchor {anchor} awaiting {:?} ranges {:?} prepared {:?} global {:?} age {:?}",
+                            t.awaiting, t.ranges, t.prepared, t.global, t.age_ms
+                        )
                     })
                     .collect();
             let jobs: Vec<String> = n.db.jobs().iter().filter(|j| j.label.contains("branch")).map(|j| format!("{j:?}")).collect();
