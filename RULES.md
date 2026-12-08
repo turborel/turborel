@@ -1701,6 +1701,7 @@ as the core of its verification approach (§8).
 | D4270 | A state transfer refused room again after its limit was raised is told at once, as the export it is served may have grown past the limit told |
 | D4296 | A branch prepared that commits having written nothing is moved from its prepared place among the validated to its commit, so it holds what it read no more |
 | D4297 | An anchor told its global timestamp waits for an undecided transaction before it only if its own is the older, and for none under NOWAIT, and else its transaction rolls back |
+| D4298 | A branch kept prepared whose link is lost before its decision is told asks its anchor, whatever it last sent |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -51014,6 +51015,31 @@ cannot cycle. The integration test commits an anchor that finds an
 undecided branch before it under NOWAIT, then an older and a younger
 anchor under WAIT (`branches/prepared.rs`), and the sweep runs seed 1,
 which hung, to its checks (`server/src/cluster/tests/swept.rs`).
+
+#### D4298. A branch kept prepared whose link is lost before its decision is told asks its anchor, whatever it last sent
+
+A branch whose link is lost after it prepared asks its anchor for the
+decision (D3777). It was noted as one with no link only where it waited
+for the decision. Two other ways left a branch prepared with no link and
+not so noted, so nothing ever asked for it. Its PREPARED, or the FAILED
+of a prepare whose record may stand (D4232), could be lost as it was
+sent, its prepare record already written. And a decision that failed
+on the branch, told back as FAILED, could be lost as it was sent. The
+branch then held its rows and locks for good, and every branch prepared
+after it on its range waited for it in the global order. The seed sweep
+hung so, a branch on one range waiting for one whose PREPARED a fault
+had cut.
+
+So a branch whose serving ends before it hears its decision, and which
+is kept prepared, is noted as one with no link and asks its anchor as
+any such branch does. Its coordinator, having heard no PREPARED, rolls
+the transaction back and keeps no decision, so the anchor answers that
+it rolled back. A failed decision whose answer is lost is so noted too.
+
+The integration test loses a PREPARED as it is sent and finds the
+branch rolled back once it asks (`branches/decided.rs`), and the sweep
+runs seeds 1, 5 and 7, which hung, to their checks
+(`server/src/cluster/tests/swept.rs`).
 
 #### D4220. A call that reads the CPU clock leaves out what its reads cost, so CPU_MICROS estimates a call that reads none
 

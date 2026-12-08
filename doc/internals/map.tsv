@@ -1231,3 +1231,4 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	tree	replication/src/service	7a132df295a6e95c	
 14-cluster	tree	server/src/cluster	02ea4174311acd20	
 07-transactions	decision	D4297		
+07-transactions	decision	D4298		
