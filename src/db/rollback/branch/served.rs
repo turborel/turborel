@@ -147,11 +147,13 @@ impl Database {
     /// \[EXTENSION\] Whether the branch `name` learned the decision its
     /// anchor keeps (`Branches::learned_here`, RULES.md D4299). The
     /// database counts as open while one service writes throughout, not
-    /// being opened again, following another or stopped by its log, so
-    /// its branches were kept again before it looked.
+    /// being opened again, held (following another, deposed, retired or
+    /// awaiting its group's state) or stopped by its log, so its branches
+    /// were kept again before it looked. A writer of a replicated group
+    /// is open so once promoted, which holds it no more.
     fn learned_here(&self, name: &[u8]) -> Result<bool> {
         let service = self.service();
-        let open = |st: &State| self.refuse_while_reopening().is_ok() && !st.replicated() && st.tx.stopped_by().is_none();
+        let open = |st: &State| self.refuse_while_reopening().is_ok() && st.tx.held().is_none() && st.tx.stopped_by().is_none();
         let st = self.snapshot()?;
         let learned = st.tx.branches.learned_here(name, open(&st));
         let after = self.snapshot()?;

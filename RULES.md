@@ -51074,8 +51074,9 @@ ended committed (D4252), or if, opened and writing, its branch is
 neither served, kept, nor left by its last log read to be kept again. A
 branch gone so committed: its anchor committed only once it prepared,
 and keeps the decision, so nothing rolled it back. Else it answers DONE
-0. A database being opened again, following another or stopped by its
-log failing has not yet kept its branches again, so it says nothing of
+0. A database being opened again, held (following another, deposed,
+retired or awaiting its group's state) or stopped by its log failing
+has not yet kept its branches again, or may not have, so it says nothing of
 a branch it does not remember, and the answer counts only if one
 service stood open from before the look to after it. A first build
 answered from the branches alone, and a range whose commit record its
