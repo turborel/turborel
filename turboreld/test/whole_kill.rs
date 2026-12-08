@@ -199,7 +199,7 @@ impl Group {
             let log = std::fs::read_to_string(self.scratch.path(&format!("node{me}.log"))).unwrap_or_default();
             let kept = |l: &&str| l.contains(r#""event":"replica""#) || l.contains(r#""event":"opened""#) || l.contains("failed");
             for l in log.lines().filter(kept) {
-                writeln!(out, "node{me}: {}", l.chars().take(3000).collect::<String>()).unwrap();
+                writeln!(out, "node{me}: {}", l.chars().take(400).collect::<String>()).unwrap();
             }
             let errors = std::fs::read_to_string(self.scratch.path(&format!("node{me}.log.err"))).unwrap_or_default();
             writeln!(out, "node{me} stderr: {errors}").unwrap();
@@ -221,19 +221,22 @@ impl Drop for Group {
 /// The first keys of the transactions told committed, shared by the clients.
 type Told = Arc<Mutex<Vec<i64>>>;
 
-/// Client `client` committing transactions at the member at `port` in
-/// round `round` until `stop`, each of `ROWS` rows, the first key of each
-/// told committed kept in `told` and counted in `count`. It connects again
-/// after a failure, as a client of a member killed does, until `stop`.
-fn load(port: u16, (client, round): (usize, i64), (told, count, stop): (Told, Arc<AtomicUsize>, Arc<AtomicBool>)) {
+/// Client `client` committing transactions in round `round` until `stop`,
+/// first at the member of `ports` at `at`, each of `ROWS` rows, the first
+/// key of each told committed kept in `told` and counted in `count`. After
+/// a failure it connects again to the next member, as a client of a member
+/// killed or no longer primary does, so it follows the primary a view
+/// change under load moves (RULES.md D57).
+fn load((ports, mut at): (Vec<u16>, usize), (client, round): (usize, i64), (told, count, stop): (Told, Arc<AtomicUsize>, Arc<AtomicBool>)) {
     let text = "x".repeat(WIDTH);
     let mut next = i64::try_from(client).unwrap() * CLIENT_KEYS + round * ROUND_KEYS;
     let mut c = None;
     while !stop.load(Ordering::Relaxed) {
         if c.is_none() {
-            c = connected(port);
+            c = connected(ports[at]);
         }
         let Some(conn) = c.as_mut() else {
+            at = (at + 1) % ports.len();
             std::thread::sleep(PACE);
             continue;
         };
@@ -246,13 +249,15 @@ fn load(port: u16, (client, round): (usize, i64), (told, count, stop): (Told, Ar
             count.fetch_add(1, Ordering::Relaxed);
         } else {
             c = None;
+            at = (at + 1) % ports.len();
         }
         std::thread::sleep(PACE);
     }
 }
 
-/// Loads the member at `port` from `CLIENTS` clients in round `round`
-/// until `ROUND_COMMITS` more transactions are told committed, then kills
+/// Loads the group from `CLIENTS` clients in round `round`, first at the
+/// member at `port` and then at whichever member serves, until
+/// `ROUND_COMMITS` more transactions are told committed, then kills
 /// the whole group while they still run. The first keys told committed are
 /// added to `told`.
 fn load_then_kill(group: &mut Group, port: u16, round: i64, told: &Told) {
@@ -260,7 +265,9 @@ fn load_then_kill(group: &mut Group, port: u16, round: i64, told: &Told) {
     let clients: Vec<_> = (1..=CLIENTS)
         .map(|client| {
             let shared = (Arc::clone(told), Arc::clone(&count), Arc::clone(&stop));
-            std::thread::spawn(move || load(port, (client, round), shared))
+            let at = group.ports.sql.iter().position(|&p| p == port).unwrap();
+            let ports = (group.ports.sql.clone(), at);
+            std::thread::spawn(move || load(ports, (client, round), shared))
         })
         .collect();
     let loaded = eventually(|| count.load(Ordering::Relaxed) >= ROUND_COMMITS);
