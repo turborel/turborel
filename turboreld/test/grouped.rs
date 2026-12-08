@@ -57,7 +57,7 @@ fn owned(running: &Running, sql: &str) -> bool {
         drop(owner.terminate());
         done
     });
-    if !done { panic!("PROBE never owned: {:#?}", seen.borrow()); }
+    if !done { eprintln!("PROBE never owned: {:#?}", seen.borrow()); }
     eprintln!("PROBE owned after {} ms: {:?}", began.elapsed().as_millis(), seen.borrow());
     done
 }
@@ -97,7 +97,8 @@ fn a_program_grows_to_three_and_its_clients_connect_again() {
     let mut others = vec![running(config(&line(&scratch, (2, &ports[..2]), &pki)))];
     let read = "SELECT K FROM T ORDER BY K";
     assert!(eventually(|| rows_at(&first, "X", read) == ["1", "2"]), "connected again to the same address");
-    assert!(owned(&first, &format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(3))));
+    let grown = owned(&first, &format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(3)));
+    assert!(grown, "PROBE grown; the nodes told:\n{}", told_by(&scratch, &[1, 2, 3]));
     others.push(running(config(&line(&scratch, (3, &ports), &pki))));
     assert!(done_at(&first, "INSERT INTO T VALUES (3)") && done_at(&first, "COMMIT WORK"));
     for other in &others {
