@@ -19,13 +19,14 @@ use turborel::db::{Database, OpenOptions};
 use turborel::disk::io::{FileSystem, OsFileSystem};
 use turborel::error::{Code, SqlError};
 use turborel::value::{Decimal, Value};
+use turborel_replication::Lsn;
 use turborel_server::replication::{self, Replication};
 use turborel_server::settings::{self, MEMBERS, REPLICA, REPLICATION_CA, TICK_MS};
 
 use turborel_test_support::database::rows;
 
 use crate::common::{Kept, Pki, Scratch, secured};
-use crate::replication::{eventually, ports, within};
+use crate::replication::{eventually, moving, ports};
 
 /// The tries `Group::on_primary` gives its work, each cut short by a view
 /// change at most.
@@ -146,6 +147,17 @@ impl Node {
     /// The view it serves as primary of, if it does.
     pub(crate) fn serving(&self) -> Option<u64> {
         self.replica.as_ref().and_then(|r| r.driver().serving())
+    }
+
+    /// Through where its database holds the log, and through where the
+    /// log is known committed and durable here, which move as it applies
+    /// and takes records, if it runs (RULES.md D4286).
+    fn positions(&self) -> Option<[Lsn; 3]> {
+        self.replica.as_ref().map(|r| {
+            let driver = r.driver();
+            let (applied, lasting) = driver.positions();
+            [driver.holds(), applied, lasting]
+        })
     }
 
     /// Where its replica stands, in words, for a failure's message.
@@ -310,9 +322,12 @@ impl Group {
 
     /// Whether `done` comes true within the time a member may take to
     /// apply what the work on a primary wrote, `PATIENCE` past the time
-    /// every try of it took (RULES.md D3081).
+    /// every try of it took (RULES.md D3081). That bound is begun again
+    /// each time a member's log positions move, as a member applying
+    /// records is no member stuck (RULES.md D4286).
     pub(crate) fn applied(&self, done: impl FnMut() -> bool) -> bool {
-        within(*self.wrote.lock().unwrap(), done)
+        let progress = || self.nodes.iter().map(Node::positions).collect::<Vec<_>>();
+        moving(*self.wrote.lock().unwrap(), progress, done)
     }
 
     /// The place of the member serving as primary, once one serves. A
@@ -321,7 +336,8 @@ impl Group {
     /// on a primary wrote, as an index built on one thread. A slow host
     /// takes about as long to apply them as to write them, so the wait is
     /// `PATIENCE` past the time every try of that work took (RULES.md
-    /// D3081).
+    /// D3081), begun again while the members' log positions move (RULES.md
+    /// D4286).
     pub(crate) fn primary(&self) -> usize {
         let mut found = None;
         let wrote = *self.wrote.lock().unwrap();
@@ -331,7 +347,7 @@ impl Group {
                 found = self.nodes.iter().position(Node::serves);
                 found.is_some()
             }),
-            "no member serves within {wrote:?} past the patience, standing {began:?} as the wait began and {:?} at its end: {:?}",
+            "no member serves within {wrote:?} past the patience while the log positions stood, standing {began:?} as the wait began and {:?} at its end: {:?}",
             self.nodes.iter().map(Node::standing).collect::<Vec<_>>(),
             self.nodes.iter().map(|n| n.kept.all()).collect::<Vec<_>>()
         );

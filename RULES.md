@@ -1721,6 +1721,7 @@ as the core of its verification approach (§8).
 | D4283 | A compute node shows its failed tries to serve again and the last failure in CLUSTER_RANGES, and logs a failure only when it changes |
 | D4284 | A compute node's try after one that failed joins its range from the newest checkpoint, not the position it had applied |
 | D4285 | A follower that read its range's log through a position and found no record past those it replayed has replayed through that position |
+| D4286 | A replica group's spread tests begin their wait for a member again each time a member's log positions move |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -52177,6 +52178,32 @@ read found, so it decides. The tests
 `a_following_database_passes_only_positions_a_read_found_no_record_through`
 and `a_database_following_with_no_mark_moves_through_its_groups_own_records`
 hold it.
+
+#### D4286. A replica group's spread tests begin their wait for a member again each time a member's log positions move
+
+A spread test of a DiskANN index of long vectors failed under coverage
+with no member serving within its bound (D3081), the time every try of
+the setup took on its primary past the patience. A view change had made
+another member primary while the backups still applied the setup, and
+that member had not yet reached its promotion. The time the primary
+took to write the setup bounds what a member takes to apply it only on
+a host alike, and an instrumented build sharing its processors with
+other groups' tests applies far slower than its primary wrote. Repeated
+under load, and with the primary cut off at every point of the setup,
+the new primary always served, so nothing was stuck but the bound.
+
+Now each wait of `Group::applied`, the wait for a primary among them,
+begins its bound again each time a member's positions move, through
+where its database holds the log and through where the log is known
+committed and durable there (`Node::positions`). A member applying the
+log moves them as each record lands, so it is waited for as long as it
+works. A member truly stuck moves nothing and fails at the bound as
+before. A wait lasts at most four times its bound in all, so positions
+that never stop moving still end the test. A wider constant was not
+taken, as it would hold a stuck member as long as a slow one. The tests
+`a_wait_on_progress_outlasts_its_bound_while_the_progress_moves` and
+`a_wait_on_progress_fails_at_its_bound_while_the_progress_stands` hold
+it.
 
 ## 2. Project layout
 

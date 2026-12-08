@@ -32,6 +32,35 @@ pub(crate) fn eventually(done: impl FnMut() -> bool) -> bool {
     within(PATIENCE, done)
 }
 
+/// The most times its bound a wait on progress lasts in all, however long
+/// what it watches keeps moving (`moving`, RULES.md D4286).
+const MOVING_BOUNDS: u32 = 4;
+
+/// Whether `done` comes true before `PATIENCE` and `more` past it pass
+/// with `progress` unchanged, the wait begun again each time it changes,
+/// up to `MOVING_BOUNDS` times that bound in all (RULES.md D4286).
+pub(crate) fn moving<P: PartialEq>(more: Duration, progress: impl FnMut() -> P, done: impl FnMut() -> bool) -> bool {
+    moving_within(PATIENCE.saturating_add(more), progress, done)
+}
+
+/// Whether `done` comes true before `bound` passes with `progress`
+/// unchanged, as `moving` waits.
+fn moving_within<P: PartialEq>(bound: Duration, mut progress: impl FnMut() -> P, mut done: impl FnMut() -> bool) -> bool {
+    let began = Instant::now();
+    let (mut seen, mut moved) = (progress(), began);
+    while moved.elapsed() < bound && began.elapsed() < bound.saturating_mul(MOVING_BOUNDS) {
+        if done() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+        let now = progress();
+        if now != seen {
+            (seen, moved) = (now, Instant::now());
+        }
+    }
+    done()
+}
+
 /// Whether `done` comes true within `PATIENCE` and `more` past it.
 pub(crate) fn within(more: Duration, mut done: impl FnMut() -> bool) -> bool {
     let (began, patience) = (Instant::now(), PATIENCE.saturating_add(more));
@@ -453,4 +482,39 @@ pub(crate) fn at_one_epoch(rows: &[String], named: &[&str], least: u64) -> bool 
     let members: Vec<&str> = parts.iter().map(|p| p.0).collect();
     let epoch = parts.first().map_or(0, |p| p.1);
     members == named && epoch >= least && parts.iter().all(|p| p.1 == epoch)
+}
+
+/// Verifies: [DESIGN] RULES.md D4286. A wait on progress outlasts its
+/// bound while what it watches keeps moving, and comes true once the work
+/// is done. Without the bound begun again at each move, it fails at the
+/// bound, as the spread tests failed on a slow host while every member
+/// still applied the log.
+#[test]
+fn a_wait_on_progress_outlasts_its_bound_while_the_progress_moves() {
+    let bound = Duration::from_millis(300);
+    let (began, mut step) = (Instant::now(), 0_u32);
+    let progress = || {
+        step += 1;
+        step
+    };
+    assert!(moving_within(bound, progress, || began.elapsed() > bound.saturating_mul(2)));
+}
+
+/// Verifies: [DESIGN] RULES.md D4286. A wait on progress whose progress
+/// stands still fails once its bound passes, as a member truly stuck fails
+/// the spread tests, and one whose progress never ends fails at its
+/// bounds' most.
+#[test]
+fn a_wait_on_progress_fails_at_its_bound_while_the_progress_stands() {
+    let bound = Duration::from_millis(100);
+    assert!(!moving_within(bound, || 0_u32, || false));
+    let mut step = 0_u32;
+    assert!(!moving_within(
+        bound,
+        || {
+            step += 1;
+            step
+        },
+        || false
+    ));
 }
