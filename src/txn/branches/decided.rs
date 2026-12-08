@@ -152,6 +152,17 @@ impl Branches {
         lock(&self.unserved).map(|u| u.clone()).unwrap_or_default()
     }
 
+    /// `unserved`, the earliest prepared first, so a branch is asked after
+    /// each that would be before it in the global order (RULES.md D4303).
+    pub(crate) fn unserved_oldest(&self) -> Vec<Vec<u8>> {
+        let unserved = self.unserved();
+        let held = lock(&self.held);
+        let time = |name: &Vec<u8>| held.as_ref().ok().and_then(|held| held.get(name)).map_or(u64::MAX, |b| b.time);
+        let mut oldest: Vec<(u64, Vec<u8>)> = unserved.into_iter().map(|name| (time(&name), name)).collect();
+        oldest.sort();
+        oldest.into_iter().map(|(_, name)| name).collect()
+    }
+
     /// \[DESIGN\] The wait before the next round of asking, after a round
     /// that left a branch undecided: drawn evenly from `least` to a
     /// ceiling of `least` doubled once for each such round in a row, held

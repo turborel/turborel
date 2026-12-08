@@ -1706,6 +1706,7 @@ as the core of its verification approach (§8).
 | D4300 | A range answers a branch of its branches and decisions only while it stands open, and else answers not yet decided |
 | D4301 | A branch the log read left open and not yet held again is neither rolled back nor learned, so no answer reads its absence while it is kept again |
 | D4302 | A branch that logged its prepare record ends with a commit record though it wrote no row |
+| D4303 | The job asking outcomes waits for no branch before the one it commits, asks the earliest prepared first, and commits those told in the global order |
 | D4310 | A branch whose own commit record was refused stays held in doubt, neither ended nor shown rolled back |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
@@ -51167,6 +51168,32 @@ range and committed on another (D4231). The regression test commits a
 branch that only read, crashes, and finds it held prepared no more,
 its global timestamp read back from the log
 (`replicated_state/branches/prepared.rs`).
+
+#### D4303. The job asking outcomes waits for no branch before the one it commits, asks the earliest prepared first, and commits those told in the global order
+
+A branch told to commit at a global timestamp waits for each branch
+before it in the global order (D3777), as one prepared earlier may yet
+be told an earlier timestamp. A branch with no link is told its
+decision by the job that asks the anchors (D4298), one thread asking
+each such branch in turn. Told that a later branch committed, the job
+waited for an earlier one still undecided, which only the job itself
+would go on to ask. It so waited for good, every branch with no link on
+its range left prepared with its locks. Two branches kept again by a
+promotion made it so in the seed sweep (D4231), where the job runs on
+the thread that steps the whole cluster, and the sweep stopped whole.
+A wait for an event only the waiter can cause is a deadlock of one, as
+in the wait-for graphs of R. Holt (ACM Computing Surveys 4(3), 1972).
+Now the job waits for nothing. It asks the branches with no link the
+earliest prepared first. A branch it is told committed with a branch
+still before it keeps its global timestamp, so a branch after it goes
+on, and is left. Once the round has asked each, the job commits those
+left in the global order, pass after pass while one commits, and asks
+again in the next round for any still left. A session or a link's
+thread still waits, as the job or another thread ends what it waits
+for. The unit test keeps two branches, the later one first by name,
+commits both in one round, then leaves both while the earlier's anchor
+cannot be reached, the job waiting for nothing, and commits both once
+it can (`db/rollback/branch/outcome/tests.rs`).
 
 #### D4310. A branch whose own commit record was refused stays held in doubt, neither ended nor shown rolled back
 

@@ -74,7 +74,7 @@ pub(super) fn committed(
     }
     spanned.ranger.reached(Point::Prepared);
     let global = global.max(time);
-    decided(spanned, st.commit_prepared((&spanned.name, global), publish))?;
+    decided(spanned, st.commit_prepared((&spanned.name, global, true), publish))?;
     spanned.ranger.reached(Point::Decided);
     told(st, spanned, global);
     Ok(())

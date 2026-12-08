@@ -97,8 +97,15 @@ impl Database {
     /// told to commit already. SQLCODE -922 if its commit record's sync
     /// failed, so it is held in doubt (RULES.md D25).
     pub fn commit_branch(&self, name: &[u8], global: u64) -> Result<()> {
+        self.commit_branch_when(name, global, true)
+    }
+
+    /// `commit_branch`, which unless it `waits` waits for no branch before
+    /// it in the global order, and is refused while one is (RULES.md
+    /// D4303).
+    pub(in crate::db) fn commit_branch_when(&self, name: &[u8], global: u64, waits: bool) -> Result<()> {
         let mut taken = Vec::new();
-        let (tx, ended, _) = self.snapshot()?.commit_prepared((name, global), &mut |staged, at| {
+        let (tx, ended, _) = self.snapshot()?.commit_prepared((name, global, waits), &mut |staged, at| {
             taken = self.published(staged, at)?;
             Ok(())
         })?;

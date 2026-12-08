@@ -136,7 +136,10 @@ impl Database {
         drop(st);
         let mut undecided = false;
         let seed = u64::try_from(self.snapshot()?.clock.now()).unwrap_or(0) ^ ranger.own().rotate_left(32);
-        for name in self.snapshot()?.tx.branches.unserved() {
+        let mut deferred = Vec::new();
+        // The earliest prepared first, as a branch told committed waits
+        // for none before it (RULES.md D4303).
+        for name in self.snapshot()?.tx.branches.unserved_oldest() {
             // An anchor that cannot be reached is asked of its fellows
             // instead (RULES.md D4251).
             let answer = asked(&*ranger, &name, &types)
@@ -144,17 +147,40 @@ impl Database {
                 .or_else(|_| self.asked_fellows(&*ranger, &name, &types).map(|answer| (None, answer)));
             let ended = match answer {
                 // [EXTENSION] It tells the anchor once it committed, so a
-                // commit that fails asks again (RULES.md D4237).
-                Ok((link, Message::Decided(Decision::Committed(global)))) => self.commit_branch(&name, global).inspect(|()| {
-                    if let Some(link) = link {
-                        drop(link.send(Message::Done(0).encode()));
+                // commit that fails asks again (RULES.md D4237). It waits
+                // for no branch before it, as this job may be what ends
+                // that one, so it is tried again below (RULES.md D4303).
+                Ok((link, Message::Decided(Decision::Committed(global)))) => match self.commit_branch_when(&name, global, false) {
+                    Ok(()) => {
+                        if let Some(link) = link {
+                            drop(link.send(Message::Done(0).encode()));
+                        }
+                        Ok(())
                     }
-                }),
+                    Err(e) if e.code == Code::TransactionState => {
+                        deferred.push((global, name));
+                        continue;
+                    }
+                    Err(e) => Err(e),
+                },
                 Ok((_, Message::Decided(Decision::Aborted))) => self.rollback_branch(&name),
                 _ => Err(SqlError::new(Code::Connection, "[EXTENSION] RULES.md D3777: no decision learned")),
             };
             undecided |= ended.is_err() && self.snapshot()?.tx.branches.unserved().contains(&name);
         }
+        // Each left told its global timestamp, in the global order, pass
+        // after pass while one commits, as each ended lets the next go on.
+        // One still left is asked in the next round, its anchor learning
+        // it committed by LEARNED? (RULES.md D4299, D4303).
+        deferred.sort();
+        loop {
+            let before = deferred.len();
+            deferred.retain(|(global, name)| self.commit_branch_when(name, *global, false).is_err());
+            if deferred.is_empty() || deferred.len() == before {
+                break;
+            }
+        }
+        undecided |= !deferred.is_empty();
         undecided |= self.ask_learned(&*ranger, &types)?;
         let now = self.snapshot()?;
         let branches = &now.tx.branches;

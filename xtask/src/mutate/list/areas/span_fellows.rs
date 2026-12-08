@@ -8,7 +8,8 @@
 //! with no link (D4298), and an anchor that asks no range whether it
 //! learned a decision kept, or asks once and goes idle (D4299), and a
 //! range that answers while it is not open (D4300), and a branch that
-//! only read ending with no commit record (D4302), each broken.
+//! only read ending with no commit record (D4302), and an outcomes job
+//! that waits for a branch before it (D4303), each broken.
 
 use super::super::{Mutation, Package};
 
@@ -27,11 +28,13 @@ const AGAIN: &str = "db::rollback::branch::outcome::tests::the_outcomes_job_runs
 const NOT_OPEN: &str = "db::rollback::branch::outcome::tests::an_anchor_not_open_answers_no_rollback";
 /// The test of an anchor's wait.
 const AHEAD: &str = "replicated_state::branches::prepared::an_anchor_waits_for_no_older_transaction_undecided";
+/// The unit test of the outcomes job's commits in the global order.
+const IN_ORDER: &str = "db::rollback::branch::outcome::tests::the_outcomes_job_commits_in_the_global_order_and_waits_for_none";
 /// The test of a branch that only read.
 const READER: &str = "replicated_state::branches::prepared::a_branch_that_only_read_ends_with_a_commit_record";
 
 /// Each mechanism taken away, which its tests must then fail.
-pub const SPAN_FELLOWS: [Mutation; 14] = [
+pub const SPAN_FELLOWS: [Mutation; 15] = [
     Mutation {
         name: "span-fellows-told",
         package: Package::Core,
@@ -151,6 +154,16 @@ pub const SPAN_FELLOWS: [Mutation; 14] = [
         replacement: "st.tx.stopped_by().is_none()",
         integration: &[],
         unit: &[NOT_OPEN],
+    },
+    Mutation {
+        name: "span-outcomes-wait",
+        package: Package::Core,
+        breaks: "the outcomes job waits for a branch before it in the global order, which only it would ask, so it waits for good",
+        file: "src/db/rollback/branch/outcome.rs",
+        original: "Committed(global)))) => match self.commit_branch_when(&name, global, false) {",
+        replacement: "Committed(global)))) => match self.commit_branch_when(&name, global, true) {",
+        integration: &[],
+        unit: &[IN_ORDER],
     },
     Mutation {
         name: "span-reader-recorded",

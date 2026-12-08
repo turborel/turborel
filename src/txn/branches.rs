@@ -177,16 +177,19 @@ impl Branches {
     /// The branch `name`, told to commit at global timestamp `global`, once
     /// each branch before it in the global order has committed, as the
     /// module's documentation says, whether it is an anchor's, and the
-    /// definitions it changed.
+    /// definitions it changed. Unless it `waits`, it waits for none, and
+    /// a branch told so before is told again.
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if no branch of that name is kept, or it was told to
-    /// commit already.
-    pub(crate) fn deciding(&self, name: &[u8], global: Timestamp) -> Result<(Arc<Txn>, bool, Option<Staged>)> {
+    /// commit already. SQLCODE -917 if it does not wait and a branch is
+    /// before it, the branch then left told its global timestamp, to be
+    /// told again (RULES.md D4303).
+    pub(crate) fn deciding(&self, name: &[u8], (global, waits): (Timestamp, bool)) -> Result<(Arc<Txn>, bool, Option<Staged>)> {
         let mut held = lock(&self.held)?;
         let branch = held.get_mut(name).ok_or_else(|| unknown(name))?;
-        if branch.global.is_some() {
+        if branch.global.is_some_and(|told| waits || told != global) {
             return Err(SqlError::new(Code::Api, "[EXTENSION] RULES.md D3777: the branch was told to commit already"));
         }
         branch.global = Some(global);
@@ -205,6 +208,19 @@ impl Branches {
                 }
                 self.moved.notify_all();
                 return Err(e);
+            }
+            // The job asking outcomes may be what would end a branch before
+            // it, so it waits for none. The branch keeps its global
+            // timestamp, so one after it in the global order goes on.
+            if !waits {
+                if let Some(left) = held.get_mut(name) {
+                    left.staged = staged;
+                }
+                self.moved.notify_all();
+                return Err(SqlError::new(
+                    Code::TransactionState,
+                    "[EXTENSION] RULES.md D4303: a branch before it in the global order has not committed, so it is left for the next round",
+                ));
             }
             held = self.moved.wait(held).map_err(crate::sync::poisoned)?;
         }
@@ -433,10 +449,10 @@ impl State {
     /// to commit already.
     pub(crate) fn commit_prepared(
         &self,
-        (name, global): (&[u8], Timestamp),
+        (name, global, waits): (&[u8], Timestamp, bool),
         publish: &mut Publish<'_>,
     ) -> Result<(Arc<Txn>, Result<()>, bool)> {
-        let (tx, anchor, staged) = match self.tx.branches.deciding(name, global) {
+        let (tx, anchor, staged) = match self.tx.branches.deciding(name, (global, waits)) {
             Ok(deciding) => deciding,
             // An anchor refused its wait is not decided, so it rolls back
             // (RULES.md D4297).

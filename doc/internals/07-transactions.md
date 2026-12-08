@@ -457,7 +457,9 @@ branches and decisions only while it stands open, as one opened again
 has yet to keep them again, and else says not yet decided (D4300). A
 branch its log read left open counts as prepared from then until it is
 held again, so no answer reads it as ended while it is kept again
-(D4301).
+(D4301). The job waits for no branch before the one it commits, as it
+may be what would end that one. It asks the earliest prepared first and
+commits those it was told in the global order (D4303).
 
 A prepare whose record's sync failed keeps its branch all the same, as
 the record may stand in the log (D4232). A branch kept so waits for its
@@ -506,7 +508,7 @@ to show them (`txn/branches/shown.rs`, D4252).
   D452, D453, D454, D455, D456, D470, D533, D743, D746, D747, D844,
   D851, D920, D925, D1236, D1259, D1886, D1889, D3775, D3776, D3777,
   D3780, D4147, D4232, D4233, D4235, D4236, D4237, D4238, D4239, D4250, D4251,
-  D4252, D4297, D4298, D4299, D4300, D4301, D4302 and D4310 in RULES.md.
+  D4252, D4297, D4298, D4299, D4300, D4301, D4302, D4303 and D4310 in RULES.md.
 - The contracts `TableStorage`, `StorageEngine`, `Index` and `Log`.
 - The modules `src/txn`, `src/storage`, `src/engine/rows`,
   `src/engine/columns`, `src/db` and `test/integration`.
