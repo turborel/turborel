@@ -117,7 +117,14 @@ impl Pipe {
             if self.far_waits() {
                 drop(flow);
                 if let Some(cluster) = self.cluster.upgrade() {
-                    assert!(turns.next().is_some(), "node {}'s branch waits for good\n{}", self.far, cluster.describe());
+                    if turns.next().is_none() {
+                        // A pipe closed as a panic unwinds leaves its
+                        // thread waiting.
+                        if std::thread::panicking() {
+                            return;
+                        }
+                        panic!("node {}'s branch waits for good\n{}", self.far, cluster.describe());
+                    }
                     cluster.escape(self.far, &|| self.far_waits());
                 }
                 flow = self.flow();
@@ -151,7 +158,7 @@ impl Pipe {
         }
         self.await_far();
         let thread = self.thread.lock().unwrap_or_else(PoisonError::into_inner).take();
-        if let Some(thread) = thread {
+        if let Some(thread) = thread.filter(|_| !std::thread::panicking()) {
             // A branch's thread that panicked ended all the same; its
             // database's checks tell what it left.
             let _joined = thread.join();
