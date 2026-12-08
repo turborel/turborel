@@ -373,3 +373,151 @@ fn a_journal_opened_again_holds_what_its_last_retention_kept() {
     assert_eq!(kept.records[0].to_vec(), body(9));
     assert_eq!(kept.records[11].to_vec(), body(20));
 }
+
+/// A file log of segments of 4096 bytes in `scratch`, and its journal,
+/// which holds records of 1000 bytes from 1 until a segment is begun, so
+/// the next entry is the first of a segment. It gives the log, the journal
+/// and the position of the last record.
+fn segment_begun(scratch: &Scratch) -> (Arc<dyn Log>, LogJournal, u64) {
+    let options = FileLogOptions { segment_size: 4096, durability: Durability::None, ..FileLogOptions::default() };
+    let files: Arc<dyn Log> = Arc::new(FileLog::create(os(), &scratch.path("log"), crc32c(), options).unwrap());
+    let (mut journal, _) = LogJournal::open(Arc::clone(&files)).unwrap();
+    let segment = |log: &Arc<dyn Log>| log.end().0 >> turborel::log::OFFSET_BITS;
+    let mut last = 0_u64;
+    while segment(&files) == 0 {
+        last += 1;
+        journal.persist(Lsn(last), &[1_u8; 1000]).unwrap();
+    }
+    (files, journal, last)
+}
+
+/// Verifies: [DESIGN] RULES.md D4312, D3800, D57 (log retention) [VRR
+/// §4.2]. A journal's records past `n`, the last of a full segment, are
+/// written in a new one, then truncated by a view change to `n - 1` and
+/// written again from `n`. A retention through `n` cuts the log at the
+/// record at `n + 1` written again, so the segments before go and the log
+/// begins with the records truncated. Opened again, the journal begins at
+/// `n` and holds the records written again after it, the retention read
+/// after the truncation. Regression test (R-TEST-7): the journal was taken
+/// to begin before the first record read, the truncation did not move that
+/// back, and the record written again at `n` was refused as one let go
+/// (SQLCODE -916), so a member killed with its whole group never started.
+#[test]
+fn a_journal_cut_before_a_truncation_opens_from_its_retention() {
+    let scratch = Scratch::new("replication-retention-truncated");
+    let (files, mut journal, n) = segment_begun(&scratch);
+    for at in n + 1..=n + 3 {
+        journal.persist(Lsn(at), b"stale").unwrap();
+    }
+    journal.truncate(Lsn(n - 1)).unwrap();
+    for at in n..=n + 2 {
+        journal.persist(Lsn(at), format!("again {at}").as_bytes()).unwrap();
+    }
+    journal.retain(Lsn(n)).unwrap();
+    journal.sync().unwrap();
+    let opened = LogJournal::open(Arc::clone(&files)).map(|(_, r)| (r.first, r.records.iter().map(|r| r.to_vec()).collect::<Vec<_>>()));
+    let wanted = vec![format!("again {}", n + 1).into_bytes(), format!("again {}", n + 2).into_bytes()];
+    assert_eq!(opened.map_err(|e| e.msg), Ok((Lsn(n), wanted)));
+}
+
+/// Verifies: [DESIGN] RULES.md D4312, D3800. A log cut as the test above
+/// cuts it, whose records after the truncation skip the record at `n`, is
+/// still refused as a journal missing a record (SQLCODE -916). A
+/// truncation moves where the journal begins back to itself, and no
+/// further, so a gap after it is found.
+#[test]
+fn a_journal_cut_before_a_truncation_still_refuses_a_gap() {
+    let scratch = Scratch::new("replication-retention-gap");
+    let (files, mut journal, n) = segment_begun(&scratch);
+    for at in n + 1..=n + 3 {
+        journal.persist(Lsn(at), b"stale").unwrap();
+    }
+    journal.truncate(Lsn(n - 1)).unwrap();
+    for at in n + 1..=n + 2 {
+        journal.persist(Lsn(at), b"skipped one").unwrap();
+    }
+    journal.retain(Lsn(n)).unwrap();
+    journal.sync().unwrap();
+    let refused = LogJournal::open(Arc::clone(&files)).err().map(|e| (e.code, e.msg.contains("past the position after the last")));
+    assert_eq!(refused, Some((turborel::error::Code::Corrupt, true)));
+}
+
+/// Verifies: [DESIGN] RULES.md D4315, D3500, D57 (log retention). A
+/// journal on files of small segments holds its state and records filling
+/// many. A retention letting every record go, made durable by a sync,
+/// cuts the log at its own entry, so the segments before go. Opened again,
+/// the journal begins after the last record, holds the state, and takes
+/// the next record. Regression test (R-TEST-7): a retention keeping no
+/// record cut nothing, so a quiet member at its storage limit, whose every
+/// checkpoint let every record go, kept its log and refused changes until
+/// its limit was raised.
+#[test]
+fn a_retention_letting_every_record_go_cuts_the_log() {
+    let scratch = Scratch::new("replication-retention-all");
+    let dir = scratch.path("log");
+    let options = FileLogOptions { segment_size: 4096, durability: Durability::None, ..FileLogOptions::default() };
+    let files: Arc<dyn Log> = Arc::new(FileLog::create(os(), &dir, crc32c(), options).unwrap());
+    let (mut journal, _) = LogJournal::open(Arc::clone(&files)).unwrap();
+    journal.persist_state(b"view").unwrap();
+    for at in 1_u64..=40_u64 {
+        journal.persist(Lsn(at), &vec![u8::try_from(at).unwrap(); 1000_usize]).unwrap();
+    }
+    journal.sync().unwrap();
+    let segments = || std::fs::read_dir(&dir).unwrap().count();
+    let before = segments();
+    assert!(before > 3_usize, "{before} segments");
+    journal.retain(Lsn(40)).unwrap();
+    journal.sync().unwrap();
+    assert!(segments() < 3_usize, "segments dropped: {} of {before}", segments());
+    let (mut again, kept) = LogJournal::open(Arc::clone(&files)).unwrap();
+    assert_eq!((kept.first, kept.records.len(), kept.state), (Lsn(40), 0_usize, Some(b"view".to_vec())));
+    again.persist(Lsn(41), b"next").unwrap();
+    again.sync().unwrap();
+    let (_, next) = LogJournal::open(Arc::clone(&files)).unwrap();
+    assert_eq!((next.first, next.records.iter().map(|r| r.to_vec()).collect::<Vec<_>>()), (Lsn(40), vec![b"next".to_vec()]));
+}
+
+/// A journal on a log in memory that begins with a retention through 40,
+/// as one cut at its retention begins (D4315), then holds records 41 to
+/// 45, and then `after` its truncation is told, the records after it
+/// written again to 46.
+fn retained_then_truncated(after: u64) -> Arc<dyn Log> {
+    let log: Arc<dyn Log> = Arc::new(MemoryLog::new());
+    let (mut journal, _) = LogJournal::open(Arc::clone(&log)).unwrap();
+    journal.retain(Lsn(40)).unwrap();
+    for at in 41_u64..=45_u64 {
+        journal.persist(Lsn(at), format!("r{at}").as_bytes()).unwrap();
+    }
+    journal.truncate(Lsn(after)).unwrap();
+    for at in after + 1..=46_u64 {
+        journal.persist(Lsn(at), format!("again {at}").as_bytes()).unwrap();
+    }
+    log
+}
+
+/// Verifies: [DESIGN] RULES.md D4315, D4312, D3800. A journal whose log
+/// begins with a retention through 40 and holds records 41 to 45, then a
+/// truncation to 42 and the records after written again, opens beginning
+/// at 40, the retention's, holding 41 and 42 as first written and the
+/// rest as written again. A truncation after a retention moves where the
+/// journal begins no further back than the retention.
+#[test]
+fn a_journal_begun_by_a_retention_keeps_its_start_through_a_truncation() {
+    let (_, opened) = LogJournal::open(retained_then_truncated(42)).unwrap();
+    let records: Vec<Vec<u8>> = opened.records.iter().map(|r| r.to_vec()).collect();
+    let wanted: Vec<Vec<u8>> =
+        ["r41", "r42", "again 43", "again 44", "again 45", "again 46"].iter().map(|r| r.as_bytes().to_vec()).collect();
+    assert_eq!((opened.first, records), (Lsn(40), wanted));
+}
+
+/// Verifies: [DESIGN] RULES.md D4315, D4312. A journal whose log holds a
+/// retention through 40 and then a truncation to 35, which no consensus
+/// writes as the records a retention lets go are committed, is refused as
+/// malformed (SQLCODE -916) rather than taken to begin before what its
+/// retention let go.
+#[test]
+fn a_truncation_below_a_retention_is_refused() {
+    let refused =
+        LogJournal::open(retained_then_truncated(35)).err().map(|e| (e.code, e.msg.contains("truncates records a retention let go")));
+    assert_eq!(refused, Some((turborel::error::Code::Corrupt, true)));
+}

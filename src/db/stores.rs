@@ -74,13 +74,18 @@ pub struct StorePlace<'a> {
     /// is known. A log of files names it in each segment, and refuses a
     /// segment that names another (RULES.md D1641).
     pub owner: Option<Owner>,
+    /// \[DESIGN\] The database's files beneath the view of its service, `fs`
+    /// unless that view is one. A log that outlasts the service it is
+    /// opened in, as a group's journal does, is kept through them, so the
+    /// service's end fences none of its segments (RULES.md D4313).
+    pub lasting: &'a Arc<dyn FileSystem>,
 }
 
 impl<'a> StorePlace<'a> {
     /// The place in `dir` of `fs`, its files of `formats`, nothing of its
     /// log known.
     pub fn new(fs: &'a Arc<dyn FileSystem>, dir: &'a Path, formats: &'a FileFormats) -> StorePlace<'a> {
-        StorePlace { fs, dir, formats, through: Lsn(0), events: None, owner: None }
+        StorePlace { fs, dir, formats, through: Lsn(0), events: None, owner: None, lasting: fs }
     }
 
     /// The same place, its log `owner`'s.
@@ -94,6 +99,13 @@ impl<'a> StorePlace<'a> {
     #[must_use]
     pub fn telling(self, events: &'a Arc<dyn Diagnostics>) -> StorePlace<'a> {
         StorePlace { events: Some(events), ..self }
+    }
+
+    /// The same place, its database's files beneath its service's view
+    /// `lasting` (RULES.md D4313).
+    #[must_use]
+    pub fn outlasting(self, lasting: &'a Arc<dyn FileSystem>) -> StorePlace<'a> {
+        StorePlace { lasting, ..self }
     }
 
     /// The same place, its log known durable through `through`.

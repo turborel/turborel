@@ -40,7 +40,7 @@ const MADE: &str = "killed::a_checkpoint_while_a_user_is_made_never_loses_it_to_
 const WHOLE: &str = "whole_group::a_whole_group_stopped_at_once_after_retention_serves_again";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const DURABLE: [Mutation; 22] = [
+pub const DURABLE: [Mutation; 28] = [
     Mutation {
         name: "journal-sync-under-the-lock",
         package: Package::Replication,
@@ -259,6 +259,66 @@ pub const DURABLE: [Mutation; 22] = [
         original: "        if self.driver.closed_clean().is_ok() {",
         replacement: "        if self.driver.closed_clean().is_err() {",
         integration: &["taken_out::a_member_taken_out_grows_back_to_three"],
+        unit: &[],
+    },
+    Mutation {
+        name: "truncation-keeps-a-guessed-start",
+        package: Package::Replication,
+        breaks: "a journal cut before a truncation keeps the start it guessed from its first record, so it refuses its own log",
+        file: "replication/src/journal.rs",
+        original: "    recovered.first = recovered.first.min(Lsn(after));\n",
+        replacement: "",
+        integration: &["retention::a_journal_cut_before_a_truncation_opens_from_its_retention"],
+        unit: &[],
+    },
+    Mutation {
+        name: "journal-fenced-by-its-first-service",
+        package: Package::Replication,
+        breaks: "a group's journal is made through its first service's files, so once deposed it never begins a segment",
+        file: "replication/src/driver/log/storage.rs",
+        original: "FileLog::create(Arc::clone(place.lasting),",
+        replacement: "FileLog::create(Arc::clone(place.fs),",
+        integration: &["capped::a_deposed_primary_s_journal_begins_segments_after_it_is_opened_again"],
+        unit: &[],
+    },
+    Mutation {
+        name: "rejoin-counts-a-view-entered-before-opening",
+        package: Package::Replication,
+        breaks: "a replica made again that became a view's primary before its database opened is never told rejoined",
+        file: "replication/src/vr/rejoin.rs",
+        original: " && self.rejoin.made_normal_in == Some(self.view);",
+        replacement: ";",
+        integration: &["rejoin::a_primary_of_a_view_entered_before_its_database_opened_rejoins"],
+        unit: &[],
+    },
+    Mutation {
+        name: "journal-begins-again-after-a-truncation",
+        package: Package::Replication,
+        breaks: "a record read after a truncation emptied the journal sets where it begins again, so a missing record is not found",
+        file: "replication/src/journal.rs",
+        original: "    if !places.begun && position",
+        replacement: "    if recovered.records.is_empty() && position",
+        integration: &["retention::a_journal_cut_before_a_truncation_still_refuses_a_gap"],
+        unit: &[],
+    },
+    Mutation {
+        name: "retention-of-every-record-cuts-nothing",
+        package: Package::Replication,
+        breaks: "a retention letting every record go cuts nothing, so a quiet member at its limit keeps its log",
+        file: "replication/src/journal.rs",
+        original: "self.written.values().next().copied().or(self.unsynced)",
+        replacement: "self.written.values().next().copied()",
+        integration: &["retention::a_retention_letting_every_record_go_cuts_the_log"],
+        unit: &[],
+    },
+    Mutation {
+        name: "truncation-below-a-retention-taken",
+        package: Package::Replication,
+        breaks: "a truncation below a retention read moves the journal's start back past what its log let go",
+        file: "replication/src/journal.rs",
+        original: "(after >= places.retained)",
+        replacement: "(after >= 0)",
+        integration: &["retention::a_truncation_below_a_retention_is_refused"],
         unit: &[],
     },
 ];

@@ -72,9 +72,11 @@ impl LogStorage for GroupLogs {
             return Ok(None);
         }
         // `place.through` counts in the group's positions, not the
-        // journal's, so every segment is checked.
+        // journal's, so every segment is checked. [DESIGN] RULES.md D4313.
+        // The journal is the driver's, kept across the database's services,
+        // so it is kept through the files beneath their views.
         let (journal, recovery) =
-            FileLog::open(Arc::clone(place.fs), &dir, &place.formats.hashes, &place.formats.encodings, files.options.clone())?;
+            FileLog::open(Arc::clone(place.lasting), &dir, &place.formats.hashes, &place.formats.encodings, files.options.clone())?;
         let driver = self.made(told(journal, place), false)?;
         self.keep_remake(files, place, files.options.clone());
         Ok(Some(OpenedLog { log: driver.log(), cut: recovery.cut }))
@@ -111,7 +113,7 @@ impl LogStorage for GroupLogs {
             return Ok(self.made_of(self.plugin_journal(open)?, true)?.log());
         }
         let options = FileLogOptions { pipeline: place.formats.pipeline.clone(), ..files.options.clone() };
-        let journal = FileLog::create(Arc::clone(place.fs), &journal_dir(place), Arc::clone(&place.formats.hash), options.clone())?;
+        let journal = FileLog::create(Arc::clone(place.lasting), &journal_dir(place), Arc::clone(&place.formats.hash), options.clone())?;
         let log = self.made(told(journal, place), true)?.log();
         self.keep_remake(files, place, options);
         Ok(log)

@@ -19,6 +19,7 @@
 mod common;
 
 mod asking;
+mod capped;
 mod cluster;
 mod contract;
 mod databases;

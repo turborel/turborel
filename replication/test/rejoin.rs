@@ -66,3 +66,33 @@ fn a_backup_made_again_rejoins_once_it_hears_its_primary() {
     let op = Lsn(u64::try_from(group.node(ONE).journal.records().len()).unwrap());
     assert_eq!(rejoined(&group.node(TWO).outputs[from..]), [op], "rejoined once, through the primary's log");
 }
+
+/// Verifies: [DESIGN] RULES.md D4314, D4145 [VRR §4.2, §4.3]. A group of
+/// three that committed a record is killed whole and made again, and its
+/// members change views before any database opens, as a database that
+/// replays a long log opens late. The new view's primary, normal in a view
+/// it entered by its group's word, tells `Rejoined` through the log once
+/// its database opens, as do its backups. Regression test (R-TEST-7): a
+/// replica normal as its database opened counted as normal since it was
+/// made, so the new view's primary, hearing no primary but itself, never
+/// rejoined and took no login.
+#[test]
+fn a_primary_of_a_view_entered_before_its_database_opened_rejoins() {
+    let mut group = serving(3);
+    group.step(ONE, Input::Append(record("a")));
+    group.settle();
+    for id in [ONE, TWO, THREE] {
+        group.crash(id, usize::MAX);
+    }
+    let starts: Vec<usize> = [ONE, TWO, THREE].iter().map(|&id| group.node(id).outputs.len()).collect();
+    run(&mut group, &[ONE, TWO, THREE], TIMEOUT, &[]);
+    for id in [ONE, TWO, THREE] {
+        group.step(id, Input::Opened(Lsn(0)));
+    }
+    run(&mut group, &[ONE, TWO, THREE], 4, &[]);
+    for (id, start) in [ONE, TWO, THREE].into_iter().zip(starts) {
+        let outputs = &group.node(id).outputs[start..];
+        assert!(outputs.contains(&Output::Rejoining), "{id:?}: {outputs:?}");
+        assert!(rejoined(outputs).first().is_some_and(|&through| through >= Lsn(1)), "{id:?} rejoined: {outputs:?}");
+    }
+}

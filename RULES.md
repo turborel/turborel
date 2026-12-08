@@ -1711,6 +1711,10 @@ as the core of its verification approach (§8).
 | D4304 | A branch prepared lets its locks go only once its end is durable in the log, and stays prepared if its end cannot be made so |
 | D4310 | A branch whose own commit record was refused stays held in doubt, neither ended nor shown rolled back |
 | D4311 | A restore's claims of its range are asked again while they fail, so a view change of the log group does not refuse it |
+| D4312 | A journal's truncation before where it was taken to begin moves that back, as the retention that cut its log follows |
+| D4313 | A group's journal is kept through the files beneath its database's services, as its driver alone writes it |
+| D4314 | A replica made again rejoins in a view it entered while its database opened, though it is that view's primary |
+| D4315 | A retention that lets every record go cuts the journal's log at its own entry |
 | D4280 | A primary's count toward silence starts again, and one fallen silent beats again, once the members whose RECOVERY it answered make a quorum with itself |
 | D4281 | The work a node does at start once it writes its log, failed as a view change ended its service, is done again once it writes again |
 | D4282 | A compute node's try to serve again that failed puts the next off a tick, doubled at each failure in a row up to its wait for the log |
@@ -51353,6 +51357,149 @@ asks its claim as it joins the range again (D3753), and the page node
 asks its claim by the order again for as long as it waits for the log
 nodes (`compute/restore.rs`, `pages/restored.rs`). A claim refused for
 that whole time is refused as before, the range unchanged.
+
+#### D4312. A journal's truncation before where it was taken to begin moves that back, as the retention that cut its log follows
+
+A member of a group killed whole under a storage limit never started
+again. Its journal refused its log as malformed, a record written as
+one let go. Retention cuts the log at the segment holding the first
+record the last retention keeps, after that retention is durable
+(D1637), so the segment kept may begin with records written before the
+cut's own record. Opened again, the journal reads none of what went and
+takes itself to begin just before the first record it reads (D3800).
+That record may be one a view change truncated later and wrote again
+[VRR §4.2], as a backup's records past its commit number are replaced
+by the new primary's log. The truncation, read next, named a position
+before where the journal was taken to begin. It removed every record
+held but left the beginning where it was, so the record written again
+just after the truncation read as one before the journal began.
+
+Now a truncation before where the journal was taken to begin moves that
+back to the truncation's position, and the records written again follow
+it. This never lets the journal hold less than it did. A truncation is
+read only from a segment kept, and every entry written after it is kept
+with it, the records written again among them. The log was cut only
+after a retention was durable, and that retention was written after the
+record it cuts at. A truncation before the record a segment begins with
+is written after that record, so the first record the retention keeps,
+the latest written at its position, is written again after the
+truncation, and the retention, later still, is read after the
+truncation and lets go what it let go. A retention never lets go a
+record a truncation removes, as both a view change and recovery keep
+every record committed and retention reaches only records committed
+(`vr/view_change.rs`, `vr/recovery.rs`), so the beginning taken from a
+retention is never moved. A record missing after the truncation is
+still refused, as the beginning moves to the truncation and no further,
+and only the first record the journal reads sets where it begins. A
+record read after a truncation emptied what was held was taken before to
+set the beginning again, so a journal missing the record just after the
+truncation opened without it.
+The tests cut a journal on files past a truncation and open it again
+from its retention, and refuse one that skips the record after the
+truncation (`turborel-replication`'s `test/retention.rs`).
+
+#### D4313. A group's journal is kept through the files beneath its database's services, as its driver alone writes it
+
+A group under a storage limit stopped taking changes early in a run in
+which its primaries were deposed, and took none after the limit was
+raised. Each member's journal is a file log in its directory, opened,
+and made again after a failure (D1429), through the place its database
+opened its files in. That place is the view of the database's first
+service (D3824), which makes none of the database's own files once the
+service ends. The journal outlives every service, so after the first
+opening again in place its log never began another segment. It grew
+past its size, retention cut nothing (D3421), and the log alone filled
+the limit. Every opening again was then refused its spill files
+(D3640), and so on after the limit was raised.
+
+The fence of D3824 is for a service's own log, which a stale record
+appended after the service ended could extend into the next service's.
+A group's journal has one writer, its driver. Its file log is held only
+by the journal the driver's core owns, under the core's lock
+(`driver.rs`), and by the wait of the one sync in flight, which a start
+again waits out on its own lock before it lets the journal go and opens
+it again (`driver/restart.rs`). A database writes the journal only
+through its group log, which takes a record only while the replica
+serves and only of the service now serving (D3112), so a session of an
+ended service is refused and no record of it reaches the journal. So
+the place a log storage is given now carries the files beneath the
+service's view as well (`StorePlace::lasting`), and the group's log
+storage opens, creates and makes again its journal through them. They
+are the database's file manager, so the limit still counts the journal.
+The tests depose a primary of a group keeping its journals so and have
+every member begin segments after, a session of the service ended
+refused a change, and have such a group, deposed or killed whole and
+then refused every opening by its limits, take changes once the limits
+are raised (`turborel-replication`'s `test/capped.rs`).
+
+#### D4314. A replica made again rejoins in a view it entered while its database opened, though it is that view's primary
+
+A group killed whole and started again, or one whose members were all
+started again in place under a storage limit, took no login once a new
+primary served. Its primary was held as a replica made again (D4144),
+and every login was refused with SQLSTATE 08T02 for the rest of the
+run. A replica made again rejoins once it is normal in a view by its
+group's word, a view it entered or the view it held once it hears that
+view's primary (D4145). It counted as normal already whatever view it
+was normal in as its database first opened. A database replaying a
+long log opens late, and its replica takes part in view changes
+meanwhile [VRR §4.2], so a member could enter a view and become its
+primary before it opened. Counted as normal already, it had not entered
+that view, and as its primary it hears no other, so it never told
+`Rejoined`.
+
+Now a replica counts as normal already only in the view it was made
+again normal in (`Vr::restart`, `vr/rejoin.rs`). A view entered since,
+before its database opened, was entered by a view change, a recovery or
+a state transfer, which a quorum or the view's primary answers, so it
+rejoins there as in a view it entered after. The log the view started
+with holds every record committed before [VRR §4.2], and `Rejoined` is
+told with the op-number after the database opens, so the driver still
+serves only once its database holds what the replica may have served.
+The test kills a group of three whole and has it change views before
+any database opens, and every member, the new view's primary among
+them, tells `Rejoined` through the record committed
+(`turborel-replication`'s `test/rejoin.rs`). The group tests of D4313
+kill a group whole on files and have it take changes once its limits
+are raised.
+
+#### D4315. A retention that lets every record go cuts the journal's log at its own entry
+
+A retention cut a journal's log at the first record it kept (D3500,
+D1637), and one that kept no record cut nothing. A member's checkpoint
+lets go the log before what its database holds (D57), and at its
+storage limit the room left keeps no bytes of it (D3421), so a backup
+that had replayed every record let every record go. A quiet group at
+its limit then never cut its backups' logs. The primary refuses a change
+any member has no room for (D3640), so no record came to be kept, and
+the group refused changes until its limits were raised, though a
+checkpoint was the way out an operator would take.
+
+Now a retention that lets every record go keeps the log from its own
+entry, and the next sync cuts there once that entry is durable. The
+last state is written again after it, as for any cut (D3500). Opened
+again, the journal reads the retention first and begins after it, with
+no record held, and the records written after follow it (D3800). No
+mark is lost, as a mark is kept only with its record, and none is held.
+So the log a checkpoint leaves is at most the segment the retention is
+written in.
+
+A journal so cut begins with its retention, and a truncation read after
+it may name a position before the first record (D4312). Opened again, a
+truncation moves where the journal begins back only from a guess, and
+never below a retention read, as the records a retention lets go are
+committed and neither a view change nor recovery removes them [VRR
+§4.2, §4.3]. One below a retention read is refused as malformed
+(SQLCODE -916), as a journal whose start it moved would hold records its
+log let go. The tests open a journal begun by a retention through 40,
+holding records to 45, truncated to 42 and written again, beginning at
+40, and refuse one truncated to 35.
+
+The test lets every record of a journal on files of small
+segments go and finds the segments before dropped, the state kept, and
+the next record taken (`turborel-replication`'s `test/retention.rs`).
+A group keeping its journals in its directories has every member's
+checkpoint cut its log (`test/capped.rs`).
 
 #### D4220. A call that reads the CPU clock leaves out what its reads cost, so CPU_MICROS estimates a call that reads none
 

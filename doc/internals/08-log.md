@@ -340,7 +340,10 @@ changes stopped appends no abort record, which recovery would not need
 (D3822). Each service makes the database's own files through a view of
 its own, which makes none once the service has ended or its changes
 stopped, so no append that checked before the stop begins a segment after
-it (D3824). Closing such a database takes no checkpoint, as none can claim
+it (D3824). A group's journal is kept beneath those views, through the
+database's file manager, as it outlasts every service and its driver
+alone writes it, so its log goes on beginning segments after the service
+that opened it ends (D4313). Closing such a database takes no checkpoint, as none can claim
 what the log may have lost. It is closed as a crash leaves it and gives
 its directory's lock up, and recovers as it opens (D3823). The server
 gives up the lock of a database it opened whenever it closes it or the

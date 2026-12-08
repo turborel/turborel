@@ -363,6 +363,7 @@ impl Vr {
         } else if state.view != state.normal_view || vr.is_primary() {
             vr.status = Status::ViewChange;
         }
+        vr.made_again_in();
         Ok(vr)
     }
 

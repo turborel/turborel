@@ -114,6 +114,15 @@ after that record and before the last stay past the cut, so a journal
 opened again reads them behind where it then knows it begins. Each
 tells nothing, as nothing begins the log again before where it lets it
 go, and the journal holds every record its last retention kept (D3800).
+The segment the cut keeps may begin with records a view change truncated
+and wrote again after. Opened again, the journal takes itself to begin
+before the first record it reads, so a truncation before that moves the
+beginning back to it, and the retention read later lets go what it let go
+(D4312).
+A retention that lets every record go keeps the log from its own entry,
+so a member at its storage limit, whose checkpoint keeps no bytes of the
+log, still cuts it. A truncation read below a retention is refused as
+malformed, as what a retention lets go is committed (D4315).
 
 A driver also tells the other members the room its database's files
 leave under STORAGE.MAX_BYTES, in a frame of its own beside the state
@@ -318,7 +327,9 @@ the rest by its group, and one deposed makes its journal durable before
 it is opened again in place (D4142). A replica made again after a
 crash takes no login and serves no read until its consensus tells it
 rejoined its group and its database holds the log through the position
-told (D4144, D4145). One that stopped cleanly, its journal durable
+told (D4144, D4145). A view it entered while its database opened counts
+as one entered by its group's word, though it is that view's primary
+(D4314). One that stopped cleanly, its journal durable
 through all it served, is not held. A plug-in's journal keeps the same entry (D4146).
 A checkpoint waits for a definition logged and not yet published, so
 an image never passes a record its catalog lacks and a replica killed

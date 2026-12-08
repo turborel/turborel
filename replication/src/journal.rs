@@ -375,7 +375,9 @@ impl Journal for LogJournal {
         self.write(&entry)?;
         self.cut_in_flight |= !self.flight.0.is_empty();
         self.written = self.written.split_off(&through.0.saturating_add(1));
-        if let Some(&kept) = self.written.values().next() {
+        // [DESIGN] RULES.md D4315. One that lets every record go keeps the
+        // log from its own entry, so the log is cut all the same.
+        if let Some(kept) = self.written.values().next().copied().or(self.unsynced) {
             self.keep_state(kept)?;
             self.cut = Some(kept);
         }
@@ -464,6 +466,10 @@ struct Places {
     mark: Option<(u64, Lsn, Mark)>,
     /// Where the last state was written.
     state: Option<Lsn>,
+    /// Whether a record was read, so where the journal begins is known.
+    begun: bool,
+    /// The last position a retention read let go (RULES.md D4315).
+    retained: u64,
 }
 
 /// A RETAIN entry applied. The records through `through` are let go, and
@@ -485,15 +491,33 @@ fn retain(recovered: &mut Recovered, written: &mut BTreeMap<u64, Lsn>, through: 
     }
 }
 
+/// A TRUNCATE entry applied. The records after `after` are removed.
+///
+/// \[DESIGN\] RULES.md D4312. Where the log was cut, the journal is taken
+/// to begin before the first record read (`record`). A view change may
+/// have truncated past it and written the records after `after` again, so
+/// a truncation before that guess moves it back to `after`. One below a
+/// retention read is refused (`apply`, D4315), and the retention that cut
+/// the log, written after the records it keeps, is read later.
+fn truncate(recovered: &mut Recovered, written: &mut BTreeMap<u64, Lsn>, after: u64) {
+    recovered.records.truncate(usize::try_from(after.saturating_sub(recovered.first.0)).unwrap_or(usize::MAX));
+    recovered.first = recovered.first.min(Lsn(after));
+    recovered.marks.retain(|&marked, _| marked.0 <= after);
+    recovered.delivered = recovered.delivered.min(Lsn(after));
+    written.split_off(&after.saturating_add(1));
+}
+
 /// A RECORD entry applied, written at `at` of the log, its tag read.
 fn record(recovered: &mut Recovered, r: &mut Reader<'_>, (at, places): (Lsn, &mut Places)) -> Result<()> {
     let position = r.u64()?;
     let marked = flag(r)?;
-    // The log's first entry, the entries before it let go with the
-    // records they wrote. The journal begins before it.
-    if recovered.records.is_empty() && position > recovered.first.0.saturating_add(1) {
+    // The log's first record, the entries before it let go with the
+    // records they wrote. The journal begins before it. A record after
+    // follows the one before, or the truncation or retention since.
+    if !places.begun && position > recovered.first.0.saturating_add(1) {
         recovered.first = Lsn(position.saturating_sub(1));
     }
+    places.begun = true;
     let kept = position.checked_sub(recovered.first.0).and_then(|n| n.checked_sub(1)).and_then(|n| usize::try_from(n).ok());
     let kept = kept.filter(|&n| n <= recovered.records.len());
     let kept = kept.ok_or_else(|| r.corrupt("it writes a record past the position after the last, or one let go"))?;
@@ -527,10 +551,8 @@ fn apply(recovered: &mut Recovered, entry: &[u8], (at, places): (Lsn, &mut Place
         TRUNCATE => {
             let after = r.u64()?;
             r.finish()?;
-            recovered.records.truncate(usize::try_from(after.saturating_sub(recovered.first.0)).unwrap_or(usize::MAX));
-            recovered.marks.retain(|&marked, _| marked.0 <= after);
-            recovered.delivered = recovered.delivered.min(Lsn(after));
-            places.written.split_off(&after.saturating_add(1));
+            (after >= places.retained).then_some(()).ok_or_else(|| r.corrupt("it truncates records a retention let go"))?;
+            truncate(recovered, &mut places.written, after);
         }
         DELIVERED => {
             let through = r.u64()?;
@@ -552,6 +574,7 @@ fn apply(recovered: &mut Recovered, entry: &[u8], (at, places): (Lsn, &mut Place
         RETAIN => {
             let through = r.u64()?;
             r.finish()?;
+            places.retained = places.retained.max(through);
             retain(recovered, &mut places.written, through);
         }
         STATE => {

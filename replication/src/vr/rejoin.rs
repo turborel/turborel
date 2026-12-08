@@ -46,6 +46,8 @@ pub(super) struct Rejoin {
     normal: bool,
     /// Whether it heard its view's primary, normal, since it last told.
     heard: bool,
+    /// The view it was made again normal in, if it was.
+    made_normal_in: Option<u64>,
     /// The view it last told `Rejoined` in.
     told: Option<u64>,
 }
@@ -63,13 +65,21 @@ impl Rejoin {
 }
 
 impl Vr {
-    /// `Rejoining` told as a replica made again first opens. Its status
-    /// then is what it was made again in, so a backup normal in its view
-    /// has not entered it.
+    /// The view a replica made again is normal in as it is made, if it
+    /// is, which it did not enter by its group's word.
+    pub(super) fn made_again_in(&mut self) {
+        self.rejoin.made_normal_in = (self.status == Status::Normal).then_some(self.view);
+    }
+
+    /// `Rejoining` told as a replica made again first opens. It counts as
+    /// normal already only in the view it was made again normal in. One
+    /// normal in a view it entered while its database opened, by a view
+    /// change, a recovery or a state transfer, entered it by its group's
+    /// word, though it is that view's primary and hears no other.
     pub(super) fn rejoining(&mut self, out: &mut Vec<Output>) {
         if self.rejoin.phase == Phase::Opening {
             self.rejoin.phase = Phase::Opened;
-            self.rejoin.normal = self.status == Status::Normal;
+            self.rejoin.normal = self.status == Status::Normal && self.rejoin.made_normal_in == Some(self.view);
             out.push(Output::Rejoining);
         }
     }

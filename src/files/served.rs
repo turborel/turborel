@@ -11,7 +11,9 @@
 //! (`ServiceEnd`). The log then goes on in the segment it has, as when a
 //! segment cannot be begun, and that segment's handle is fenced as the
 //! service ends (RULES.md D3821). Spill files, transfers and the files of
-//! plug-ins are made as ever, as queries go on.
+//! plug-ins are made as ever, as queries go on. A group's journal is kept
+//! beneath the views, as its driver alone writes it and it outlasts every
+//! service (`StorePlace::lasting`, RULES.md D4313).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
