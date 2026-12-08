@@ -388,7 +388,8 @@ fn anchor_commits(db: &Database, name: Vec<u8>, global: u64) -> mpsc::Receiver<R
 /// Verifies: [EXTENSION] RULES.md D4297. An anchor's branch, whose commit
 /// is its transaction's decision, finding a branch before it in the global
 /// order undecided, rolls its transaction back under NOWAIT rather than
-/// wait, as nothing on a program's one thread would decide the other. With
+/// wait, even for a younger one, as nothing on a program's one thread
+/// would decide the other. With
 /// LOCKS.WAIT WAIT, it waits for a younger transaction and commits once
 /// that one is decided, and rolls back rather than wait for an older one.
 /// Regression test (R-TEST-7). An anchor waited for an undecided branch
@@ -399,14 +400,19 @@ fn anchor_commits(db: &Database, name: Vec<u8>, global: u64) -> mpsc::Receiver<R
 fn an_anchor_waits_for_no_older_transaction_undecided() {
     let refused = Err((Code::Conflict, Some(SqlState::SERIALIZATION_FAILURE)));
     let db = database();
-    prepared(&db, "early", 5, &["UPDATE T SET V = 15 WHERE K = 1"]);
+    // A younger transaction's branch, which an older anchor would wait for
+    // but under NOWAIT.
+    let younger = [2u64.to_be_bytes(), 9u64.to_be_bytes()].concat();
+    let early = db.session("APP");
+    exec(&early, "UPDATE T SET V = 15 WHERE K = 1").unwrap();
+    early.prepare_branch(&younger, 5, &[]).unwrap();
     let s = db.session("APP");
     exec(&s, "UPDATE T SET V = 26 WHERE K = 2").unwrap();
     s.prepare_branch(&named(6), 6, &[2]).unwrap();
     let done = anchor_commits(&db, named(6), 8);
-    assert_eq!(done.recv_timeout(Duration::from_secs(30)).unwrap(), refused, "NOWAIT rolls back at once");
+    assert_eq!(done.recv_timeout(Duration::from_secs(10)).unwrap(), refused, "NOWAIT rolls back at once");
     assert_eq!(db.prepared_branches().len(), 1, "the anchor's branch rolled back");
-    db.commit_branch(b"early", 7).unwrap();
+    db.commit_branch(&younger, 7).unwrap();
     assert_eq!(table(&db), ["1,15", "2,20", "3,30"]);
 
     db.set_lock_wait(LockWait::Wait).unwrap();

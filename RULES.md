@@ -51126,8 +51126,11 @@ next message or ends. While it waits inside its database for another
 branch's decision (D3777), the sender moves the world on a step at a time
 and looks again after each, which the database's branches alone decide.
 
-Once the faults stop and every range has a node and no branch prepared,
-the final reads run and the checks follow. The history shows nothing
+Once the faults stop and every range has a node, no branch prepared and
+no log failed, the final reads run and the checks follow. A node whose
+log failed opens its database again in place at a later step, which
+ends every session it served, so final reads begun before it would be
+refused as a client is that must connect again. The history shows nothing
 SERIALIZABLE excludes (D1885). A transaction whose commit was answered
 holds each of its appends on every range, one rolled back holds none, and
 one in doubt holds all or none. The bank's committed audits and its final

@@ -304,3 +304,16 @@ fn an_anchor_on_the_sweeps_one_thread_waits_for_no_branch() {
         swept(1, &workload, (SWEPT, TXNS));
     }
 }
+
+/// Verifies: [EXTENSION] RULES.md D4298, D4231. Seeds 5, 7 and 12 of the
+/// sweep run its lists to their checks. Regression test (R-TEST-7). Seeds
+/// 5 and 7 lost a PREPARED as it was sent, and its branch, never noted as
+/// one with no link, waited prepared for good while the sweep hung behind
+/// it. Seed 12 began its final reads while a node whose log had failed was
+/// yet to open its database again, which ended their session.
+#[test]
+fn the_sweeps_seeds_that_lost_a_prepared_or_read_before_a_reopening_run_to_their_checks() {
+    for seed in [5, 7, 12] {
+        swept(seed, &Workload::ListAppend { keys: KEYS }, (SWEPT, TXNS));
+    }
+}
