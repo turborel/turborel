@@ -293,6 +293,12 @@ fn a_deposed_primary_s_journal_begins_segments_after_it_is_opened_again() {
     loaded(&group, 100, LOADED);
     held(&group, 100 + LOADED);
     for m in &group {
+        m.db.checkpoint().unwrap();
+    }
+    for m in &group {
+        until(&group, "a member's log cut", &|| segments(m).first().is_some_and(|&n| n > 0));
+    }
+    for m in &group {
         assert_eq!(unbegun(m), Vec::<String>::new(), "{}", m.driver.describe());
         let numbers = segments(m);
         assert!(numbers.len() > 10, "the journal began segments as it filled: {numbers:?}");

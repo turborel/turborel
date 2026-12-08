@@ -375,7 +375,9 @@ impl Journal for LogJournal {
         self.write(&entry)?;
         self.cut_in_flight |= !self.flight.0.is_empty();
         self.written = self.written.split_off(&through.0.saturating_add(1));
-        if let Some(&kept) = self.written.values().next() {
+        // [DESIGN] RULES.md D4315. One that lets every record go keeps the
+        // log from its own entry, so the log is cut all the same.
+        if let Some(kept) = self.written.values().next().copied().or(self.unsynced) {
             self.keep_state(kept)?;
             self.cut = Some(kept);
         }

@@ -441,3 +441,38 @@ fn a_journal_cut_before_a_truncation_still_refuses_a_gap() {
     let refused = LogJournal::open(Arc::clone(&files)).err().map(|e| (e.code, e.msg.contains("past the position after the last")));
     assert_eq!(refused, Some((turborel::error::Code::Corrupt, true)));
 }
+
+/// Verifies: [DESIGN] RULES.md D4315, D3500, D57 (log retention). A
+/// journal on files of small segments holds its state and records filling
+/// many. A retention letting every record go, made durable by a sync,
+/// cuts the log at its own entry, so the segments before go. Opened again,
+/// the journal begins after the last record, holds the state, and takes
+/// the next record. Regression test (R-TEST-7): a retention keeping no
+/// record cut nothing, so a quiet member at its storage limit, whose every
+/// checkpoint let every record go, kept its log and refused changes until
+/// its limit was raised.
+#[test]
+fn a_retention_letting_every_record_go_cuts_the_log() {
+    let scratch = Scratch::new("replication-retention-all");
+    let dir = scratch.path("log");
+    let options = FileLogOptions { segment_size: 4096, durability: Durability::None, ..FileLogOptions::default() };
+    let files: Arc<dyn Log> = Arc::new(FileLog::create(os(), &dir, crc32c(), options).unwrap());
+    let (mut journal, _) = LogJournal::open(Arc::clone(&files)).unwrap();
+    journal.persist_state(b"view").unwrap();
+    for at in 1_u64..=40_u64 {
+        journal.persist(Lsn(at), &vec![u8::try_from(at).unwrap(); 1000_usize]).unwrap();
+    }
+    journal.sync().unwrap();
+    let segments = || std::fs::read_dir(&dir).unwrap().count();
+    let before = segments();
+    assert!(before > 3_usize, "{before} segments");
+    journal.retain(Lsn(40)).unwrap();
+    journal.sync().unwrap();
+    assert!(segments() < 3_usize, "segments dropped: {} of {before}", segments());
+    let (mut again, kept) = LogJournal::open(Arc::clone(&files)).unwrap();
+    assert_eq!((kept.first, kept.records.len(), kept.state), (Lsn(40), 0_usize, Some(b"view".to_vec())));
+    again.persist(Lsn(41), b"next").unwrap();
+    again.sync().unwrap();
+    let (_, next) = LogJournal::open(Arc::clone(&files)).unwrap();
+    assert_eq!((next.first, next.records.iter().map(|r| r.to_vec()).collect::<Vec<_>>()), (Lsn(40), vec![b"next".to_vec()]));
+}
