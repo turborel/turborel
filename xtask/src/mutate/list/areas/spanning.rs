@@ -337,7 +337,7 @@ pub const SPANNING: [Mutation; 36] = [
         package: Package::Core,
         breaks: "a branch kept again holds no table its definitions make, so another transaction makes one of that name",
         file: "src/db/recovery/branches.rs",
-        original: "                st.acquire_name(&tx, &name, LockMode::Exclusive)?;\n",
+        original: "        st.acquire_name(&tx, &name, LockMode::Exclusive)?;\n",
         replacement: "",
         integration: &[KEPT_HELD],
         unit: &[],
