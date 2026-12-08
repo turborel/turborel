@@ -279,21 +279,28 @@ fn load_then_kill(group: &mut Group, port: u16, round: i64, told: &Told) {
     assert!(loaded, "the clients committed {ROUND_COMMITS} transactions: {}\n{}", count.load(Ordering::Relaxed), group.told());
 }
 
-/// Makes T at the first member once it serves, and gives its SQL port.
+/// Makes T at whichever member serves, the first unless a view change
+/// under load moved its service, and gives that member's SQL port.
 fn made_table(group: &Group) -> u16 {
-    let first = group.ports.sql[0];
+    let mut made_at = None;
     let created = eventually(|| {
-        connected(first).is_some_and(|mut c| {
-            let made = all_done(
-                &mut c,
-                &["CREATE SCHEMA AUTHORIZATION ADMIN CREATE TABLE T (ID INTEGER PRIMARY KEY, F VARCHAR(2000) NOT NULL)", "COMMIT WORK"],
-            );
-            drop(c.terminate());
-            made
-        })
+        made_at = group.ports.sql.iter().copied().find(|&port| made_at_member(port));
+        made_at.is_some()
     });
-    assert!(created, "the first member serves and makes T\n{}", group.told());
-    first
+    assert!(created, "a member serves and makes T\n{}", group.told());
+    made_at.unwrap()
+}
+
+/// Whether the member at `port` made T, or holds it already, as after a
+/// CREATE whose outcome a view change left unknown.
+fn made_at_member(port: u16) -> bool {
+    let create = "CREATE SCHEMA AUTHORIZATION ADMIN CREATE TABLE T (ID INTEGER PRIMARY KEY, F VARCHAR(2000) NOT NULL)";
+    let made = connected(port).is_some_and(|mut c| {
+        let made = all_done(&mut c, &[create, "COMMIT WORK"]);
+        drop(c.terminate());
+        made
+    });
+    made || held_keys(port).is_some()
 }
 
 /// The keys of T the member at `port` holds, if it answers a read.
