@@ -116,15 +116,14 @@ impl Pipe {
         while flow.far_runs {
             if self.far_waits() {
                 drop(flow);
+                let spent = turns.next().is_none();
+                // A pipe closed as a panic unwinds leaves its thread
+                // waiting.
+                if spent && std::thread::panicking() {
+                    return;
+                }
                 if let Some(cluster) = self.cluster.upgrade() {
-                    if turns.next().is_none() {
-                        // A pipe closed as a panic unwinds leaves its
-                        // thread waiting.
-                        if std::thread::panicking() {
-                            return;
-                        }
-                        panic!("node {}'s branch waits for good\n{}", self.far, cluster.describe());
-                    }
+                    assert!(!spent, "node {}'s branch waits for good\n{}", self.far, cluster.describe());
                     cluster.escape(self.far, &|| self.far_waits());
                 }
                 flow = self.flow();
