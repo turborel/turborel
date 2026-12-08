@@ -197,6 +197,7 @@ fn keep_again(st: &Arc<State>, branch: Left) -> Result<()> {
     // while its anchor cannot be reached (RULES.md D4250).
     st.tx.branches.fellows(&branch.name, branch.fellows, true);
     st.prepare_again((&tx, staged), (&branch.name, branch.time))?;
+    st.tx.branches.kept_again(&branch.name);
     st.tx.branches.unserve(&branch.name);
     if let Some(log) = &st.log {
         for old in branch.superseded.iter().chain([&branch.tx]) {
