@@ -178,7 +178,13 @@ fn swept(seed: u64, workload: &Workload, (faults, txns): (Faults, u64)) -> (Hist
     };
     let mut store = Swept::new(&cluster, txns);
     let history = run(&mut store, &spec, seed);
-    assert!(store.settled, "the cluster settles once the faults stop: prepared {:?}, kept {:?}", cluster.prepared(), cluster.kept());
+    assert!(
+        store.settled,
+        "the cluster settles once the faults stop: prepared {:?}, kept {:?}\n{}",
+        cluster.prepared(),
+        cluster.kept(),
+        cluster.describe()
+    );
     let refused = std::mem::take(&mut store.refused);
     drop(store);
     checked(&cluster, workload, &history, &refused);
