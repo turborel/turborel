@@ -51069,10 +51069,21 @@ acknowledgement comes (P. A. Bernstein, V. Hadzilacos and N. Goodman,
 Commit", ACM TODS 31(1), 2006). So the outcomes job of the anchor's
 database asks, each round, each range a decision kept there still awaits
 LEARNED?, over a link of its own, for every decision no session is
-committing now. The range answers DONE 1 once its branch is neither
-served, kept, nor left by its last log read to be kept again, and DONE
-0 otherwise. A branch gone so committed: its anchor committed only once
-it prepared, and keeps the decision, so nothing rolled it back. DONE 1
+committing now. The range answers DONE 1 if it remembers its branch
+ended committed (D4252), or if, opened and writing, its branch is
+neither served, kept, nor left by its last log read to be kept again. A
+branch gone so committed: its anchor committed only once it prepared,
+and keeps the decision, so nothing rolled it back. Else it answers DONE
+0. A database being opened again, following another or stopped by its
+log failing has not yet kept its branches again, so it says nothing of
+a branch it does not remember, and the answer counts only if one
+service stood open from before the look to after it. A first build
+answered from the branches alone, and a range whose commit record its
+log refused (D4236), asked while it was opened again, said its branch
+had learned the decision. The anchor forgot it, and the branch kept
+again from the log then asked, was told its transaction rolled back,
+and rolled back a commit every other range had made. The seed sweep
+found it as it made its tables. DONE 1
 counts as the branch's own word, and the last lets the decision go with
 its end record. A range not reached, or not yet done, is asked again
 after the job's back-off (D4237), and a commit that leaves a decision
