@@ -51480,7 +51480,20 @@ again, the journal reads the retention first and begins after it, with
 no record held, and the records written after follow it (D3800). No
 mark is lost, as a mark is kept only with its record, and none is held.
 So the log a checkpoint leaves is at most the segment the retention is
-written in. The test lets every record of a journal on files of small
+written in.
+
+A journal so cut begins with its retention, and a truncation read after
+it may name a position before the first record (D4312). Opened again, a
+truncation moves where the journal begins back only from a guess, and
+never below a retention read, as the records a retention lets go are
+committed and neither a view change nor recovery removes them [VRR
+§4.2, §4.3]. One below a retention read is refused as malformed
+(SQLCODE -916), as a journal whose start it moved would hold records its
+log let go. The tests open a journal begun by a retention through 40,
+holding records to 45, truncated to 42 and written again, beginning at
+40, and refuse one truncated to 35.
+
+The test lets every record of a journal on files of small
 segments go and finds the segments before dropped, the state kept, and
 the next record taken (`turborel-replication`'s `test/retention.rs`).
 A group keeping its journals in its directories has every member's
