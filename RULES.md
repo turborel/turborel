@@ -51097,7 +51097,11 @@ decision as before.
 
 The integration test loses a DONE as it is sent, finds the decision
 kept awaiting that range, and forgotten once the anchor's job ran
-(`branches/decided.rs`). The seed sweep settles only once no decision is
+(`branches/decided.rs`). A unit test holds a decision kept awaiting a range
+it cannot reach, with no branch prepared, and finds the job asks to run
+again after a wait within the ranger's bounds, and idle once the range
+learned it (`db/rollback/branch/outcome/tests.rs`), so the job never
+goes idle while a decision is awaited. The seed sweep settles only once no decision is
 kept awaiting a range, and checks that none is
 (`server/src/cluster/tests/swept.rs`).
 

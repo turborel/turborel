@@ -29,6 +29,10 @@ use crate::span::{BranchLink, Ranger};
 use crate::txn::NO_TRANSACTION;
 use crate::value::types::TypeRegistry;
 
+// Unit tests of the job's asking (RULES.md R-TEST-1).
+#[cfg(test)]
+mod tests;
+
 impl State {
     /// Writes the end record of the transaction over ranges `name`, whose
     /// every branch learned its decision. It is not synced: one lost to a
