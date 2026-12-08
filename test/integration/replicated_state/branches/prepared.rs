@@ -370,6 +370,35 @@ fn an_anchor_that_wrote_no_row_keeps_its_decision_through_a_crash() {
     drop(crashed);
 }
 
+/// Verifies: [EXTENSION] RULES.md D4302, D3777. A branch that only read
+/// ends committed with a commit record after its prepare record, so the
+/// database opened again keeps it prepared no more and reads its global
+/// timestamp back from the log. Regression test (R-TEST-7): it rolled
+/// back with no commit record and called itself committed, so a range
+/// promoted from its log kept it prepared, asked the anchor that had let
+/// the decision go, and rolled back a transaction every other range
+/// committed.
+#[test]
+fn a_branch_that_only_read_ends_with_a_commit_record() {
+    let scratch = Scratch::new("branch-read");
+    let dir = scratch.path("db");
+    let open = || {
+        let db = Database::new();
+        db.open_files(&after_crash(), &dir, &OpenOptions::default()).unwrap();
+        db
+    };
+    let crashed = open();
+    base(&crashed);
+    let s = crashed.session("APP");
+    assert_eq!(rows(&s, "SELECT V FROM T WHERE K = 1").unwrap(), ["10"]);
+    s.prepare_branch(b"reader", 71, &[]).unwrap();
+    crashed.commit_branch(b"reader", 72).unwrap();
+    let db = open();
+    assert!(db.prepared_branches().is_empty(), "its end is in the log");
+    assert_eq!(db.greatest_global(), 72, "read back from the log");
+    drop(crashed);
+}
+
 /// A transaction's name, anchor range 1 and the anchor's clock reading
 /// `reading`, as an anchor names it (RULES.md D3773).
 fn named(reading: u64) -> Vec<u8> {

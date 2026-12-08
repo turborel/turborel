@@ -1704,6 +1704,8 @@ as the core of its verification approach (§8).
 | D4298 | A branch kept prepared whose link is lost before its decision is told asks its anchor, whatever it last sent |
 | D4299 | An anchor asks LEARNED? of each range yet to learn a decision it keeps, round after round, until each has learned it |
 | D4300 | A range answers a branch of its branches and decisions only while it stands open, and else answers not yet decided |
+| D4301 | A branch the log read left open and not yet held again is neither rolled back nor learned, so no answer reads its absence while it is kept again |
+| D4302 | A branch that logged its prepare record ends with a commit record though it wrote no row |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -51128,6 +51130,42 @@ answers not yet decided, and rolled back once open again
 (`db/rollback/branch/outcome/tests.rs`). The seed sweep checks, over
 every workload, that no range shows a transaction rolled back that
 another shows committed (D4231).
+
+#### D4301. A branch the log read left open and not yet held again is neither rolled back nor learned, so no answer reads its absence while it is kept again
+
+A database opened again or promoted keeps again each branch its log
+read left prepared, one by one, each in a new transaction (D3776). A
+branch was taken from those left before it was held again, and for
+that while it was in neither place. An anchor asked its decision then,
+or a range asked LEARNED? (D4299), read its absence as its end, and so
+answered rolled back or learned of a branch still prepared. So the
+names taken to keep again are kept aside until each is held, and an
+answer finds a branch left, taken or held as not yet ended. The anchor
+answers not yet decided of it, which the branch asks again on, and the
+range answers LEARNED? with no.
+
+#### D4302. A branch that logged its prepare record ends with a commit record though it wrote no row
+
+A transaction that wrote no row commits with no commit record (D29),
+and an anchor's branch that logged its prepare record was made an
+exception (D4238). Another branch was not. A branch that only read on
+its range logs its prepare record all the same, and told to commit it
+rolled back with no commit record and was noted as committed, its
+answer DONE. The anchor, all its ranges done, let its decision go. A
+range promoted from that log then found the prepare record with no end
+after it and kept the branch prepared. Asked, the anchor answered
+rolled back, as presumed abort reads a decision it keeps no more (C.
+Mohan, B. Lindsay and R. Obermarck, ACM TODS 11(4), 1986). The
+transaction so rolled back on one range and committed on the others.
+Presumed abort lets a participant that only read vote read-only and
+write no record at all, but one that wrote its prepare record must log
+its end. Now a branch that logged any record ends through the path of
+one that wrote, its commit record appended and synced before it
+answers. The seed sweep found it as a transaction rolled back on one
+range and committed on another (D4231). The regression test commits a
+branch that only read, crashes, and finds it held prepared no more,
+its global timestamp read back from the log
+(`replicated_state/branches/prepared.rs`).
 
 #### D4220. A call that reads the CPU clock leaves out what its reads cost, so CPU_MICROS estimates a call that reads none
 

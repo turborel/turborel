@@ -454,7 +454,10 @@ LEARNED? of each range a kept decision still awaits, round after round,
 so a DONE lost as it was sent does not keep the decision for good
 (`db/rollback/branch/outcome.rs`, D4299). A range answers of its
 branches and decisions only while it stands open, as one opened again
-has yet to keep them again, and else says not yet decided (D4300).
+has yet to keep them again, and else says not yet decided (D4300). A
+branch its log read left open counts as prepared from then until it is
+held again, so no answer reads it as ended while it is kept again
+(D4301).
 
 A prepare whose record's sync failed keeps its branch all the same, as
 the record may stand in the log (D4232). A branch kept so waits for its
@@ -474,7 +477,9 @@ the anchor (D4236). A branch that asks its anchor learns the decision only once 
 says it committed, so one whose commit fails asks again and is answered
 as before (D4237). An anchor's branch that wrote no row of its own range still
 commits with a commit record, as it logs its prepare record, so its
-decision outlasts a crash (D4238).
+decision outlasts a crash (D4238). Any other branch that logged its
+prepare record does the same though it only read, so a range promoted
+from its log finds its end there (D4302).
 
 A branch kept again after a crash or a promotion is a new transaction
 standing for the old (D3776). It holds again the tables and views the
@@ -500,7 +505,7 @@ to show them (`txn/branches/shown.rs`, D4252).
   D452, D453, D454, D455, D456, D470, D533, D743, D746, D747, D844,
   D851, D920, D925, D1236, D1259, D1886, D1889, D3775, D3776, D3777,
   D3780, D4147, D4232, D4233, D4235, D4236, D4237, D4238, D4239, D4250, D4251,
-  D4252, D4297, D4298, D4299 and D4300 in RULES.md.
+  D4252, D4297, D4298, D4299, D4300, D4301 and D4302 in RULES.md.
 - The contracts `TableStorage`, `StorageEngine`, `Index` and `Log`.
 - The modules `src/txn`, `src/storage`, `src/engine/rows`,
   `src/engine/columns`, `src/db` and `test/integration`.

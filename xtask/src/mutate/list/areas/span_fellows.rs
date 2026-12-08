@@ -7,7 +7,8 @@
 //! it may not (D4297), and a branch whose PREPARED is lost noted as one
 //! with no link (D4298), and an anchor that asks no range whether it
 //! learned a decision kept, or asks once and goes idle (D4299), and a
-//! range that answers while it is not open (D4300), each broken.
+//! range that answers while it is not open (D4300), and a branch that
+//! only read ending with no commit record (D4302), each broken.
 
 use super::super::{Mutation, Package};
 
@@ -26,9 +27,11 @@ const AGAIN: &str = "db::rollback::branch::outcome::tests::the_outcomes_job_runs
 const NOT_OPEN: &str = "db::rollback::branch::outcome::tests::an_anchor_not_open_answers_no_rollback";
 /// The test of an anchor's wait.
 const AHEAD: &str = "replicated_state::branches::prepared::an_anchor_waits_for_no_older_transaction_undecided";
+/// The test of a branch that only read.
+const READER: &str = "replicated_state::branches::prepared::a_branch_that_only_read_ends_with_a_commit_record";
 
 /// Each mechanism taken away, which its tests must then fail.
-pub const SPAN_FELLOWS: [Mutation; 13] = [
+pub const SPAN_FELLOWS: [Mutation; 14] = [
     Mutation {
         name: "span-fellows-told",
         package: Package::Core,
@@ -148,6 +151,16 @@ pub const SPAN_FELLOWS: [Mutation; 13] = [
         replacement: "st.tx.stopped_by().is_none()",
         integration: &[],
         unit: &[NOT_OPEN],
+    },
+    Mutation {
+        name: "span-reader-recorded",
+        package: Package::Core,
+        breaks: "a branch that only read ends with no commit record, so a range promoted from its log keeps it prepared and rolls it back",
+        file: "src/txn/branches.rs",
+        original: "let mut recorded = !(tx.wrote() || tx.logged() || anchor);",
+        replacement: "let mut recorded = !(tx.wrote() || anchor);",
+        integration: &[READER],
+        unit: &[],
     },
     Mutation {
         name: "span-anchor-waits-nowait",

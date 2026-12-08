@@ -446,8 +446,11 @@ impl State {
             }
             Err(e) => return Err(e),
         };
-        // A branch that wrote nothing has no record to write.
-        let mut recorded = !(tx.wrote() || anchor);
+        // A branch that logged nothing, prepared with no log, has no
+        // record to write. One that logged its prepare record ends with a
+        // commit record though it wrote no row, as an anchor's does, so
+        // the log read after holds its end (RULES.md D4238, D4302).
+        let mut recorded = !(tx.wrote() || tx.logged() || anchor);
         let ended = tx.set_global(global).and_then(|()| match &staged {
             _ if recorded => self.rollback(&tx),
             Some(defined) => self.commit_recording(&tx, &mut |at| publish(defined, at), (&mut recorded, !anchor)),
