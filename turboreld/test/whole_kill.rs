@@ -131,7 +131,7 @@ fn all_done(c: &mut Connection<std::net::TcpStream>, sql: &[&str]) -> bool {
 }
 
 impl Group {
-    /// Three members started new, the first given `--owner ADMIN`, each with
+    /// Three members started new, each given `--owner ADMIN` and
     /// `sizes`.
     fn start(sizes: Sizes) -> Group {
         let scratch = Scratch::new("turboreld-whole-kill");
