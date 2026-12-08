@@ -8,9 +8,8 @@
 //! replays them so too (`db/standby.rs`).
 //!
 //! Once the database serves, before any session runs, each branch is kept
-//! again (`Database::keep_branches_again`). An abort record ends its old
-//! transaction, so no later recovery keeps that one. A transaction of its
-//! own makes its changes again, a row it inserted inserted again under a
+//! again (`Database::keep_branches_again`). A transaction of its own
+//! makes its changes again, a row it inserted inserted again under a
 //! new id, and counts as having read the whole of each table the branch
 //! joined, since what the branch read is not logged. That is more than it
 //! read, so it refuses more than it must and never less. It then prepares
@@ -18,6 +17,13 @@
 //! with its locks and versions as a branch prepared is. It prepares at
 //! `KEPT_AGAIN`, so no other branch kept again is refused for it, as the
 //! branches were ordered against each other as they first prepared.
+//! Only once that prepare record is written and synced does an abort
+//! record end its old transaction, so no later recovery keeps that one. A
+//! failure before leaves the old prepare record standing, and the database
+//! takes no change until it is opened again and keeps the branch again
+//! from it. A branch prepared twice so, its old transaction never ended,
+//! is kept from its later prepare record, and the earlier ends with it
+//! (RULES.md D4239).
 //!
 //! It holds again, exclusively, each table and view the branch's
 //! definitions make, alter or drop, as the branch held them first, so no
@@ -30,7 +36,7 @@ use std::sync::Arc;
 use super::analysis::Analysis;
 use super::changes::{Changes, RowChange, decode_change};
 use crate::catalog::QualifiedName;
-use crate::db::{Database, Staged};
+use crate::db::{Database, Staged, State};
 use crate::error::{Code, Result, SqlError};
 use crate::index::Probe;
 use crate::log::Lsn;
@@ -89,22 +95,29 @@ impl Database {
         mut defined: HashMap<TxId, Vec<Change>>,
     ) -> Result<Vec<Left>> {
         let st = self.snapshot()?;
-        let mut left: Vec<Left> = open
-            .into_iter()
-            .filter_map(|(tx, _, change)| {
-                // An anchor's branch left undecided is rolled back, as its
-                // coordinator is gone, and as an outcome asked of it is
-                // presumed (`txn/branches/decided.rs`, RULES.md D3777).
-                if let Change::Prepared { name, time, joined, ranges, fellows } = change
-                    && ranges.is_empty()
-                {
-                    let defined = defined.remove(&tx).unwrap_or_default();
-                    Some(Left { tx, name, time, joined, fellows, changes: Vec::new(), defined })
-                } else {
-                    None
-                }
-            })
-            .collect();
+        let mut open = open;
+        open.sort_by_key(|(_, lsn, _)| *lsn);
+        let mut left: Vec<Left> = Vec::new();
+        for (tx, _, change) in open {
+            // An anchor's branch left undecided is rolled back, as its
+            // coordinator is gone, and as an outcome asked of it is
+            // presumed (`txn/branches/decided.rs`, RULES.md D3777).
+            let Change::Prepared { name, time, joined, ranges, fellows } = change else { continue };
+            if !ranges.is_empty() {
+                continue;
+            }
+            let defined = defined.remove(&tx).unwrap_or_default();
+            // [EXTENSION] RULES.md D4239. A branch kept again whose old
+            // transaction's abort record was never written is prepared
+            // twice. The later prepare is kept, and the earlier ended with it.
+            let mut superseded = Vec::new();
+            if let Some(at) = left.iter().position(|b| b.name == name) {
+                let earlier = left.remove(at);
+                superseded = earlier.superseded;
+                superseded.push(earlier.tx);
+            }
+            left.push(Left { tx, name, time, joined, fellows, changes: Vec::new(), defined, superseded });
+        }
         let decode = |record: &[u8]| decode_change(record, &st.types);
         changes.visit(&decode, &mut |change| {
             if let Some(branch) = left.iter_mut().find(|b| b.tx == change.tx)
@@ -122,53 +135,73 @@ impl Database {
     ///
     /// # Errors
     ///
-    /// The log's, if the old transaction's abort record cannot be
-    /// appended. A write's or the prepare's.
+    /// As `keep_again`, the database then taking no change.
     pub(in crate::db) fn keep_branches_again(&self) -> Result<()> {
         let st = self.snapshot()?;
-        for branch in st.tx.branches.take_left() {
-            // Synced with the prepare record after it.
-            if let Some(log) = &st.log {
-                log.append(&Record { tx: branch.tx, change: Change::Abort { at: 0 } }.encode())?;
-            }
-            let tx = Arc::new(st.begin());
-            // Its definitions first, logged again in its new transaction
-            // and made anew, so its rows are made again in what they made,
-            // as an ALTER TABLE's copy is (RULES.md D3780).
-            for change in &branch.defined {
-                tx.log_change(change.clone()).and_then(|()| tx.wrote_definitions())?;
-            }
-            for name in branch.defined.iter().flat_map(defined_names) {
-                st.acquire_name(&tx, &name, LockMode::Exclusive)?;
-            }
-            let staged = if branch.defined.is_empty() { None } else { Some(Staged::logged(&st, branch.defined)?) };
-            let seen = staged.as_ref().map_or(&st, Staged::state);
-            let mut ids = HashMap::new();
-            for redo in &branch.changes {
-                match redo {
-                    Redo::Insert(table, id, row) => {
-                        ids.insert(*id, seen.insert_row(&tx, table, row)?);
-                    }
-                    Redo::Update(table, id, row) => seen.update_row(&tx, table, *ids.get(id).unwrap_or(id), row)?,
-                    Redo::Delete(table, id) => seen.delete_row(&tx, table, *ids.get(id).unwrap_or(id))?,
-                }
-            }
-            let whole = Condition { columns: Vec::new(), probe: Probe::All };
-            for table in &branch.joined {
-                // A table dropped since was read by no transaction that
-                // commits after it.
-                if st.catalog.table(table).is_some() {
-                    st.read_lock(&tx, table)?;
-                    st.storage_of(table)?.read_by_condition(tx.id, &whole)?;
-                }
-            }
-            // Kept again with the fellows it was told, so it can ask them
-            // while its anchor cannot be reached (RULES.md D4250).
-            st.tx.branches.fellows(&branch.name, branch.fellows, true);
-            st.prepare_again((&tx, staged), (&branch.name, branch.time))?;
-            st.tx.branches.unserve(&branch.name);
+        let kept = st.tx.branches.take_left().into_iter().try_for_each(|branch| keep_again(&st, branch));
+        if let Err(e) = &kept {
+            // [EXTENSION] RULES.md D4239. The branches not kept again stand
+            // in the log, so it takes no change until it is opened again
+            // and reads them there.
+            st.tx.stop_changes(e);
         }
+        kept?;
         self.request_outcomes();
         Ok(())
     }
+}
+
+/// Keeps `branch` again, as `keep_branches_again` says. Its old
+/// transaction, and any it superseded, are ended by abort records only
+/// once its prepare record is written and synced, so a failure leaves
+/// the branch prepared in the log for the next opening to keep again
+/// (RULES.md D4239).
+///
+/// # Errors
+///
+/// A write's or the prepare's. The log's, if an abort record cannot
+/// be appended.
+fn keep_again(st: &Arc<State>, branch: Left) -> Result<()> {
+    let tx = Arc::new(st.begin());
+    // Its definitions first, logged again in its new transaction
+    // and made anew, so its rows are made again in what they made,
+    // as an ALTER TABLE's copy is (RULES.md D3780).
+    for change in &branch.defined {
+        tx.log_change(change.clone()).and_then(|()| tx.wrote_definitions())?;
+    }
+    for name in branch.defined.iter().flat_map(defined_names) {
+        st.acquire_name(&tx, &name, LockMode::Exclusive)?;
+    }
+    let staged = if branch.defined.is_empty() { None } else { Some(Staged::logged(st, branch.defined)?) };
+    let seen = staged.as_ref().map_or(st, Staged::state);
+    let mut ids = HashMap::new();
+    for redo in &branch.changes {
+        match redo {
+            Redo::Insert(table, id, row) => {
+                ids.insert(*id, seen.insert_row(&tx, table, row)?);
+            }
+            Redo::Update(table, id, row) => seen.update_row(&tx, table, *ids.get(id).unwrap_or(id), row)?,
+            Redo::Delete(table, id) => seen.delete_row(&tx, table, *ids.get(id).unwrap_or(id))?,
+        }
+    }
+    let whole = Condition { columns: Vec::new(), probe: Probe::All };
+    for table in &branch.joined {
+        // A table dropped since was read by no transaction that
+        // commits after it.
+        if st.catalog.table(table).is_some() {
+            st.read_lock(&tx, table)?;
+            st.storage_of(table)?.read_by_condition(tx.id, &whole)?;
+        }
+    }
+    // Kept again with the fellows it was told, so it can ask them
+    // while its anchor cannot be reached (RULES.md D4250).
+    st.tx.branches.fellows(&branch.name, branch.fellows, true);
+    st.prepare_again((&tx, staged), (&branch.name, branch.time))?;
+    st.tx.branches.unserve(&branch.name);
+    if let Some(log) = &st.log {
+        for old in branch.superseded.iter().chain([&branch.tx]) {
+            log.append(&Record { tx: *old, change: Change::Abort { at: 0 } }.encode())?;
+        }
+    }
+    Ok(())
 }

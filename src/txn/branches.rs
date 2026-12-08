@@ -92,6 +92,10 @@ pub(crate) struct Left {
     pub(crate) fellows: Vec<u64>,
     pub(crate) changes: Vec<Redo>,
     pub(crate) defined: Vec<Change>,
+    /// The transactions of the same branch kept again before, whose
+    /// prepare records stand with no end, ended once it is kept again
+    /// (RULES.md D4239).
+    pub(crate) superseded: Vec<TxId>,
 }
 
 /// A row change of a branch left, made again: a row inserted, a row's
