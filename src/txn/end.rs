@@ -55,16 +55,19 @@ impl State {
     /// As for `commit`. The error of `publish`, with the transaction
     /// committed.
     pub(crate) fn commit_publishing(&self, tx: &Txn, publish: &mut dyn FnMut(Timestamp) -> Result<()>) -> Result<()> {
-        self.commit_recording(tx, publish, (&mut false, false))
+        self.commit_recording(tx, publish, (&mut false, false, false))
     }
 
     /// `commit_publishing`, which also sets `recorded` once the transaction
-    /// may have committed: its commit record was appended, or it committed
+    /// may have committed: its commit record was appended, or of an
+    /// anchor's branch its append was answered in doubt, or it committed
     /// with nothing to record. It is left unset if the commit was refused
     /// before its record was written, as an anchor keeps no decision of a
     /// transaction then (RULES.md D4235). Such a commit rolls back, unless
     /// `kept`, a branch prepared here, which stays prepared, the database
-    /// taking no change from then (RULES.md D4236).
+    /// taking no change from then (RULES.md D4236). An anchor's branch,
+    /// `prepared` and not kept, ends as `rollback_prepared` ends one, held
+    /// in doubt unless its abort record is durable (RULES.md D4304).
     ///
     /// # Errors
     ///
@@ -73,7 +76,7 @@ impl State {
         &self,
         tx: &Txn,
         publish: &mut dyn FnMut(Timestamp) -> Result<()>,
-        (recorded, kept): (&mut bool, bool),
+        (recorded, kept, prepared): (&mut bool, bool, bool),
     ) -> Result<()> {
         // A load under way is ended before it commits (RULES.md D532).
         self.end_load(tx)?;
@@ -153,7 +156,19 @@ impl State {
                     self.tx.stop_changes(&e);
                     return Err(e);
                 }
-                self.rollback(tx)?;
+                // [EXTENSION] RULES.md D4304. An anchor's commit record whose
+                // append was answered in doubt may stand, so the anchor keeps
+                // its branch undecided and tells no branch it rolled back.
+                // Its changes are stopped, so no abort record follows it.
+                if prepared && e.code == Code::InDoubt {
+                    *recorded = true;
+                }
+                // An anchor's branch lets its locks go only once its abort
+                // record is durable after its prepare record. Else it stays
+                // held in doubt until the database is opened again, and its
+                // recovery, finding no commit record, rolls it back, as
+                // presumed abort reads the log.
+                self.rollback_logged(tx, prepared)?;
                 // The transaction was rolled back, so a conflict is a
                 // serialization failure [ISO/IEC 9075:1992 §22.1].
                 tx.replied(Err(if e.code == Code::Conflict { e.with_state(SqlState::SERIALIZATION_FAILURE) } else { e }))

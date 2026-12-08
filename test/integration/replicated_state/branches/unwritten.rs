@@ -10,7 +10,9 @@
 //! its database taking no change until it is opened again. So does a
 //! branch told to roll back whose abort record is refused, its locks
 //! held, so no later transaction prepares over what it holds while the
-//! log holds it prepared.
+//! log holds it prepared. An anchor whose abort record is refused too
+//! holds its branch the same way, and one whose commit record's append
+//! was answered in doubt tells no branch to roll back.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
@@ -53,6 +55,9 @@ struct Faulty {
     /// word on the channel, as a sync answered late does.
     held_sync: Mutex<Option<mpsc::Receiver<()>>>,
     committed: AtomicBool,
+    /// While set, a commit record is appended and its append answered in
+    /// doubt, as a replica's log answers a write that may have stood.
+    commit_in_doubt: AtomicBool,
 }
 
 impl Log for Faulty {
@@ -64,6 +69,10 @@ impl Log for Faulty {
     }
     fn append(&self, record: &[u8]) -> Result<Lsn> {
         if self.prepare_in_doubt.load(Ordering::SeqCst) && record.get(1) == Some(&PREPARED) {
+            self.log.append(record)?;
+            return Err(SqlError::new(Code::InDoubt, "injected: the append was answered in doubt"));
+        }
+        if self.commit_in_doubt.load(Ordering::SeqCst) && record.get(1) == Some(&COMMIT) {
             self.log.append(record)?;
             return Err(SqlError::new(Code::InDoubt, "injected: the append was answered in doubt"));
         }
@@ -167,6 +176,74 @@ fn a_coordinator_whose_commit_record_was_not_written_keeps_no_decision() {
     let again = dbs[1].session("APP");
     exec(&again, "INSERT INTO T VALUES (2000, 21)").unwrap();
     again.commit().unwrap();
+}
+
+/// Verifies: [EXTENSION] RULES.md D4304, D4235, D3777. An anchor whose
+/// commit record its log refused, and then its abort record, holds its
+/// branch in doubt, while every other branch is told it rolled back and
+/// forgets it. Opened again, the anchor finds a prepare record and no
+/// commit record, so it keeps no branch, asks no range, itself included,
+/// and answers rolled back, as presumed abort reads the log [Mohan,
+/// Lindsay and Obermarck, ACM TODS 11(4), 1986]. Regression test
+/// (R-TEST-7): its rollback ended the branch and let its locks go before
+/// its abort record was in the log.
+#[test]
+fn an_anchor_whose_commit_was_refused_ends_rolled_back_on_every_range_once_opened_again() {
+    let log = Arc::new(Faulty::default());
+    let (dbs, _ranges) = three(1, &log);
+    let s = dbs[0].session("APP");
+    exec(&s, "INSERT INTO T VALUES (1, 10), (2000, 20), (6000, 30)").unwrap();
+    log.refusing.store(true, Ordering::SeqCst);
+    log.aborts_refused.store(true, Ordering::SeqCst);
+    assert_eq!(s.commit().map_err(|e| e.code), Err(Code::InDoubt), "its abort is not in the log");
+    drop(s);
+    let held = dbs[0].prepared_branches();
+    assert_eq!(held.len(), 1, "the anchor holds its branch until it is opened again");
+    let name = held[0].name.clone();
+    let shown = dbs[0].transactions_over_ranges();
+    assert!(shown.iter().all(|t| t.state != TxnState::RolledBack), "it is shown rolled back nowhere: {shown:?}");
+    for db in &dbs[1..] {
+        assert!(db.prepared_branches().is_empty(), "each other branch was told it rolled back");
+        let read = db.session("APP");
+        assert_eq!(rows(&read, "SELECT COUNT(*) FROM T").unwrap(), ["0"]);
+        drop(read.rollback());
+    }
+    let recovered = Database::new();
+    recovered.set_log(Arc::new(MemoryLog::new())).unwrap();
+    Standby::replay(&recovered, &mut log.read_from(Lsn(0))).unwrap();
+    recovered.promote(Arc::new(MemoryLog::new())).unwrap();
+    assert!(recovered.prepared_branches().is_empty(), "the anchor keeps no branch of its own");
+    assert_eq!(recovered.branch_outcome(&name).unwrap(), Decision::Aborted);
+    let read = recovered.session("APP");
+    assert_eq!(rows(&read, "SELECT COUNT(*) FROM T").unwrap(), ["0"], "range 1 rolled its row back");
+}
+
+/// Verifies: [EXTENSION] RULES.md D4304, D3401. An anchor whose commit
+/// record's append was answered in doubt, the record standing in the log,
+/// tells no branch it rolled back, and holds its branch undecided. Opened
+/// again, its log holds the decision, so it answers committed and every
+/// other branch, still prepared, commits as it asks. Regression test
+/// (R-TEST-7): the anchor read the append as refused and told every
+/// branch to roll back, while its recovery committed the transaction.
+#[test]
+fn an_anchor_whose_commit_record_may_stand_tells_no_branch_to_roll_back() {
+    let log = Arc::new(Faulty::default());
+    let (dbs, _ranges) = three(1, &log);
+    let s = dbs[0].session("APP");
+    exec(&s, "INSERT INTO T VALUES (1, 10), (2000, 20), (6000, 30)").unwrap();
+    log.commit_in_doubt.store(true, Ordering::SeqCst);
+    assert_eq!(s.commit().map_err(|e| e.code), Err(Code::InDoubt), "its record may stand");
+    drop(s);
+    for db in &dbs[1..] {
+        assert_eq!(db.prepared_branches().len(), 1, "no branch was told to roll back");
+    }
+    let name = dbs[1].prepared_branches().remove(0).name;
+    assert_eq!(dbs[0].branch_outcome(&name).unwrap(), Decision::Undecided);
+    let recovered = Database::new();
+    recovered.set_log(Arc::new(MemoryLog::new())).unwrap();
+    Standby::replay(&recovered, &mut log.read_from(Lsn(0))).unwrap();
+    recovered.promote(Arc::new(MemoryLog::new())).unwrap();
+    assert!(matches!(recovered.branch_outcome(&name).unwrap(), Decision::Committed(_)), "its log holds the decision");
 }
 
 /// Verifies: [EXTENSION] RULES.md D4235, D25. A coordinator whose commit

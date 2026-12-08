@@ -462,7 +462,10 @@ may be what would end that one. It asks the earliest prepared first and
 commits those it was told in the global order (D4303). A branch
 prepared lets its locks go only once its end is durable, its abort
 record synced as its commit record is, and stays prepared with them if
-its end cannot be written (D4304).
+its end cannot be written. An anchor whose commit was refused holds its
+branch so too, and opened again with no commit record in its log it
+answers rolled back, asking no range. A standby being promoted serves no
+statement until its branches hold their locks again (D4304).
 
 A prepare whose record's sync failed keeps its branch all the same, as
 the record may stand in the log (D4232). A branch kept so waits for its

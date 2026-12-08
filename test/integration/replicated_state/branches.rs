@@ -13,6 +13,7 @@ mod defined;
 mod fellows;
 mod handed;
 mod prepared;
+mod promoted;
 mod reached;
 mod rekept;
 mod republished;

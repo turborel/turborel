@@ -96,7 +96,8 @@ fn decided<T>(spanned: &Spanned, committed: Result<(T, Result<()>, bool)>) -> Re
         }
         // A commit refused before its record was written rolled back, and
         // so does every branch, told so (RULES.md D4235). One whose record
-        // was appended but not synced is held in doubt and tells no branch,
+        // was appended but not synced, or whose append was answered in
+        // doubt (RULES.md D4304), is held in doubt and tells no branch,
         // as each asks and is answered as this range's state stands
         // (RULES.md D25).
         Ok((_, Err(e), recorded)) => {

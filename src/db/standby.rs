@@ -380,6 +380,10 @@ impl Standby for Database {
         tx.unfollow();
         // Where its archive stood is relisted and claimed (RULES.md D1599).
         self.archive_forgotten()?;
+        // [EXTENSION] RULES.md D4304. It takes changes again to keep its
+        // branches again, but serves no statement until they hold their
+        // locks, so none writes over what the log holds prepared.
+        self.service_opening();
         tx.hold(None);
         self.keep_branches_again()?;
         // [EXTENSION] RULES.md D4210. One opened again to write is being

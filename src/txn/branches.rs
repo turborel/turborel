@@ -469,8 +469,8 @@ impl State {
         let mut recorded = !(tx.wrote() || tx.logged() || anchor);
         let ended = tx.set_global(global).and_then(|()| match &staged {
             _ if recorded => self.rollback(&tx),
-            Some(defined) => self.commit_recording(&tx, &mut |at| publish(defined, at), (&mut recorded, !anchor)),
-            None => self.commit_recording(&tx, &mut |_| Ok(()), (&mut recorded, !anchor)),
+            Some(defined) => self.commit_recording(&tx, &mut |at| publish(defined, at), (&mut recorded, !anchor, true)),
+            None => self.commit_recording(&tx, &mut |_| Ok(()), (&mut recorded, !anchor, true)),
         });
         // A commit refused before its record was written rolled back, so an
         // anchor keeps no decision of it, and its transaction is presumed
@@ -480,8 +480,11 @@ impl State {
         // and its recovery reads the log (RULES.md D25).
         // [EXTENSION] RULES.md D4310. A branch whose own commit record was
         // refused is in doubt too, as the anchor may have committed, so it
-        // is neither ended nor shown or told to a fellow rolled back.
-        let in_doubt = (recorded || !anchor) && ended.is_err() && self.tx.stopped_by().is_some();
+        // is neither ended nor shown or told to a fellow rolled back. So is
+        // an anchor's whose abort record is not durable (RULES.md D4304).
+        let in_doubt = (recorded || !anchor || ended.as_ref().is_err_and(|e| e.code == Code::InDoubt))
+            && ended.is_err()
+            && self.tx.stopped_by().is_some();
         if !in_doubt {
             self.tx.branches.ended(name, recorded.then_some(global));
         }

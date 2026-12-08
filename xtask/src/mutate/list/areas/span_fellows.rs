@@ -38,9 +38,16 @@ const HANDED_HELD: &str = "replicated_state::branches::handed::refused::a_hand_o
 const COMMIT_HELD: &str = "replicated_state::branches::unwritten::a_branch_committing_keeps_what_it_holds_until_its_record_is_durable";
 /// The test of a branch that only read.
 const READER: &str = "replicated_state::branches::prepared::a_branch_that_only_read_ends_with_a_commit_record";
+/// The tests of an anchor whose commit was refused.
+const ANCHOR_REFUSED: &str =
+    "replicated_state::branches::unwritten::an_anchor_whose_commit_was_refused_ends_rolled_back_on_every_range_once_opened_again";
+const ANCHOR_MAY_STAND: &str = "replicated_state::branches::unwritten::an_anchor_whose_commit_record_may_stand_tells_no_branch_to_roll_back";
+/// The test of a standby being promoted.
+const PROMOTING: &str =
+    "replicated_state::branches::promoted::a_standby_being_promoted_serves_no_statement_until_its_branches_are_kept_again";
 
 /// Each mechanism taken away, which its tests must then fail.
-pub const SPAN_FELLOWS: [Mutation; 18] = [
+pub const SPAN_FELLOWS: [Mutation; 22] = [
     Mutation {
         name: "span-fellows-told",
         package: Package::Core,
@@ -219,6 +226,46 @@ pub const SPAN_FELLOWS: [Mutation; 18] = [
         original: "let why = if wait == LockWait::NoWait {",
         replacement: "let why = if wait != wait {",
         integration: &[AHEAD],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-anchor-abort-durable",
+        package: Package::Core,
+        breaks: "an anchor whose commit was refused lets its locks go and ends its branch before its abort record is durable",
+        file: "src/txn/end.rs",
+        original: "self.rollback_logged(tx, prepared)?;",
+        replacement: "self.rollback_logged(tx, false)?;",
+        integration: &[ANCHOR_REFUSED],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-anchor-in-doubt-held",
+        package: Package::Core,
+        breaks: "an anchor's branch whose abort record is not durable is ended all the same and shown rolled back",
+        file: "src/txn/branches.rs",
+        original: "|| !anchor || ended.as_ref().is_err_and(|e| e.code == Code::InDoubt))",
+        replacement: "|| !anchor)",
+        integration: &[ANCHOR_REFUSED],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-anchor-commit-may-stand",
+        package: Package::Core,
+        breaks: "an anchor whose commit record's append was answered in doubt tells every branch to roll back while its record may stand",
+        file: "src/txn/end.rs",
+        original: "if prepared && e.code == Code::InDoubt {",
+        replacement: "if false {",
+        integration: &[ANCHOR_MAY_STAND],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-promote-opening",
+        package: Package::Core,
+        breaks: "a standby being promoted serves statements before its branches are kept again, so one may write over what a branch holds",
+        file: "src/db/standby.rs",
+        original: "self.service_opening();",
+        replacement: "",
+        integration: &[PROMOTING],
         unit: &[],
     },
 ];

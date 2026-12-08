@@ -51239,7 +51239,24 @@ one view is synced after it. A branch's is not, as a record of a view
 that ended stands only if its own sync knew it held (D3102). Its commit
 record could so be lost while a later branch that took its locks
 prepared and synced in the next view, the two prepared together in the
-log. The regression tests refuse a branch's abort record and find the
+log.
+
+An anchor whose own commit is refused before its commit record is
+written rolls its branch back the same way, syncing its abort record,
+and keeps the branch held in doubt if that record is not durable. Every
+other branch is told it rolled back, as no commit record was written.
+Opened again, the anchor finds the prepare record and no commit record,
+so it keeps no branch of its own, asks no range, itself included, and
+answers rolled back. That is presumed abort as Mohan, Lindsay and
+Obermarck define it, where a coordinator's log with no commit record
+decides the transaction aborted, so no fellow need remember it. A
+commit record whose append was answered in doubt may stand (D3401), so
+the anchor holds its branch undecided and tells no branch it rolled
+back, and its opening reads the decision from its log. A standby being
+promoted takes changes again to keep its branches again, and is marked
+being opened from then until they hold their locks (D4210), so no login
+or statement of a session writes over what a branch holds meanwhile.
+The regression tests refuse a branch's abort record and find the
 branch still prepared with its row held, shown rolled back nowhere, in
 doubt again when asked again and kept again by an opening, with no later
 branch prepared over it. They answer a branch's prepare in doubt and
@@ -51251,7 +51268,14 @@ abort record keeps the branch prepared and in doubt
 (`replicated_state/branches/handed/refused.rs`). A standby replaying a
 branch's abort record before it is promoted keeps no branch, and one
 promoted short of it keeps the branch, which is why a writer catches up
-first (`replicated_state/branches/prepared.rs`).
+first (`replicated_state/branches/prepared.rs`). An anchor refused its
+commit record and its abort record holds its branch in doubt, every
+other range rolls back, and opened again it keeps no branch and answers
+rolled back. An anchor whose commit record's append is answered in
+doubt leaves every other branch prepared and, opened again, answers
+committed (`replicated_state/branches/unwritten.rs`). A session that
+writes while a standby being promoted keeps its branch again is refused
+(`replicated_state/branches/promoted.rs`).
 
 #### D4310. A branch whose own commit record was refused stays held in doubt, neither ended nor shown rolled back
 
