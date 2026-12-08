@@ -439,13 +439,16 @@ impl Cluster {
 
     /// Stops the faults and the losses of messages, and waits until the
     /// cluster settles, the log groups calm, every range's node alive, and
-    /// no branch prepared on any. Whether it settled within `PATIENCE` turns.
+    /// no branch prepared on any. Nor is any node's log failed, as such a
+    /// node opens its database again in place at a later step, which ends
+    /// the sessions the final reads began there. Whether it settled within
+    /// `PATIENCE` turns.
     pub(super) fn settle(&self) -> bool {
         self.fault(false);
         self.world.stop_losing();
         self.eventually(|| {
             let nodes: Vec<Option<Arc<Node>>> = RANGES.iter().map(|r| self.node(*r)).collect();
-            let up = nodes.iter().all(|n| n.as_ref().is_some_and(|n| n.db.prepared_branches().is_empty()));
+            let up = nodes.iter().all(|n| n.as_ref().is_some_and(|n| n.db.prepared_branches().is_empty() && n.db.log_failure().is_none()));
             up && self.world.calm() && locked(&self.dead).is_empty()
         })
     }
@@ -473,9 +476,10 @@ impl Cluster {
                     .collect();
             let jobs: Vec<String> = n.db.jobs().iter().filter(|j| j.label.contains("branch")).map(|j| format!("{j:?}")).collect();
             format!(
-                "range {} node {} alive {alive} prepared [{}] jobs {jobs:?}\nshown [{}]",
+                "range {} node {} alive {alive} log failed {:?} prepared [{}] jobs {jobs:?}\nshown [{}]",
                 n.range,
                 n.id,
+                n.db.log_failure().map(|e| e.msg),
                 branches.join(", "),
                 shown.join(", ")
             )
