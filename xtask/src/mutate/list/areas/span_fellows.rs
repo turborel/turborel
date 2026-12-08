@@ -44,12 +44,16 @@ const ANCHOR_REFUSED: &str =
     "replicated_state::branches::unwritten::an_anchor_whose_commit_was_refused_ends_rolled_back_on_every_range_once_opened_again";
 const ANCHOR_MAY_STAND: &str =
     "replicated_state::branches::unwritten::an_anchor_whose_commit_record_may_stand_tells_no_branch_to_roll_back";
+/// The test of a fellow asking an anchor deciding.
+const ANCHOR_ASKED: &str = "replicated_state::branches::unwritten::an_anchor_answers_a_fellow_undecided_until_its_commit_record_is_durable";
+/// The test of an anchor's prepare met by a promotion.
+const ANCHOR_PROMOTED: &str = "db::standby::anchored::a_promotion_ends_an_anchor_prepare_so_no_follower_holds_it_open";
 /// The test of a standby being promoted.
 const PROMOTING: &str =
     "replicated_state::branches::promoted::a_standby_being_promoted_serves_no_statement_until_its_branches_are_kept_again";
 
 /// Each mechanism taken away, which its tests must then fail.
-pub const SPAN_FELLOWS: [Mutation; 22] = [
+pub const SPAN_FELLOWS: [Mutation; 24] = [
     Mutation {
         name: "span-fellows-told",
         package: Package::Core,
@@ -269,5 +273,25 @@ pub const SPAN_FELLOWS: [Mutation; 22] = [
         replacement: "",
         integration: &[PROMOTING],
         unit: &[],
+    },
+    Mutation {
+        name: "span-anchor-asked-deciding",
+        package: Package::Core,
+        breaks: "an anchor deciding answers a fellow committed before its commit record is durable",
+        file: "src/txn/branches/fellows.rs",
+        original: "Some((_, Some(_), true)) => Message::Decided(Decision::Undecided),",
+        replacement: "Some((_, Some(global), true)) => Message::Decided(Decision::Committed(global)),",
+        integration: &[ANCHOR_ASKED],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-promote-anchor-ended",
+        package: Package::Core,
+        breaks: "a promotion holds an anchor's prepare as a branch's and gives it no end, so every follower holds it open",
+        file: "src/db/standby.rs",
+        original: "Change::Prepared { ranges, .. } if ranges.is_empty());",
+        replacement: "Change::Prepared { .. });",
+        integration: &[],
+        unit: &[ANCHOR_PROMOTED],
     },
 ];

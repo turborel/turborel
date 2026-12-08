@@ -42,6 +42,8 @@ pub(crate) struct FollowedRecords {
     first: Option<Lsn>,
     /// \[EXTENSION\] Whether one is the prepare record of a branch over
     /// ranges, which a database promoted keeps prepared (RULES.md D3776).
+    /// An anchor's is not kept, and ends as an open one does (RULES.md
+    /// D4304).
     pub(crate) prepared: bool,
 }
 

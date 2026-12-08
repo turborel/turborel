@@ -105,10 +105,16 @@ impl Branches {
         }
         // Held under the lock above, so a branch is found preparing, kept
         // or ended, never between.
-        let kept = lock(&self.held).ok().and_then(|held| held.get(name).map(|b| (b.time, b.global)));
+        let kept = lock(&self.held).ok().and_then(|held| held.get(name).map(|b| (b.time, b.global, !b.ranges.is_empty())));
         match kept {
-            Some((_, Some(global))) => Message::Decided(Decision::Committed(global)),
-            Some((time, None)) => Message::Prepared(time),
+            // [EXTENSION] RULES.md D4304. An anchor's branch is given its
+            // global timestamp as it decides, before its commit record is
+            // durable, and keeps it while held in doubt, so it answers not
+            // yet decided until it ends. Another branch is given one only
+            // once told to commit, after the anchor's record is durable.
+            Some((_, Some(_), true)) => Message::Decided(Decision::Undecided),
+            Some((_, Some(global), false)) => Message::Decided(Decision::Committed(global)),
+            Some((time, None, _)) => Message::Prepared(time),
             None => Message::Decided(self.learned_last(name).unwrap_or(Decision::Undecided)),
         }
     }

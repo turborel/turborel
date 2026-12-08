@@ -464,8 +464,10 @@ prepared lets its locks go only once its end is durable, its abort
 record synced as its commit record is, and stays prepared with them if
 its end cannot be written. An anchor whose commit was refused holds its
 branch so too, and opened again with no commit record in its log it
-answers rolled back, asking no range. A standby being promoted serves no
-statement until its branches hold their locks again (D4304).
+answers rolled back, asking no range. Asked PREPARED? by a fellow, an
+anchor's branch still held answers not yet decided. A standby being
+promoted serves no statement until its branches hold their locks again,
+and ends an anchor's prepare it replayed with no end (D4304).
 
 A prepare whose record's sync failed keeps its branch all the same, as
 the record may stand in the log (D4232). A branch kept so waits for its

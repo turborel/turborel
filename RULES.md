@@ -51252,7 +51252,16 @@ Obermarck define it, where a coordinator's log with no commit record
 decides the transaction aborted, so no fellow need remember it. A
 commit record whose append was answered in doubt may stand (D3401), so
 the anchor holds its branch undecided and tells no branch it rolled
-back, and its opening reads the decision from its log. A standby being
+back, and its opening reads the decision from its log. Asked PREPARED?
+by a fellow (D4251), an anchor's branch answers not yet decided while it
+is held, as it takes its global timestamp as it decides, before its
+commit record is durable, and keeps it while held in doubt. Another
+branch is given one only once told to commit, after the anchor's record
+is durable, so it answers committed. A standby promoted that replayed
+an anchor's prepare with no end keeps no branch of it, so it ends that
+transaction with an abort record as it ends every other one left open,
+and no database following the log after holds it open and keeps the log
+from its first record. A standby being
 promoted takes changes again to keep its branches again, and is marked
 being opened from then until they hold their locks (D4210), so no login
 or statement of a session writes over what a branch holds meanwhile.
@@ -51275,7 +51284,11 @@ rolled back. An anchor whose commit record's append is answered in
 doubt leaves every other branch prepared and, opened again, answers
 committed (`replicated_state/branches/unwritten.rs`). A session that
 writes while a standby being promoted keeps its branch again is refused
-(`replicated_state/branches/promoted.rs`).
+(`replicated_state/branches/promoted.rs`). A fellow asking PREPARED? of
+an anchor whose commit record's sync is under way is answered not yet
+decided (`replicated_state/branches/unwritten.rs`). A standby promoted
+over an anchor's prepare ends it, and a database following the log
+after holds nothing open (`db/standby/anchored.rs`).
 
 #### D4310. A branch whose own commit record was refused stays held in doubt, neither ended nor shown rolled back
 

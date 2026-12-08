@@ -56,6 +56,8 @@
 //! RULES.md D3820).
 
 mod alone;
+#[cfg(test)]
+mod anchored;
 mod elsewhere;
 mod grouped;
 mod import;
@@ -456,7 +458,10 @@ fn sort_out(
             }
             Scope::Open(id) => {
                 let held = followed.entry(id).or_insert_with(|| FollowedRecords::new(space.clone()));
-                held.prepared |= matches!(record.change, Change::Prepared { .. });
+                // [EXTENSION] RULES.md D4304. An anchor's prepare is not
+                // kept again, so a promotion ends it as an open one, under
+                // presumed abort, and no follower holds it open for good.
+                held.prepared |= matches!(&record.change, Change::Prepared { ranges, .. } if ranges.is_empty());
                 if let Err(e) = held.push(Followed { at, bytes }) {
                     sorted.failed.get_or_insert(e);
                 }

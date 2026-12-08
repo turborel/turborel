@@ -24,10 +24,11 @@ use turborel::db::{Database, Standby};
 use turborel::disk::io::Durability;
 use turborel::error::{Code, Result, SqlError};
 use turborel::log::{Log, LogCapabilities, Lsn, MemoryLog, Records};
-use turborel::span::wire::Decision;
+use turborel::span::wire::{Decision, Message};
 use turborel::span::{Bounds, Interval, Ranger, TxnState};
 use turborel::threads::JobPolicy;
 use turborel::txn::LockWait;
+use turborel::value::types::TypeRegistry;
 use turborel::value::{Decimal, Value};
 use turborel_test_support::spans::LocalRanges;
 
@@ -244,6 +245,41 @@ fn an_anchor_whose_commit_record_may_stand_tells_no_branch_to_roll_back() {
     Standby::replay(&recovered, &mut log.read_from(Lsn(0))).unwrap();
     recovered.promote(Arc::new(MemoryLog::new())).unwrap();
     assert!(matches!(recovered.branch_outcome(&name).unwrap(), Decision::Committed(_)), "its log holds the decision");
+}
+
+/// Verifies: [EXTENSION] RULES.md D4304, D4251. A fellow asking PREPARED?
+/// of the anchor's range while the anchor's commit record is appended but
+/// not yet synced is answered not yet decided, and the commit then ends.
+/// Regression test (R-TEST-7): the anchor's branch, given its global
+/// timestamp as it decided, answered committed before its record was
+/// durable, though a failed sync could leave the transaction presumed
+/// aborted.
+#[test]
+fn an_anchor_answers_a_fellow_undecided_until_its_commit_record_is_durable() {
+    let log = Arc::new(Faulty::default());
+    let (dbs, _ranges) = three(1, &log);
+    let s = dbs[0].session("APP");
+    exec(&s, "INSERT INTO T VALUES (1, 10), (2000, 20)").unwrap();
+    let (word, waiting) = mpsc::channel();
+    *log.held_sync.lock().unwrap() = Some(waiting);
+    let (watched, fellow) = (Arc::clone(&log), dbs[1].clone());
+    let anchor = dbs[0].clone();
+    let asking = thread::spawn(move || {
+        while !watched.committed.load(Ordering::SeqCst) {
+            thread::sleep(Duration::from_millis(1));
+        }
+        let name = fellow.prepared_branches().remove(0).name;
+        let asker = LocalRanges::new(2);
+        asker.hold(1, &anchor);
+        let link = asker.open(1).unwrap();
+        link.send(Message::AskPrepared(name, 2).encode()).unwrap();
+        let answered = link.recv(Duration::from_secs(30));
+        word.send(()).unwrap();
+        Message::decode(&answered.unwrap().expect("an answer"), &TypeRegistry::default()).unwrap()
+    });
+    s.commit().unwrap();
+    let answer = asking.join().unwrap();
+    assert!(matches!(answer, Message::Decided(Decision::Undecided)), "its record is not yet durable: {answer:?}");
 }
 
 /// Verifies: [EXTENSION] RULES.md D4235, D25. A coordinator whose commit
