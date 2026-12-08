@@ -44,6 +44,9 @@ const WIDTH: usize = 200;
 /// The rows a test first loads.
 const LOADED: u32 = 2_000;
 
+/// Half of them, loaded before and after a deposition.
+const HALF: u32 = 1_000;
+
 /// What sends a member's frames, and asks for its driver's job.
 type Link = (Arc<Inbox>, JobAsker);
 
@@ -365,9 +368,9 @@ fn a_group_killed_whole_and_refused_its_openings_takes_changes_once_raised() {
     {
         let (group, links) = group(&disks, true, &given);
         made(&group);
-        loaded(&group, 0, LOADED / 2);
+        loaded(&group, 0, HALF);
         deposed(&group, &links);
-        loaded(&group, LOADED / 2, LOADED / 2);
+        loaded(&group, HALF, HALF);
         // Left without a close, as a kill leaves them.
         drop(group);
     }

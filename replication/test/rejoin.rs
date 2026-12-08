@@ -84,14 +84,14 @@ fn a_primary_of_a_view_entered_before_its_database_opened_rejoins() {
     for id in [ONE, TWO, THREE] {
         group.crash(id, usize::MAX);
     }
-    let from: Vec<usize> = [ONE, TWO, THREE].iter().map(|&id| group.node(id).outputs.len()).collect();
+    let starts: Vec<usize> = [ONE, TWO, THREE].iter().map(|&id| group.node(id).outputs.len()).collect();
     run(&mut group, &[ONE, TWO, THREE], TIMEOUT, &[]);
     for id in [ONE, TWO, THREE] {
         group.step(id, Input::Opened(Lsn(0)));
     }
     run(&mut group, &[ONE, TWO, THREE], 4, &[]);
-    for (id, from) in [ONE, TWO, THREE].into_iter().zip(from) {
-        let outputs = &group.node(id).outputs[from..];
+    for (id, start) in [ONE, TWO, THREE].into_iter().zip(starts) {
+        let outputs = &group.node(id).outputs[start..];
         assert!(outputs.contains(&Output::Rejoining), "{id:?}: {outputs:?}");
         assert!(rejoined(outputs).first().is_some_and(|&through| through >= Lsn(1)), "{id:?} rejoined: {outputs:?}");
     }

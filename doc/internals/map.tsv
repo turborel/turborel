@@ -500,7 +500,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	29a5eb9e8872801b	src/txn gains the note of a definition in flight, which the commit section already tells (D4147), and the end of a transaction over ranges and the decisions its anchor keeps (D3777); and src/txn gains a commit wait that gives its worker up, the hints its index entries carry, a service end kept with its transactions that its files watch, and a session that makes each transaction in the object of its last, and the end of a transaction over ranges and the decisions its anchor keeps (D3777); the log, storage, index and session texts tell each, and the transaction rules this chapter tells are unchanged; and src/txn gains the note of a definition in flight, which the commit section already tells (D4147), and the end of a transaction over ranges and the decisions its anchor keeps (D3777)
-08-log	chapter	-	1e800a4457620d15	
+08-log	chapter	-	20ccfe56da43ebf8	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -588,6 +588,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D4234	89f521a5c8de12f2	
 08-log	decision	D4250	21a2067ce1ec42f2	
 08-log	decision	D4304	b60743bda23d1d25	D4304 gained the end of a branch none of whose records reached the log, which this chapter does not describe, so it stays true
+08-log	decision	D4313	86a4479cf339d664	
 08-log	decision	D441	3b308dd343859def	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D470	7d0c387cd246d57f	
 08-log	decision	D475	f72aea03d174303e	
@@ -869,7 +870,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	945204e2529a9c1b	
 11-server	tree	server/src/native	0a22c7b215cc4c4d	
-12-replication	chapter	-	312adb928c3a0377	
+12-replication	chapter	-	cb8a85673cfab256	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	f3e01645d1d291e4	
@@ -1031,6 +1032,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D4271	423ca5eab1e48b53	
 12-replication	decision	D4280	22ab0b35f73ffcbf	
 12-replication	decision	D4304	b60743bda23d1d25	D4304 gained the end of a branch none of whose records reached the log, which this chapter does not describe, so it stays true
+12-replication	decision	D4312	ef12cd6b9369bd10	
+12-replication	decision	D4314	46c6de4efd9307b3	
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	
 12-replication	decision	D57	87f1e2e2a0d31475	
@@ -1246,6 +1249,3 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	tree	client/src/ranges	d5f013a3590ad31d	
 14-cluster	tree	replication/src/service	7a132df295a6e95c	
 14-cluster	tree	server/src/cluster	02ea4174311acd20	
-08-log	decision	D4313		
-12-replication	decision	D4312		
-12-replication	decision	D4314		
