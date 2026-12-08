@@ -1702,7 +1702,7 @@ as the core of its verification approach (§8).
 | D4296 | A branch prepared that commits having written nothing is moved from its prepared place among the validated to its commit, so it holds what it read no more |
 | D4297 | An anchor told its global timestamp waits for an undecided transaction before it only if its own is the older, and for none under NOWAIT, and else its transaction rolls back |
 | D4298 | A branch kept prepared whose link is lost before its decision is told asks its anchor, whatever it last sent |
-| D4299 | An anchor asks LEARNED? of each range yet to learn a decision it keeps, round after round, until each has learned it |
+| D4299 | An anchor asks LEARNED? of each range yet to learn a decision it keeps, round after round, until each has learned it, and a range answers of its branches and decisions only while it stands open |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -51051,7 +51051,7 @@ branch rolled back once it asks (`branches/decided.rs`), and the sweep
 runs seeds 1, 5 and 7, which hung, to their checks
 (`server/src/cluster/tests/swept.rs`).
 
-#### D4299. An anchor asks LEARNED? of each range yet to learn a decision it keeps, round after round, until each has learned it
+#### D4299. An anchor asks LEARNED? of each range yet to learn a decision it keeps, round after round, until each has learned it, and a range answers of its branches and decisions only while it stands open
 
 The anchor keeps a decision until every other branch has said it
 learned it, by its DONE to the COMMIT its coordinator sent, or to the
@@ -51095,13 +51095,32 @@ and one still prepared with its link waiting would hear its decision
 twice. Asking changes no branch, and a branch still prepared learns its
 decision as before.
 
+The anchor's own answer to a branch asking its decision (D3777) read
+the same maps, and so had the same fault. An anchor opened again in
+place answered from its state before its log was read, which keeps no
+decision, holds no branch and is committing nothing, so it answered
+that the transaction rolled back. The branch asking rolled back a
+transaction the anchor then kept committed and every other range
+committed. The seed sweep found it once decisions kept for good showed:
+a branch prepared and rolled back on one range of a transaction
+committed on the others. So every answer a range gives from its
+branches and decisions is read only while one service stood open and
+writing from before the read to after it, not being opened again, held
+or stopped by its log (`Database::while_open`). Otherwise the anchor
+answers not yet decided, which a branch asks again on, and LEARNED?
+answers from what the range remembers alone. A fellow's answer to
+PREPARED? already says not yet decided of a branch it does not know.
+
 The integration test loses a DONE as it is sent, finds the decision
 kept awaiting that range, and forgotten once the anchor's job ran
 (`branches/decided.rs`). A unit test holds a decision kept awaiting a range
 it cannot reach, with no branch prepared, and finds the job asks to run
 again after a wait within the ranger's bounds, and idle once the range
 learned it (`db/rollback/branch/outcome/tests.rs`), so the job never
-goes idle while a decision is awaited. The seed sweep settles only once no decision is
+goes idle while a decision is awaited. Another holds an anchor that keeps no decision
+and finds it answers not yet decided, and rolled back once open again.
+The seed sweep checks, over every workload, that no range shows a
+transaction rolled back that another shows committed (D4231). The seed sweep settles only once no decision is
 kept awaiting a range, and checks that none is
 (`server/src/cluster/tests/swept.rs`).
 
