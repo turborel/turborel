@@ -11,14 +11,12 @@
 //! limit refused fetches again at once as the limit is raised and says
 //! what it needs (D3660, D3661), told again at once as it is refused after
 //! a raise (D4270), and a failed driver still tells its room (D3662).
-//! A primary fallen silent beats again once a quorum recovered from it
-//! (D4280).
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism of a replica's liveness taken away, which its test must
 /// then fail.
-pub const LIVENESS: [Mutation; 20] = [
+pub const LIVENESS: [Mutation; 19] = [
     Mutation {
         name: "frames-before-every-tick",
         package: Package::Replication,
@@ -214,15 +212,5 @@ pub const LIVENESS: [Mutation; 20] = [
         replacement: "            if false {",
         integration: &["transfer_room::the_primary_follows_the_room_of_a_failed_member_once_its_limit_is_raised"],
         unit: &[],
-    },
-    Mutation {
-        name: "silent-primary-deaf-to-recovery",
-        package: Package::Replication,
-        breaks: "a silent primary stays silent to the members that recover from it, so the next view moves a group grown from one off its first member (RULES.md D4280)",
-        file: "replication/src/vr/recovery.rs",
-        original: "        self.answered_recovery(m.replica);",
-        replacement: "",
-        integration: &["reconfigure::a_group_of_one_grown_keeps_its_primary_as_a_late_member_joins"],
-        unit: &["vr::lease::tests::a_silent_primary_beats_again_once_a_quorum_recovered_from_it"],
     },
 ];

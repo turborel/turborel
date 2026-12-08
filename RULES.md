@@ -50351,9 +50351,10 @@ quorum with it in a group of three or more, so it wakes nothing there.
 
 The tests are a unit test of a primary of two and of four
 (`vr/lease/tests.rs`) and the program made a group in place and grown
-to three, whose second member is started with no hurry
-(`turboreld/test/grouped.rs`). That test failed in a run of the program
-alone one time in about three under load before the change.
+to three
+(`turboreld/test/grouped.rs`). Run ten at once on four cores kept
+busy, that test failed 13 times in 150 before the change and none in 300
+after it, each failure the second member's view change.
 
 ## 2. Project layout
 
