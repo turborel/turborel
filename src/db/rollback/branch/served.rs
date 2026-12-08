@@ -154,7 +154,8 @@ impl Database {
         let open = |st: &State| self.refuse_while_reopening().is_ok() && !st.replicated() && st.tx.stopped_by().is_none();
         let st = self.snapshot()?;
         let learned = st.tx.branches.learned_here(name, open(&st));
-        Ok(learned && open(&self.snapshot()?) && self.service() == service)
+        let after = self.snapshot()?;
+        Ok(learned && open(&after) && self.service() == service)
     }
 
     /// Waits on `link` for the decision of the branch `name`, prepared,
