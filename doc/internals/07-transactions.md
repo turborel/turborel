@@ -451,7 +451,7 @@ prepared whose link is lost before its PREPARED reaches the coordinator,
 or before a failed decision is told back, asks the anchor too
 (`db/rollback/branch/served.rs`, D4298). The anchor in turn asks
 LEARNED? of each range a kept decision still awaits, round after round,
-so a DONE lost as it was sent does not keep the decision for good
+so a DONE lost as it is sent does not keep the decision for good
 (`db/rollback/branch/outcome.rs`, D4299). A range answers of its
 branches and decisions only while it stands open, as one opened again
 has yet to keep them again, and else says not yet decided (D4300). A
@@ -459,10 +459,10 @@ branch its log read left open counts as prepared from then until it is
 held again, so no answer reads it as ended while it is kept again
 (D4301). The job waits for no branch before the one it commits, as it
 may be what would end that one. It asks the earliest prepared first and
-commits those it was told in the global order (D4303). A branch
+commits those it is told committed in the global order (D4303). A branch
 prepared lets its locks go only once its end is durable, its abort
 record synced as its commit record is, and stays prepared with them if
-its end cannot be written. An anchor whose commit was refused holds its
+its end cannot be written. An anchor whose commit is refused holds its
 branch so too, and opened again with no commit record in its log it
 answers rolled back, asking no range. Asked PREPARED? by a fellow, an
 anchor's branch still held answers not yet decided. A standby being
