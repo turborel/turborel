@@ -394,7 +394,7 @@ fn a_branch_that_only_read_ends_with_a_commit_record() {
     s.prepare_branch(b"reader", 71, &[]).unwrap();
     crashed.commit_branch(b"reader", 72).unwrap();
     let db = open();
-    assert!(db.prepared_branches().is_empty(), "its end is in the log");
+    assert_eq!(db.prepared_branches().len(), 0, "its end is in the log");
     assert_eq!(db.greatest_global(), 72, "read back from the log");
     drop(crashed);
 }

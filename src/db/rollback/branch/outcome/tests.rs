@@ -146,7 +146,7 @@ fn kept(db: &Database, anchor: u64, reading: u64) -> Vec<u8> {
 fn round(db: &Database) -> Option<Duration> {
     let (tx, rx) = mpsc::channel();
     let asking = db.clone();
-    std::thread::spawn(move || drop(tx.send(asking.ask_outcomes().unwrap())));
+    std::thread::spawn(move || tx.send(asking.ask_outcomes().unwrap()).unwrap());
     rx.recv_timeout(Duration::from_secs(20)).expect("the outcomes job waited on a branch it is to end itself")
 }
 
@@ -170,7 +170,7 @@ fn the_outcomes_job_commits_in_the_global_order_and_waits_for_none() {
     anchors.0.lock().unwrap().insert(3);
     anchors.0.lock().unwrap().insert(2);
     assert_eq!(round(&db), None, "both committed in one round");
-    assert!(db.prepared_branches().is_empty());
+    assert_eq!(db.prepared_branches().len(), 0);
     kept(&db, 3, 7);
     kept(&db, 2, 8);
     anchors.0.lock().unwrap().remove(&3);
@@ -178,6 +178,6 @@ fn the_outcomes_job_commits_in_the_global_order_and_waits_for_none() {
     assert_eq!(db.prepared_branches().len(), 2, "neither committed");
     anchors.0.lock().unwrap().insert(3);
     assert_eq!(round(&db), None, "both committed once the earlier is told");
-    assert!(db.prepared_branches().is_empty());
+    assert_eq!(db.prepared_branches().len(), 0);
     assert_eq!(db.greatest_global(), GLOBAL);
 }
