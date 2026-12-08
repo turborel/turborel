@@ -50,7 +50,8 @@ const TAGGED: &str = "replicated_state::branches::spanned::a_base_table_takes_a_
 const COORDINATED: &str = "replicated_state::branches::spanned::a_transaction_commits_and_rolls_back_with_its_branches";
 /// The tests of prepare records that failed to sync, and of the
 /// coordinator's points.
-const BRANCH_UNSYNCED: &str = "replicated_state::branches::unsynced::a_branch_whose_prepare_record_failed_to_sync_learns_the_rollback";
+const BRANCH_REFUSED: &str =
+    "replicated_state::branches::unsynced::a_branch_whose_prepare_record_was_refused_learns_the_rollback_on_its_link";
 const ANCHOR_REFUSED: &str =
     "replicated_state::branches::unsynced::an_anchor_whose_prepare_record_was_refused_rolls_its_branch_back_and_serves_on";
 const KEPT_HELD: &str = "replicated_state::branches::republished::a_branch_kept_again_holds_the_table_it_made_through_another_crash";
@@ -331,7 +332,7 @@ pub const SPANNING: [Mutation; 37] = [
         file: "src/db/rollback/branch/served.rs",
         original: "        return Ok(Next::Prepared);\n",
         replacement: "        return Ok(Next::Ended);\n",
-        integration: &[BRANCH_UNSYNCED],
+        integration: &[BRANCH_REFUSED],
         unit: &[],
     },
     Mutation {

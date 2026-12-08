@@ -51447,8 +51447,8 @@ the record may have reached the log. That log takes and syncs the abort
 record, so the branch rolls back at once, its locks let go, and its
 range serves on. The regression tests fail a range's log syncs as the
 commit prepares, then open the failed range again from its log and
-check each range, and refuse an anchor's prepare record and check its
-range serves on (`replicated_state/branches/unsynced.rs`).
+check each range, and refuse an anchor's or a branch's prepare record
+and check each range serves on (`replicated_state/branches/unsynced.rs`).
 
 #### D4233. A branch kept again holds the tables and views its definitions make, alter or drop, as it held them first
 

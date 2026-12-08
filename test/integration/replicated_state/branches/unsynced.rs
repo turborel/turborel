@@ -183,3 +183,26 @@ fn an_anchor_whose_prepare_record_was_refused_rolls_its_branch_back_and_serves_o
     assert_eq!(writes_again(&dbs[0], 1), Ok(()), "range 1's branch let its lock go");
     assert_eq!(writes_again(&dbs[1], 2000), Ok(()), "range 2's branch let its lock go");
 }
+
+/// Verifies: [EXTENSION] RULES.md D4232, D4304, D3777. A branch whose
+/// prepare record its log refused, a member down, keeps the branch, as
+/// the record may have reached the log, answers FAILED and waits for its
+/// decision on its link. Told to roll back, its log takes the abort record
+/// and syncs it, so the branch ends before the coordinator's commit is
+/// answered, and its range serves on. Regression test (R-TEST-7): the
+/// branch ended its link's service on FAILED, so it heard no decision and
+/// its locks refused every writer of its rows.
+#[test]
+fn a_branch_whose_prepare_record_was_refused_learns_the_rollback_on_its_link() {
+    let (dbs, logs, _bounds, _ranges) = three();
+    dbs[1].set_job_policy(JobPolicy::Manual).unwrap();
+    let s = dbs[0].session("APP");
+    exec(&s, "INSERT INTO T VALUES (1, 10), (2000, 20)").unwrap();
+    logs[1].refusing_prepare.store(true, Ordering::SeqCst);
+    assert!(s.commit().is_err(), "the commit fails");
+    logs[1].refusing_prepare.store(false, Ordering::SeqCst);
+    drop(s);
+    rolled_back_everywhere(&[&dbs[0], &dbs[1], &dbs[2]]);
+    assert_eq!(writes_again(&dbs[0], 1), Ok(()), "range 1's branch let its lock go");
+    assert_eq!(writes_again(&dbs[1], 2000), Ok(()), "range 2's branch let its lock go");
+}
