@@ -91,7 +91,7 @@ fn a_standby_being_promoted_serves_no_statement_until_its_branches_are_kept_agai
         let (wrote, written) = mpsc::channel();
         thread::spawn(move || {
             let s = writer.session("APP");
-            drop(wrote.send(exec(&s, "UPDATE T SET V = 21 WHERE K = 2").map(|_| ())));
+            wrote.send(exec(&s, "UPDATE T SET V = 21 WHERE K = 2").map(|_| ())).unwrap();
             drop(s.rollback());
         });
         tried.send(written.recv_timeout(Duration::from_secs(20)).ok()).unwrap();

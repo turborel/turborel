@@ -33,7 +33,8 @@ const AHEAD: &str = "replicated_state::branches::prepared::an_anchor_waits_for_n
 const IN_ORDER: &str = "db::rollback::branch::outcome::tests::the_outcomes_job_commits_in_the_global_order_and_waits_for_none";
 /// The tests of a branch holding its locks until its end is durable.
 const ABORT_HELD: &str = "replicated_state::branches::unwritten::a_branch_whose_abort_record_was_refused_keeps_what_it_holds";
-const PREPARE_DOUBTED: &str = "replicated_state::branches::unwritten::a_branch_whose_prepare_was_answered_in_doubt_stays_prepared_when_rolled_back";
+const PREPARE_DOUBTED: &str =
+    "replicated_state::branches::unwritten::a_branch_whose_prepare_was_answered_in_doubt_stays_prepared_when_rolled_back";
 const HANDED_HELD: &str = "replicated_state::branches::handed::refused::a_hand_off_branch_whose_abort_is_refused_stays_prepared";
 const COMMIT_HELD: &str = "replicated_state::branches::unwritten::a_branch_committing_keeps_what_it_holds_until_its_record_is_durable";
 /// The test of a branch that only read.
