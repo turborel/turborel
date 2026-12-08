@@ -467,7 +467,9 @@ impl GroupLogs {
     /// Keeps what makes the driver again from the file log in `place`'s
     /// `log/`, opened with `options`, as `open` opens it.
     fn keep_remake(&self, files: &OnFiles, place: &StorePlace<'_>, options: FileLogOptions) {
-        let (fs, dir, events) = (Arc::clone(place.fs), journal_dir(place), place.events.map(Arc::clone));
+        // [DESIGN] RULES.md D4313. Through the files beneath the services'
+        // views, as the journal it makes again outlasts them.
+        let (fs, dir, events) = (Arc::clone(place.lasting), journal_dir(place), place.events.map(Arc::clone));
         let (hashes, encodings) = (place.formats.hashes.clone(), place.formats.encodings.clone());
         let (members, me, make) = (files.members.clone(), files.me, Arc::clone(&files.make));
         let remake: Remake = Arc::new(move || {

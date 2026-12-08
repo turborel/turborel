@@ -229,11 +229,16 @@ pub(super) struct Reopening {
 /// the directory, and where the events go.
 type Opening<'a> = (&'a OpenOptions, Arc<FileLock>, Arc<dyn Diagnostics>);
 
+/// A service's view of a database's files, and the files beneath it.
+type Served<'a> = (&'a Arc<dyn FileSystem>, &'a Arc<dyn FileSystem>);
+
 /// Where a database's files are. It holds the file system, the directory,
 /// what they are made of (`db/formats.rs`), the shadowing file system of
 /// the tables file, and the options they are opened with.
 struct Place<'a> {
     fs: &'a Arc<dyn FileSystem>,
+    /// Its files beneath its service's view (RULES.md D4313).
+    lasting: &'a Arc<dyn FileSystem>,
     dir: &'a Path,
     layout: FileLayout,
     shadows: Arc<ShadowFileSystem>,
@@ -254,12 +259,13 @@ struct Place<'a> {
 }
 
 impl<'a> Place<'a> {
-    /// The place in `dir` of `fs`, of `layout`, opened with `options`, its
-    /// directory locked by `held`, its events told to `events`.
-    fn new(fs: &'a Arc<dyn FileSystem>, dir: &'a Path, layout: FileLayout, opened: Opening<'a>) -> Place<'a> {
+    /// The place in `dir` of `fs`, its files beneath its service's view
+    /// `lasting`, of `layout`, opened with `options`, its directory locked
+    /// by `held`, its events told to `events`.
+    fn new((fs, lasting): Served<'a>, dir: &'a Path, layout: FileLayout, opened: Opening<'a>) -> Place<'a> {
         let shadows = Arc::new(ShadowFileSystem::new(Arc::clone(fs), Arc::clone(&layout.formats.hash)));
         let (options, held, events) = opened;
-        Place { fs, dir, layout, shadows, data: OnceLock::new(), options, held, events, database: made_id(), decided: None }
+        Place { fs, lasting, dir, layout, shadows, data: OnceLock::new(), options, held, events, database: made_id(), decided: None }
     }
 
     fn path(&self, name: &str) -> PathBuf {
@@ -284,7 +290,8 @@ impl<'a> Place<'a> {
 
     /// It as its stores see it, its log its database's.
     fn store(&self) -> StorePlace<'_> {
-        StorePlace::new(self.fs, self.dir, &self.layout.formats).telling(&self.events).owned_by(Owner::log_of(self.database))
+        let place = StorePlace::new(self.fs, self.dir, &self.layout.formats).outlasting(self.lasting);
+        place.telling(&self.events).owned_by(Owner::log_of(self.database))
     }
 
     /// The options of the built-in log. Its durability is as it is opened,
@@ -393,7 +400,7 @@ impl Database {
         let _opens = self.opens_here();
         // [DESIGN] RULES.md D3824. Through files of this service's own.
         let served: Arc<dyn FileSystem> = Arc::new(ServedFiles::new(Arc::clone(fs), self.snapshot()?.tx.files_end()));
-        let opened = self.noted(self.open_from(&served, dir, options, mode))?;
+        let opened = self.noted(self.open_from((&served, fs), dir, options, mode))?;
         // [DESIGN] RULES.md D4201. Whether it was made anew holds across a restart.
         self.settle_mark(&*served, dir, mode)?;
         if matches!(mode, Mode::Serve) {
@@ -405,7 +412,7 @@ impl Database {
     }
 
     /// `open_managed`'s work.
-    fn open_from(&self, fs: &Arc<dyn FileSystem>, dir: &Path, options: &OpenOptions, mode: Mode) -> Result<Opened> {
+    fn open_from(&self, (fs, lasting): Served<'_>, dir: &Path, options: &OpenOptions, mode: Mode) -> Result<Opened> {
         let began = std::time::Instant::now();
         let snapshot = self.snapshot()?;
         if !snapshot.catalog.tables().is_empty()
@@ -434,7 +441,7 @@ impl Database {
         };
         let Some(found) = self.catalog_at(&StorePlace::new(fs, dir, &reading))? else {
             record_if(&**fs, dir, unrecorded)?;
-            let place = Place::new(fs, dir, self.opening_layout(&snapshot, &snapshot.settings)?, (options, held, self.events()));
+            let place = Place::new((fs, lasting), dir, self.opening_layout(&snapshot, &snapshot.settings)?, (options, held, self.events()));
             snapshot.keep_plugins_in(&place)?;
             return self.create_files(place, &started, mode);
         };
@@ -448,7 +455,7 @@ impl Database {
         if let Some(Value::Char(word)) = recorded("LOG.DURABILITY") {
             layout.durability = Durability::of(&word);
         }
-        let place = Place::new(fs, dir, layout, (options, held, self.events())).named(image.as_ref());
+        let place = Place::new((fs, lasting), dir, layout, (options, held, self.events())).named(image.as_ref());
         snapshot.keep_plugins_in(&place)?;
         // Read in the encodings its files name; opened again in its own
         // formats, their encodings bound to their arguments (a key's name),

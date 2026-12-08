@@ -485,6 +485,25 @@ fn retain(recovered: &mut Recovered, written: &mut BTreeMap<u64, Lsn>, through: 
     }
 }
 
+/// A TRUNCATE entry applied. The records after `after` are removed.
+///
+/// \[DESIGN\] RULES.md D4312. Where the log was cut, the journal is taken
+/// to begin before the first record read (`record`). A view change may
+/// have truncated past that record and written the records after `after`
+/// again, so a truncation before where it was taken to begin moves that
+/// back to `after`, and the records written again follow it. Only a guess
+/// moves so. A retention never lets go a record a truncation removes, as
+/// both a view change and recovery keep the records committed, and the
+/// retention that cut the log, written after the records it keeps, is read
+/// later and lets go what it let go.
+fn truncate(recovered: &mut Recovered, written: &mut BTreeMap<u64, Lsn>, after: u64) {
+    recovered.records.truncate(usize::try_from(after.saturating_sub(recovered.first.0)).unwrap_or(usize::MAX));
+    recovered.first = recovered.first.min(Lsn(after));
+    recovered.marks.retain(|&marked, _| marked.0 <= after);
+    recovered.delivered = recovered.delivered.min(Lsn(after));
+    written.split_off(&after.saturating_add(1));
+}
+
 /// A RECORD entry applied, written at `at` of the log, its tag read.
 fn record(recovered: &mut Recovered, r: &mut Reader<'_>, (at, places): (Lsn, &mut Places)) -> Result<()> {
     let position = r.u64()?;
@@ -527,10 +546,7 @@ fn apply(recovered: &mut Recovered, entry: &[u8], (at, places): (Lsn, &mut Place
         TRUNCATE => {
             let after = r.u64()?;
             r.finish()?;
-            recovered.records.truncate(usize::try_from(after.saturating_sub(recovered.first.0)).unwrap_or(usize::MAX));
-            recovered.marks.retain(|&marked, _| marked.0 <= after);
-            recovered.delivered = recovered.delivered.min(Lsn(after));
-            places.written.split_off(&after.saturating_add(1));
+            truncate(recovered, &mut places.written, after);
         }
         DELIVERED => {
             let through = r.u64()?;

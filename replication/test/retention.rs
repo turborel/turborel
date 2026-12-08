@@ -373,3 +373,71 @@ fn a_journal_opened_again_holds_what_its_last_retention_kept() {
     assert_eq!(kept.records[0].to_vec(), body(9));
     assert_eq!(kept.records[11].to_vec(), body(20));
 }
+
+/// A file log of segments of 4096 bytes in `scratch`, and its journal,
+/// which holds records of 1000 bytes from 1 until a segment is begun, so
+/// the next entry is the first of a segment. It gives the log, the journal
+/// and the position of the last record.
+fn segment_begun(scratch: &Scratch) -> (Arc<dyn Log>, LogJournal, u64) {
+    let options = FileLogOptions { segment_size: 4096, durability: Durability::None, ..FileLogOptions::default() };
+    let files: Arc<dyn Log> = Arc::new(FileLog::create(os(), &scratch.path("log"), crc32c(), options).unwrap());
+    let (mut journal, _) = LogJournal::open(Arc::clone(&files)).unwrap();
+    let segment = |log: &Arc<dyn Log>| log.end().0 >> turborel::log::OFFSET_BITS;
+    let mut last = 0_u64;
+    while segment(&files) == 0 {
+        last += 1;
+        journal.persist(Lsn(last), &[1_u8; 1000]).unwrap();
+    }
+    (files, journal, last)
+}
+
+/// Verifies: [DESIGN] RULES.md D4312, D3800, D57 (log retention) [VRR
+/// §4.2]. A journal's records past `n`, the last of a full segment, are
+/// written in a new one, then truncated by a view change to `n - 1` and
+/// written again from `n`. A retention through `n` cuts the log at the
+/// record at `n + 1` written again, so the segments before go and the log
+/// begins with the records truncated. Opened again, the journal begins at
+/// `n` and holds the records written again after it, the retention read
+/// after the truncation. Regression test (R-TEST-7): the journal was taken
+/// to begin before the first record read, the truncation did not move that
+/// back, and the record written again at `n` was refused as one let go
+/// (SQLCODE -916), so a member killed with its whole group never started.
+#[test]
+fn a_journal_cut_before_a_truncation_opens_from_its_retention() {
+    let scratch = Scratch::new("replication-retention-truncated");
+    let (files, mut journal, n) = segment_begun(&scratch);
+    for at in n + 1..=n + 3 {
+        journal.persist(Lsn(at), b"stale").unwrap();
+    }
+    journal.truncate(Lsn(n - 1)).unwrap();
+    for at in n..=n + 2 {
+        journal.persist(Lsn(at), format!("again {at}").as_bytes()).unwrap();
+    }
+    journal.retain(Lsn(n)).unwrap();
+    journal.sync().unwrap();
+    let opened = LogJournal::open(Arc::clone(&files)).map(|(_, r)| (r.first, r.records.iter().map(|r| r.to_vec()).collect::<Vec<_>>()));
+    let wanted = vec![format!("again {}", n + 1).into_bytes(), format!("again {}", n + 2).into_bytes()];
+    assert_eq!(opened.map_err(|e| e.msg), Ok((Lsn(n), wanted)));
+}
+
+/// Verifies: [DESIGN] RULES.md D4312, D3800. A log cut as the test above
+/// cuts it, whose records after the truncation skip the record at `n`, is
+/// still refused as a journal missing a record (SQLCODE -916). A
+/// truncation moves where the journal begins back to itself, and no
+/// further, so a gap after it is found.
+#[test]
+fn a_journal_cut_before_a_truncation_still_refuses_a_gap() {
+    let scratch = Scratch::new("replication-retention-gap");
+    let (files, mut journal, n) = segment_begun(&scratch);
+    for at in n + 1..=n + 3 {
+        journal.persist(Lsn(at), b"stale").unwrap();
+    }
+    journal.truncate(Lsn(n - 1)).unwrap();
+    for at in n + 1..=n + 2 {
+        journal.persist(Lsn(at), b"skipped one").unwrap();
+    }
+    journal.retain(Lsn(n)).unwrap();
+    journal.sync().unwrap();
+    let refused = LogJournal::open(Arc::clone(&files)).err().map(|e| (e.code, e.msg.contains("past the position after the last")));
+    assert_eq!(refused, Some((turborel::error::Code::Corrupt, true)));
+}
