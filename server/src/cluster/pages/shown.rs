@@ -69,6 +69,7 @@ impl Cluster for Ranges {
                     WAITING
                 },
                 kept: kept_of(open, range.number, self.keep_of(range.number)),
+                tried: (None, None),
             }
         };
         self.all().iter().map(row).collect()

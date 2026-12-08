@@ -45,6 +45,9 @@ const STATE_LENGTH: u32 = 9;
 const ROLE_LENGTH: u32 = 7;
 /// \[DESIGN\] The length of `YES` and `NO`.
 const YES_LENGTH: u32 = 3;
+/// \[DESIGN\] The longest failure shown, as long as an address, its
+/// message cut there.
+const FAILURE_LENGTH: u32 = ADDRESS_LENGTH;
 
 /// \[EXTENSION\] A range's writer serves it, or the node keeps or logs it
 /// and has a writer or a primary to follow (RULES.md D3552).
@@ -104,6 +107,9 @@ pub struct RangeRow {
     pub state: &'static str,
     /// What a page node keeps of it in its store; none on another node.
     pub kept: RangeKept,
+    /// A compute node's tries to serve it again that failed in a row, and
+    /// the last one's message (RULES.md D4283); none on another node.
+    pub tried: (Option<u64>, Option<String>),
 }
 
 /// \[EXTENSION\] What a page node keeps of a range in its store (RULES.md
@@ -199,6 +205,11 @@ fn shown(s: Option<&str>) -> Value {
     s.map_or(Value::Null, |s| Value::Char(s.into()))
 }
 
+/// `failure` cut at `FAILURE_LENGTH` characters.
+fn cut(failure: &str) -> String {
+    failure.chars().take(usize::try_from(FAILURE_LENGTH).unwrap_or(usize::MAX)).collect()
+}
+
 /// `n` as a count, or null if none.
 fn counted_value(n: Option<u64>) -> Value {
     n.map_or(Value::Null, count)
@@ -265,12 +276,16 @@ impl SystemTable for ClusterRanges {
             counted_or_null("KEEP_SECONDS"),
             counted_or_null("CURRENT_BYTES"),
             counted_or_null("RETAINED_BYTES"),
+            counted_or_null("FAILED_TRIES"),
+            text("LAST_FAILURE", FAILURE_LENGTH, false),
         ]
     }
 
     fn rows(&self, seen: &Seen<'_>) -> Result<Vec<Row>> {
         let Some(owner) = seer(seen) else { return Ok(Vec::new()) };
         let address = |a: Option<&String>| shown(a.map(String::as_str).filter(|_| owner));
+        // A failure may name an address, so it is shown as one is.
+        let failure = |f: Option<String>| f.filter(|_| owner).map(|f| cut(&f));
         let row = |range: RangeRow| {
             vec![
                 count(range.range),
@@ -285,6 +300,8 @@ impl SystemTable for ClusterRanges {
                 counted_value(range.kept.keep_seconds),
                 counted_value(range.kept.current_bytes),
                 counted_value(range.kept.retained_bytes),
+                counted_value(range.tried.0),
+                shown(failure(range.tried.1).as_deref()),
             ]
         };
         Ok(self.0.ranges().into_iter().map(row).collect())

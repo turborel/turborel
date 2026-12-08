@@ -203,7 +203,13 @@ the claim, and is asked again a tick later rather than taken for the end
 of the log, so the node holds every record the writer before it
 committed (`cluster/follow.rs`, D3114). A node whose try to serve again
 fails, with its database reopened and so reporting no failed log, notes
-that it does not write and tries again at its next watch (D3116).
+that it does not write and tries again at its next watch (D3116). Each
+try that fails in a row puts the next off longer, up to the node's wait
+for the log (D4282). A try after one that failed joins the range from
+the newest checkpoint its page node keeps rather than reopening in
+place, as the state a failed try leaves is not one the log describes
+(D4284). The view of its ranges shows the tries failed in a row and the
+last failure, and its log tells a failure only when it changes (D4283).
 
 So a compute node starts, serves and stops with no local state, and one
 is added, removed or replaced with nothing moved but the pages it reads.

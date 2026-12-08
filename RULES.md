@@ -1663,6 +1663,9 @@ as the core of its verification approach (§8).
 | D4270 | A state transfer refused room again after its limit was raised is told at once, as the export it is served may have grown past the limit told |
 | D4280 | A primary's count toward silence starts again, and one fallen silent beats again, once the members whose RECOVERY it answered make a quorum with itself |
 | D4281 | The work a node does at start once it writes its log, failed as a view change ended its service, is done again once it writes again |
+| D4282 | A compute node's try to serve again that failed puts the next off a tick, doubled at each failure in a row up to its wait for the log |
+| D4283 | A compute node shows its failed tries to serve again and the last failure in CLUSTER_RANGES, and logs a failure only when it changes |
+| D4284 | A compute node's try after one that failed joins its range from the newest checkpoint, not the position it had applied |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -50382,6 +50385,98 @@ back, so a failure that came as the service ended finds it not writing.
 The test is a unit test of the work failed once as the service ended
 and done once the member writes again, and failed while it writes and
 not tried again (`users/tests.rs`).
+
+#### D4282. A compute node's try to serve again that failed puts the next off a tick, doubled at each failure in a row up to its wait for the log
+
+A compute node whose log failed, or whose try to serve again failed,
+tries again at its next watch (D3116). A try that fails the same way
+every time, as a promotion refused by a conflict among the transactions
+it rolls back, was so made at every tick for as long as the fault
+stood. Each try reopens the database and replays the log, so the node
+spent its whole time on tries that could not succeed and loaded the log
+and page nodes with its reads.
+
+Each failed try now puts the next off (`compute/tried.rs`). The wait
+after the first failure is one tick, the watch's own period, so a
+single failure is tried again as soon as before. Each failure in a row
+after it doubles the wait, the binary exponential backoff of
+Metcalfe and Boggs [Ethernet: Distributed Packet Switching for Local
+Computer Networks, CACM 19(7), 1976], which keeps the share of
+its time a node spends on tries falling as a fault lasts, whatever its
+length, with no estimate of the fault made. The wait never passes the
+node's patience, CLUSTER.LOG_WAIT_MS on a node of a server, the longest
+the node waits for the log nodes at any step. A fault cleared is then
+met within one such wait, which is no longer than a commit already
+waits on a log lost, so a range whose writer can serve again takes
+writes no later than its operator set any wait to be. Both bounds are
+settings already, the tick and the wait for the log, so the backoff has
+no tuning value of its own. A try that serves clears the count, so the
+next fault starts again from a tick.
+
+The tests are a unit test of the wait at each count, its bound
+included, and of a try due only once the wait passed, and a test in
+the simulator of eight promotions refused alike, each try made no
+sooner than the wait after the one before (`compute/tried/tests.rs`,
+`cluster/tests/simulated/refused.rs`).
+
+#### D4283. A compute node shows its failed tries to serve again and the last failure in CLUSTER_RANGES, and logs a failure only when it changes
+
+A compute node that failed to serve again told the failure as an event
+at every try and showed only WAITING. A node failing the same way at
+every tick filled its log with one line repeated, and an operator
+reading CLUSTER_RANGES saw a range waiting with nothing of why or for
+how long. Its watch looked like a hang. A system's state is best shown
+as a value an operator reads, with the log kept for the changes worth
+reading [Beyer et al., Site Reliability Engineering, O'Reilly, 2016,
+ch. 6].
+
+CLUSTER_RANGES now has FAILED_TRIES, the node's tries to serve the
+range again that failed in a row, and LAST_FAILURE, the last one's
+message, on a compute node, each NULL on a log or page node where no
+writer tries. A node serving shows 0 and NULL. LAST_FAILURE is shown
+as an address is, to the owner and a holder of REPLICATION_ADMIN and
+NULL to a monitor or an operator, as a failure may name the address of
+a node, and it is cut at the length of an address. A failure is told
+as an event when it is the first in a row or differs from the one
+before, so a node failing alike tells it once. Two failures differ when
+their codes or their words do, the numbers they name aside, as a
+position or an epoch that moves at each try does not make another
+failure.
+
+The tests are a unit test of what is told as the failures change and
+of the count and the last failure kept and cleared, and the test in the
+simulator, whose range shows the eight refusals and the refusal's
+words, whose log tells the refusal once, and which shows no failure
+once it serves (`compute/tried/tests.rs`,
+`cluster/tests/simulated/refused.rs`).
+
+#### D4284. A compute node's try after one that failed joins its range from the newest checkpoint, not the position it had applied
+
+A try to serve again opens the database again in place, from the
+checkpoint the node pinned as it started (D57, D3107), and replays the
+log from there through its claim. A node that started early and failed
+at every try so replayed the range's whole log each time, the cost of
+a try growing with the log.
+
+A try could not go on from the position the database had applied. A
+log that failed leaves changes whose records may never have been
+committed, and a promotion that failed may have rolled back part of
+the transactions it ends, their records taken from those it held. The
+state it stands in is then one no prefix of the log describes. Only a
+state opened from a checkpoint and the log committed after it is,
+which is what recovery from a checkpoint rests on [Mohan et al., ARIES,
+ACM TODS 17(1), 1992]. So the start is moved instead to a later
+checkpoint. A try after one that failed joins the range as a node does
+after a restore (D3753). It pins the newest checkpoint its page node
+keeps, which holds only the log the range committed, opens the
+database again over it and replays from there. A first try after the
+log failed opens again in place as before, which keeps the store's
+cache, as most such tries serve.
+
+The test is the test in the simulator, whose first try replays from
+the checkpoint the node opened from and each try after from past it,
+the last from no later than the newest checkpoint
+(`cluster/tests/simulated/refused.rs`).
 
 ## 2. Project layout
 
