@@ -870,7 +870,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	945204e2529a9c1b	
 11-server	tree	server/src/native	0a22c7b215cc4c4d	
-12-replication	chapter	-	cb8a85673cfab256	
+12-replication	chapter	-	0e880a4206ad2d80	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	f3e01645d1d291e4	
@@ -1034,7 +1034,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D4304	b60743bda23d1d25	D4304 gained the end of a branch none of whose records reached the log, which this chapter does not describe, so it stays true
 12-replication	decision	D4312	ef12cd6b9369bd10	
 12-replication	decision	D4314	46c6de4efd9307b3	
-12-replication	decision	D4315		
+12-replication	decision	D4315	f58b61936df457b7	
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	
 12-replication	decision	D57	87f1e2e2a0d31475	
