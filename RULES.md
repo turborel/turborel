@@ -51004,6 +51004,15 @@ waits for no branch at all, as nothing would end the wait. A
 participant waits as before, since its transaction is decided and must
 commit, and its wait holds no decision back.
 
+So the oldest transaction never dies at this wait. The paper's younger
+transaction restarts with its first timestamp, so it grows oldest and
+cannot starve. A transaction retried after 40001 is a new one with a new
+name and a younger reading, as the database cannot tell a retry from any
+other transaction. It still finishes: it dies only for an older
+transaction undecided ahead of it, each already prepared and never
+refused here, so each decides in bounded time, and the retry meets only
+those still undecided as it commits.
+
 Wound-wait was weighed. It rolls back the younger holder, which here is
 a branch prepared and perhaps decided elsewhere, which no range may
 undo. A timeout was ruled out, as LOCKS.TIMEOUT_MS is none by default
