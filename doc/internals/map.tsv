@@ -500,7 +500,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	29a5eb9e8872801b	src/txn gains the note of a definition in flight, which the commit section already tells (D4147), and the end of a transaction over ranges and the decisions its anchor keeps (D3777); and src/txn gains a commit wait that gives its worker up, the hints its index entries carry, a service end kept with its transactions that its files watch, and a session that makes each transaction in the object of its last, and the end of a transaction over ranges and the decisions its anchor keeps (D3777); the log, storage, index and session texts tell each, and the transaction rules this chapter tells are unchanged; and src/txn gains the note of a definition in flight, which the commit section already tells (D4147), and the end of a transaction over ranges and the decisions its anchor keeps (D3777)
-08-log	chapter	-	20ccfe56da43ebf8	
+08-log	chapter	-	a63668898a37f2d2	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	

@@ -69,7 +69,8 @@ impl Transport for Within {
             return Ok(());
         }
         let all = self.1.all.get().ok_or_else(|| SqlError::new(Code::Api, "[TOOL] the links are not made yet"))?;
-        let (inbox, asker) = all.iter().find(|(id, _)| *id == to).map(|(_, l)| l).ok_or_else(|| SqlError::new(Code::Api, "[TOOL] no member"))?;
+        let (inbox, asker) =
+            all.iter().find(|(id, _)| *id == to).map(|(_, l)| l).ok_or_else(|| SqlError::new(Code::Api, "[TOOL] no member"))?;
         inbox.push(self.0, frame.to_vec());
         asker.ask();
         Ok(())
