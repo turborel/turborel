@@ -51270,13 +51270,26 @@ from its first record. A standby being
 promoted takes changes again to keep its branches again, and is marked
 being opened from then until they hold their locks (D4210), so no login
 or statement of a session writes over what a branch holds meanwhile.
+A branch none of whose records was ever appended, as one whose database
+stopped taking changes after it wrote and before its prepare, has
+nothing of it in the log, neither prepared nor at all. Its rollback ends
+it at once with no abort record and its locks go, as recovery would
+find nothing of it. A transaction counts as having reached the log once
+any append of its records is tried, a run of what it holds, a load's
+group, its prepare or commit record, or a definition of its own, and a
+branch kept again after a crash counts so from the start, as its
+records stand under the id it had. One that reached the log appends no
+abort record on a database taking no change (D3822), so it stays held.
 The regression tests refuse a branch's abort record and find the
 branch still prepared with its row held, shown rolled back nowhere, in
 doubt again when asked again and kept again by an opening, with no later
 branch prepared over it. They answer a branch's prepare in doubt and
 find its rollback leaves it prepared. They hold a branch's commit sync
-and find its row held until the sync ends
-(`replicated_state/branches/unwritten.rs`). A split whose branch on the
+and find a definition of its table refused until the sync ends
+(`replicated_state/branches/unwritten.rs`). A branch whose database
+stops taking changes before it prepares ends at once rolled back if
+none of its records reached the log, the anchor answering aborted, and
+stays held if some did (`replicated_state/branches/unlogged.rs`). A split whose branch on the
 range taking the keys is told to roll back while that range refuses its
 abort record keeps the branch prepared and in doubt
 (`replicated_state/branches/handed/refused.rs`). A standby replaying a

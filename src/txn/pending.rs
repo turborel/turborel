@@ -357,15 +357,30 @@ impl Txn {
 
     /// Writes what it holds now, under the gate. It does so before a record
     /// of its own appended apart from them, as a definition's is
-    /// (`State::log_definition`).
+    /// (`State::log_definition`), so it counts as reaching the log.
     ///
     /// # Errors
     ///
     /// As `write_with`.
     pub(crate) fn write_held_now(&self) -> Result<()> {
-        let Some(tx_log) = self.pending.get() else { return Ok(()) };
+        let Some(tx_log) = self.pending.get() else {
+            self.note_reached();
+            return Ok(());
+        };
         let _gate = self.origin.shared.gate.enter();
-        tx_log.write(&self.origin.shared, self.id, None).map(|_| ())
+        tx_log.write(&self.origin.shared, self.id, None)?;
+        lock_builtin(&tx_log.held).reached = true;
+        Ok(())
+    }
+
+    /// Counts it as having reached the log, as one kept again after a crash
+    /// has, its records there before it, or one about to append a record
+    /// of its own apart from those it holds. So `reached_log` is false only
+    /// of one no record of which was ever appended (RULES.md D4304).
+    pub(crate) fn note_reached(&self) {
+        if let Some(log) = self.origin.log.as_ref() {
+            lock_builtin(&self.tx_log(log).held).reached = true;
+        }
     }
 
     /// \[DESIGN\] RULES.md D1146. Writes what it holds, then apart from it

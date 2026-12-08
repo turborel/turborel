@@ -228,6 +228,10 @@ impl State {
         let aborted = lock_builtin(&tx.state).aborted;
         let synced = match aborted {
             Some(lsn) => self.tx.sync(&**log, lsn),
+            // [EXTENSION] RULES.md D4304. No record of it was ever appended,
+            // so the log holds it neither prepared nor at all, and it ends
+            // with no abort record, as recovery would find nothing of it.
+            None if !tx.reached_log() => Ok(()),
             None => Err(SqlError::new(Code::Io, "no abort record was appended, as the database takes no change")),
         };
         synced.map_err(|e| {
