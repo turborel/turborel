@@ -30,7 +30,7 @@ fn tries_until_ended(ends_service: bool) -> usize {
         match *left {
             Some(0) | None => Some(true),
             Some(n) => {
-                *left = Some(n - 1);
+                *left = Some(n.saturating_sub(1));
                 None
             }
         }
