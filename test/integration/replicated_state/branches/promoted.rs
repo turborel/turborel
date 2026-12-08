@@ -99,9 +99,11 @@ fn a_standby_being_promoted_serves_no_statement_until_its_branches_are_kept_agai
     standby.promote(Arc::clone(&probing) as Arc<dyn Log>).unwrap();
     assert_eq!(told.recv().unwrap(), Some(Err(Code::Connection)), "refused as being opened");
     assert_eq!(standby.prepared_branches().len(), 1, "the branch is kept again");
+    // The branch kept again counts as having read the whole of T, so a
+    // write of T commits once the branch has ended.
+    standby.commit_branch(b"kept", 6).unwrap();
     let s = standby.session("APP");
     exec(&s, "UPDATE T SET V = 22 WHERE K = 2").unwrap();
     s.commit().unwrap();
-    standby.commit_branch(b"kept", 6).unwrap();
     assert_eq!(rows(&standby.session("APP"), "SELECT K, V FROM T ORDER BY K").unwrap(), ["1,11", "2,22"]);
 }

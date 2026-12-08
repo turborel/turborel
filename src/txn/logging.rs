@@ -504,10 +504,8 @@ impl Txn {
         if e.code == Code::Connection && !self.reached_log() {
             return;
         }
-        let why = format!(
-            "[DESIGN] the abort record of a transaction rolled back could not be appended after its records: {}",
-            e.described()
-        );
+        let why =
+            format!("[DESIGN] the abort record of a transaction rolled back could not be appended after its records: {}", e.described());
         shared.stop_changes(&kept_as(&e, why));
     }
 }

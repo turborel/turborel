@@ -472,9 +472,13 @@ and ends an anchor's prepare it replayed with no end (D4304).
 A prepare whose record's sync failed keeps its branch all the same, as
 the record may stand in the log (D4232). A branch kept so waits for its
 decision as any prepared one does, and the coordinator, told it failed,
-decides a rollback. A coordinator whose own prepare failed so rolls back
-its anchor's branch as it tells the others to, since no commit record
-follows. No branch is then left holding its locks with no one to decide
+decides a rollback. A coordinator whose own prepare failed so tells the
+others to roll back, since no commit record follows. The failed range
+takes no more changes, so its branch, whose abort record cannot be made
+durable, stays held in doubt until the range is opened again. There a
+participant's branch asks its anchor and rolls back, and an anchor's
+prepare record with no commit record keeps no branch and answers rolled
+back. No branch is then left holding its locks with no one to decide
 it. An anchor whose commit record cannot be written rolls back and
 keeps no decision, and its coordinator tells each branch to roll back
 (D4235). The commit says whether the log took its record. One the log
