@@ -199,7 +199,7 @@ impl Group {
             let log = std::fs::read_to_string(self.scratch.path(&format!("node{me}.log"))).unwrap_or_default();
             let kept = |l: &&str| l.contains(r#""event":"replica""#) || l.contains(r#""event":"opened""#) || l.contains("failed");
             for l in log.lines().filter(kept) {
-                writeln!(out, "node{me}: {}", l.chars().take(400).collect::<String>()).unwrap();
+                writeln!(out, "node{me}: {}", l.chars().take(3000).collect::<String>()).unwrap();
             }
             let errors = std::fs::read_to_string(self.scratch.path(&format!("node{me}.log.err"))).unwrap_or_default();
             writeln!(out, "node{me} stderr: {errors}").unwrap();
