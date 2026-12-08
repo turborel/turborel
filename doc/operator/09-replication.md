@@ -437,7 +437,10 @@ asks again at each heartbeat it misses, and goes on once its links are
 made again. A primary that no majority has answered for two view
 timeouts falls silent, the first as long as a link may stay silent and
 the second for the link to be made again. It sends the others nothing until a majority answers it
-again or the group has chosen another. So a backup
+again or the group has chosen another. Members that join it, as a node
+started for a member just added does, count as answering it once with
+it they are a majority, so a group grown from one keeps its primary
+however late its new node starts. So a backup
 replica that still reaches it, but is cut off from the rest, stops
 hearing it and takes part in choosing another, and a group in which
 some member reaches a majority chooses a primary within a few view

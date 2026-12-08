@@ -669,6 +669,12 @@ becomes willing. Silence only withholds frames, so the lease's argument
 is unchanged, and a primary a quorum answers never falls silent, so one
 member cut off alone still moves nothing. Howard and Abraham (2020) show
 that asking first without such a step down leaves exactly this stall.
+A silent primary beats again once the members whose RECOVERY it
+answered make a quorum with itself (D4280). Such a member reached it and
+holds its view, but heard no beat to echo. Without this, the second
+member of a group of one grown to two, started after the primary fell
+silent, timed it out and took the next view itself, moving the service
+off the node its clients used.
 
 A replica sends its DOVIEWCHANGE once f others have started the view
 change, f being the threshold of the paper's quorums, the group's size

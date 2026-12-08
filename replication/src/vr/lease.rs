@@ -30,7 +30,9 @@
 //! holds to the view a member reaching a quorum asks to leave. Silence
 //! only withholds frames, so the lease's argument above is unchanged. A
 //! primary a quorum answers never falls silent, so one member cut off
-//! alone moves nothing still.
+//! alone moves nothing still. A silent primary beats again once the
+//! members whose RECOVERY it answered make a quorum with itself, as each
+//! reached it and holds its view (RULES.md D4280).
 
 use std::collections::BTreeSet;
 
@@ -126,11 +128,10 @@ impl Vr {
 
     /// \[DESIGN\] Counts `member`, whose RECOVERY this replica answered, if
     /// it is a primary fallen silent (RULES.md D4280). Once the members so
-    /// answered make a quorum with itself, it beats again, as a primary a
-    /// quorum echoed. A member recovered from it is normal in its view and
-    /// echoes the beats it is sent, but it heard none while the primary was
-    /// silent, and so it timed the primary out and moved the group to the
-    /// next view however soon it came.
+    /// answered make a quorum with itself, it beats again. A member
+    /// recovered from it is normal in its view and echoes the beats it is
+    /// sent. Sent none, it would time the primary out and move the group to
+    /// the next view.
     pub(super) fn answered_recovery(&mut self, member: ReplicaId) {
         if self.status != Status::Normal || !self.is_primary() || !self.lapsed() {
             return;
