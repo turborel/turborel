@@ -496,23 +496,19 @@ impl Txn {
         }
         let Some(log) = self.origin.log.as_ref() else { return };
         let appended = log.append(&Record { tx: self.id, change: Change::Abort { at } }.encode());
-        if let Ok(lsn) = appended {
-            lock_builtin(&self.state).aborted = Some(lsn);
+        let Err(e) = appended.map(|lsn| lock_builtin(&self.state).aborted = Some(lsn)) else { return };
+        // [DESIGN] RULES.md D2938. Refused as its replica takes no record
+        // between views or epochs, the abort of a transaction with no
+        // record in the log leaves nothing open there, and the next record
+        // any primary appends covers its timestamp.
+        if e.code == Code::Connection && !self.reached_log() {
+            return;
         }
-        if let Err(e) = appended {
-            // [DESIGN] RULES.md D2938. Refused as its replica takes no
-            // record between views or epochs, the abort of a transaction
-            // with no record in the log leaves nothing open there, and the
-            // next record any primary appends covers its timestamp.
-            if e.code == Code::Connection && !self.reached_log() {
-                return;
-            }
-            let why = format!(
-                "[DESIGN] the abort record of a transaction rolled back could not be appended after its records: {}",
-                e.described()
-            );
-            shared.stop_changes(&kept_as(&e, why));
-        }
+        let why = format!(
+            "[DESIGN] the abort record of a transaction rolled back could not be appended after its records: {}",
+            e.described()
+        );
+        shared.stop_changes(&kept_as(&e, why));
     }
 }
 
