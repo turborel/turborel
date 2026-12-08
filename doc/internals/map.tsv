@@ -414,7 +414,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	tree	src/engine/tree	21035bcdb0d80eb8	a B-link tree may now hold back the taking out of leaves its deletes leave sparse until one thread takes them out, which the tables chapter does not describe, so it stays true
 06-tables	tree	src/index	edebb08417905864	Rank's statistics moved to a capability an index hands out, in a module of its own, and what the chapter says of indexes and Rank stays true
 06-tables	tree	src/storage	ad2f3702b76011d5	A table storage now gives its history through a trait of its own, which chapter 12 covers, and no table layout changed
-07-transactions	chapter	-	099eecd3eac44a0c	
+07-transactions	chapter	-	b2d35378ecf89b1c	
 07-transactions	decision	D1236	7604e29620c090f5	
 07-transactions	decision	D1259	e3568c0d929a50d5	
 07-transactions	decision	D1505	cda210a8e974e931	
@@ -587,6 +587,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D4190	51dd94e677390c92	
 08-log	decision	D4234	89f521a5c8de12f2	
 08-log	decision	D4250	21a2067ce1ec42f2	
+08-log	decision	D4304	ba8eac00ebd44f10	D4304 is mapped where the text already cites it, as sealed with that text
 08-log	decision	D441	3b308dd343859def	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D470	7d0c387cd246d57f	
 08-log	decision	D475	f72aea03d174303e	
@@ -1028,6 +1029,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D4201	8abaf8186ea705f8	
 12-replication	decision	D4270	84a555ffac40ac93	
 12-replication	decision	D4280	22ab0b35f73ffcbf	
+12-replication	decision	D4304	ba8eac00ebd44f10	D4304 is mapped where the text already cites it, as sealed with that text
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	
 12-replication	decision	D57	87f1e2e2a0d31475	
@@ -1243,5 +1245,3 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	tree	client/src/ranges	d5f013a3590ad31d	
 14-cluster	tree	replication/src/service	7a132df295a6e95c	
 14-cluster	tree	server/src/cluster	02ea4174311acd20	
-08-log	decision	D4304		
-12-replication	decision	D4304		
