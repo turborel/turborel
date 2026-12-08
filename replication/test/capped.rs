@@ -131,7 +131,7 @@ fn member(me: ReplicaId, fs: &Arc<dyn FileSystem>, links: &Links, (new, given): 
     };
     let make: Make = Arc::new(|of, replica, held| Ok(make_vr(of, replica, held)));
     let options = FileLogOptions { segment_size: SEGMENT, ..FileLogOptions::default() };
-    let logs = Arc::new(GroupLogs::in_files(options, (&config(3_u32), me), make, (joined, Retention { bytes: 0 }), new));
+    let logs = Arc::new(GroupLogs::in_files(options, (&config(3_u32), me), make, (joined, Retention { bytes: SEGMENT }), new));
     let db = Database::new();
     let failures = Failures::default();
     db.set_diagnostics(Box::new(failures.clone())).unwrap();
