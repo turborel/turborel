@@ -119,8 +119,12 @@ impl State {
                 // following database may wait on it.
                 tx.cover_unrecorded(at);
                 // [DESIGN] RULES.md D441. Its locks go before the sync, so
-                // the next writer of its rows goes on at once.
-                tx.release();
+                // the next writer of its rows goes on at once. A branch
+                // prepared here keeps them until its record is durable, as
+                // the log holds it prepared until then (RULES.md D4304).
+                if !kept {
+                    tx.release();
+                }
                 // [DESIGN] RULES.md D440. The versions are stamped in place
                 // once its locks are released. That is before the gate lets
                 // a checkpoint capture the pages, whose record syncs this
@@ -130,6 +134,9 @@ impl State {
                 }
                 drop(gate);
                 let durable = self.durable(tx, lsn, at);
+                if kept && durable.is_ok() {
+                    tx.release();
+                }
                 self.collect_ended(tx, &joined);
                 durable.and(published)
             }
@@ -183,6 +190,30 @@ impl State {
     /// # Errors
     ///
     /// SQLCODE -922 if its sync, or one before, failed, so it is in doubt.
+    /// Syncs the abort record `tx` appended, of a branch whose prepare
+    /// record the log holds, before it lets its locks go (RULES.md D4304).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -922 if no abort record was appended or its sync failed. The
+    /// database then takes no change until it is opened again.
+    fn abort_durable(&self, tx: &Txn) -> Result<()> {
+        let Some(log) = tx.origin.log.as_ref() else { return Ok(()) };
+        let aborted = lock_builtin(&tx.state).aborted;
+        let synced = match aborted {
+            Some(lsn) => self.tx.sync(&**log, lsn),
+            None => Err(SqlError::new(Code::Io, "no abort record was appended, as the database takes no change")),
+        };
+        synced.map_err(|e| {
+            let why = format!(
+                "[EXTENSION] RULES.md D4304: the abort record of a branch prepared here is not durable, so it stays prepared with its locks until the database is opened again and its recovery asks the anchor: {}",
+                e.described()
+            );
+            self.tx.stop_changes(&SqlError::new(Code::Io, why.clone()));
+            SqlError::new(Code::InDoubt, why).with_state(SqlState::TRANSACTION_RESOLUTION_UNKNOWN)
+        })
+    }
+
     fn durable(&self, tx: &Txn, lsn: Option<Lsn>, at: Timestamp) -> Result<()> {
         let Some(lsn) = lsn else { return self.tx.wait_durable(at) };
         crate::threads::waiting(crate::threads::WaitKind::Sync, || {
@@ -258,6 +289,19 @@ impl State {
     /// SQLCODE -914 if a change could not be undone. The transaction still ends.
     /// SQLCODE -922 if a commit it rests on was left in doubt by a failed sync.
     pub(crate) fn rollback(&self, tx: &Txn) -> Result<()> {
+        self.rollback_logged(tx, false)
+    }
+
+    /// `rollback`, which if `durable` lets its locks go only once its abort
+    /// record is synced, as a branch prepared does, its prepare record in
+    /// the log (RULES.md D4304).
+    ///
+    /// # Errors
+    ///
+    /// As `rollback`'s. If `durable`, SQLCODE -922 if its abort record was
+    /// not appended or not synced. Its changes are undone, its locks still
+    /// held and the database takes no change until it is opened again.
+    pub(crate) fn rollback_logged(&self, tx: &Txn, durable: bool) -> Result<()> {
         // Never refused by the memory budget, nor the collection after,
         // which gives back what the undo leaves (RULES.md D38).
         let _undoing = Undoing::begin();
@@ -265,6 +309,9 @@ impl State {
         // its locks are released, so no other transaction sees it partly undone.
         let (failures, joined) = tx.undo_whole()?;
         let damage = self.report_damage(&failures, "the transaction's rollback");
+        if durable {
+            self.abort_durable(tx)?;
+        }
         tx.release();
         self.collect_ended(tx, &joined);
         // [DESIGN] RULES.md D850. A completion told only as the

@@ -314,9 +314,15 @@ fn an_anchor_on_the_sweeps_one_thread_waits_for_no_branch() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D4298, D4299, D4231. Seeds 5, 7 and 12
-/// of the sweep run its lists to their checks, and seed 16 its registers.
-/// Regression test (R-TEST-7). Seeds 5 and 7 lost a PREPARED as it was
+/// Verifies: [EXTENSION] RULES.md D4298, D4299, D4302, D4303, D4304,
+/// D4231. Seeds 0, 4, 5, 7 and 12 of the sweep run its lists to their
+/// checks, and seed 16 its registers. Regression test (R-TEST-7). Seed 0
+/// rolled back on one range a transaction its other ranges committed, a
+/// branch that only read having written no commit record, and then hung
+/// as the outcomes job waited for a branch only it would ask. Seed 4 kept
+/// two branches creating one table prepared in the log, the first's abort
+/// record lost after it let the name go, and no opening could keep both.
+/// Seeds 5 and 7 lost a PREPARED as it was
 /// sent, and its branch, never noted as one with no link, waited prepared
 /// for good while the sweep hung behind it. Seed 12 began its final reads
 /// while a node whose log had failed was yet to open its database again,
@@ -326,7 +332,7 @@ fn an_anchor_on_the_sweeps_one_thread_waits_for_no_branch() {
 /// only for branches prepared.
 #[test]
 fn the_sweeps_seeds_that_failed_before_run_to_their_checks() {
-    for seed in [5, 7, 12] {
+    for seed in [0, 4, 5, 7, 12] {
         swept(seed, &Workload::ListAppend { keys: KEYS }, (SWEPT, TXNS));
     }
     swept(16, &Workload::Register { keys: KEYS }, (SWEPT, TXNS));

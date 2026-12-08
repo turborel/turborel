@@ -138,7 +138,10 @@ impl Database {
     /// As `keep_again`, the database then taking no change.
     pub(in crate::db) fn keep_branches_again(&self) -> Result<()> {
         let st = self.snapshot()?;
-        let kept = st.tx.branches.take_left().into_iter().try_for_each(|branch| keep_again(&st, branch));
+        let kept = st.tx.branches.take_left().into_iter().try_for_each(|branch| {
+            let name = String::from_utf8_lossy(&branch.name).into_owned();
+            keep_again(&st, branch).map_err(|e| conflicting(e, &name))
+        });
         if let Err(e) = &kept {
             // [EXTENSION] RULES.md D4239. The branches not kept again stand
             // in the log, so it takes no change until it is opened again
@@ -149,6 +152,24 @@ impl Database {
         self.request_outcomes();
         Ok(())
     }
+}
+
+/// The error of the branch `name` refused a lock as it was kept again.
+/// Only another branch kept again can hold one then, and two branches
+/// prepared over the same names never stand in the log together, as a
+/// branch lets its locks go only once its end is durable (RULES.md D4304).
+/// So the log is told broken, and no outcome is guessed of either.
+fn conflicting(e: SqlError, name: &str) -> SqlError {
+    if e.code != Code::Conflict {
+        return e;
+    }
+    SqlError::new(
+        Code::Io,
+        format!(
+            "[EXTENSION] RULES.md D4304: the branch {name} kept again was refused a lock another branch kept again holds, so the log holds two branches prepared over the same names, which no log written ahead holds: {}",
+            e.described()
+        ),
+    )
 }
 
 /// Keeps `branch` again, as `keep_branches_again` says. Its old

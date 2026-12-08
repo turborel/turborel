@@ -199,6 +199,9 @@ pub(crate) struct TxState {
     /// The commit timestamp it took and committed nothing at, 0 for none.
     /// Its abort record names it (RULES.md D1501).
     abandoned: Timestamp,
+    /// Where the log took its abort record, once it did, for a branch
+    /// prepared that ends only once its abort is durable (RULES.md D4304).
+    aborted: Option<crate::log::Lsn>,
     /// \[EXTENSION\] Of a branch prepared, the global timestamp of its transaction's commit, which its commit record names (RULES.md D3777).
     global: Timestamp,
     /// \[EXTENSION\] Its branches on other ranges, once a statement opens one (`txn/spanned.rs`).

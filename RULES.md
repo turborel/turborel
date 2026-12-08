@@ -1707,6 +1707,7 @@ as the core of its verification approach (§8).
 | D4301 | A branch the log read left open and not yet held again is neither rolled back nor learned, so no answer reads its absence while it is kept again |
 | D4302 | A branch that logged its prepare record ends with a commit record though it wrote no row |
 | D4303 | The job asking outcomes waits for no branch before the one it commits, asks the earliest prepared first, and commits those told in the global order |
+| D4304 | A branch prepared lets its locks go only once its end is durable in the log, and stays prepared if its end cannot be made so |
 | D4310 | A branch whose own commit record was refused stays held in doubt, neither ended nor shown rolled back |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
@@ -51194,6 +51195,40 @@ for. The unit test keeps two branches, the later one first by name,
 commits both in one round, then leaves both while the earlier's anchor
 cannot be reached, the job waiting for nothing, and commits both once
 it can (`db/rollback/branch/outcome/tests.rs`).
+
+#### D4304. A branch prepared lets its locks go only once its end is durable in the log, and stays prepared if its end cannot be made so
+
+A branch told to roll back undid its changes, appended its abort
+record and let its locks go at once, as presumed abort lets a
+participant write its abort record unforced (C. Mohan, B. Lindsay and
+R. Obermarck, ACM TODS 11(4), 1986). A commit let its locks go before
+its sync, as every transaction's does (D441). A log a group of replicas
+keeps drops a record of a view that ended unless its own sync knew it
+held (D3102), so the end could be lost while a later record stood. The
+seed sweep (D4231) found a CREATE TABLE's branch rolled back, its abort
+record lost so, and a second CREATE TABLE of the same name prepared
+over it once the name was let go. Each opening after kept the first
+branch again, which took the name, was refused the second, and stopped,
+for good. The write-ahead rule asks that the log hold a change's undo
+before the change reaches its place (J. Gray and A. Reuter, Transaction
+Processing: Concepts and Techniques, 1993), and a lock let go is such a
+change, as a later transaction acts on it.
+
+Now a branch prepared on this range keeps its locks until its end is
+durable. Its rollback syncs its abort record, and its commit lets its
+locks go only once its commit record is synced. An anchor's branch and
+a transaction on one range still let theirs go before the sync, as no
+opening keeps them again. An abort record not appended or not synced
+leaves the branch prepared with its locks, the rollback answered in
+doubt, and the database taking no change until it is opened again,
+whose recovery keeps the branch and asks the anchor (D4236). Two
+branches prepared over the same names then never stand in the log
+together. An opening that finds them refuses the log loudly, naming the
+branch, rather than guess either's outcome from a lock. The regression
+tests refuse a branch's abort record and find the branch still
+prepared with its row held and no later branch prepared over it, and
+hold a branch's commit sync and find its row held until the sync ends
+(`replicated_state/branches/unwritten.rs`).
 
 #### D4310. A branch whose own commit record was refused stays held in doubt, neither ended nor shown rolled back
 

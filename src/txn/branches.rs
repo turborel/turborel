@@ -514,8 +514,14 @@ impl State {
     pub(crate) fn rollback_prepared(&self, name: &[u8]) -> Result<()> {
         let (tx, staged) = self.tx.branches.abandoning(name)?;
         staged.iter().for_each(Staged::discard);
-        let ended = self.rollback(&tx);
-        self.tx.branches.ended(name, None);
+        // [EXTENSION] RULES.md D4304. Its locks go and it ends only once its
+        // abort record is durable after its prepare record. Else it stays
+        // prepared, so no other transaction prepares over what it holds
+        // while the log still holds it prepared.
+        let ended = self.rollback_logged(&tx, true);
+        if !ended.as_ref().err().is_some_and(|e| e.code == Code::InDoubt) {
+            self.tx.branches.ended(name, None);
+        }
         ended
     }
 }

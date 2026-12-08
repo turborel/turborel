@@ -9,7 +9,8 @@
 //! learned a decision kept, or asks once and goes idle (D4299), and a
 //! range that answers while it is not open (D4300), and a branch that
 //! only read ending with no commit record (D4302), and an outcomes job
-//! that waits for a branch before it (D4303), each broken.
+//! that waits for a branch before it (D4303), and a branch that lets its
+//! locks go before its end is durable (D4304), each broken.
 
 use super::super::{Mutation, Package};
 
@@ -30,11 +31,14 @@ const NOT_OPEN: &str = "db::rollback::branch::outcome::tests::an_anchor_not_open
 const AHEAD: &str = "replicated_state::branches::prepared::an_anchor_waits_for_no_older_transaction_undecided";
 /// The unit test of the outcomes job's commits in the global order.
 const IN_ORDER: &str = "db::rollback::branch::outcome::tests::the_outcomes_job_commits_in_the_global_order_and_waits_for_none";
+/// The tests of a branch holding its locks until its end is durable.
+const ABORT_HELD: &str = "replicated_state::branches::unwritten::a_branch_whose_abort_record_was_refused_keeps_what_it_holds";
+const COMMIT_HELD: &str = "replicated_state::branches::unwritten::a_branch_committing_keeps_what_it_holds_until_its_record_is_durable";
 /// The test of a branch that only read.
 const READER: &str = "replicated_state::branches::prepared::a_branch_that_only_read_ends_with_a_commit_record";
 
 /// Each mechanism taken away, which its tests must then fail.
-pub const SPAN_FELLOWS: [Mutation; 15] = [
+pub const SPAN_FELLOWS: [Mutation; 17] = [
     Mutation {
         name: "span-fellows-told",
         package: Package::Core,
@@ -164,6 +168,26 @@ pub const SPAN_FELLOWS: [Mutation; 15] = [
         replacement: "Committed(global)))) => match self.commit_branch_when(&name, global, true) {",
         integration: &[],
         unit: &[IN_ORDER],
+    },
+    Mutation {
+        name: "span-abort-durable",
+        package: Package::Core,
+        breaks: "a branch's rollback lets its locks go before its abort record is durable, so a later branch prepares over what the log holds prepared",
+        file: "src/txn/branches.rs",
+        original: "let ended = self.rollback_logged(&tx, true);",
+        replacement: "let ended = self.rollback_logged(&tx, false);",
+        integration: &[ABORT_HELD],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-commit-held",
+        package: Package::Core,
+        breaks: "a branch's commit lets its locks go before its commit record is durable",
+        file: "src/txn/end.rs",
+        original: "if !kept {",
+        replacement: "if !kept || true {",
+        integration: &[COMMIT_HELD],
+        unit: &[],
     },
     Mutation {
         name: "span-reader-recorded",

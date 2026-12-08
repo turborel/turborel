@@ -495,7 +495,11 @@ impl Txn {
             return;
         }
         let Some(log) = self.origin.log.as_ref() else { return };
-        if let Err(e) = log.append(&Record { tx: self.id, change: Change::Abort { at } }.encode()) {
+        let appended = log.append(&Record { tx: self.id, change: Change::Abort { at } }.encode());
+        if let Ok(lsn) = appended {
+            lock_builtin(&self.state).aborted = Some(lsn);
+        }
+        if let Err(e) = appended {
             // [DESIGN] RULES.md D2938. Refused as its replica takes no
             // record between views or epochs, the abort of a transaction
             // with no record in the log leaves nothing open there, and the

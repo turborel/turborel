@@ -7,10 +7,15 @@
 //! rolls back. One appended but not synced may stand, so it keeps its
 //! decision and tells no branch to roll back. A branch prepared on
 //! another range whose own commit record is refused stays to be decided,
-//! its database taking no change until it is opened again.
+//! its database taking no change until it is opened again. So does a
+//! branch told to roll back whose abort record is refused, its locks
+//! held, so no later transaction prepares over what it holds while the
+//! log holds it prepared.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
+use std::thread;
+use std::time::Duration;
 
 use turborel::catalog::QualifiedName;
 use turborel::db::{Database, Standby};
@@ -28,6 +33,8 @@ use crate::common::{exec, rows};
 
 /// The kind byte of a commit record, after the version byte.
 const COMMIT: u8 = 4;
+/// The kind byte of an abort record.
+const ABORT: u8 = 5;
 
 /// A log in memory that refuses to append a commit record while
 /// `refusing` is set, and fails every sync once a commit record was
@@ -38,6 +45,11 @@ struct Faulty {
     refusing: AtomicBool,
     unsyncing: AtomicBool,
     failing: AtomicBool,
+    aborts_refused: AtomicBool,
+    /// While set, a sync after a commit record was appended waits for a
+    /// word on the channel, as a sync answered late does.
+    held_sync: Mutex<Option<mpsc::Receiver<()>>>,
+    committed: AtomicBool,
 }
 
 impl Log for Faulty {
@@ -48,8 +60,14 @@ impl Log for Faulty {
         self.log.set_durability(durability);
     }
     fn append(&self, record: &[u8]) -> Result<Lsn> {
+        if self.aborts_refused.load(Ordering::SeqCst) && record.get(1) == Some(&ABORT) {
+            return Err(SqlError::new(Code::Connection, "injected: the member is down"));
+        }
         if self.refusing.load(Ordering::SeqCst) && record.get(1) == Some(&COMMIT) {
             return Err(SqlError::new(Code::Connection, "injected: the member is down"));
+        }
+        if record.get(1) == Some(&COMMIT) {
+            self.committed.store(true, Ordering::SeqCst);
         }
         if self.unsyncing.load(Ordering::SeqCst) && record.get(1) == Some(&COMMIT) {
             self.failing.store(true, Ordering::SeqCst);
@@ -57,6 +75,12 @@ impl Log for Faulty {
         self.log.append(record)
     }
     fn sync(&self, through: Lsn) -> Result<()> {
+        if self.committed.load(Ordering::SeqCst) {
+            let held = self.held_sync.lock().unwrap().take();
+            if let Some(word) = held {
+                drop(word.recv());
+            }
+        }
         if self.failing.load(Ordering::SeqCst) {
             return Err(SqlError::new(Code::Connection, "injected: the sync is in doubt"));
         }
@@ -192,4 +216,72 @@ fn a_branch_whose_commit_record_was_refused_stays_to_be_decided() {
     Standby::replay(&recovered, &mut log.read_from(Lsn(0))).unwrap();
     recovered.promote(Arc::new(MemoryLog::new())).unwrap();
     assert_eq!(recovered.prepared_branches().len(), 1, "recovery keeps the branch to ask the anchor");
+}
+
+/// Verifies: [EXTENSION] RULES.md D4304, D3777. A branch prepared and
+/// told to roll back whose abort record the log refuses stays prepared,
+/// its row still held, and its rollback is answered in doubt. A later
+/// transaction writing that row is refused, and the database takes no
+/// change, so no second branch prepares over it while the log holds the
+/// first prepared. Regression test (R-TEST-7): the rollback let the row go
+/// before its abort record was in the log, a later CREATE TABLE prepared
+/// over the same name, and every opening after kept the first again and
+/// was refused the second.
+#[test]
+fn a_branch_whose_abort_record_was_refused_keeps_what_it_holds() {
+    let log = Arc::new(Faulty::default());
+    let db = Database::new();
+    db.set_log(Arc::<Faulty>::clone(&log) as Arc<dyn Log>).unwrap();
+    db.schema(SCHEMA).unwrap();
+    db.set_lock_wait(LockWait::NoWait).unwrap();
+    let s = db.session("APP");
+    exec(&s, "INSERT INTO T VALUES (1, 10)").unwrap();
+    s.commit().unwrap();
+    exec(&s, "UPDATE T SET V = 11 WHERE K = 1").unwrap();
+    s.prepare_branch(b"first", 5, &[]).unwrap();
+    log.aborts_refused.store(true, Ordering::SeqCst);
+    let refused = db.rollback_branch(b"first").map_err(|e| e.code);
+    assert_eq!(refused, Err(Code::InDoubt), "its abort is not in the log");
+    let listed: Vec<Vec<u8>> = db.prepared_branches().into_iter().map(|b| b.name).collect();
+    assert_eq!(listed, [b"first".to_vec()], "it stays prepared");
+    let later = db.session("APP");
+    let wrote = exec(&later, "UPDATE T SET V = 12 WHERE K = 1").and_then(|_| later.prepare_branch(b"second", 6, &[]).map_err(|e| e.code));
+    assert!(wrote.is_err(), "no later branch prepares over its row");
+    assert_eq!(db.prepared_branches().len(), 1);
+}
+
+/// Verifies: [EXTENSION] RULES.md D4304, D441. A branch prepared and told
+/// to commit keeps its row held until its commit record is synced, so a
+/// later writer of the row is refused while the sync is under way, and
+/// goes on once it is done. Regression test (R-TEST-7): its locks went
+/// before the sync, as a transaction's do, so a later transaction could
+/// prepare over its row while the log still held the branch prepared.
+#[test]
+fn a_branch_committing_keeps_what_it_holds_until_its_record_is_durable() {
+    let log = Arc::new(Faulty::default());
+    let db = Database::new();
+    db.set_log(Arc::<Faulty>::clone(&log) as Arc<dyn Log>).unwrap();
+    db.schema(SCHEMA).unwrap();
+    db.set_lock_wait(LockWait::NoWait).unwrap();
+    let s = db.session("APP");
+    exec(&s, "INSERT INTO T VALUES (1, 10)").unwrap();
+    s.commit().unwrap();
+    exec(&s, "UPDATE T SET V = 11 WHERE K = 1").unwrap();
+    s.prepare_branch(b"first", 5, &[]).unwrap();
+    let (word, waiting) = mpsc::channel();
+    *log.held_sync.lock().unwrap() = Some(waiting);
+    log.committed.store(false, Ordering::SeqCst);
+    let committing = db.clone();
+    let commit = thread::spawn(move || committing.commit_branch(b"first", 7).map_err(|e| e.code));
+    while !log.committed.load(Ordering::SeqCst) {
+        thread::sleep(Duration::from_millis(1));
+    }
+    thread::sleep(Duration::from_millis(50));
+    let later = db.session("APP");
+    assert_eq!(exec(&later, "UPDATE T SET V = 12 WHERE K = 1").map(|_| ()), Err(Code::Conflict), "held while its sync is under way");
+    later.rollback().unwrap();
+    word.send(()).unwrap();
+    assert_eq!(commit.join().unwrap(), Ok(()));
+    exec(&later, "UPDATE T SET V = 12 WHERE K = 1").unwrap();
+    later.commit().unwrap();
 }
