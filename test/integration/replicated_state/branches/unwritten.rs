@@ -85,7 +85,7 @@ impl Log for Faulty {
         if self.committed.load(Ordering::SeqCst) {
             let held = self.held_sync.lock().unwrap().take();
             if let Some(word) = held {
-                drop(word.recv());
+                word.recv().unwrap();
             }
         }
         if self.failing.load(Ordering::SeqCst) {

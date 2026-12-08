@@ -19,16 +19,16 @@ const COMMIT: u8 = 4;
 const ABORT: u8 = 5;
 
 /// A log in memory refusing to append the records of kind `kind` while
-/// `refusing` is set, as one whose members are down does.
+/// `on` is set, as one whose members are down does.
 struct Refusing {
     log: MemoryLog,
     kind: u8,
-    refusing: AtomicBool,
+    on: AtomicBool,
 }
 
 impl Refusing {
     fn of(kind: u8) -> Arc<Refusing> {
-        Arc::new(Refusing { log: MemoryLog::new(), kind, refusing: AtomicBool::new(false) })
+        Arc::new(Refusing { log: MemoryLog::new(), kind, on: AtomicBool::new(false) })
     }
 }
 
@@ -40,7 +40,7 @@ impl Log for Refusing {
         self.log.set_durability(durability);
     }
     fn append(&self, record: &[u8]) -> Result<Lsn> {
-        if self.refusing.load(Ordering::SeqCst) && record.get(1) == Some(&self.kind) {
+        if self.on.load(Ordering::SeqCst) && record.get(1) == Some(&self.kind) {
             return Err(SqlError::new(Code::Connection, "injected: the member is down"));
         }
         self.log.append(record)
@@ -76,8 +76,8 @@ fn a_hand_off_branch_whose_abort_is_refused_stays_prepared() {
     let (dbs, views) = ranges_over(logs);
     let refusing = (Arc::clone(&source), Arc::clone(&target));
     views[0].before_sending(vec![PREPARE], move || {
-        refusing.0.refusing.store(true, Ordering::SeqCst);
-        refusing.1.refusing.store(true, Ordering::SeqCst);
+        refusing.0.on.store(true, Ordering::SeqCst);
+        refusing.1.on.store(true, Ordering::SeqCst);
     });
     assert!(run(&dbs[0], "ALTER RANGE 1 SPLIT AT APP.T (100) INTO RANGE 2").is_err(), "its commit record refused");
     let kept = dbs[1].prepared_branches();
