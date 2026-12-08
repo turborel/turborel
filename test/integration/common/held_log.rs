@@ -1,5 +1,6 @@
 //! A log in memory whose syncs wait while it is held, so a test knows a
-//! commit's sync is under way, and not yet done, without timing it.
+//! commit's sync is under way, and not yet done, without timing it. Its
+//! syncs fail, or its prepare records are refused, as a test tells it.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Condvar, Mutex, PoisonError};
@@ -23,7 +24,13 @@ pub struct HeldLog {
     state: Mutex<(bool, usize)>,
     turn: Condvar,
     pub failing: AtomicBool,
+    /// Whether a prepare record's append is refused, as a log whose member
+    /// is down refuses it, the log going on to take every other record.
+    pub refusing_prepare: AtomicBool,
 }
+
+/// The kind byte of a prepare record, after the version byte.
+const PREPARED: u8 = 37;
 
 impl HeldLog {
     /// Holds back every sync from now until `release`, counting the syncs
@@ -54,6 +61,9 @@ impl Log for HeldLog {
         self.log.set_durability(durability);
     }
     fn append(&self, record: &[u8]) -> Result<Lsn> {
+        if self.refusing_prepare.load(Ordering::SeqCst) && record.get(1) == Some(&PREPARED) {
+            return Err(SqlError::new(Code::Connection, "injected: the member is down"));
+        }
         self.log.append(record)
     }
     fn sync(&self, through: Lsn) -> Result<()> {

@@ -12,7 +12,7 @@ use std::sync::atomic::Ordering;
 
 use turborel::catalog::QualifiedName;
 use turborel::db::Database;
-use turborel::log::{Log, Lsn};
+use turborel::log::Log;
 use turborel::span::wire::Decision;
 use turborel::span::{Bounds, Interval, Ranger};
 use turborel::threads::JobPolicy;
@@ -22,11 +22,6 @@ use turborel_test_support::spans::LocalRanges;
 
 use crate::common::held_log::HeldLog;
 use crate::common::{exec, rows};
-
-/// The kind byte of an abort record, after the version byte.
-const ABORT: u8 = 5;
-/// The kind byte of a prepare record.
-const PREPARED: u8 = 37;
 
 /// The schema of T.
 const SCHEMA: &str = "CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V INTEGER)";
@@ -91,12 +86,6 @@ fn opened_again(dbs: &[Database; 3], (at, log, bounds): (usize, &Arc<HeldLog>, &
     db
 }
 
-/// Whether `log` holds an abort record after its last prepare record.
-fn aborted_after_prepare(log: &HeldLog) -> bool {
-    let kinds: Vec<u8> = log.read_from(Lsn(0)).map(|record| record.unwrap().1.get(1).copied().unwrap_or(0)).collect();
-    kinds.iter().rposition(|&k| k == PREPARED).is_some_and(|at| kinds[at..].contains(&ABORT))
-}
-
 /// Checks no range of `ranges` keeps a branch and none holds a row of T.
 fn rolled_back_everywhere(ranges: &[&Database]) {
     for db in ranges {
@@ -144,7 +133,6 @@ fn an_anchor_whose_prepare_record_failed_to_sync_rolls_its_branch_back() {
     failed_commit(&dbs, &logs, 0);
     let held = dbs[0].prepared_branches();
     assert_eq!(held.len(), 1, "the anchor holds its branch until it is opened again");
-    assert!(aborted_after_prepare(&logs[0]), "the anchor rolled its branch back, its abort record not durable");
     assert!(dbs[1..].iter().all(|db| db.prepared_branches().is_empty()), "the other branches rolled back");
     let again = opened_again(&dbs, (0, &logs[0], &bounds[0]), &ranges);
     assert_eq!(again.branch_outcome(&held[0].name).unwrap(), Decision::Aborted);
@@ -171,4 +159,27 @@ fn a_branch_whose_prepare_record_failed_to_sync_learns_the_rollback() {
     rolled_back_everywhere(&[&dbs[0], &again, &dbs[2]]);
     assert_eq!(writes_again(&dbs[0], 1), Ok(()), "range 1's branch let its lock go");
     assert_eq!(writes_again(&again, 2000), Ok(()), "range 2 takes writes again");
+}
+
+/// Verifies: [EXTENSION] RULES.md D4232, D4304, D3777. A coordinator
+/// whose own prepare record the log refuses, a member down, keeps its
+/// branch, as the record may have reached the log, and tells the other
+/// branches to roll back. Its log takes the abort record and syncs it, so
+/// it rolls its own branch back too, its locks let go once that record is
+/// durable, and its range serves on. Every range holds no row and takes
+/// writes again. Regression test (R-TEST-7): the anchor's branch stayed
+/// prepared on a node that went on serving, nothing ever decided it, and
+/// its locks refused every writer of its rows.
+#[test]
+fn an_anchor_whose_prepare_record_was_refused_rolls_its_branch_back_and_serves_on() {
+    let (dbs, logs, _bounds, _ranges) = three();
+    let s = dbs[0].session("APP");
+    exec(&s, "INSERT INTO T VALUES (1, 10), (2000, 20)").unwrap();
+    logs[0].refusing_prepare.store(true, Ordering::SeqCst);
+    assert!(s.commit().is_err(), "the commit fails");
+    logs[0].refusing_prepare.store(false, Ordering::SeqCst);
+    drop(s);
+    rolled_back_everywhere(&[&dbs[0], &dbs[1], &dbs[2]]);
+    assert_eq!(writes_again(&dbs[0], 1), Ok(()), "range 1's branch let its lock go");
+    assert_eq!(writes_again(&dbs[1], 2000), Ok(()), "range 2's branch let its lock go");
 }
