@@ -505,7 +505,8 @@ fn retained_then_truncated(after: u64) -> Arc<dyn Log> {
 fn a_journal_begun_by_a_retention_keeps_its_start_through_a_truncation() {
     let (_, opened) = LogJournal::open(retained_then_truncated(42)).unwrap();
     let records: Vec<Vec<u8>> = opened.records.iter().map(|r| r.to_vec()).collect();
-    let wanted: Vec<Vec<u8>> = ["r41", "r42", "again 43", "again 44", "again 45", "again 46"].iter().map(|r| r.as_bytes().to_vec()).collect();
+    let wanted: Vec<Vec<u8>> =
+        ["r41", "r42", "again 43", "again 44", "again 45", "again 46"].iter().map(|r| r.as_bytes().to_vec()).collect();
     assert_eq!((opened.first, records), (Lsn(40), wanted));
 }
 
@@ -516,6 +517,7 @@ fn a_journal_begun_by_a_retention_keeps_its_start_through_a_truncation() {
 /// retention let go.
 #[test]
 fn a_truncation_below_a_retention_is_refused() {
-    let refused = LogJournal::open(retained_then_truncated(35)).err().map(|e| (e.code, e.msg.contains("truncates records a retention let go")));
+    let refused =
+        LogJournal::open(retained_then_truncated(35)).err().map(|e| (e.code, e.msg.contains("truncates records a retention let go")));
     assert_eq!(refused, Some((turborel::error::Code::Corrupt, true)));
 }
