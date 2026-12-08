@@ -108,6 +108,10 @@ impl Database {
                 return Ok(());
             }
             Some(Message::AskPrepared(name, _)) => return link.send(self.snapshot()?.tx.branches.asked_prepared(&name).encode()),
+            // [EXTENSION] RULES.md D4299. Whether its branch learned the decision its anchor keeps.
+            Some(Message::AskLearned(name)) => {
+                return link.send(Message::Done(u64::from(self.snapshot()?.tx.branches.learned_here(&name))).encode());
+            }
             // [EXTENSION] A block of a sequence generator's values (RULES.md D3787).
             Some(Message::Next(sequence, count)) => return send_block(link, self.sequence_block(&sequence, count)),
             _ => return Ok(()),
@@ -304,6 +308,7 @@ fn answered(
         | Message::Away(..)
         | Message::Outcome(..)
         | Message::AskPrepared(..)
+        | Message::AskLearned(_)
         | Message::Refused
         | Message::Defined(..)
         | Message::Decided(_)

@@ -113,6 +113,18 @@ impl Branches {
         }
     }
 
+    /// \[EXTENSION\] Whether the branch `name` learned the decision its
+    /// anchor keeps, asked LEARNED? (RULES.md D4299). It did once it is
+    /// neither served, kept, nor left by the last log read to keep again:
+    /// the anchor committed only once every branch prepared, and keeps the
+    /// decision, so the branch rolled back by no one and ended committed.
+    pub(crate) fn learned_here(&self, name: &[u8]) -> bool {
+        let served = lock(&self.serving).map_or(true, |serving| serving.contains_key(name));
+        let kept = lock(&self.held).map_or(true, |held| held.contains_key(name));
+        let left = lock(&self.left).map_or(true, |left| left.iter().any(|b| b.name == name));
+        !(served || kept || left)
+    }
+
     /// The fellows of the branch `name` kept here, those its anchor
     /// cannot tell it its decision are asked.
     pub(crate) fn fellows_of(&self, name: &[u8]) -> Vec<u64> {

@@ -1702,6 +1702,7 @@ as the core of its verification approach (§8).
 | D4296 | A branch prepared that commits having written nothing is moved from its prepared place among the validated to its commit, so it holds what it read no more |
 | D4297 | An anchor told its global timestamp waits for an undecided transaction before it only if its own is the older, and for none under NOWAIT, and else its transaction rolls back |
 | D4298 | A branch kept prepared whose link is lost before its decision is told asks its anchor, whatever it last sent |
+| D4299 | An anchor asks LEARNED? of each range yet to learn a decision it keeps, round after round, until each has learned it |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -51048,6 +51049,44 @@ it rolled back. A failed decision whose answer is lost is so noted too.
 The integration test loses a PREPARED as it is sent and finds the
 branch rolled back once it asks (`branches/decided.rs`), and the sweep
 runs seeds 1, 5 and 7, which hung, to their checks
+(`server/src/cluster/tests/swept.rs`).
+
+#### D4299. An anchor asks LEARNED? of each range yet to learn a decision it keeps, round after round, until each has learned it
+
+The anchor keeps a decision until every other branch has said it
+learned it, by its DONE to the COMMIT its coordinator sent, or to the
+anchor once it asked (D3777, D4237). A DONE lost as it was sent left the
+decision kept for good, as the branch had committed and let it go and
+would say nothing again. On a cluster that runs for long each lost DONE
+held memory without end, and CLUSTER_TRANSACTIONS showed the decision
+awaiting that range for good.
+
+In two-phase commit the coordinator keeps its decision only until each
+participant acknowledges it, and sends it again until the
+acknowledgement comes (P. A. Bernstein, V. Hadzilacos and N. Goodman,
+"Concurrency Control and Recovery in Database Systems", Addison-Wesley,
+1987, chapter 7; J. Gray and L. Lamport, "Consensus on Transaction
+Commit", ACM TODS 31(1), 2006). So the outcomes job of the anchor's
+database asks, each round, each range a decision kept there still awaits
+LEARNED?, over a link of its own, for every decision no session is
+committing now. The range answers DONE 1 once its branch is neither
+served, kept, nor left by its last log read to be kept again, and DONE
+0 otherwise. A branch gone so committed: its anchor committed only once
+it prepared, and keeps the decision, so nothing rolled it back. DONE 1
+counts as the branch's own word, and the last lets the decision go with
+its end record. A range not reached, or not yet done, is asked again
+after the job's back-off (D4237), and a commit that leaves a decision
+kept asks for the job. Sending COMMIT again, as the protocol's
+coordinator does, was weighed. A branch already committed and let go
+would then have to answer a COMMIT of a transaction it no longer knows,
+and one still prepared with its link waiting would hear its decision
+twice. Asking changes no branch, and a branch still prepared learns its
+decision as before.
+
+The integration test loses a DONE as it is sent, finds the decision
+kept awaiting that range, and forgotten once the anchor's job ran
+(`branches/decided.rs`). The seed sweep settles only once no decision is
+kept awaiting a range, and checks that none is
 (`server/src/cluster/tests/swept.rs`).
 
 #### D4220. A call that reads the CPU clock leaves out what its reads cost, so CPU_MICROS estimates a call that reads none

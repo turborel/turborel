@@ -7,13 +7,15 @@
 //! marked its branch, open and not prepared, never to prepare. This is
 //! the cooperative termination protocol of Bernstein, Hadzilacos and
 //! Goodman, "Concurrency Control and Recovery in Database Systems"
-//! (Addison-Wesley, 1987), chapter 7.
+//! (Addison-Wesley, 1987), chapter 7. LEARNED? asks a range, from the
+//! anchor keeping a decision, whether its branch learned it (RULES.md
+//! D4299).
 
-use super::{ASK_PREPARED, Message, PREPARE, REFUSED, put_ids};
+use super::{ASK_LEARNED, ASK_PREPARED, Message, PREPARE, REFUSED, put_ids};
 use crate::bytes::{Put, Reader};
 use crate::error::Result;
 
-/// Writes `message`, a PREPARE, a PREPARED? or a REFUSED.
+/// Writes `message`, a PREPARE, a PREPARED?, a LEARNED? or a REFUSED.
 pub(super) fn put(out: &mut Vec<u8>, message: &Message) {
     if let Message::Prepare(seen, ranges) = message {
         out.put_u8(PREPARE);
@@ -23,13 +25,16 @@ pub(super) fn put(out: &mut Vec<u8>, message: &Message) {
         out.put_u8(ASK_PREPARED);
         out.put_bytes(name);
         out.put_u64(*range);
+    } else if let Message::AskLearned(name) = message {
+        out.put_u8(ASK_LEARNED);
+        out.put_bytes(name);
     } else {
         out.put_u8(REFUSED);
     }
 }
 
-/// The message of `kind`, PREPARE, PREPARED? or REFUSED, whose body `r`
-/// reads.
+/// The message of `kind`, PREPARE, PREPARED?, LEARNED? or REFUSED, whose
+/// body `r` reads.
 pub(super) fn message(kind: u8, r: &mut Reader<'_>) -> Result<Message> {
     Ok(match kind {
         PREPARE => {
@@ -38,6 +43,7 @@ pub(super) fn message(kind: u8, r: &mut Reader<'_>) -> Result<Message> {
             Message::Prepare(seen, (0..count).map(|_| r.u64()).collect::<Result<_>>()?)
         }
         ASK_PREPARED => Message::AskPrepared(r.bytes()?.to_vec(), r.u64()?),
+        ASK_LEARNED => Message::AskLearned(r.bytes()?.to_vec()),
         _ => Message::Refused,
     })
 }

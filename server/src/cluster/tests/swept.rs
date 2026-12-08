@@ -178,7 +178,7 @@ fn swept(seed: u64, workload: &Workload, (faults, txns): (Faults, u64)) -> (Hist
     };
     let mut store = Swept::new(&cluster, txns);
     let history = run(&mut store, &spec, seed);
-    assert!(store.settled, "the cluster settles once the faults stop: prepared {:?}", cluster.prepared());
+    assert!(store.settled, "the cluster settles once the faults stop: prepared {:?}, kept {:?}", cluster.prepared(), cluster.kept());
     let refused = std::mem::take(&mut store.refused);
     drop(store);
     checked(&cluster, workload, &history, &refused);
@@ -201,6 +201,7 @@ fn checked(cluster: &Cluster, workload: &Workload, history: &History, refused: &
         cluster.describe()
     );
     assert_eq!(cluster.prepared(), RANGES.map(|r| (r, 0)).to_vec(), "no branch stays prepared");
+    assert_eq!(cluster.kept(), RANGES.map(|r| (r, 0)).to_vec(), "no decision stays kept awaiting a range\n{}", cluster.describe());
     assert_eq!(cluster.counts().stalls, 0, "every range link answers what asks an answer");
     assert_eq!(cluster.world.violation(), None, "the log groups stay safe");
     if workload.lists() {

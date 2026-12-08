@@ -4,13 +4,14 @@
 //! writer given a ranger of its own that reaches range 1, the anchor, and
 //! running its jobs only when asked, so a test drives its asking. A branch
 //! kept prepared whose link was lost before its PREPARED went asks too
-//! (RULES.md D4298).
+//! (RULES.md D4298). The anchor asks a range whose DONE was lost whether
+//! its branch learned the decision it keeps (RULES.md D4299).
 
 use std::sync::Arc;
 
 use turborel::db::Database;
-use turborel::span::Ranger;
-use turborel::span::wire::{COMMIT, Message, PREPARED};
+use turborel::span::wire::{COMMIT, DONE, Message, PREPARED};
+use turborel::span::{Ranger, TxnState};
 use turborel::threads::JobPolicy;
 use turborel_test_support::spans::LocalRanges;
 
@@ -85,4 +86,29 @@ fn a_branch_whose_prepared_answer_is_lost_learns_its_decision_from_the_anchor() 
     dbs[1].run_due().unwrap();
     assert_eq!(dbs[1].prepared_branches().len(), 0, "range 2 asked its anchor");
     assert_eq!(tables(&dbs), [strings(&[]), strings(&[]), strings(&[])]);
+}
+
+/// The ranges each decision range `db` keeps as an anchor waits on.
+fn awaited(db: &Database) -> Vec<Vec<u64>> {
+    db.transactions_over_ranges().into_iter().filter(|t| t.state == TxnState::Kept).map(|t| t.awaiting).collect()
+}
+
+/// Verifies: [EXTENSION] RULES.md D4299. Range 2 commits its branch, and
+/// its DONE is lost on its link, cut as it is sent, so range 1, the
+/// anchor, keeps the decision awaiting range 2. Its outcomes job asks
+/// range 2 LEARNED?, is told it learned it, and forgets the decision.
+/// Without the asking, a decision whose DONE was lost is kept for good.
+#[test]
+fn a_decision_whose_done_is_lost_is_asked_and_forgotten() {
+    let (dbs, ranges) = reaching();
+    dbs[0].set_job_policy(JobPolicy::Manual).unwrap();
+    let s = dbs[0].session("APP");
+    exec(&s, "INSERT INTO T VALUES (60, 1), (1700, 2), (8000, 3)").unwrap();
+    let cutting = Arc::clone(&ranges);
+    ranges.before_sending(vec![COMMIT], move || cutting.cut_answer_at(DONE));
+    s.commit().unwrap();
+    assert_eq!(tables(&dbs), [strings(&["60,1"]), strings(&["1700,2"]), strings(&["8000,3"])]);
+    assert_eq!(awaited(&dbs[0]), [vec![2]], "the anchor heard no DONE from range 2");
+    dbs[0].run_due().unwrap();
+    assert!(awaited(&dbs[0]).is_empty(), "the anchor asked range 2 and forgot the decision");
 }

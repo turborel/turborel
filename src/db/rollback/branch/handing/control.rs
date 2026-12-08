@@ -62,6 +62,7 @@ impl Control {
                 | Message::RollbackTo(_)
                 | Message::Outcome(..)
                 | Message::AskPrepared(..)
+                | Message::AskLearned(_)
                 | Message::Refused
                 | Message::Hand(_)
                 | Message::Opened

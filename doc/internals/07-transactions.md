@@ -449,7 +449,10 @@ decided while the transaction is committing there, and else rolled
 back, as it commits nothing it keeps no record of. A branch kept
 prepared whose link is lost before its PREPARED reaches the coordinator,
 or before a failed decision is told back, asks the anchor too
-(`db/rollback/branch/served.rs`, D4298).
+(`db/rollback/branch/served.rs`, D4298). The anchor in turn asks
+LEARNED? of each range a kept decision still awaits, round after round,
+so a DONE lost as it was sent does not keep the decision for good
+(`db/rollback/branch/outcome.rs`, D4299).
 
 A prepare whose record's sync failed keeps its branch all the same, as
 the record may stand in the log (D4232). A branch kept so waits for its
@@ -495,7 +498,7 @@ to show them (`txn/branches/shown.rs`, D4252).
   D452, D453, D454, D455, D456, D470, D533, D743, D746, D747, D844,
   D851, D920, D925, D1236, D1259, D1886, D1889, D3775, D3776, D3777,
   D3780, D4147, D4232, D4233, D4235, D4236, D4237, D4238, D4239, D4250, D4251,
-  D4252, D4297 and D4298 in RULES.md.
+  D4252, D4297, D4298 and D4299 in RULES.md.
 - The contracts `TableStorage`, `StorageEngine`, `Index` and `Log`.
 - The modules `src/txn`, `src/storage`, `src/engine/rows`,
   `src/engine/columns`, `src/db` and `test/integration`.

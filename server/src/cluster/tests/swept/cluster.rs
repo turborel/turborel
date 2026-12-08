@@ -19,7 +19,7 @@ use std::time::Duration;
 use turborel::backup::{BackupTarget, MemoryTarget};
 use turborel::db::Database;
 use turborel::error::Result;
-use turborel::span::{Bounds, BranchLink, Hybrid, Point, Ranger};
+use turborel::span::{Bounds, BranchLink, Hybrid, Point, Ranger, TxnState};
 use turborel::threads::JobPolicy;
 use turborel::txn::LockWait;
 
@@ -439,7 +439,8 @@ impl Cluster {
 
     /// Stops the faults and the losses of messages, and waits until the
     /// cluster settles, the log groups calm, every range's node alive, and
-    /// no branch prepared on any. Nor is any node's log failed, as such a
+    /// no branch prepared on any, nor any decision kept awaiting a range
+    /// (RULES.md D4299). Nor is any node's log failed, as such a
     /// node opens its database again in place at a later step, which ends
     /// the sessions the final reads began there. Whether it settled within
     /// `PATIENCE` turns.
@@ -449,7 +450,7 @@ impl Cluster {
         self.eventually(|| {
             let nodes: Vec<Option<Arc<Node>>> = RANGES.iter().map(|r| self.node(*r)).collect();
             let up = nodes.iter().all(|n| n.as_ref().is_some_and(|n| n.db.prepared_branches().is_empty() && n.db.log_failure().is_none()));
-            up && self.world.calm() && locked(&self.dead).is_empty()
+            up && self.world.calm() && locked(&self.dead).is_empty() && self.kept().iter().all(|(_, kept)| *kept == 0)
         })
     }
 
@@ -457,6 +458,14 @@ impl Cluster {
     /// fails.
     pub(super) fn prepared(&self) -> Vec<(u64, usize)> {
         RANGES.iter().map(|r| (*r, self.node(*r).map_or(0, |n| n.db.prepared_branches().len()))).collect()
+    }
+
+    /// The decisions kept on each range's node awaiting a range that has not
+    /// said it learned them.
+    pub(super) fn kept(&self) -> Vec<(u64, usize)> {
+        let awaiting =
+            |n: Arc<Node>| n.db.transactions_over_ranges().iter().filter(|t| t.state == TxnState::Kept && !t.awaiting.is_empty()).count();
+        RANGES.iter().map(|r| (*r, self.node(*r).map_or(0, awaiting))).collect()
     }
 
     /// Each range's node and the branches prepared on it, for a check

@@ -65,6 +65,7 @@ fn every_message_of_a_branch_reads_back_as_written() {
         Message::Prepare(5, vec![2, u64::MAX]),
         Message::Prepare(0, vec![]),
         Message::AskPrepared(vec![0, 0, 0, 0, 0, 0, 0, 1, 9], 2),
+        Message::AskLearned(vec![0, 0, 0, 0, 0, 0, 0, 1, 9]),
         Message::Refused,
         Message::Commit(0),
         Message::Commit(u64::MAX),
