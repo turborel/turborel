@@ -413,12 +413,22 @@ fn a_branch_committing_keeps_what_it_holds_until_its_record_is_durable() {
         thread::sleep(Duration::from_millis(1));
     }
     thread::sleep(Duration::from_millis(50));
-    let later = db.session("APP");
-    let defined = exec(&later, "ALTER TABLE T ADD COLUMN W INTEGER").map(|_| ());
-    assert_eq!(defined, Err(Code::Conflict), "held while its sync is under way");
-    later.rollback().unwrap();
+    // Asked on a thread of its own, as a definition the lock let through
+    // waits for the sync before it answers.
+    let (told, defined) = mpsc::channel();
+    let defining = db.clone();
+    let definition = thread::spawn(move || {
+        let later = defining.session("APP");
+        let answer = exec(&later, "ALTER TABLE T ADD COLUMN W INTEGER").map(|_| ());
+        drop(later.rollback());
+        told.send(answer).unwrap();
+    });
+    let answer = defined.recv_timeout(Duration::from_secs(10));
     word.send(()).unwrap();
+    assert_eq!(answer, Ok(Err(Code::Conflict)), "held while its sync is under way");
+    definition.join().unwrap();
     assert_eq!(commit.join().unwrap(), Ok(()));
+    let later = db.session("APP");
     exec(&later, "UPDATE T SET V = 12 WHERE K = 1").unwrap();
     later.commit().unwrap();
 }
