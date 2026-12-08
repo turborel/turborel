@@ -357,7 +357,8 @@ impl Cluster {
     ///
     /// # Panics
     ///
-    /// If the page node keeps none within `PATIENCE` turns.
+    /// If the page node keeps none within `PATIENCE` turns, or the node
+    /// does not start within as many.
     pub(super) fn start(&self, range: u64) -> Arc<Node> {
         let alive = Arc::new(AtomicBool::new(true));
         let asked: Arc<dyn Ask> =
@@ -377,19 +378,22 @@ impl Cluster {
             request_bytes: crate::settings::cluster::DEFAULT_REQUEST_BYTES,
         };
         let clock: Arc<dyn Clock> = Arc::<World>::clone(&self.world);
+        // The lock wait setting is logged, so it waits for the log as a
+        // start does. A database whose log refused it takes no change
+        // until it is opened again, so a refused one is started anew.
+        let mut tries = 0..PATIENCE;
         let (db, compute) = loop {
+            assert!(tries.next().is_some(), "range {range}'s node starts\n{}", self.describe());
             let db = configured(&[(REPLICATION_TLS, "OFF")]);
             db.set_job_policy(JobPolicy::Manual).unwrap();
             let logs = client(&self.world, range, &alive);
             match ComputeNode::stepped(&db, &config, (logs, vec![Arc::clone(&asked)]), &clock) {
-                Ok(compute) => break (db, compute),
-                Err(_) => self.turn(),
+                Ok(compute) if db.set_lock_wait(LockWait::NoWait).is_ok() => break (db, compute),
+                Ok(compute) => compute.stop(),
+                Err(_) => {}
             }
-        };
-        // The setting is logged, so it waits for the log as a start does.
-        while db.set_lock_wait(LockWait::NoWait).is_err() {
             self.turn();
-        }
+        };
         let id = self.next.fetch_add(1, Ordering::AcqRel);
         let world = Arc::clone(&self.world);
         let ranger = Arc::new(SimRanger {
@@ -462,7 +466,14 @@ impl Cluster {
             let alive = n.alive.load(Ordering::Acquire);
             format!("range {} node {} alive {alive} prepared [{}] jobs {:?}", n.range, n.id, branches.join(", "), n.db.jobs())
         };
-        nodes.iter().map(each).collect::<Vec<_>>().join("\n")
+        let pipes: Vec<String> = locked(&self.pipes).iter().filter_map(Weak::upgrade).map(|p| p.described()).collect();
+        let dead: Vec<u64> = locked(&self.dead).iter().map(|n| n.id).collect();
+        let (busy, held) = (locked(&self.busy).clone(), locked(&self.held).clone());
+        format!(
+            "{}\n{}\ndead {dead:?} busy {busy:?} held {held:?}",
+            nodes.iter().map(each).collect::<Vec<_>>().join("\n"),
+            pipes.join("\n")
+        )
     }
 
     /// Whether the page node replayed range `range` at least once.

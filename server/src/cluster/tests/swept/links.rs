@@ -25,7 +25,7 @@ use turborel::error::Result;
 use turborel::span::wire::PREPARED;
 use turborel::span::{BranchLink, Hybrid, Point, Ranger};
 
-use super::cluster::Cluster;
+use super::cluster::{Cluster, PATIENCE};
 use super::world::{TICK, World, lost};
 
 /// How long a sender waits before it looks again whether the branch's
@@ -105,12 +105,19 @@ impl Pipe {
     /// Waits while the branch's thread runs. While it waits for another
     /// branch's decision, the world moves on a step at a time until that
     /// is decided.
+    ///
+    /// # Panics
+    ///
+    /// If the branch still waits after `PATIENCE` turns, the cluster
+    /// described.
     fn await_far(&self) {
         let mut flow = self.flow();
+        let mut turns = 0..PATIENCE;
         while flow.far_runs {
             if self.far_waits() {
                 drop(flow);
                 if let Some(cluster) = self.cluster.upgrade() {
+                    assert!(turns.next().is_some(), "node {}'s branch waits for good\n{}", self.far, cluster.describe());
                     cluster.escape(self.far, &|| self.far_waits());
                 }
                 flow = self.flow();
@@ -149,6 +156,12 @@ impl Pipe {
             // database's checks tell what it left.
             let _joined = thread.join();
         }
+    }
+
+    /// The pipe as `Cluster::describe` tells it.
+    pub(super) fn described(&self) -> String {
+        let flow = self.flow();
+        format!("pipe {} to {} closed {} ended {} far runs {}", self.near, self.far, flow.closed, flow.ended, flow.far_runs)
     }
 
     /// Whether node `id` is alive, the cluster gone counting none.
