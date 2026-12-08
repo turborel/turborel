@@ -326,11 +326,19 @@ impl Group {
         let mut found = None;
         let wrote = *self.wrote.lock().unwrap();
         let began: Vec<String> = self.nodes.iter().map(Node::standing).collect();
+        let ok = self.applied(|| {
+            found = self.nodes.iter().position(Node::serves);
+            found.is_some()
+        });
+        if !ok {
+            let pid = std::process::id().to_string();
+            let out = std::process::Command::new("gdb").args(["-p", &pid, "-batch", "-ex", "thread apply all bt"]).output();
+            if let Ok(out) = out {
+                std::fs::write(format!("/tmp/repro-stacks-{pid}.txt"), &out.stdout).unwrap();
+            }
+        }
         assert!(
-            self.applied(|| {
-                found = self.nodes.iter().position(Node::serves);
-                found.is_some()
-            }),
+            ok,
             "no member serves within {wrote:?} past the patience, standing {began:?} as the wait began and {:?} at its end: {:?}",
             self.nodes.iter().map(Node::standing).collect::<Vec<_>>(),
             self.nodes.iter().map(|n| n.kept.all()).collect::<Vec<_>>()
