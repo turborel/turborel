@@ -1,8 +1,9 @@
 //! The mutations of a range's followers beside its writer and of its page
-//! node started again (RULES.md R-TEST-9, D3740 to D3745). A follower's
-//! lease, the writer heard, the followers offered and served, a standby's
-//! wait and its replay, a drop named at a start and a page node's view,
-//! each broken.
+//! node started again (RULES.md R-TEST-9, D3740 to D3745, D4285). A
+//! follower's lease, the writer heard, the followers offered and served,
+//! a follower replayed through the service's own records, a standby's wait
+//! and its replay, a drop named at a start and a page node's view, each
+//! broken.
 
 use super::super::{Mutation, Package};
 
@@ -10,11 +11,14 @@ use super::super::{Mutation, Package};
 const HEARD: &str = "cluster::logs::followed::tests::a_primary_offers_followers_heard_lately_and_tells_when_it_heard_the_writer";
 /// The test of parts spread over a follower.
 const SPREAD: &str = "cluster::tests::standby::a_writers_queries_spread_over_its_followers";
+/// The test of parts spread over a follower by a writer whose claim ends
+/// its log.
+const CLAIMED: &str = "cluster::tests::standby::a_writer_whose_claim_ends_its_log_spreads_over_its_followers";
 /// The test of a standby taking its range.
 const TAKEN: &str = "cluster::tests::standby::a_standby_takes_its_range_when_the_writer_falls_silent";
 
 /// Each mechanism of followers taken away, which its tests must then fail.
-pub const CLUSTER_FOLLOWERS: [Mutation; 8] = [
+pub const CLUSTER_FOLLOWERS: [Mutation; 9] = [
     Mutation {
         name: "followers-lease-kept",
         package: Package::Server,
@@ -54,6 +58,16 @@ pub const CLUSTER_FOLLOWERS: [Mutation; 8] = [
         replacement: "        let Some(db) = self.serve.parted(group.wrapping_add(1)) else {",
         integration: &[],
         unit: &[SPREAD],
+    },
+    Mutation {
+        name: "followers-own-records-awaited",
+        package: Package::Server,
+        breaks: "a follower that found no record past those it replayed waits for one at the service's own records",
+        file: "server/src/cluster/follower.rs",
+        original: "        self.db.replayed_through(committed)?;\n",
+        replacement: "        self.db.replayed_through(Lsn(0))?;\n",
+        integration: &[],
+        unit: &[CLAIMED],
     },
     Mutation {
         name: "followers-standby-waits-on",

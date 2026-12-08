@@ -105,19 +105,59 @@ fn a_writers_queries_spread_over_its_followers() {
     let cluster = Cluster::new("standby_spread");
     let (one, one_db) = compute(1, &cluster.log_nodes, &cluster.listen);
     one.spread(cluster.runtime.handle()).unwrap();
-    one_db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE R (K INTEGER NOT NULL PRIMARY KEY, G INTEGER, V INTEGER)").unwrap();
-    let s = one_db.session("APP");
+    filled(&one_db);
+    spreads(&cluster, &one_db);
+    one.stop();
+    drop(one_db.close());
+    cluster.stop();
+}
+
+/// Verifies: [EXTENSION] RULES.md D4285, D3741. A writer whose claim is
+/// the last of its range's log, as one that took a range another writer
+/// filled and has written nothing since, spreads its queries over its
+/// follower as a writer that wrote last does. Its snapshot's position is
+/// the claim's, which the follower replays nothing at. The follower read
+/// the log through the claim and found no record past those it replayed,
+/// so it has replayed through the claim and serves the part. A regression
+/// test: a follower that waited for a record there declined every part,
+/// and every morsel was read on the writer.
+#[test]
+fn a_writer_whose_claim_ends_its_log_spreads_over_its_followers() {
+    let cluster = Cluster::new("standby_claimed");
+    let (before, before_db) = compute(1, &cluster.log_nodes, &cluster.listen);
+    filled(&before_db);
+    before.stop();
+    drop(before_db.close());
+    let (one, one_db) = compute(1, &cluster.log_nodes, &cluster.listen);
+    one.spread(cluster.runtime.handle()).unwrap();
+    spreads(&cluster, &one_db);
+    one.stop();
+    drop(one_db.close());
+    cluster.stop();
+}
+
+/// Makes APP.R on `db`, 3000 rows in 11 groups.
+fn filled(db: &Database) {
+    db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE R (K INTEGER NOT NULL PRIMARY KEY, G INTEGER, V INTEGER)").unwrap();
+    let s = db.session("APP");
     for first in (0_i64..3_000_i64).step_by(500) {
         let values: Vec<String> =
             (first..first + 500_i64).map(|k| format!("({k}, {}, {})", k % 11_i64, (k * 37_i64) % 3_000_i64)).collect();
         s.run(&format!("INSERT INTO R VALUES {}", values.join(", "))).unwrap();
     }
     s.commit().unwrap();
+}
+
+/// Starts a follower of range 1 taking parts, and checks that the query
+/// of `db`, its writer, run with EXECUTOR.SPREAD_MEMBERS = 2, shows in
+/// its EXPLAIN the part spread over up to 2 members, in its EXPLAIN
+/// ANALYZE that a member gave morsels, and gives the rows read alone.
+fn spreads(cluster: &Cluster, db: &Database) {
     let follow = FollowConfig { listen: Some(listening_at(&cluster.hub)), standby: false };
     let (follower, follower_db) = cluster.follower(&follow);
-    let alone = rows(&reader(&one_db, 0), QUERY).unwrap();
+    let alone = rows(&reader(db, 0), QUERY).unwrap();
     assert_eq!(alone.len(), 11);
-    let spread = reader(&one_db, 2);
+    let spread = reader(db, 2);
     let plan = shown(&spread, &format!("EXPLAIN {QUERY}"));
     assert!(plan.contains("spread over up to 2 members"), "{plan}");
     let gave = || shown(&spread, &format!("EXPLAIN ANALYZE {QUERY}")).contains("morsels on members=");
@@ -126,9 +166,6 @@ fn a_writers_queries_spread_over_its_followers() {
     assert!(follower.epoch().is_none(), "a follower not standing by takes nothing");
     follower.stop();
     drop(follower_db.close());
-    one.stop();
-    drop(one_db.close());
-    cluster.stop();
 }
 
 /// The accounts of the transfers and the balance each begins with.

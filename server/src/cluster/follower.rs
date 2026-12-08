@@ -11,6 +11,9 @@
 //! committed, so a client that meets it reads every commit answered
 //! before it started. Then a watch replays what the group commits, once
 //! every tick, so its reads trail the writer's commits by about a tick.
+//! A read that finds no record past those replayed has its database
+//! replayed through where the group committed, as the positions between
+//! hold the service's own records, a claim or a floor (RULES.md D4285).
 //! A read of the log that fails is tried again at the next tick, as a log
 //! node lost and replaced leaves it for a while. If every log node answers
 //! that it holds the range no more, the range was dropped, and the
@@ -52,7 +55,7 @@ use turborel::error::{Code, Result, SqlError};
 use turborel_replication::Lsn;
 use turborel_replication::service::{Answer, Refusal, Request};
 
-use super::client::LogClient;
+use super::client::{LogClient, Read};
 use super::clock::{Clock, wall};
 use super::compute::linked::Links;
 use super::compute::{ComputeConfig, Writer, dropped, patiently};
@@ -345,6 +348,21 @@ impl Follower {
         Ok(())
     }
 
+    /// Replays `records`, the next of the log as a read through `committed`
+    /// gave them. A read that gave none found no record of the database's
+    /// through `committed`, the positions past those replayed holding the
+    /// service's own, a claim or a floor. So the database has replayed
+    /// through it, and a part asked at a snapshot there is read (RULES.md
+    /// D4285).
+    fn replay_through(&self, (committed, records): Read) -> Result<()> {
+        if !records.is_empty() {
+            return self.replay(records);
+        }
+        self.db.replayed_through(committed)?;
+        self.replayed.fetch_max(committed.0, Ordering::AcqRel);
+        Ok(())
+    }
+
     /// Opens its database again over the restored range's newest
     /// checkpoint, its replay stopped before the restore's mark, as the
     /// module says. A pin no page node answers yet, as none does while the
@@ -384,7 +402,7 @@ impl Follower {
     /// the range was dropped.
     fn watch_once(&self) -> bool {
         let from = Lsn(self.replayed.load(Ordering::Acquire).saturating_add(1));
-        if let Err(e) = self.client.read_next(from).and_then(|(_, records)| self.replay(records)) {
+        if let Err(e) = self.client.read_next(from).and_then(|read| self.replay_through(read)) {
             if self.client.held_by_none() {
                 let _stopped = self.db.stop_node(&dropped(self.client.group()).msg);
                 return false;

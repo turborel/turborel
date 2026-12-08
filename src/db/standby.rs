@@ -64,6 +64,7 @@ mod import;
 mod marked;
 mod merge;
 mod moved;
+mod passed;
 mod reopen;
 
 use std::collections::BTreeMap;

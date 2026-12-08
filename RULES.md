@@ -1716,6 +1716,7 @@ as the core of its verification approach (§8).
 | D4282 | A compute node's try to serve again that failed puts the next off a tick, doubled at each failure in a row up to its wait for the log |
 | D4283 | A compute node shows its failed tries to serve again and the last failure in CLUSTER_RANGES, and logs a failure only when it changes |
 | D4284 | A compute node's try after one that failed joins its range from the newest checkpoint, not the position it had applied |
+| D4285 | A follower that read its range's log through a position and found no record past those it replayed has replayed through that position |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -33207,9 +33208,10 @@ covered timestamp moved, as with the highest id given (D1164).
 
 A following database's position applied (`Database::applied_position`)
 is the last position replayed, set only once the replay applied its
-records and made their index entries, or, while a commit applied is past
-the covered timestamp, the position before the first such commit's
-record. A read that waits for a position (READ_AFTER) reads every commit
+records and made their index entries, or a later position through which
+a read of its group's log found no record of its own (D4285). While a
+commit applied is past the covered timestamp it is the position before
+the first such commit's record. A read that waits for a position (READ_AFTER) reads every commit
 at or before it. A replay that fails leaves it where it was.
 
 #### D1505. A read at a snapshot given
@@ -51981,6 +51983,45 @@ The test is the test in the simulator, whose first try replays from
 the checkpoint the node opened from and each try after from past it,
 the last from no later than the newest checkpoint
 (`cluster/tests/simulated/refused.rs`).
+
+#### D4285. A follower that read its range's log through a position and found no record past those it replayed has replayed through that position
+
+A range's log holds the service's own records beside the database's, a
+writer's claim and a page node's floor, each at a position of its own
+(D3105). A follower is given the database's records alone (D3606), so
+the last it replayed may be short of the last position the group
+committed. A writer's snapshot is given with the last position its log
+knows (D1506), which is its claim's once it claimed and wrote nothing
+since, or a floor's once a sync told it the group committed through one.
+A member serves a part only once it applied through that position
+(D1512). So a follower waited for a record that would never come and
+declined every part, each read by the writer alone, until the writer
+wrote again. The spreading of a query's morsels over the members that
+can read them (Leis, Boncz, Kemper and Neumann, "Morsel-Driven
+Parallelism", SIGMOD 2014) then stopped for as long as the writer was
+quiet.
+
+A read of the log answers through where the group committed and every
+record of the database's from the position asked, of which it gives at
+least one if there is any. A read that gave none so found no record of
+the database's from the position past those replayed through the
+position committed. The follower then tells its database it has
+replayed through it (`Database::replayed_through`), which moves the
+position applied there (D1504) as a replay does, taking turns with
+replay. A database not following, or stopped before a restore's mark
+(D3751), stays where it is. While a commit applied is past the covered
+timestamp (D1503) the position applied stays before that commit's
+record, so a part is still read only once every commit before its
+snapshot is.
+
+Making the writer give the position of its last record instead was
+weighed and not taken. A writer that claimed after another wrote knows
+the positions before its claim only as the group committed them, not
+which of them hold its database's records. The follower knows what its
+read found, so it decides. The tests
+`a_writer_whose_claim_ends_its_log_spreads_over_its_followers` and
+`a_database_following_with_no_mark_moves_through_its_groups_own_records`
+hold it.
 
 ## 2. Project layout
 
