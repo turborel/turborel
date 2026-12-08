@@ -4,7 +4,7 @@
 //! that refuses to append a commit record while it is told to, as a log
 //! whose members are down does, or to sync one. The anchor's commit
 //! refused is rolled back, so it keeps no decision, and every branch
-//! rolls back. One appended but not synced may stand, so it keeps its
+//! rolls back, one whose ABORT was lost once it asks. One appended but not synced may stand, so it keeps its
 //! decision and tells no branch to roll back. A branch prepared on
 //! another range whose own commit record is refused stays to be decided,
 //! its database taking no change until it is opened again.
@@ -17,7 +17,7 @@ use turborel::db::{Database, Standby};
 use turborel::disk::io::Durability;
 use turborel::error::{Code, Result, SqlError};
 use turborel::log::{Log, LogCapabilities, Lsn, MemoryLog, Records};
-use turborel::span::wire::Decision;
+use turborel::span::wire::{ABORT, Decision};
 use turborel::span::{Bounds, Interval, Ranger};
 use turborel::threads::JobPolicy;
 use turborel::txn::LockWait;
@@ -113,22 +113,30 @@ fn three(faulty: usize, log: &Arc<Faulty>) -> ([Database; 3], Arc<LocalRanges>) 
 }
 
 /// Verifies: [EXTENSION] RULES.md D4235, D3777. A coordinator whose commit
-/// record could not be written rolls back, keeps no decision, and tells
-/// each branch, so no range keeps a branch prepared or the row it wrote,
-/// and the key is written again. Regression test (R-TEST-7): the anchor
-/// kept a decision to commit its rolled back transaction, so a branch
-/// asking it committed what the anchor had undone.
+/// record could not be written rolls back and keeps no decision. Range 2,
+/// its ABORT lost on the link, asks the anchor, is answered rolled back,
+/// and rolls back too, so no range keeps a branch prepared or the row it
+/// wrote, and the key is written again. Regression test (R-TEST-7): the
+/// anchor kept a decision to commit its rolled back transaction, so a
+/// branch asking it committed what the anchor had undone.
 #[test]
 fn a_coordinator_whose_commit_record_was_not_written_keeps_no_decision() {
     let log = Arc::new(Faulty::default());
-    let (dbs, _ranges) = three(1, &log);
+    let (dbs, ranges) = three(1, &log);
+    let from_two = LocalRanges::new(2);
+    from_two.hold(1, &dbs[0]);
+    dbs[1].set_ranger(Some(from_two as Arc<dyn Ranger>)).unwrap();
     let s = dbs[0].session("APP");
     exec(&s, "INSERT INTO T VALUES (1, 10), (2000, 20)").unwrap();
     log.refusing.store(true, Ordering::SeqCst);
+    ranges.cut_at(ABORT);
     let refused = s.commit().unwrap_err();
     log.refusing.store(false, Ordering::SeqCst);
     assert_ne!(refused.code, Code::InDoubt, "{}", refused.msg);
     drop(s);
+    drop(ranges.lose_links());
+    assert_eq!(dbs[1].prepared_branches().len(), 1, "range 2 heard no ABORT");
+    dbs[1].run_due().unwrap();
     assert!(dbs.iter().all(|db| db.prepared_branches().is_empty()), "no branch stays prepared");
     let read = dbs[1].session("APP");
     assert_eq!(rows(&read, "SELECT COUNT(*) FROM T").unwrap(), ["0"], "range 2 rolled its row back");
