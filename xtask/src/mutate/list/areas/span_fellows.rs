@@ -3,7 +3,9 @@
 //! PREPARE naming no fellows, a prepare record's fellows lost to a crash,
 //! a branch that asks no fellow, a refusal that does not hold, a range
 //! that remembers nothing ended, a decision kept shown as a branch
-//! prepared, and the views shown to every user, each broken.
+//! prepared, the views shown to every user, and an anchor that waits as
+//! it may not (D4297), and a branch whose PREPARED is lost noted as one
+//! with no link (D4298), each broken.
 
 use super::super::{Mutation, Package};
 
@@ -12,9 +14,13 @@ const STATUS: &str = "replicated_state::branches::fellows::a_participant_learns_
 const FELLOW: &str = "replicated_state::branches::fellows::a_branch_whose_anchor_is_lost_learns_from_a_fellow";
 const REFUSED: &str = "replicated_state::branches::fellows::a_branch_asked_before_it_prepared_is_refused_and_its_transaction_rolls_back";
 const SEEN: &str = "replicated_state::branches::fellows::the_views_show_their_rows_as_the_cluster_views_do";
+/// The test of a branch whose PREPARED is lost.
+const UNANSWERED: &str = "replicated_state::branches::decided::a_branch_whose_prepared_answer_is_lost_learns_its_decision_from_the_anchor";
+/// The test of an anchor's wait.
+const AHEAD: &str = "replicated_state::branches::prepared::an_anchor_waits_for_no_older_transaction_undecided";
 
 /// Each mechanism taken away, which its tests must then fail.
-pub const SPAN_FELLOWS: [Mutation; 7] = [
+pub const SPAN_FELLOWS: [Mutation; 10] = [
     Mutation {
         name: "span-fellows-told",
         package: Package::Core,
@@ -83,6 +89,36 @@ pub const SPAN_FELLOWS: [Mutation; 7] = [
         original: "seen.administers_replication() || seen.may_monitor() || seen.operates()",
         replacement: "seen.administers_replication() || seen.may_monitor() || seen.operates() || !seen.auth.is_empty()",
         integration: &[SEEN],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-anchor-waits-older",
+        package: Package::Core,
+        breaks: "an anchor waits for an older transaction undecided, so two anchors may wait for each other",
+        file: "src/txn/branches/ahead.rs",
+        original: "!decided && age(other) < age(name)",
+        replacement: "!decided && age(other) > age(name)",
+        integration: &[AHEAD],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-unanswered-asks",
+        package: Package::Core,
+        breaks: "a branch kept prepared whose PREPARED is lost is not noted as one with no link, so it never asks its anchor",
+        file: "src/db/rollback/branch/served.rs",
+        original: "st.tx.branches.unserve(&open.name);",
+        replacement: "drop(&open.name);",
+        integration: &[UNANSWERED],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-anchor-waits-nowait",
+        package: Package::Core,
+        breaks: "an anchor waits under NOWAIT, so a program on one thread hangs",
+        file: "src/txn/branches/ahead.rs",
+        original: "let why = if wait == LockWait::NoWait {",
+        replacement: "let why = if wait != wait {",
+        integration: &[AHEAD],
         unit: &[],
     },
 ];

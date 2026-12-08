@@ -19,9 +19,12 @@
 //! snapshot sees the transactions over ranges committed here as a run of
 //! their global order, never one without another before it.
 //!
-//! The wait is for decisions only, which never wait for a commit here, and
-//! for commits ahead in that order. A branch prepared waits for no lock.
+//! The wait is for decisions and for commits ahead in that order. A
+//! branch prepared waits for no lock. An anchor's commit is its
+//! transaction's decision, so it waits only as `ahead.rs` allows, and else
+//! its transaction rolls back (RULES.md D4297).
 
+mod ahead;
 mod decided;
 mod fellows;
 pub(crate) mod shown;
@@ -185,15 +188,22 @@ impl Branches {
         branch.global = Some(global);
         let (tx, anchor, staged) = (Arc::clone(&branch.tx), !branch.ranges.is_empty(), branch.staged.take());
         self.moved.notify_all();
-        let ahead = |kept: &BTreeMap<Vec<u8>, Branch>| {
-            kept.iter().any(|(other, b)| {
-                other.as_slice() != name && b.time < global && b.global.is_none_or(|g| (g, other.as_slice()) < (global, name))
-            })
-        };
-        while ahead(&held) {
+        loop {
+            let before = ahead::ahead(&held, name, global);
+            if before.is_empty() {
+                return Ok((tx, anchor, staged));
+            }
+            // An anchor not yet decided rolls back rather than wait as it
+            // may not (RULES.md D4297).
+            if let Some(e) = anchor.then(|| ahead::refused(tx.lock_wait, name, &before)).flatten() {
+                if let Some(branch) = held.get_mut(name) {
+                    (branch.global, branch.staged) = (None, staged);
+                }
+                self.moved.notify_all();
+                return Err(e);
+            }
             held = self.moved.wait(held).map_err(crate::sync::poisoned)?;
         }
-        Ok((tx, anchor, staged))
     }
 
     /// The branch `name`, to roll back, and the definitions it changed.
@@ -401,7 +411,16 @@ impl State {
         (name, global): (&[u8], Timestamp),
         publish: &mut Publish<'_>,
     ) -> Result<(Arc<Txn>, Result<()>, bool)> {
-        let (tx, anchor, staged) = self.tx.branches.deciding(name, global)?;
+        let (tx, anchor, staged) = match self.tx.branches.deciding(name, global) {
+            Ok(deciding) => deciding,
+            // An anchor refused its wait is not decided, so it rolls back
+            // (RULES.md D4297).
+            Err(e) if e.code == Code::Conflict => {
+                drop(self.rollback_prepared(name));
+                return Err(e);
+            }
+            Err(e) => return Err(e),
+        };
         // A branch that wrote nothing has no record to write.
         let mut recorded = !(tx.wrote() || anchor);
         let ended = tx.set_global(global).and_then(|()| match &staged {

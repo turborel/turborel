@@ -2,13 +2,15 @@
 //! branch whose link was lost, by asking its anchor range under presumed
 //! abort (RULES.md D3777). The three ranges are `routed.rs`'s, range 2's
 //! writer given a ranger of its own that reaches range 1, the anchor, and
-//! running its jobs only when asked, so a test drives its asking.
+//! running its jobs only when asked, so a test drives its asking. A branch
+//! kept prepared whose link was lost before its PREPARED went asks too
+//! (RULES.md D4298).
 
 use std::sync::Arc;
 
 use turborel::db::Database;
 use turborel::span::Ranger;
-use turborel::span::wire::{COMMIT, Message};
+use turborel::span::wire::{COMMIT, Message, PREPARED};
 use turborel::threads::JobPolicy;
 use turborel_test_support::spans::LocalRanges;
 
@@ -62,5 +64,25 @@ fn a_branch_of_a_transaction_never_decided_rolls_back() {
     dbs[1].run_due().unwrap();
     assert_eq!(dbs[1].prepared_branches().len(), 0);
     s.rollback().unwrap();
+    assert_eq!(tables(&dbs), [strings(&[]), strings(&[]), strings(&[])]);
+}
+
+/// Verifies: [EXTENSION] RULES.md D4298. Range 2's PREPARED is lost on its
+/// link, cut as it is sent, after its prepare record stands. The node hears
+/// the link lost and rolls its transaction back, so no decision is kept.
+/// Range 2's branch, kept prepared with no link, asks range 1 as one whose
+/// link was lost after it answered does, and rolls back. Were it not noted
+/// as one with no link, it would wait prepared for good, holding its rows.
+#[test]
+fn a_branch_whose_prepared_answer_is_lost_learns_its_decision_from_the_anchor() {
+    let (dbs, ranges) = reaching();
+    let s = dbs[0].session("APP");
+    exec(&s, "INSERT INTO T VALUES (60, 1), (1700, 2), (8000, 3)").unwrap();
+    ranges.cut_answer_at(PREPARED);
+    assert!(s.commit().is_err(), "the node heard range 2's link lost");
+    drop(ranges.lose_links());
+    assert_eq!(dbs[1].prepared_branches().len(), 1, "range 2 prepared");
+    dbs[1].run_due().unwrap();
+    assert_eq!(dbs[1].prepared_branches().len(), 0, "range 2 asked its anchor");
     assert_eq!(tables(&dbs), [strings(&[]), strings(&[]), strings(&[])]);
 }

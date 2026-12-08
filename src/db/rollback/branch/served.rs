@@ -123,10 +123,18 @@ impl Database {
             Ok(Next::Prepared) => self.decided(&open.name, link, &types),
             Ok(Next::Ended) => Ok(()),
             // The link closed or failed before the branch prepared, so it
-            // ends rolled back, never as a session dropped may end.
+            // ends rolled back, never as a session dropped may end. One
+            // prepared whose PREPARED was lost, or whose prepare failed
+            // once its record was written, is kept prepared, so it asks
+            // its anchor as a branch whose link is lost does (RULES.md
+            // D4298).
             Ok(Next::On) | Err(_) => {
                 let rolled = session.rollback();
-                self.snapshot()?.tx.branches.not_prepared(&open.name);
+                let st = self.snapshot()?;
+                st.tx.branches.not_prepared(&open.name);
+                st.tx.branches.unserve(&open.name);
+                drop(st);
+                self.request_outcomes();
                 served.and(rolled)
             }
         }
@@ -134,7 +142,8 @@ impl Database {
 
     /// Waits on `link` for the decision of the branch `name`, prepared,
     /// and applies it. A link lost leaves the branch prepared, and it asks
-    /// its anchor range for the decision (`outcome.rs`).
+    /// its anchor range for the decision (`outcome.rs`), as it does when a
+    /// decision failed here and the answer telling so is lost.
     fn decided(&self, name: &[u8], link: &dyn BranchLink, types: &TypeRegistry) -> Result<()> {
         let lost = || {
             if let Ok(st) = self.snapshot() {
@@ -152,9 +161,15 @@ impl Database {
                 Some(_) => Err(SqlError::new(Code::Connection, "[EXTENSION] RULES.md D3788: a branch prepared takes only its decision")),
             };
             let answer = ended.as_ref().map_or_else(|e| Message::Failed(e.clone()), |()| Message::Done(0));
-            link.send(answer.encode())?;
+            let sent = link.send(answer.encode());
             if ended.is_ok() {
-                return Ok(());
+                return sent;
+            }
+            // A branch still prepared whose answer is lost has its link
+            // lost, so it asks its anchor as any such branch does (RULES.md
+            // D4298).
+            if sent.is_err() {
+                return lost();
             }
         }
     }
