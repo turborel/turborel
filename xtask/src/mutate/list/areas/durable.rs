@@ -40,7 +40,7 @@ const MADE: &str = "killed::a_checkpoint_while_a_user_is_made_never_loses_it_to_
 const WHOLE: &str = "whole_group::a_whole_group_stopped_at_once_after_retention_serves_again";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const DURABLE: [Mutation; 22] = [
+pub const DURABLE: [Mutation; 26] = [
     Mutation {
         name: "journal-sync-under-the-lock",
         package: Package::Replication,
@@ -274,10 +274,10 @@ pub const DURABLE: [Mutation; 22] = [
     Mutation {
         name: "journal-fenced-by-its-first-service",
         package: Package::Replication,
-        breaks: "a group's journal is opened through its first service's files, so once deposed it never begins a segment",
+        breaks: "a group's journal is made through its first service's files, so once deposed it never begins a segment",
         file: "replication/src/driver/log/storage.rs",
-        original: "FileLog::open(Arc::clone(place.lasting),",
-        replacement: "FileLog::open(Arc::clone(place.fs),",
+        original: "FileLog::create(Arc::clone(place.lasting),",
+        replacement: "FileLog::create(Arc::clone(place.fs),",
         integration: &["capped::a_deposed_primary_s_journal_begins_segments_after_it_is_opened_again"],
         unit: &[],
     },
