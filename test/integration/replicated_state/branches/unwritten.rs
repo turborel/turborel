@@ -285,8 +285,8 @@ fn an_anchor_answers_a_fellow_undecided_until_its_commit_record_is_durable() {
 /// Verifies: [EXTENSION] RULES.md D4235, D25. A coordinator whose commit
 /// record was appended but failed to sync may have committed or not, so
 /// it tells no branch to roll back and answers undecided until it is
-/// opened again. Each other range's branch, its link lost, stays prepared
-/// to ask the anchor. Regression
+/// opened again, holding its own branch in doubt. Each other range's
+/// branch, its link lost, stays prepared to ask the anchor. Regression
 /// test (R-TEST-7): a sync failure was taken for a refused commit, so the
 /// branches rolled back while the anchor's commit record stood and its
 /// definitions were published, a table left on one range and not the
@@ -306,6 +306,8 @@ fn a_coordinator_whose_commit_record_failed_to_sync_tells_no_branch_to_roll_back
     }
     let name = dbs[1].prepared_branches().remove(0).name;
     assert_eq!(dbs[0].branch_outcome(&name).unwrap(), Decision::Undecided, "the anchor's record may stand or not");
+    let held: Vec<Vec<u8>> = dbs[0].prepared_branches().into_iter().map(|b| b.name).collect();
+    assert_eq!(held, [name], "the anchor holds its own branch in doubt, not ended");
 }
 
 /// Verifies: [EXTENSION] RULES.md D4236, D3776. A branch prepared on range
