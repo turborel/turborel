@@ -439,7 +439,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	decision	D3780	97dc57c4ead2b3ed	
 07-transactions	decision	D38	2274628ff1bacfe1	
 07-transactions	decision	D4147	0786199eda8196e1	
-07-transactions	decision	D4232	bed624ab36c1bd83	
+07-transactions	decision	D4232	f698c90f7c96239d	D4232 now also names the test of a branch whose prepare record the log refused, which leaves what this chapter says true
 07-transactions	decision	D4233	85a75e1c61cf50b0	
 07-transactions	decision	D4235	40ee02a695813582	
 07-transactions	decision	D4236	a88cb9af1ee25cf9	
