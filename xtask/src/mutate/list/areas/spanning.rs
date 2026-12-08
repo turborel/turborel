@@ -20,7 +20,8 @@
 //! commit record was refused rolling back alone (D4236), and an anchor
 //! letting go of a decision as a branch asks it (D4237), and an anchor
 //! that wrote no row committing with no record (D4238), and a branch
-//! prepared twice kept again twice (D4239), each broken.
+//! prepared twice kept again twice (D4239), and a branch whose commit
+//! record was refused ended as rolled back (D4310), each broken.
 
 use super::super::{Mutation, Package};
 
@@ -71,7 +72,7 @@ const ANCHORED: &str = "replicated_state::branches::prepared::an_anchor_keeps_it
 
 /// Each mechanism of the keyspace, the map and the clock taken away, which
 /// its tests must then fail.
-pub const SPANNING: [Mutation; 36] = [
+pub const SPANNING: [Mutation; 37] = [
     Mutation {
         name: "span-key-tag",
         package: Package::Core,
@@ -410,6 +411,16 @@ pub const SPANNING: [Mutation; 36] = [
         original: "            if let Some(at) = left.iter().position(|b| b.name == name) {\n",
         replacement: "            if let Some(at) = left.iter().position(|b| b.name == name && b.tx == tx) {\n",
         integration: &[REKEPT_ONCE],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-refused-branch-ended",
+        package: Package::Core,
+        breaks: "a branch whose commit record was refused is ended as rolled back, so a fellow asking it rolls back a committed transaction",
+        file: "src/txn/branches.rs",
+        original: "let in_doubt = (recorded || !anchor) && ended.is_err()",
+        replacement: "let in_doubt = recorded && ended.is_err()",
+        integration: &[REFUSED_KEPT],
         unit: &[],
     },
     Mutation {

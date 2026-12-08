@@ -1704,6 +1704,7 @@ as the core of its verification approach (§8).
 | D4298 | A branch kept prepared whose link is lost before its decision is told asks its anchor, whatever it last sent |
 | D4299 | An anchor asks LEARNED? of each range yet to learn a decision it keeps, round after round, until each has learned it |
 | D4300 | A range answers a branch of its branches and decisions only while it stands open, and else answers not yet decided |
+| D4310 | A branch whose own commit record was refused stays held in doubt, neither ended nor shown rolled back |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -51128,6 +51129,28 @@ answers not yet decided, and rolled back once open again
 (`db/rollback/branch/outcome/tests.rs`). The seed sweep checks, over
 every workload, that no range shows a transaction rolled back that
 another shows committed (D4231).
+
+#### D4310. A branch whose own commit record was refused stays held in doubt, neither ended nor shown rolled back
+
+A prepared branch whose own commit record its log refuses keeps its
+changes and locks, and its database takes no change until it is opened
+again and recovery keeps the branch to ask the anchor (D4236). Its
+commit was nonetheless noted as ended with no decision, as a rollback is.
+So the branch left the branches held, the range showed it rolled back
+while its fellows showed it committed, and a fellow asking it under
+cooperative termination (D4251) was answered rolled back and undid its
+own part of a committed transaction. Nor did the range list it
+prepared, so a cluster could look settled before the database was
+opened again. A participant that voted to commit is uncertain until it
+learns the outcome, and only the coordinator's decision ends it (C.
+Mohan, B. Lindsay and R. Obermarck, ACM TODS 11(4), 1986). Now such a
+branch, like an anchor whose commit record failed to sync, stays held
+in doubt, shown committing, until the database is opened again. The
+simulated sweep (D4231) found it once it checked that no range shows
+rolled back a transaction another range committed. The regression test
+refuses a branch's commit record and checks its range still holds the
+branch and shows none rolled back
+(`replicated_state/branches/unwritten.rs`).
 
 #### D4220. A call that reads the CPU clock leaves out what its reads cost, so CPU_MICROS estimates a call that reads none
 
