@@ -19,7 +19,7 @@ use std::time::Duration;
 use turborel::backup::{BackupTarget, MemoryTarget};
 use turborel::db::Database;
 use turborel::error::Result;
-use turborel::span::{Bounds, BranchLink, Hybrid, Point, Ranger, TxnState};
+use turborel::span::{Bounds, BranchLink, Hybrid, Point, Ranger, TxnShown, TxnState};
 use turborel::threads::JobPolicy;
 use turborel::txn::LockWait;
 
@@ -465,6 +465,19 @@ impl Cluster {
     /// said it learned them.
     pub(super) fn kept(&self) -> Vec<(u64, usize)> {
         RANGES.iter().map(|r| (*r, self.node(*r).map_or(0, |n| kept_awaiting(&n)))).collect()
+    }
+
+    /// Each transaction over ranges a range shows rolled back while another
+    /// shows it committed, or keeps its decision, by its name and that
+    /// range. Each range remembers the last that ended there.
+    pub(super) fn torn(&self) -> Vec<(Vec<u8>, u64)> {
+        let shown: Vec<(u64, TxnShown)> = RANGES
+            .iter()
+            .filter_map(|r| self.node(*r).map(|n| (*r, n.db.transactions_over_ranges())))
+            .flat_map(|(r, all)| all.into_iter().map(move |t| (r, t)))
+            .collect();
+        let committed = |name: &[u8]| shown.iter().any(|(_, t)| t.name == name && matches!(t.state, TxnState::Committed | TxnState::Kept));
+        shown.iter().filter(|(_, t)| t.state == TxnState::RolledBack && committed(&t.name)).map(|(r, t)| (t.name.clone(), *r)).collect()
     }
 
     /// Each range's node and the branches prepared on it, for a check

@@ -6,8 +6,8 @@
 //! prepared, the views shown to every user, and an anchor that waits as
 //! it may not (D4297), and a branch whose PREPARED is lost noted as one
 //! with no link (D4298), and an anchor that asks no range whether it
-//! learned a decision kept, or asks once and goes idle (D4299), each
-//! broken.
+//! learned a decision kept, or asks once and goes idle, or answers while
+//! it is not open (D4299), each broken.
 
 use super::super::{Mutation, Package};
 
@@ -22,11 +22,13 @@ const UNANSWERED: &str = "replicated_state::branches::decided::a_branch_whose_pr
 const LEARNED: &str = "replicated_state::branches::decided::a_decision_whose_done_is_lost_is_asked_and_forgotten";
 /// The unit test of the outcomes job running again.
 const AGAIN: &str = "db::rollback::branch::outcome::tests::the_outcomes_job_runs_again_while_a_decision_kept_is_awaited";
+/// The unit test of an anchor not open.
+const NOT_OPEN: &str = "db::rollback::branch::outcome::tests::an_anchor_not_open_answers_no_rollback";
 /// The test of an anchor's wait.
 const AHEAD: &str = "replicated_state::branches::prepared::an_anchor_waits_for_no_older_transaction_undecided";
 
 /// Each mechanism taken away, which its tests must then fail.
-pub const SPAN_FELLOWS: [Mutation; 12] = [
+pub const SPAN_FELLOWS: [Mutation; 13] = [
     Mutation {
         name: "span-fellows-told",
         package: Package::Core,
@@ -136,6 +138,16 @@ pub const SPAN_FELLOWS: [Mutation; 12] = [
         replacement: "        Ok(self.snapshot()?.tx.branches.unlearned().is_empty() && false)",
         integration: &[],
         unit: &[AGAIN],
+    },
+    Mutation {
+        name: "span-answers-while-open",
+        package: Package::Core,
+        breaks: "an anchor not open answers from the state it has, so one opened again tells a branch its committed transaction rolled back",
+        file: "src/db/rollback/branch/outcome.rs",
+        original: "st.tx.held().is_none() && st.tx.stopped_by().is_none()",
+        replacement: "st.tx.stopped_by().is_none()",
+        integration: &[],
+        unit: &[NOT_OPEN],
     },
     Mutation {
         name: "span-anchor-waits-nowait",

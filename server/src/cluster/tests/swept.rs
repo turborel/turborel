@@ -207,6 +207,8 @@ fn checked(cluster: &Cluster, workload: &Workload, history: &History, refused: &
         cluster.describe()
     );
     assert_eq!(cluster.prepared(), RANGES.map(|r| (r, 0)).to_vec(), "no branch stays prepared");
+    let torn = cluster.torn();
+    assert!(torn.is_empty(), "no transaction rolled back on one range commits on another: {torn:02x?}\n{}", cluster.describe());
     assert_eq!(cluster.kept(), RANGES.map(|r| (r, 0)).to_vec(), "no decision stays kept awaiting a range\n{}", cluster.describe());
     assert_eq!(cluster.counts().stalls, 0, "every range link answers what asks an answer");
     assert_eq!(cluster.world.violation(), None, "the log groups stay safe");

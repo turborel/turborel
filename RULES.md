@@ -51188,7 +51188,10 @@ ends every session it served, so final reads begun before it would be
 refused as a client is that must connect again. The history shows nothing
 SERIALIZABLE excludes (D1885). A transaction whose commit was answered
 holds each of its appends on every range, one rolled back holds none, and
-one in doubt holds all or none. The bank's committed audits and its final
+one in doubt holds all or none. Over every workload, no range shows a
+transaction rolled back that another shows committed or keeps the
+decision of, as far as the ranges remember the transactions that ended
+there (D4252). The bank's committed audits and its final
 reads find its total. Every link that was asked a question answered it,
 and the log groups stay safe. TURBOREL_SPAN_SEEDS gives the seeds as a
 count or a range; the regular run takes two, and a sweep runs more on
