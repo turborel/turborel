@@ -189,6 +189,7 @@ fn the_method_serves_each_column_as_its_part_does() {
         options: Vec::new(),
         generation: 0,
         temporary: None,
+        span: 0,
     };
     assert_eq!(method.create_on(&both, (&table, &unique)).err().map(|e| e.code), Some(Code::Unsupported));
     assert!(method.create_on(&both, (&table, &desc(Vec::new()))).is_ok());

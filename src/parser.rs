@@ -73,6 +73,7 @@ mod privileges;
 mod psm;
 mod ptf;
 mod query;
+mod ranges;
 mod regex;
 mod roles;
 mod routines;

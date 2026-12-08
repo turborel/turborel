@@ -179,5 +179,49 @@ pub(crate) fn hold_parts_inline(row: &mut [Value]) -> Result<()> {
     Ok(())
 }
 
+/// \[EXTENSION\] `row` with each large object and XML value in it held
+/// inline and whole, read from where it is kept, so the row means the same
+/// sent to another range as in its own (RULES.md D3775). None if it holds
+/// none, so it is sent as it is. One inside a value made of values is
+/// held as a record holds it (`hold_parts_inline`).
+///
+/// # Errors
+///
+/// The errors of reading one, and those of `hold_parts_inline`.
+pub(crate) fn held_whole(row: &[Value]) -> Result<Option<Vec<Value>>> {
+    if !row.iter().any(Value::needs_keeping) {
+        return Ok(None);
+    }
+    let whole = |l: &Lob| -> Result<Lob> {
+        if l.inline().is_some() {
+            return Ok(l.clone());
+        }
+        let bytes = l.bounded(u64::MAX)?.unwrap_or_default();
+        match l.kind() {
+            LobKind::Binary => Ok(Lob::of_octets(&bytes)),
+            LobKind::Character => String::from_utf8(bytes)
+                .map(|text| Lob::of_text(&text))
+                .map_err(|_| SqlError::new(Code::Corrupt, "[DESIGN] a character large object is not UTF-8")),
+        }
+    };
+    let held = row.iter().map(|v| {
+        if let Value::Lob(l) = v {
+            return whole(l).map(Value::Lob);
+        }
+        if let Value::Xml(x) = v {
+            let lob = match x.stored_lob() {
+                Some(l) => l.clone(),
+                None => x.lob()?,
+            };
+            return whole(&lob).map(|l| Value::Xml(XmlValue::stored(l)));
+        }
+        if parts_of(v).is_some() && holds(v, 0) {
+            return inlined(v, 0);
+        }
+        Ok(v.clone())
+    });
+    held.collect::<Result<Vec<_>>>().map(Some)
+}
+
 #[cfg(test)]
 mod tests;

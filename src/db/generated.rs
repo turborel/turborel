@@ -140,6 +140,7 @@ impl State {
             options,
             generation: 0,
             temporary: None,
+            span: 0,
         };
         self.typed_generations(&mut probe, defs.iter().copied().enumerate())?;
         Self::one_identity(&probe)?;

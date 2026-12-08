@@ -102,14 +102,15 @@ impl Disk {
     }
 
     /// A write given. It notes the moment the write becomes durable, and
-    /// fails if the disk fails.
+    /// fails if the disk fails, which it does only while faulty, so the
+    /// calm after the faults is calm.
     fn write(&mut self) -> Result<()> {
         if self.slow.0 > 0 && self.now < self.faulty && self.now >= self.slow_until && self.rng.chance(self.slow.0) {
             self.slow_until = self.now + self.rng.between(1, self.slow.1);
         }
         let due = self.now + self.rng.between(1, self.write_moments);
         self.due.push_back(due);
-        if self.rng.chance(self.error) {
+        if self.now < self.faulty && self.rng.chance(self.error) {
             self.failed = true;
             return Err(SqlError::new(Code::Io, "[TOOL] the simulated disk failed"));
         }

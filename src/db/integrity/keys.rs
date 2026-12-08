@@ -4,6 +4,8 @@
 //! one constraint, are checked as they come, one at a time (`KeyCheck`).
 //! So none is held for the check, however many there are (RULES.md D38).
 
+mod entries;
+
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -69,6 +71,9 @@ pub(in crate::db) struct KeyCheck<'s> {
     global: Option<(&'s IndexDesc, Dispatched)>,
     /// What its table keeps from one row's read to the next.
     near: Near,
+    /// \[EXTENSION\] The entries that hold it over the ranges of a
+    /// spanning database, if they do (RULES.md D3784).
+    entries: Option<entries::Entries>,
 }
 
 impl<'s> KeyCheck<'s> {
@@ -130,6 +135,7 @@ impl<'s> KeyCheck<'s> {
             keyed,
             global,
             near: Near::default(),
+            entries: entries::Entries::of(st, desc, name),
         };
         Ok(Some(check))
     }
@@ -148,12 +154,21 @@ impl<'s> KeyCheck<'s> {
     /// a UNIQUE constraint. A PRIMARY KEY holds those two back for
     /// `finish`. The storage's and the index's errors.
     pub(in crate::db) fn row(&mut self, id: RowId) -> Result<()> {
+        // [EXTENSION] One held over ranges enters the row (RULES.md D3784).
+        if let Some(entries) = &self.entries {
+            return entries.enter((self.st, self.txn), self.desc, id);
+        }
         // A row whose entry was its key's only one as it was inserted needs
         // no check (`Txn::alone`). Its index holds its key, and a row of the
         // same key inserted after it was not alone, so that row is read
         // itself. Of one WITHOUT OVERLAPS, a row whose key is its own may
         // still overlap another's period.
         if !self.overlaps && self.family.is_empty() && self.unique.iter().any(|ix| self.txn.alone(&ix.name, id)) {
+            return Ok(());
+        }
+        // [EXTENSION] A row of another range has its keys checked there,
+        // against the rows of that range, as it is written (RULES.md D3775).
+        if crate::span::remote::is_remote(id) {
             return Ok(());
         }
         let Some(row) = self.storage.get_near(self.txn.id, id, None, &mut self.near)? else { return Ok(()) };
@@ -189,6 +204,11 @@ impl<'s> KeyCheck<'s> {
     ///
     /// That failure, about the constraint and its table.
     pub(in crate::db) fn finish(mut self) -> Result<()> {
+        // [EXTENSION] Its entries are sent to the ranges holding them, so
+        // a key taken there fails the statement (RULES.md D3784).
+        if self.entries.is_some() {
+            self.st.flush_spanned(self.txn)?;
+        }
         let failed = self.failed.take();
         failed.map_or(Ok(()), |e| Err(self.about(e)))
     }

@@ -217,7 +217,7 @@ fn a_copy_that_loses_its_range_to_another_leaves_the_others() {
     copy_cut::racing(71, move || {
         let making = client(&other, 71, &at, &PAGES);
         assert!(making.create().unwrap(), "the other node makes range 71");
-        client(&other, 71, &at, &names(&compute_of(71))).claim(99, "compute71:7400").unwrap();
+        client(&other, 71, &at, &names(&compute_of(71))).claim(99, ("compute71:7400", "")).unwrap();
     });
     let refused = as_owner(&one.1, "CREATE DATABASE COPY 'range71'").unwrap_err();
     assert!(refused.msg.contains("made by another copy meanwhile"), "{refused}");

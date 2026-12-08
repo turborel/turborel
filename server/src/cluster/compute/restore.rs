@@ -86,7 +86,7 @@ impl Writer {
         let nonce = ordered::nonce_of(group, &order);
         self.restoring.store(true, Ordering::Release);
         self.entered(Phase::Restoring);
-        let fence = self.log.client().claim(nonce, "");
+        let fence = self.log.client().claim(nonce, ("", ""));
         let asked = fence.as_ref().map_err(Clone::clone).and_then(|_| store.restore_range(target, &order));
         // A refusal before anything was decided leaves the range as it was,
         // so it claims again and serves on, unless another claimed since.
@@ -95,7 +95,7 @@ impl Writer {
             (Ok(_), Err(e)) => e.msg.ends_with(ordered::UNCHANGED) && self.log.client().status().is_ok_and(|s| s.nonce == nonce),
             (Ok(_), Ok(_)) => false,
         };
-        let joined = if untouched { self.log.claim(self.nonce, &self.address).map(|_| ()) } else { self.rejoin() };
+        let joined = if untouched { self.log.claim(self.nonce, (&self.address, &self.link)).map(|_| ()) } else { self.rejoin() };
         match joined {
             Ok(()) => {
                 self.serving.store(true, Ordering::Release);
@@ -131,7 +131,7 @@ impl Writer {
         let local: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
         let options = StoreOptions { cache_bytes: self.cache_bytes, local, budget: None };
         let fs: Arc<dyn FileSystem> = Arc::new(StoreFileSystem::new(Arc::<PagesTarget>::clone(&target), options)?);
-        patiently(&**clock, (*patience, *tick), || self.log.claim(self.nonce, &self.address))?;
+        patiently(&**clock, (*patience, *tick), || self.log.claim(self.nonce, (&self.address, &self.link)))?;
         // [EXTENSION] RULES.md D4210. Being opened until it is promoted, so
         // a statement meanwhile is refused as by a database opened again,
         // never as by one that follows.

@@ -18,6 +18,7 @@ fn of_ivf(method: &HybridMethod) -> Arc<dyn Index> {
         options: Vec::new(),
         generation: 0,
         temporary: None,
+        span: 0,
     };
     Arc::from(method.create_on(&columns(), (&table, &ivf)).unwrap())
 }

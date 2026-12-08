@@ -134,8 +134,16 @@ impl Database {
         self.refuse_while_rejoining()
     }
 
-    /// The service begun by `restart_service` opened, so logins are taken
-    /// again.
+    /// \[EXTENSION\] Marks a standby being promoted as being opened, so no
+    /// login nor any session's statement is served until `service_opened`,
+    /// once its branches are kept again with their locks (RULES.md D4304,
+    /// D4210).
+    pub(in crate::db) fn service_opening(&self) {
+        self.0.reopening.store(true, Ordering::Release);
+    }
+
+    /// The service begun by `restart_service` or a promotion opened, so
+    /// logins are taken again.
     pub(in crate::db) fn service_opened(&self) {
         lock_builtin(&self.0.waiting_room).take();
         self.0.reopening.store(false, Ordering::Release);

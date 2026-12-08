@@ -22,6 +22,7 @@ fn table_desc(ident: &str) -> TableDesc {
         temporary: None,
         typed: None,
         periods: Vec::new(),
+        span: 0,
     }
 }
 

@@ -143,6 +143,7 @@ pub(super) fn lateral_item(correlation: &str, at: usize, columns: Vec<ColumnDesc
         options: Vec::new(),
         generation: 0,
         temporary: None,
+        span: 0,
     };
     FromItem {
         table: name,

@@ -40,12 +40,17 @@ pub(crate) struct FollowedRecords {
     list: SpillList<Followed>,
     /// The position of the first, once one is held.
     first: Option<Lsn>,
+    /// \[EXTENSION\] Whether one is the prepare record of a branch over
+    /// ranges, which a database promoted keeps prepared (RULES.md D3776).
+    /// An anchor's is not kept, and ends as an open one does (RULES.md
+    /// D4304).
+    pub(crate) prepared: bool,
 }
 
 impl FollowedRecords {
     /// None yet, spilling in `space`.
     pub(crate) fn new(space: ListSpace) -> FollowedRecords {
-        FollowedRecords { list: SpillList::new(space), first: None }
+        FollowedRecords { list: SpillList::new(space), first: None, prepared: false }
     }
 
     /// The position of the first record it holds, if it holds one. A

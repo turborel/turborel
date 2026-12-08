@@ -13,6 +13,7 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 
 mod counters;
+mod ranged;
 mod usage;
 
 pub(crate) use counters::{Counters, Settled};
@@ -348,6 +349,10 @@ impl State {
     /// whose log failed or one read only (SQLSTATE 25006, RULES.md D1481);
     /// the log's.
     pub(crate) fn next_value(&self, seq: &SequenceDesc) -> Result<Value> {
+        // [EXTENSION] Of a counter another range holds (RULES.md D3787).
+        if let Some(value) = self.next_elsewhere(seq)? {
+            return Ok(value);
+        }
         self.not_read_only()?;
         // [DESIGN] RULES.md D2940. Refused before a value reserved earlier
         // is given, as a database held takes no change.

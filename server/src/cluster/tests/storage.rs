@@ -44,7 +44,7 @@ fn a_log_node_counts_its_groups_and_refuses_an_append_past_its_limit() {
     let node = LogNode::start(&db, runtime.handle(), config).unwrap();
     let client = LogClient::new(1, &nodes, None, (Duration::from_secs(10), Duration::from_millis(20)));
     assert!(eventually(|| client.create().unwrap_or(false)), "the group is made");
-    let epoch = client.claim(7, "c1:7400").unwrap();
+    let epoch = client.claim(7, ("c1:7400", "")).unwrap();
     let small = vec![vec![1_u8; 1000]];
     let commit = || client.append((epoch, 7), &small).and_then(|(view, at)| client.sync(at[0], view)).unwrap();
     commit();

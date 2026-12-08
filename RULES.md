@@ -1307,8 +1307,8 @@ as the core of its verification approach (§8).
 | D3105 | A writer's log is the log service, through a client that follows its primary, and clients find a range's writer by its claim |
 | D3106 | A page node follows each range from the log service and keeps it in a store, checkpoints kept as long as CLUSTER.KEEP_SECONDS |
 | D3107 | A compute node claims its range, opens it from the page nodes and the logs, and serves, keeping nothing |
-| D3108 | A range is a database of its own, written by one compute node, and routing a key to its range is the client's |
-| D3109 | A transaction over ranges takes a timestamp, prepares at its anchor and every range written, and commits by its anchor's record |
+| D3108 | A range is a database of its own, written by one compute node, and a key is routed to its range by the server |
+| D3109 | A transaction over ranges is the server's, run by the node its session reached and committed on every range it reached or on none |
 | D3110 | A whole number the command line or the configuration file gives a text setting is its digits |
 | D3111 | A compute node listens for clients only once its range takes writes |
 | D3112 | A sync through a promoted database's log is answered by what its own service committed, never by a later service's start |
@@ -1357,15 +1357,38 @@ as the core of its verification approach (§8).
 | D3763 | CLUSTER.RANGE_STORES is taken again as a page node runs, for the ranges not yet placed |
 | D3610 | A connection naming its range is sent on to the range's writer, never carried on |
 | D3611 | The range a connection names travels as a Hello attribute under the capability `range` |
-| D3612 | A range keeps its bounds in one row of BOUNDS, compared by bytes |
-| D3613 | A step on a key a range does not hold is sent on toward it, and the client learns |
-| D3614 | A split narrows the source before it copies, and serves the target after |
-| D3615 | A merge copies into the range below, widens it, and forwards the range merged away |
-| D3616 | A key being moved is held back by the target, never served twice |
+| D3612 | A range keeps its bounds as its own, its keys compared by bytes |
+| D3613 | A step on a key a range does not hold is sent on toward it, and the node learns |
+| D3614 | A split hands the keys of a range from a key up to a range made new, which serves them only once they are its |
+| D3615 | A merge hands every key of a range to the range next to it, and forwards the range merged away |
+| D3616 | A key being moved is held back by both ranges' bounds locks, never served twice |
 | D3617 | A range merged away is never given keys again |
-| D3618 | Splits and merges are calls of the ranges client, not SQL statements |
-| D3619 | A range that keeps bounds refuses a client that does not ask for `range` |
+| D3618 | Bounds, splits, merges and moves of boundaries are SQL statements, ALTER RANGE, and `turborel range` runs them |
+| D3619 | A range serves a client that does not ask for `range`, whatever bounds it keeps |
 | D3720 | A range a certificate does not bind is refused with SQLCODE -104, so class 28 with SQLCODE -919 always ends the connection |
+| D3771 | A row's key in a spanning database is its table's span tag and its primary key's bytes, so a table without one lies in one range |
+| D3772 | A node's map of which range holds which keys is a hint learned from the ranges, each range checking its own bounds |
+| D3773 | A transaction of a spanning database is coordinated by the node of its session, which keeps a branch on each other range it reaches and ends every branch with it |
+| D3774 | A scan of a table spanning ranges reads its own range's rows and sends the same scan to each other range its keys reach, the rows given in the order of the ranges' keys |
+| D3775 | A row whose key another range holds is written there through the transaction's branch, in batches, under an id naming the branch, and a failed statement is undone on every range |
+| D3776 | A branch over ranges prepares by validating as if it commits after every other, and stays ordered against every commit until it ends |
+| D3777 | A branch prepared commits at a timestamp taken as it commits, in the order of global timestamps among the branches beside it, and outlasts a crash |
+| D3779 | A range's writer keeps a hybrid clock whose readings name the range, past every reading it took or was told |
+| D3780 | A branch that changed definitions keeps them while prepared and publishes them as it commits, and changes definitions or rows, not both |
+| D3784 | A UNIQUE constraint whose columns leave out the primary key's is held over the ranges by a hidden table of entries keyed by its columns |
+| D3785 | A referential check reads its parent's key, and a parent's action its children, where they lie, checked at every isolation level |
+| D3786 | A definition run on one range of a spanning database runs on every range of its chain through the transaction's branches |
+| D3787 | A sequence generator's counter lives on the range holding its tag's key, and another range draws its values in blocks it keeps |
+| D3788 | The writers of a spanning database link to each other at the address their claims name, each serving the others' branches on its range as their sessions' users |
+| D3789 | A range's keys are handed off by a copy, a tail of its log and a cutover under both ranges' bounds locks |
+| D3790 | A split, a merge and a move of a boundary are each one hand-off, of the keys at one end of a range |
+| D3791 | A range made new takes its source's catalog before any key is handed to it |
+| D3792 | The ranges client is SQL on one connection over the spanning table KV.KV, and coordinates nothing |
+| D3793 | ALTER RANGE BOUND, SPLIT AT, MERGE INTO and MOVE BOUNDARY TO hand a range's keys off, run by the owner or an operator |
+| D4190 | A range's bounds are a log record of their own, outside any transaction, and its checkpoints keep them |
+| D4240 | A range made new joins its chain as its source's peer, named in the source's logged bounds before the catalog is sent, under the source's bounds lock |
+| D4241 | Ranges compare catalogs by a fingerprint of what every range holds alike, a hand-off commits only to a range holding its source's, and a range takes again a catalog it holds as done |
+| D4242 | A definition reaches each range's peer as well as its neighbours, and a range named a peer that has taken no catalog runs none |
 | D3200 | While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it |
 | D3201 | Statistics whose pass found no row are not given of a table holding rows |
 | D3202 | While the maintenance runs on its own threads, the plan that finds a table's statistics outgrown gathers them on its own thread |
@@ -1566,7 +1589,7 @@ as the core of its verification approach (§8).
 | D3921 | Each link holds REPLICATION.LINK_BYTES of frames waiting, by default what a gigabit link drains between two heartbeats, and the inbox and a part's link follow it |
 | D3922 | A node catching up on a range's log asks for CLUSTER.REQUEST_BYTES of records in one request, its default chosen by the catch-up benchmark |
 | D3923 | A cluster's and a replica's waits are derived from their tick, their view timeout and CLUSTER.LOG_WAIT_MS |
-| D3924 | A client of ranges waits on another's work for a time limit, its record deadline by default, with waits doubling from a millisecond, in place of counts of tries and fixed sleeps |
+| D3924 | A step of the ranges client's moves waits on another's work for a time limit, with waits doubling from a millisecond, in place of counts of tries and fixed sleeps |
 | D3925 | A move copies rows in batches of a client's batch bytes, 256 KiB by default and at most a quarter of a message, each read sized by the mean width of the rows read |
 | D3928 | A link's small frames count what holding them costs, a copy's parents are followed to the first, and the replication's other bounds are derived or shown as bounds |
 | D3926 | A checkpoint comes due under STORAGE.MAX_BYTES once what it gives back is as much as the room the limit leaves free, and retention keeps no more of the log than that room |
@@ -1656,12 +1679,37 @@ as the core of its verification approach (§8).
 | D4211 | ALTER RANGE joins its compute node to the restored range as the database's own work, so the call that ended its service does not refuse the join |
 | D4215 | A statement's progress is listed while the statement's hold on it is held, not while anything holds its counts |
 | D4220 | A call that reads the CPU clock leaves out what its reads cost, so CPU_MICROS estimates a call that reads none |
+| D4230 | A coordinator tells its node's ranger each point of its commit it reaches, so a simulated cluster kills it there |
+| D4231 | Transactions over ranges are swept in the simulated cluster by seed, through coordinators and participants killed, range links cut and log primaries changed, and checked serializable, whole on every range and decided on every range |
+| D4232 | A branch whose prepare record failed to sync waits for its decision as one prepared, and ends rolled back with the rest once its range is opened again |
+| D4233 | A branch kept again holds the tables and views its definitions make, alter or drop, as it held them first |
+| D4234 | A definition's record keeps the span tag of each spanning table it made, and a definition made again from the log takes them |
+| D4235 | An anchor whose commit record could not be written keeps no decision, and its coordinator tells every branch to roll back |
+| D4236 | A prepared branch whose commit record was refused stops its database's changes and is decided after recovery, never rolled back alone |
+| D4237 | A branch that asks its anchor learns the decision only once it says it committed |
+| D4238 | A transaction that logged a record though it wrote no row, as an anchor's branch that prepared, commits with a commit record |
+| D4239 | A branch kept again ends its old transaction only once its new prepare record is written |
+| D4250 | A branch is told its fellow ranges as it is told to prepare, and its prepare record keeps them, so a branch kept again after a crash knows them too |
+| D4251 | A branch prepared whose anchor cannot be reached asks its fellows, and a fellow not yet prepared is refused for good, by the cooperative termination protocol |
+| D4252 | A range remembers the last transactions over ranges whose part on it ended, in memory alone, to show them and to answer a fellow |
+| D4253 | RANGES.TXNS shows the records a range keeps of transactions over ranges, a branch prepared, a decision kept and a branch refused, from what the range keeps and nowhere else |
+| D4254 | INFORMATION_SCHEMA.CLUSTER_TRANSACTIONS shows each transaction over ranges in flight on a range or recently decided there, to those who see the cluster's views |
 | D4260 | A session naming no range and no database enters the node's default range, the one CLUSTER.DEFAULT_RANGE names or else the only range CLUSTER.RANGES names |
 | D4261 | A node of several ranges and no default refuses a session naming nothing with SQLSTATE 08T05, naming its ranges, and its own database is entered by naming NODE |
 | D4262 | The database settings given a node at start reach its default range, those read as it opens before it opens and the others once the node writes it |
 | D4265 | The maintenance job whose thread is stopped is due while a table is noted, as its thread would have looked again |
 | D4270 | A state transfer refused room again after its limit was raised is told at once, as the export it is served may have grown past the limit told |
 | D4271 | The limit a fetch refused room tells counts the files its database keeps, its own staging left out, so it is the least that admits the export |
+| D4296 | A branch prepared that commits having written nothing is moved from its prepared place among the validated to its commit, so it holds what it read no more |
+| D4297 | An anchor told its global timestamp waits for an undecided transaction before it only if its own is the older, and for none under NOWAIT, and else its transaction rolls back |
+| D4298 | A branch kept prepared whose link is lost before its decision is told asks its anchor, whatever it last sent |
+| D4299 | An anchor asks LEARNED? of each range yet to learn a decision it keeps, round after round, until each has learned it |
+| D4300 | A range answers a branch of its branches and decisions only while it stands open, and else answers not yet decided |
+| D4301 | A branch the log read left open and not yet held again is neither rolled back nor learned, so no answer reads its absence while it is kept again |
+| D4302 | A branch that logged its prepare record ends with a commit record though it wrote no row |
+| D4303 | The job asking outcomes waits for no branch before the one it commits, asks the earliest prepared first, and commits those told in the global order |
+| D4304 | A branch prepared lets its locks go only once its end is durable in the log, and stays prepared if its end cannot be made so |
+| D4310 | A branch whose own commit record was refused stays held in doubt, neither ended nor shown rolled back |
 | D4280 | A primary's count toward silence starts again, and one fallen silent beats again, once the members whose RECOVERY it answered make a quorum with itself |
 | D4281 | The work a node does at start once it writes its log, failed as a view change ended its service, is done again once it writes again |
 | D4282 | A compute node's try to serve again that failed puts the next off a tick, doubled at each failure in a row up to its wait for the log |
@@ -41452,7 +41500,8 @@ A member of a range's log group is the replica driver (D1635) whose
 standby is a relay (`replication/service/relay.rs`), which holds no
 database. Each record of the group's log is tagged as a client's record,
 a claim or a floor. A claim names its writer's nonce and the address
-clients find it at, and its position is its epoch. An append names the
+clients find it at, and the address it takes range links at, empty if
+none (D3788), and its position is its epoch. An append names the
 writer's epoch and nonce, and the relay appends it only if the claim in
 force is that writer's of that epoch, and refuses others as fenced, so a
 writer once claimed past appends nothing more. The service enforces that
@@ -41615,44 +41664,37 @@ of the pinned checkpoint for as long as CLUSTER.KEEP_SECONDS, so a
 compute node living longer than that without a checkpoint of its own
 must be started again.
 
-#### D3108. A range is a database of its own, written by one compute node, and routing a key to its range is the client's
+#### D3108. A range is a database of its own, written by one compute node, and a key is routed to its range by the server
 
 A range is a group of the log service and a database written by one
 compute node at a time. Nothing in a range's path differs from a
 database alone, so a single-range cluster is a database whose log and
-pages are on other nodes. The client of several ranges says which range
-holds a key (`turborel_client::ranges`, `Route`), and connects to that
-range's writer (`Connect`). The ranges' spaces are tables of a schema
-of each range, RANGES by default.
+pages are on other nodes. Ranges linked by bounds are one spanning
+database (D3771, D3772). Every range holds the whole catalog and the
+rows whose keys its bounds hold, and the node a session reached routes
+each row to the range that holds its key. A range that keeps no bounds
+is a database of its own. Routing a key on the client, by a function
+each client held, was ruled out, as every driver would need it and a
+key's range changes as ranges split and merge (D3792).
 
-#### D3109. A transaction over ranges takes a timestamp, prepares at its anchor and every range written, and commits by its anchor's record
+#### D3109. A transaction over ranges is the server's, run by the node its session reached and committed on every range it reached or on none
 
-A transaction over ranges is run by the client, by timestamps, intents
-and an anchor's record, as follows. It takes a timestamp from the client's hybrid
-clock, past every timestamp it has seen, its low bits naming the client.
-The clock counts microseconds from the start of 2026, so a timestamp
-with its ten client bits keeps within a BIGINT's eighteen digits for
-three decades.
-A key holds its value, the timestamps of its write and of its latest
-read, and at most one intent. A read at a timestamp below the key's
-write is refused, and raises the key's read timestamp. An intent of
-another transaction at or before the read is resolved first by its
-anchor's record. The commit records the transaction PENDING at its
-anchor, the first range written, then prepares each range written, its
-intents written only at a timestamp past the key's write and read. A
-range that read a key past the timestamp pushes the transaction, which
-reads every key again at a new timestamp and prepares again if each
-holds what it read, and else is refused (SQLSTATE 40001). The anchor
-then records it COMMITTED, and the client is answered. Intents are
-resolved after, and by any reader that meets one. A record PENDING past
-its deadline is aborted by the first reader that meets it, so a dead
-coordinator blocks no one for longer, and only the anchor decides. Each
-step on a range is one SERIALIZABLE transaction of its database, so the
-steps of two transactions on one key are ordered. A conflict on a key
-orders two transactions as their timestamps do, or one is refused, so
-the transactions committed are serializable in timestamp order. The
-history checker finds no anomaly in histories over ranges, also with
-nodes killed (`server/test/ranges.rs`, `turboreld/test/cluster.rs`).
+A transaction over ranges is a transaction of a session of any node of
+a spanning database. That node coordinates it (D3773). It keeps a branch
+of the transaction on each other range its statements reach, prepares
+every branch and then its own (D3776), and commits each at the greatest
+of their prepare times, so the transactions over ranges commit on every
+range in one global order (D3777, D3779). A transaction gets its
+isolation level on every range and is atomic over them, and at
+SERIALIZABLE the transactions over ranges are serializable. A client
+runs SQL on one connection and coordinates nothing (D3792). Coordinating
+on the client, by a hybrid clock of its own, intents and records kept in
+tables of each range, pushes, and a deadline past which a reader aborted
+a record, was removed, as it was a second commit protocol to keep
+correct beside the server's and every driver would need its own. The
+history checker finds no anomaly in histories over ranges run through
+the ranges client (`server/test/ranges.rs`), and none in a cluster of
+processes whose nodes are killed (`turboreld/test/cluster.rs`).
 
 #### D3110. A whole number the command line or the configuration file gives a text setting is its digits
 
@@ -42300,17 +42342,24 @@ undone only in the range restored.
 
 #### D3754. A restore across a change of the range's bounds is refused, naming the change
 
-A split or a merge changes the range's row of a table BOUNDS (D3612). A
+A hand-off, of a split, a merge or a move of a boundary, changes the
+range's bounds by a record of their own in its log (D3789, D4190). A
 restore to before it would leave the range holding keys another range
 holds now, or lacking keys it holds now, and carrying the bounds over
 would keep rows the range no longer holds. So the page node reads the
-log from the branch to the claim and compares the rows of each table
-BOUNDS, of any schema, at the point with the rows as the restore
-begins, by committed changes alone. If any differ the restore is
-refused with SQLSTATE TBB02, the message naming the table and the
-position of the last change, the newest point that can be restored. The
-test `a_restore_across_a_change_of_bounds_is_refused` refuses a restore
-to before a split and restores one to after it.
+log from the branch to the claim, and a record of the range's bounds
+past the point refuses the restore with SQLSTATE TBB02, the message
+naming the position of the last one, the newest point that can be
+restored. `Database::bounds_logged_since` finds it, and the unit test
+`bounds_logged_past_a_point_are_a_change` checks it. The test
+`a_restore_across_a_change_of_bounds_is_refused` refuses a restore to
+before a change of a range's bounds and restores one to after it, the
+bounds as the change left them.
+
+Rows of a table BOUNDS, which the ranges client kept bounds in before
+the server moved keys itself, were compared at the point with the rows
+as the restore began. The client keeps no bounds now (D3792), so the
+records of the bounds are what a restore reads.
 
 #### D3755. A restore in place ends the space's journal before its intent is put, and the space put back names none
 
@@ -42395,126 +42444,106 @@ capability `range` to say the attribute means a range. A server acts on
 the attribute only when the capability is asked, so a client of an
 earlier release that happened to send an attribute of that name is
 served as before. A client of this release asks for `range` by default,
-naming a range or not, as asking says too that it reads the bounds a
-range keeps (D3619). A server of an earlier release ignores the name it
-does not know. Protocol version 1 grows only so.
+naming a range or not, and a client that does not ask is served alike
+(D3619). A server of an earlier release ignores the name it does not
+know. Protocol version 1 grows only so.
 
-#### D3612. A range keeps its bounds in one row of BOUNDS, compared by bytes
+#### D3612. A range keeps its bounds as its own, its keys compared by bytes
 
-A key's range was the client's `Route`, a function each client held, so
-no range could give keys away while clients ran. Now a range may keep
-its bounds in the table BOUNDS of the client's schema, one row of its
-state, its lowest key, the key past its last or none, the ranges below
-and above it, and the peer of a move. The states are S serving, I
-incoming, M merging and F forwarded. The row is a range's own, in its
-own database, so it changes with the range's own commits and the log
-nodes need know nothing of keys. Keys are compared as Rust compares
-strings, by their bytes, never by SQL's collation, which pads with
-spaces and may fold case, so a client, a move and a range agree on every
-key. A range that keeps no row holds what its client's `Route` sends it,
-as before bounds, and `bound` gives one range every key, from which
-splits divide them.
+A range of a spanning database holds the keys of one interval of the
+keyspace, from its least up to the one past its last or every key on,
+and names the ranges next to it below and above. Its state says whether
+it serves its keys or gives or takes them in a hand-off, S serving, I
+incoming, M merging and F forwarded, and its peer names the range of
+the hand-off. The bounds are the range's own, logged and kept by its
+checkpoints (D4190), so the log nodes need know nothing of keys. Keys
+are bytes, a table's span tag then its primary key as the B-link tree
+encodes it (D3771), compared as unsigned bytes from the first, never by
+SQL's collation, so every node, every hand-off and every range agree on
+every key. A range never given bounds holds every key it is sent, and
+BOUND gives one range every key, from which splits divide them.
+`src/span/bounds.rs`, `src/span/keys.rs`.
 
-#### D3613. A step on a key a range does not hold is sent on toward it, and the client learns
+#### D3613. A step on a key a range does not hold is sent on toward it, and the node learns
 
-Each step of a transaction over ranges reads BOUNDS inside its own
-SERIALIZABLE transaction, so certification orders every step against
-every change of the bounds (D3109). A step on a key the range does not
-hold runs nothing and answers the range toward the key, BELOW or ABOVE,
-and the bounds the range holds. The client notes them and asks there. A
-client so learns each range's bounds, and sends a key to the range it
-learned takes it, else to its `Route`. A key's range is reached in as
-many hops as there are ranges between. A hop to a range the step met
-before waits, and past the client's wait limit the step fails with
-08T03 (D3924). A record of a transaction stays on its anchor, and a
-forwarded anchor sends its records on too. Every client of ranges that
-keep bounds must be of a release that reads them, since an earlier
-client would write a key where it no longer belongs, and a range of a
-cluster refuses one that does not (D3619).
+A write of a key the range does not hold changes nothing and answers
+away, naming the ranges below and above it and the keys it holds, or
+its peer while its keys move whole, and a range handing keys off names
+its peer for those (D3772). The node running the transaction notes what
+it learned in its map, sends the row toward the range it learned takes
+the key, and asks there. A key's range is so reached in as many hops as
+there are ranges between. A node's map is a hint, and each range checks
+its own bounds as it writes. `src/span/link.rs`, `src/span/map.rs`.
 
-#### D3614. A split narrows the source before it copies, and serves the target after
+#### D3614. A split hands the keys of a range from a key up to a range made new, which serves them only once they are its
 
-A split of range A at key k into range B, empty and keeping no bounds,
-marks B incoming, peer A, holding k up to A's end. It then ends A at k
-with B above it, copies A's rows from k up to B a batch at a time, marks
-B serving, removes the moved rows from A, and tells the range above A
-that B is below it now. From the moment A is narrowed it serves none of
-the moved keys, and B serves none until its copy is done, so no key is
-served by two ranges. A step that read A's old bounds and commits after
-the narrowing is refused by certification, as the narrowing wrote the
-row it read. Each batch is written in one transaction that removes rows
-of the same keys first, so a batch copied twice is copied once. Each
-change of bounds is made only if they are still those read. So a split
-cut off anywhere is finished by running it again, which finds where it
-stopped by the two ranges' bounds.
-A step of a move that conflicts with a transaction that read the
-bounds it changes is run again, after waits that double, until the
-client's wait limit (D3924), as the bounds it set are the next run's
-start. So a move under concurrent writes fails only if conflicts
-outlast that.
+A split of range A at key k into range B, made new and given no bounds,
+gives B A's catalog first (D3791) and marks it incoming, peer A. It
+then hands B the keys from k up to A's end (D3789): the rows are copied
+in a branch of the hand-off's transaction while A serves every key, and
+at the cutover, both ranges' bounds locks closed, A is narrowed to end
+at k, its rows from k deleted and the transaction committed over both,
+then B serves the keys and the range that was above A names B below it.
+No key is served by two ranges, as B shows no row until the commit and
+serves none before, and A serves none after. A split cut short is ended
+by A's next hand-off. `src/db/rollback/branch/handing.rs`.
 
-#### D3615. A merge copies into the range below, widens it, and forwards the range merged away
+#### D3615. A merge hands every key of a range to the range next to it, and forwards the range merged away
 
-A merge of range B into range A, the range next below it, marks B
-merging, peer A. It copies B's rows and B's records of transactions to
-A, widens A over B's keys with B's neighbor above, marks B forwarded,
-removes B's rows and records, and tells the range above B that A is
-below it now. While B is merging it serves nothing, and A serves B's
-keys only once widened, after every row is copied. A record goes with
-the rows, so a transaction anchored on B is decided at A, and a step on
-B's records is sent to A. A merge cut off is finished by running it
-again, as a split is.
+A merge of range B into range A, next below or above it, or made new,
+hands every key of B to A as a split hands some (D3789). At the cutover
+B is marked merging, peer A, and once A took the keys it is forwarded
+to A, holding none. A widens over B's keys and takes B's other
+neighbour as its own, which is told to name A in B's place. A
+transaction prepared on B is decided before the cutover, as the bounds
+lock closes only once no branch is prepared there. A merge cut short is
+ended as a split is. `src/db/rollback/branch/handing.rs`.
 
-#### D3616. A key being moved is held back by the target, never served twice
+#### D3616. A key being moved is held back by both ranges' bounds locks, never served twice
 
-A step on a key whose range is incoming or merging runs nothing and is
-asked again after waits that double, until the client's wait limit,
-after which it fails as a conflict to be run again (D3924). A move holds a key back for the
-copy of the batches before the move's next change of bounds, so a step
-waits briefly. Serving the key at both ranges while it moved, or at the
-source until the copy ended, would let two transactions each see a
-value the other overwrote.
+From the cutover's start to its end both ranges' bounds locks are
+closed. A transaction of either range's sessions waits to begin, and a
+branch another range opens is refused with SQLCODE -911, to be run
+again. So no transaction reads or writes a key while it moves, and
+serving a key at both ranges, which would let two transactions each
+see a value the other overwrote, cannot happen. Before the cutover the
+source alone serves the keys, and after it the target alone.
+`src/span/gate.rs`.
 
 #### D3617. A range merged away is never given keys again
 
-An intent names its transaction's anchor by number, and a range that
-meets one asks the anchor's record. A range merged away forwards those
-asks to the range it merged into. If its number were given keys again,
-an intent naming it would be decided by a record that is not its own.
-So a range forwarded stays forwarded, refuses to be split into, and its
-page node keeps it. It is never named by CLUSTER.DROP_RANGES (D3603),
-as a dropped range answers no step and an intent anchored there could
-no longer be decided. It holds no row, so it costs its page node and
-the log nodes only an idle group.
+A range merged away keeps its bounds, forwarded to the range it merged
+into, so a node that asks it is sent on there. If its number were given
+keys again, a transaction anchored on it before the merge would be
+decided by a record that is not its own. So a range forwarded stays
+forwarded, takes no hand-off, BOUND refuses it, and its page node keeps
+it. It is never named by CLUSTER.DROP_RANGES (D3603), and holds no row,
+so it costs its page node and the log nodes only an idle group.
 
-#### D3618. Splits and merges are calls of the ranges client, not SQL statements
+#### D3618. Bounds, splits, merges and moves of boundaries are SQL statements, ALTER RANGE, and `turborel range` runs them
 
-Bounds, splits and merges are those of the ranges client's keys, kept in
-its schema, so they are calls of that client, `bound`, `split`, `merge`
-and `bounds`, beside those that run its transactions. An SQL statement
-for them would need syntax of its own while the tables they move are
-the client's. An operator runs them by `turborel range`, a command of the
-client program that makes those calls, as `turborel admin` runs the
-server's administration. It takes the connection options of any
-session, so each range is reached over TLS of the mode given, every node
-verified for its own host, and the user proved by password or
-certificate, as the ranges client reaches each node as a `Reach` says. A range a split moves keys to is made first by
-its page node, as any range is.
+Bound, split, merge and move are the statements ALTER RANGE BOUND,
+SPLIT AT, MERGE INTO and MOVE BOUNDARY TO (D3793), run on any node of
+the spanning database over one connection, the node sending each to
+the writer of the range that gives keys. The tables they move are the
+database's own, so a statement of SQL names them and their keys by
+their primary keys' values. An operator runs them by `turborel range`,
+a command of the client program, as `turborel admin` runs the server's
+administration, over the connection options of any session. A range a
+split or a merge moves keys to is made first by its page node, as any
+range is.
 
-#### D3619. A range that keeps bounds refuses a client that does not ask for `range`
+#### D3619. A range serves a client that does not ask for `range`, whatever bounds it keeps
 
-A client of an earlier release reads no bounds. On a range that keeps
-them it would send a step on a key the range gave away to that range
-anyway, and write a key the range no longer holds. A client of this
-release asks for the capability `range` by default (D3611), so a
-compute node or a follower whose range keeps bounds refuses, before
-sign-in, a Hello that does not ask for it, with SQLSTATE 08T04, SQLCODE
--919, which a client does not retry. A range keeps bounds when a table
-BOUNDS of some schema holds a row, which the node reads from its
-catalog, so no format changes and the client's schema need not be known.
-A range that keeps none, and a server of no cluster, serve such a client
-as before. A client of this release that writes the ranges' tables by
-plain SQL is the user's own doing, as for any table.
+A range that kept bounds refused, before sign-in, a client that did not
+ask for the capability `range`, with SQLSTATE 08T04, since such a client
+read no bounds and would write a key on a range that had given it away.
+Keys are routed by the server now (D3108, D3792). The node a session
+reached writes each row on the range that holds its key, whatever client
+sent the statement, so every node serves a client that asks for no
+capability, as any other, and 08T04 is sent no more. The capability
+`range` and its attribute stay, for a connection that names the range it
+would be served by (D3610, D3611). `server/src/native/routed.rs`.
 
 #### D3720. A range a certificate does not bind is refused with SQLCODE -104, so class 28 with SQLCODE -919 always ends the connection
 
@@ -42588,9 +42617,9 @@ serves as each, and one naming none serves as any while the cluster is
 OPEN and as none while it is CLOSED (D3760). A name of the scheme that
 is no role serves as nothing, so a mistake refuses rather than widens.
 
-The hub of a log or page node reads the asker's roles beside its ranges
-and checks each request against the table `cluster/roles.rs` holds and
-the operator's chapter prints, before the ranges. A member's link of a
+The hub of a log, page or compute node reads the asker's roles beside
+its ranges and checks each request against the table `cluster/roles.rs`
+holds and the operator's chapter prints, before the ranges. A member's link of a
 log group is a log node's alone. STATUS and READ are a compute node's, a
 follower's and a page node's, and STATUS a log node's too, of any range
 (D3880). CREATE, CREATEAT, DROP and FLOOR are a
@@ -42602,8 +42631,10 @@ are a compute node's, the writer's (D3740, D3741, D3742). COPY, which
 makes one range a copy of another, is a compute node's, taken only if
 the asker binds both ranges (D3730), or CLOSED the range copied (D4080). RESTORE, which restores a range in
 place, is a compute node's, and ORDERED, the page node's claim by that
-restore's order, a page node's (D3750). The table is a match over every
-request, so a request kind added later is given its
+restore's order, a page node's (D3750). A range link of a spanning
+database is a compute node's, taken by another range's compute node
+(D3788). The table is a match over every request, so a request kind
+added later is given its
 roles where it is added. A request asked by a role the certificate does
 not name is answered UNBOUND, and a member's or a part's link so
 refused is closed, a member's told once. A node's own certificate naming other roles
@@ -42668,6 +42699,720 @@ is, every range staying where it was. A store the change names is
 opened once and kept while the node runs, so an upload begun stays with
 its store. A malformed text or a store that cannot be opened is refused
 alike, told once.
+
+#### D3771. A row's key in a spanning database is its table's span tag and its primary key's bytes, so a table without one lies in one range
+
+The ranges of a spanning database divide one keyspace of bytes, compared
+as unsigned bytes from the first, as a range's bounds are (D3612). A row's
+key there is its table's span tag, eight bytes big-endian, then its
+primary key as the B-link tree encodes it (D31), whose bytes order keys as
+SQL compares their values. So the rows of one table are one run of the
+keyspace in the order of their primary keys, a range of primary keys is
+one interval, and a split point is a table and a key. The tag is the
+table's own number, given as the table is made and the same in every
+range, so renaming the table moves no row. The node making the table
+draws it as its own range in the high bits above a counter of 40 bits,
+past every tag of that range its catalog holds, so two nodes never draw
+one tag, and a range that runs the definition for another takes the tag
+that node drew, each time the definition is made again as it waits for
+one more lock. A temporary table, and every table of a database that
+spans no ranges, has tag 0. A table with no primary key
+has no key part, every row's key is its tag, and the table lies whole in
+the range holding that key. A hidden row id was ruled out, as it would
+be one range's number and mean nothing to another. `src/span/keys.rs`,
+`src/span/link.rs` (`Ranging::draw`).
+
+#### D3772. A node's map of which range holds which keys is a hint learned from the ranges, each range checking its own bounds
+
+A node running a statement over a spanning database sends each step to
+the range it has learned holds the step's keys, as the ranges client did
+(D3613). What it learned may be out of date while keys move, so each
+range checks a step against its own bounds and answers one on keys it
+does not hold with away, naming the bounds it holds and the ranges next
+to it below and above, or its peer both ways while keys move to or from
+it, which the node learns. The node keeps its own range's bounds, which
+it is told (`Database::set_span_bounds`), and the map, in the core
+beside its ranger. A key it knows no range of goes to the range next to
+its own toward the key. A stale map costs a hop and never a wrong row. A read is
+cut into pieces, each the part of its keys one range is known to hold,
+and a part no range is known to hold is asked of a range first. A range
+merged away is forwarded to the range that took its keys (D3617), and a
+chain of forwards longer than a bound, or one that comes round, says the
+map is wrong and the range is asked. `src/span/map.rs`.
+
+#### D3773. A transaction of a spanning database is coordinated by the node of its session, which keeps a branch on each other range it reaches and ends every branch with it
+
+The node a session reached runs the session's statements, and its own
+range is the anchor of each transaction the session runs. A statement
+that reads or writes another range does so through a branch of the
+transaction there, opened over a range link at its first message
+(D3788) as the session's authorization identifier and role at the
+transaction's isolation level, and kept by the transaction until it
+ends. The transaction's name, which every branch carries, is its anchor
+range and the anchor's clock reading as it opened its first branch
+(D3779), so no two are alike. A commit prepares every branch and then
+the transaction itself on the anchor, as a branch (D3776), and commits
+each at the greatest of their prepare times, its global timestamp
+(D3777). A refusal or a link lost before every branch prepared rolls
+back every branch and the transaction. A rollback tells every branch to
+roll back, and a branch not told rolls back as its link closes. A
+transaction with no branch ends as any transaction does. Coordinating on
+the client, as the ranges client did (D3109), was ruled out, as every
+driver would need its own coordinator. `src/span/branches.rs`,
+`src/txn/spanned.rs`, `src/db/rollback/branch/coordinated.rs`.
+
+#### D3774. A scan of a table spanning ranges reads its own range's rows and sends the same scan to each other range its keys reach, the rows given in the order of the ranges' keys
+
+A statement is planned on the node its session reached, against the
+whole catalog its own range holds, as any statement. A scan of a
+spanning table, by its rows or by an index, reads the keys of an
+interval: those of a probe of a prefix of the primary key, or else the
+table's (D3771). The node's own range reads the part it holds as any
+scan does. If the scan's keys reach past that range's, the same scan is
+encoded as a fragment, as a part of a parallel query is (D1507), and
+sent to the branch of each other range holding part of them, cut into
+pieces by the map (D3772). A part no range is known to hold is sent to
+the range next to a known one toward it. A range runs a piece only if
+it holds all of its keys, at its branch's snapshot, and else answers
+away, which the node learns, so a read walks the chain of ranges as far
+as its keys reach. A fragment names its table by span tag and degree,
+as generations differ between ranges. Each round sends a piece to every
+range before any answer is read, so the ranges scan at once, and every
+answer is read before an error is given, so each link stays in step.
+Every change queued for a branch is sent before it is read, so a
+statement reads its own writes. A row read with its id is given an id
+naming its branch and the row there (D3775).
+
+Each choice of a fast path is made of the table and the keys a read
+reaches, never of the database as a whole. A table that spans no
+ranges, and a read whose keys the node's own range holds all of, as a
+probe of a prefix of the primary key that its bounds contain, keeps
+every path the executor has: the direct point read, reads by batches,
+parts run in parallel, index joins and predicate transfer. A read that
+reaches other ranges takes the same paths made aware of them. A point
+read finds its key here first and else asks the range holding it. The
+planner takes a path reading only keys its own range holds over one
+reaching other ranges whatever their costs here, as a scan of the whole
+table would ask every range (`physical/access.rs`). An
+index join into a spanning table probes by its whole primary key alone;
+it reads its outer rows ahead, up to a batch (D3775), probes the keys
+its own range holds here, and sends the others to the ranges holding
+them, each range's keys in one message and every range asked at once,
+so a join of n outer rows costs a message per range per batch and not
+per row. That is the semi-join of a distributed query, which ships one
+operand's keys to the site of the other and has only matching rows sent
+back [Bernstein and Chiu, "Using Semi-Joins to Solve Relational
+Queries", JACM 28(1), 1981], the query shipped to the data rather than
+the data to the query [Kossmann, "The State of the Art in Distributed
+Query Processing", ACM Computing Surveys 32(4), 2000]. A filter of a scan
+that reaches other ranges is sent whole with its piece if a fragment
+can carry it, so each range judges its own rows. The runtime filters
+told a scan go with its pieces too: their range, their key set and
+bitmap, and their Bloom filter with the seed of its words, so a range
+drops before sending the rows the join here would drop, as a Bloomjoin
+does [Mackert and Lohman, "R* Optimizer Validation and Performance
+Evaluation for Distributed Queries", VLDB 1986]. A Bloom filter hashed
+by the node's keyed hash (D357) stays here, its key never leaving the
+node, and every filter judges the rows again as they arrive. A part run
+in parallel splits its own range's rows into morsels as any part does,
+and the other ranges' rows, read at once as above, are more morsels of
+it, read by the same workers. This is the scatter and gather of a
+parallel database over partitioned data [DeWitt and Gray, "Parallel
+Database Systems: The Future of High Performance Database Systems",
+CACM 35(6), 1992], each partition read by the transaction's branch on
+it.
+
+The rows of the ranges are given in the order of the ranges' keys, so a
+scan in the order of the primary key, which leads each row's key, keeps
+that order, read backward in reverse. The planner takes no other order
+from a scan of a spanning table that reaches other ranges, and sorts,
+and plans a nearest read of one as a scan and a sort. Such a scan in an
+order is read by rows. A count or a minimum the storage answers from
+its summaries is answered so only of a table whose keys the node's own
+range holds; else the rows are read. EXPLAIN names each read that may
+reach other ranges and how it reaches them. `src/exec/reach.rs`,
+`src/db/explain/ranged.rs`,
+`src/exec/spanned.rs`, `src/span/pieces.rs`, `src/span/got.rs`,
+`src/exec/join/indexed/spanned.rs`, `src/exec/batch/spanned.rs`,
+`src/exec/table/runtime/shipped.rs`, `src/exec/parallel/spanned.rs`.
+
+#### D3775. A row whose key another range holds is written there through the transaction's branch, in batches, under an id naming the branch, and a failed statement is undone on every range
+
+A statement writes the rows of a spanning table as any statement does,
+and the coordinator's row writes route each by its key (D3771). A row
+whose key the node's own range holds is written here. Any other is
+queued for the branch of the range the node knows holds it (D3772) and
+sent in one write when its batch is full, before anything reads the
+branch, and as the statement ends, so a statement inserting many rows
+on a range sends a few messages, as group commit writes many commits to
+a log at once [Gawlick and Kinkade, "Varieties of Concurrency Control in
+IMS/VS Fast Path", IEEE Data Engineering Bulletin 8(2), 1985]. A batch
+ends at CLUSTER.BATCH_BYTES octets of encoded changes or
+CLUSTER.BATCH_CHANGES changes, whichever comes first, and the same
+bounds end a range's answer of rows and the keys a join sends at once.
+A branch has one message in flight, so a batch of b octets on a link of
+bandwidth w and round trip r keeps the link busy b / (b + r w) of the
+time. The default of the octets is about nine times the
+bandwidth-delay product r w of a link between hosts of one data center,
+ten gigabits a second over a tenth of a millisecond, so the link is
+busy nine tenths of the time [Jacobson and Karels, "Congestion Avoidance
+and Control", SIGCOMM 1988]. The default of the changes is as many
+changes of a narrow row, about 64 octets each, as the octets hold. The
+model says the time of a statement falls as the batch grows until it
+passes a few products and then stays flat, so the bound is in octets,
+where the product is, and is a setting that a longer or faster link
+raises. A sweep of 64 to 16384 changes over ranges on one host under
+injected delays of a tenth, one and ten milliseconds checks the model on
+the in-repository bench. A bulk insert splits each batch so, its own
+range's rows staying on the bulk path. A row of a large object is sent
+with the object read whole.
+
+A row of another range is named to the statement by an id of its own:
+the top bit set, then the branch in the order the transaction opened
+them, then the row on the branch, either the branch's own row id or,
+for a row the coordinator sent to insert, bit 54 and the count of rows
+it sent there before. The coordinator names an inserted row as it
+queues it, so no statement waits for a branch to learn an id, and the
+branch keeps which of its rows each name is. A change of a row so named
+goes to its branch by the name. A row whose new key another range holds
+is deleted where it is and inserted there, as a row of a partition
+moves (D155), its id then naming it there. A statement keeps the rows
+it sent, up to the octets MEMORY.WORK_BYTES lets a change's chosen rows
+hold (D298), so its checks read them with no message, and reads any
+other by its id from its branch. A key of a unique index is
+checked by the range holding the row, against that range's rows, and
+the primary key holds the row's key, so it is unique over every range.
+
+A range sent a row whose key it does not hold changes nothing of that
+write and answers away (D3772). The coordinator learns its bounds and
+sends each change of that write and those after it where its key now
+goes, at most 64 times, a row inserted keeping the id it was given, so
+a stale map costs a hop. A range's bounds change only as its keys are
+handed to another range, which waits for every branch open on it to
+end, so what it answers stays true for the transaction.
+
+A statement's first message to a branch marks the statement there. If
+the statement fails, what it queued is dropped and each branch it
+marked undoes what the statement did there, as its own range undoes its
+changes [X3.135-1986 §7.3 GR3b i], and the transaction goes on. A
+branch that cannot undo it, its link lost, leaves the transaction able
+only to roll back. A transaction keeps its branches only if it is a
+session's, whose user they open as, so a branch's own transaction
+writes the rows it is sent where it is.
+
+A savepoint of such a transaction is taken on the node as any is, and
+on each branch where it falls among the branch's changes. What the
+statement queued is sent first, and each branch is told the
+transaction's savepoints, in one message with no answer, before it is
+next sent work, so a branch sent nothing since a savepoint takes it in
+the same place and a branch never reached costs nothing. A branch
+opened after a savepoint takes it as it is first sent work, before any
+change of its own. RELEASE drops the savepoint from what branches are
+told. ROLLBACK TO drops what is queued and has each branch that knows
+the savepoint undo what it did since, every such branch asked before an
+answer is read; a branch that does not know it did nothing since. A
+savepoint taken by a statement that fails is gone on every range with
+the statement's undo. Each site keeps its own savepoint of the
+transaction's, tied by the coordinator's id, as R* kept a savepoint at
+each site its work reached [Mohan, Lindsay and Obermarck, "Transaction
+Management in the R* Distributed Database Management System", ACM TODS
+11(4), 1986]. `src/span/queued.rs`, `src/span/remote.rs`,
+`src/span/saved.rs`, `src/txn/write/routed.rs`,
+`src/db/write/bulk/spanning.rs`.
+
+#### D3776. A branch over ranges prepares by validating as if it commits after every other, and stays ordered against every commit until it ends
+
+A branch is the part of a transaction over ranges one range runs. It
+prepares by validating, in every engine it joined, as a transaction
+committing after every other would, since its commit timestamp is not
+known until its transaction is decided. Its records and a prepare record
+naming it, its hybrid time and the tables it joined are then synced, its
+session gives it up, and its database keeps it with its locks and
+versions. Until it ends, every validation is refused that read what it
+writes or wrote what it read, either way, as is a branch preparing beside
+it, so its validation at its commit timestamp only moves it to its place
+(Breitbart, Georgakopoulos, Rusinkiewicz and Silberschatz, "On Rigorous
+Transaction Scheduling", 1991). Giving up its reads at prepare was ruled
+out, as two branches on two ranges could each write what the other read.
+A branch refused as it prepares is told so once the commits taken by
+then are durable (D441), as it has no commit timestamp of its own to wait
+for. A transaction that wrote a temporary table is not prepared, and one
+that changed definitions prepares as D3780 says. Recovery and a promoted standby keep a branch left prepared
+again. An abort record ends its old transaction, and a transaction of its
+own makes its changes again and counts as having read the whole of each
+table the branch joined, since its reads are not logged. No branch kept
+again is refused for another kept again, as they were ordered against
+each other as they first prepared.
+`src/txn/branches.rs`, `src/db/recovery/branches.rs`.
+
+#### D3777. A branch prepared commits at a timestamp taken as it commits, in the order of global timestamps among the branches beside it, and outlasts a crash
+
+A branch told to commit takes its commit timestamp then, as any commit
+does, and its commit record names its transaction's global timestamp.
+Taking it at prepare was ruled out, as a reader of the range could then
+see one transaction over ranges and not another committed before it, and
+the durable timestamp would wait on the decision. It first waits for each
+branch prepared on its range at a hybrid time below its global timestamp
+that is undecided, or decided at an earlier global timestamp and not yet
+committed, after Corbett et al., "Spanner" (OSDI 2012). A branch preparing
+later reads a hybrid time past every global timestamp committed there,
+which recovery reads back from commit records and checkpoints carry. So a
+snapshot sees the transactions over ranges committed on a range as a run
+of their global order. A branch is named once while prepared, and told to
+commit once. One that wrote nothing ends as one rolled back does, but
+the anchor's. A commit whose record's sync failed is held in doubt (D25).
+
+A branch must learn its transaction's decision however its link fares,
+and a prepared branch that waits forever holds its locks forever. The
+commit is two-phase under presumed abort, after Mohan, Lindsay and
+Obermarck, "Transaction Management in the R* Distributed Database
+Management System" (ACM TODS 11(4), 1986). The coordinator's own branch
+on the anchor range prepares last, its prepare record naming the other
+ranges, and commits first. Its commit record is the decision, durable
+before any other branch is told, and the anchor keeps the decision for
+each branch not yet known to have learned it. A branch prepared whose
+link is lost, or kept again after a crash with none, asks the anchor,
+the range its name begins with, over a range link of its own (OUTCOME,
+D3788) through the job `turborel-branch-outcomes` until it learns. A
+round that leaves a branch undecided is followed by a wait drawn evenly
+from the node's tick (REPLICATION.TICK_MS) to a ceiling that doubles with each such round in
+a row, held to CLUSTER.LOG_WAIT_MS, capped exponential back-off with
+full jitter after Metcalfe and Boggs, "Ethernet: Distributed Packet
+Switching for Local Computer Networks" (Communications of the ACM
+19(7), 1976), as D3825 draws its waits. The tick is the least time a
+range's log commits in, so no decision comes sooner, and past
+CLUSTER.LOG_WAIT_MS a commit on the anchor is itself in doubt, so
+asking less often than that learns nothing sooner. The draws spread
+the asks of the many branches an anchor's crash leaves prepared, which
+would else come in step. The sequence is SplitMix64 (`vector/random.rs`)
+seeded by the clock and the node's range. The anchor answers committed while it keeps the
+decision, not yet decided while the transaction is committing there or
+its branch is prepared, and else rolled back, since a transaction it
+keeps no record of has not committed and never will. Once every branch
+has learned it, an end record lets the decision go. Replay keeps
+decisions again from prepare and commit records, the end record lets
+them go, and a checkpoint's image carries those kept. The end record
+is not synced: one lost leaves the decision kept, and a branch asking
+again is answered as before. An anchor's branch a crash leaves prepared
+is not kept again, its coordinator gone, so it rolls back, as a branch
+asking is told. Presumed commit was ruled out, as it must log the
+coordinator's start before any branch prepares, a synced record on
+every transaction over ranges to spare one on those that abort.
+`src/txn/branches.rs`, `src/txn/branches/decided.rs`,
+`src/txn/spanned/commit.rs`, `src/db/rollback/branch.rs`,
+`src/db/rollback/branch/outcome.rs`.
+
+#### D3779. A range's writer keeps a hybrid clock whose readings name the range, past every reading it took or was told
+
+Transactions over ranges commit on every range in the order of a global
+timestamp, the greatest of the readings their branches took as they
+prepared. Each range's writer keeps a hybrid logical clock for those
+readings, after Kulkarni, Demirbas, Madappa, Avva and Leone, "Logical
+Physical Clocks" (OPODIS 2014). A reading is the wall clock's time since
+2026-01-01 in counts of a few microseconds, shifted past bits naming the
+range, and it is past every reading the clock took or was told. So two
+readings never tie, and a branch preparing on a range after another
+transaction applied there, its clock told that one's timestamp, reads
+past it. The bits naming the range bound a spanning database's range
+numbers, and a range past them has no clock. The count's length keeps a
+reading within 64 bits for well over a century, and readings within one
+count are told apart by the clock's logical step. A wall clock in
+microseconds with fewer range bits was ruled out, as it would bound
+either the ranges or the years too tightly. `src/span/clock.rs`.
+
+#### D3780. A branch that changed definitions keeps them while prepared and publishes them as it commits, and changes definitions or rows, not both
+
+A branch whose transaction changed definitions prepares as any other
+(D3776). The definitions it staged are kept with it while it waits, seen
+by no other session, and published as its commit is, at its commit
+timestamp, or discarded as it rolls back. Its log records hold the
+changes, so recovery and a promoted standby keep a branch left prepared
+again with its definitions staged anew from those records. A branch
+changes definitions or rows, not both, as one kept again makes its rows
+again before its definitions would be published, and they could not
+refer to each other. The rows its own statements change, as an ALTER
+TABLE copies a table's rows, are carried by its definitions. A branch
+kept again after a crash logs its definitions anew and makes them first,
+keeping the storage each made, and then makes its rows again there, so
+they are published together. A branch that wrote rows is refused a definition,
+and one that changed definitions is refused rows, with SQLSTATE 25007,
+which ISO/IEC 9075-2:2023 §9.17 GR11 gives a transaction that mixes
+schema and data statements where an implementation does not support it
+(Feature T670). A transaction over ranges may still do both on its own
+range. `src/txn/branches.rs`, `src/db/rollback/branch.rs`,
+`src/db/recovery/branches.rs`.
+
+#### D3784. A UNIQUE constraint whose columns leave out the primary key's is held over the ranges by a hidden table of entries keyed by its columns
+
+A row's key in a spanning database leads with its primary key (D3771),
+so two rows of one primary key lie on one range, and a UNIQUE
+constraint whose columns hold the primary key's holds by each range's
+own index. Any other UNIQUE constraint of a persistent table spanning
+ranges is held by its entries, a table of DEFINITION_SCHEMA made with
+the constraint, named by its table's span tag and its own name so a
+rename keeps it, under a span tag of its own. An entry holds a row's
+values of the constraint's columns, its key, then those of the row's
+primary key the key lacks, so it names the row holding the key. Its key
+lies on one range, whose index of the entries' primary key holds it
+once, so two rows on two ranges never both hold a key. This extends the
+global index of a partitioned table (D157) from partitions to ranges,
+as the global indexes of a partitioned distributed database are tables
+of their own partitioned by the index key [Corbett et al., "Spanner:
+Google's Globally-Distributed Database", OSDI 2012, section 2.2, which
+interleaves an index as a table of its own]. Checking every range at
+each write was ruled out, as it would ask every range for each row.
+
+The statement writes the entries in its own transaction, as routed
+rows (D3775), for the constraint whatever its user may do, as it
+writes an index, so a branch takes writes of entries with no privilege
+of its user. As it ends, the entry of each key its rows left is
+deleted if it names the row, and the check of each row it wrote, at the
+statement's end or, of a deferred constraint, as its transaction
+commits, enters the row's key. An entry naming the row is kept, one
+naming a row that still holds the key fails the statement with SQLCODE
+-201 and SQLSTATE 23000, the standard's integrity constraint violation
+[ISO/IEC 9075:1992 §11.7 GR2], and one naming a row that holds it no
+longer, as TRUNCATE leaves entries, is replaced. A key with a null is not
+entered, as it is a duplicate of none [X3.135-1986 §6.4 GR2]. The
+reads of the entries are checked at commit at every isolation level, as
+a constraint's are (D3785), so of two transactions entering one key on
+two ranges, both read the one range holding it and the second to commit
+is refused. Entries are not made for a constraint NULLS NOT DISTINCT or
+WITHOUT OVERLAPS, which a key of its values cannot hold; such a
+constraint over ranges is refused with SQLCODE -900, and ALTER TABLE
+ADD of one is taken only while its table holds no row on each range
+running it, as a definition run on one range cannot enter the rows of
+another. `src/db/alter/entries.rs`, `src/db/integrity/keys/entries.rs`.
+
+#### D3785. A referential check reads its parent's key, and a parent's action its children, where they lie, checked at every isolation level
+
+A referential check is serializable at every isolation level [ISO/IEC
+9075:1992 §4.28] (D29), and so must its reads be on every range. A
+child's check reads its parent's key, and a parent's delete or update
+reads its children, on its own range as any check does and on every
+other range holding keys they read, through the transaction's branches
+by MATCH, which names the table, the keys and the columns' values, and
+which a branch reads with its reads checked at commit whatever its
+isolation level and with no privilege of its user, as a check reads
+what its user may not. Values that fix the primary key read the one key
+they name on the one range holding it, so a child's check of a parent
+here sends nothing, and one of a parent elsewhere sends one message.
+Other values, as a parent's search for its children, are cut into
+pieces and asked of every range at once, as a scan is (D3774). A row of
+another range comes with an id naming its branch, so a referential
+action writes it where it lies (D3775). Deferred constraints are checked
+as the transaction commits, before any branch prepares, so a violation
+rolls back every range [ISO/IEC 9075:1992 §14.3 GR5a]. Shipping each
+check to the child's range was ruled out, as the check would then read
+the parent's range from there, a second hop for nothing.
+`src/db/integrity/references/spanned.rs`,
+`src/db/rollback/branch/served/keyed.rs`.
+
+#### D3786. A definition run on one range of a spanning database runs on every range of its chain through the transaction's branches
+
+Every range of a spanning database holds the whole catalog. A statement
+that changes definitions, privileges, users or roles, indexes or the
+database's settings, run on one node, is sent with the session's default
+schema as DEFINE (D3788) to its transaction's branch on every other
+range, the tables it made taking the span tags drawn on the first node
+(D3771). The ranges are found from the node's own bounds and those next
+to each range that ran it, which each answers with, so a range the
+node's map does not know yet is still reached. A range that refuses the
+definition fails the statement, which is undone on every range, and the
+transaction's end commits the definitions on every range at once or on
+none (D3777, D3780). A branch's own session sends nothing on. A
+definition's CURRENT_TIMESTAMP is read on each range. An index's or a
+user's statement runs outside a transaction, so each range runs it in a
+branch opened for it alone, and it holds there as it runs, a range that
+refuses it leaving it on those before. SET DATABASE likewise applies on
+each range as it runs there. A backup, a copy, a restore point, a rescan
+or a change of the database's ranges, owner or replica group is the
+range's own or its node's, and runs where it is run. A catalog held by one range alone was ruled out, as every statement would
+then wait on that range. `src/db/rollback/branch/defining.rs`,
+`src/db/rollback/branch/served/defined.rs`, `src/span/wire/define.rs`.
+
+#### D3787. A sequence generator's counter lives on the range holding its tag's key, and another range draws its values in blocks it keeps
+
+A sequence generator's current base value is outside every transaction
+[ISO/IEC 9075-2:2023 §4.29.1], and only one place may give out its
+values, so its counter lives on one range: an identity column's on the
+range holding its table's least key, as the generator is named as its
+table and takes its span tag; any other's on the range holding the key
+of the XXH3 of its schema's and its own names, the same on every range,
+which spreads the generators of a database over its ranges. NEXT VALUE
+FOR on another range asks that range, over a range link of its own
+opened with NEXT, for a block of values, and keeps them for its
+statements, as a counter reserves a block in its log (D62). A block
+doubles from 32 values with each one asked up to 1024, so a long run of
+draws asks rarely, and the values a node keeps when it stops are
+skipped, never given twice. Values drawn on two nodes interleave, as the
+standard asks only that no value be given twice [§9.35 GR3]. Asking the
+generator's range for every value was ruled out, as each draw would
+cost a round trip. `src/db/sequences/ranged.rs`.
+#### D3788. The writers of a spanning database link to each other at the address their claims name, each serving the others' branches on its range as their sessions' users
+
+A compute node whose CLUSTER.LISTEN names an address takes range links
+there, and its claim of its range names that address beside the one it
+takes clients at, so the log nodes tell it to whoever asks the range's
+status. A node running a transaction over ranges opens one link a branch
+to each other range's writer, found so, and the link is secured by the
+member TLS and taken only if the certificates at both ends bind the
+range asked (D3590) and the asker's names the compute role (D3761). A
+node of several ranges (D4120) takes the links of each range it writes
+at one hub, which finds the range's own by the range the link asks after
+its hello. A compute node of several ranges listens before any of them
+claims, and its follower takes them at the hub it takes parts at
+(D4127). A link asking a range the node does not write is refused. A
+standby follower that takes its range takes its range links before it
+claims, at the hub its CLUSTER.LISTEN names, where it took a part's
+links, or listening there anew if it had none, and its claim names that
+address, so a branch opened
+after the change finds the new writer as a client does. A link begins
+with a hello, TBSPAN version 1, then
+carries the core's messages of the branch, kept alive and given up as a
+part's link is (D1515), long ones in pieces (D3304). The writer runs the
+branch in a session of its own, as the asking session's authorization
+identifier and role and at its isolation level, so its reads and writes
+take locks and are certified as a local transaction's. Checks, triggers
+and the rest run where the statement runs, so a write on a branch
+changes rows found by primary key and their index entries alone, and is
+undone whole if any change fails. A statement's mark and undo span every
+branch it touched. A branch whose link is lost before it prepared rolls
+back, and one prepared waits for its decision link or none (D3776),
+asking its anchor's writer for it over a link that opens with OUTCOME
+and is answered DECIDED (D3777), and while the anchor cannot be reached
+its fellows over links that open with PREPARED? (D4251). A
+protocol of requests answered one at a time on the service link was
+ruled out, as a scan streams rows and a branch lives for a transaction.
+`src/span/wire.rs`, `src/db/rollback/branch/served.rs`,
+`src/db/rollback/branch/outcome.rs`, `server/src/replication/spans.rs`.
+
+#### D3789. A range's keys are handed off by a copy, a tail of its log and a cutover under both ranges' bounds locks
+
+Keys move between the ranges of a spanning database while both serve.
+The writer of the range giving them runs the hand-off, after the
+migration of Albatross (Das, Nishimura, Agrawal and El Abbadi,
+"Albatross: Lightweight Elasticity in Shared Storage Databases for the
+Cloud using Live Data Migration", VLDB 2011). It notes where the oldest
+transaction open wrote first, at a moment no branch over ranges is
+prepared on the range, as a branch writes its records with its prepare
+record and so notes no first. It waits up to LOCKS.TIMEOUT_MS for such a
+moment, else SQLCODE -911. A transaction writes its records with its
+commit record and notes no first either, so each reading of the rows
+waits until every commit given a timestamp as its place was taken is
+durable, which every snapshot after shows. A branch is listed as
+prepared before the checkpoint gate its prepare record was written under
+is left, so a reader with that gate shut finds each one. It then copies
+the rows of the keys handed as one transaction of its own reads them,
+and reads its log on from the place noted, each row a record there
+changed sent again as it reads now, until a reading sends fewer than a
+batch or it has read eight times. Each reading goes on from where the
+oldest transaction open as the one before began wrote first, or, if a
+branch was prepared then, from where the one before did, so a change not
+yet committed as the rows were read is read again. The rows go to the
+range taking them in one branch of that transaction, so the target shows
+none until it commits, and a range's local read never sees a row twice.
+Each write of a row deletes its key first, so a row sent twice lands
+once. A table with no primary key lies whole at one key, so it moves
+only in the cutover, as every table does of a database with no log.
+
+Each range keeps a bounds lock (`src/span/gate.rs`). A transaction
+enters it as it begins, before it takes its snapshot, and leaves it as
+it ends, a prepared branch once it is decided. The cutover closes the
+target's lock, then the source's, each once no transaction holds it and
+no branch is prepared there, within LOCKS.TIMEOUT_MS or SQLCODE -911.
+While a lock is closed a session's transaction waits to begin, and a
+branch another range opens is refused at once with SQLCODE -911, so a
+transaction that holds one range's lock never waits on another's, and
+two hand-offs cannot each wait for the other's branch. The source then
+sends what changed since its last reading, logs its bounds narrowed,
+naming the keys handed and its peer, deletes their rows, and commits
+the transaction over both ranges by its two phases (D3776). The target
+takes the keys into its bounds, the source forgets them, and both locks
+open. Entering costs one atomic add while the lock is open. A lock
+taken on every row read was ruled out, as a hand-off is rare and a read
+is not. Copying under a closed lock alone was ruled out, as the ranges
+would serve nothing for as long as the copy takes.
+
+A hand-off cut short leaves the source's bounds naming the keys handed.
+The next hand-off it runs ends that one first, as does a statement or
+another range reading its bounds while it runs none. A range runs one
+hand-off at a time. If the peer holds the
+keys it took them, and the source forgets them. Else rows of the keys
+left at the source mean the transaction rolled back, and the source
+takes the keys back. No row left means it committed, and the peer is
+given them. A key handed is sent to the peer meanwhile. Kept plans are
+of the times their range's bounds changed, so one planned under other
+bounds is planned again. `src/db/rollback/branch/handing.rs`,
+`src/db/rollback/branch/handing/moved.rs`,
+`src/db/rollback/branch/handing/resumed.rs`, `src/span/gate.rs`.
+
+#### D3790. A split, a merge and a move of a boundary are each one hand-off, of the keys at one end of a range
+
+A range's keys stay one interval, and its neighbours are the ranges
+next to its two ends, so a hand-off gives the keys of one end, or all
+of them, to the range next to that end or to a range made new. A split
+gives a range's keys from a key past its least up to its end to a range
+made new, which names the source below it and the source's old
+neighbour above, told to name the new range in its place. A merge gives
+every key to the range next to either end, or to one made new, and the
+range merged away is forwarded to it, its other neighbour told. A move
+of a boundary gives the keys between the old boundary and the new from
+one of the two ranges at it to the other. A range made new is marked
+incoming from its source until it takes the keys. A range that serves
+no keys of its own, or still hands some, hands none off. A range
+merged away is never given keys again (D3617).
+`src/db/rollback/branch/handing.rs`,
+`src/db/rollback/branch/handing/statements.rs`.
+
+#### D3791. A range made new takes its source's catalog before any key is handed to it
+
+A range made new for a split or a merge holds no definition. Before any
+key is handed to it, its source sends its catalog as a checkpoint's
+image holds one (`src/db/snapshot.rs`): its schemas, tables, indexes,
+routines, users, grants and settings. The new range takes it as its
+own, each table empty with a storage of its own and the same span tag,
+so every key is a row of the same table on both. It logs the catalog
+as a record of its own, outside any transaction and synced, which
+recovery and a replica make again (D4190). A range that holds a table
+takes no catalog, with SQLCODE -900.
+`src/db/rollback/branch/ranged.rs`.
+
+#### D3792. The ranges client is SQL on one connection over the spanning table KV.KV, and coordinates nothing
+
+`turborel_client::ranges::Ranges` keeps its keys and values in the table
+KV of a schema it names, KV by default, of two columns, K
+VARCHAR(1000) PRIMARY KEY and V VARCHAR(32000). The schema RANGES is
+the server's own on a spanning database, where it shows the records of
+transactions over ranges (D4253), so the client's table is never there. On a spanning database
+KV is one table over every range, its rows on the ranges their keys go
+to (D3771). A transaction of the client reads a key by a SELECT at
+SERIALIZABLE on one connection to any node, holds its writes, and at its
+commit writes each by an UPDATE, or an INSERT where the key has no row,
+and commits. The node coordinates it over every range it reached
+(D3773), so the client keeps no clock, no intent and no record, and a
+driver of any language gets the same transactions by sending the same
+SQL. Holding the writes to the commit keeps a transaction's row locks for
+the length of one request, so transactions interleaved on one thread, as
+the history checker drives them, never wait on each other. A
+serialization failure, a key's row made by two transactions at once
+(class 23) and a row changed unseen (SQLCODE -911) fail a transaction as
+a conflict, to be run again. A connection lost as COMMIT is asked leaves
+its outcome unknown, and any other failure is as told. An `Open` makes
+the connection to any node, and `at` makes one that reaches a range's
+writer through any node by `through` (D3610), for a client that would
+have its transactions coordinated where their keys lie. A connection is
+kept for the next transaction once one ends on it. Its bound, split,
+merge and move of a boundary run the statements ALTER RANGE (D3793) on
+one of its connections, a key named being that of KV's row, and the
+server hands the keys off, so the client keeps no bounds. A test speaks the native
+protocol's frames with no client library and commits one transaction
+over three ranges on a node that writes none of them
+(`server/src/cluster/tests/spoken.rs`). `client/src/ranges.rs`,
+`client/src/ranges/sql.rs`, `client/src/ranges/moves.rs`,
+`support/src/ranges.rs`.
+
+#### D3793. ALTER RANGE BOUND, SPLIT AT, MERGE INTO and MOVE BOUNDARY TO hand a range's keys off, run by the owner or an operator
+
+```text
+<alter range statement> ::=
+      ALTER RANGE <unsigned integer> <range hand-off>
+<range hand-off> ::=
+      BOUND
+    | SPLIT AT <range key> INTO RANGE <unsigned integer>
+    | MERGE INTO RANGE <unsigned integer>
+    | MOVE BOUNDARY TO <range key>
+<range key> ::=
+      <table name> <left paren> <literal>
+      [ { <comma> <literal> }... ] <right paren>
+```
+
+The statements are run on any node of a spanning database, outside a
+transaction, by the database's owner or a holder of OPERATOR, as ALTER
+DATABASE REPLICATION is (D3004). A range key is that of the table's row
+whose primary key's first columns hold the literals, cast to their
+types, the rest least. BOUND gives a range never given bounds every
+key, and does nothing to one that holds them all. SPLIT gives the keys
+from the key to the range's end to the range named, made new. MERGE
+gives every key to the range named. MOVE BOUNDARY moves the boundary of
+the range nearer the key to it, its upper one for a key past its least,
+else its lower one. Each runs at the writer of the range giving keys,
+asked over a range link if that is another node's (`HAND`, `HANDED`).
+Each is the GET DIAGNOSTICS command of its own, -48 to -51. A statement
+the chain refuses fails with SQLCODE -900, and one a bounds lock held
+past its wait with SQLCODE -911, to be run again.
+`src/parser/ranges.rs`, `src/db/rollback/branch/handing/statements.rs`.
+
+#### D4190. A range's bounds are a log record of their own, outside any transaction, and its checkpoints keep them
+
+A range's bounds were told to its database in memory alone, so a
+restart forgot them. Now each change of them is a record of its own, of
+no transaction and synced before it is made, as a setting's is. Recovery
+and a replica following the log make each again, and a checkpoint's
+image keeps the bounds as they are, as its last section, which an image
+of a database that is no range's omits. A table of bounds was ruled out,
+as a range's own table would be given a span tag and its rows a range,
+and a change of its bounds must stand apart from the transactions it
+orders. `src/log/record/ranged.rs`, `src/db/rollback/branch/ranged.rs`,
+`src/db/image.rs`.
+
+#### D4240. A range made new joins its chain as its source's peer, named in the source's logged bounds before the catalog is sent, under the source's bounds lock
+
+A range made new takes its source's catalog (D3791), but a definition
+committed over the chain after that reached only the ranges linked by
+their neighbours, and the new range is linked so only at the cutover.
+A table made or altered while the rows were copied was then missing or
+older on the new range, and a hand-off cut short left it so. Now the
+source closes its bounds lock a moment, which waits for every branch
+and transaction on it to end, so no definition is open there. With it
+closed the source logs its bounds naming the new range its peer, and
+only then sends its catalog. A definition that ended before is in the
+catalog sent, and one begun after reaches the new range as the source's
+peer (D4242). The source keeps naming its peer after a hand-off cut
+short or undone, so the new range keeps up until the hand-off is run
+again, and forgets it once the keys are handed. The catalog is copied
+and then followed by each change, as the rows are copied and then
+followed by the log (Das, Nishimura, Agrawal and El Abbadi, "Albatross:
+Lightweight Elasticity in Shared Storage Databases for the Cloud using
+Live Data Migration", VLDB 2011). Refusing definitions for the whole of
+a hand-off was ruled out, as a copy may run long.
+`src/db/rollback/branch/handing/joined.rs`,
+`src/db/rollback/branch/handing.rs`.
+
+#### D4241. Ranges compare catalogs by a fingerprint of what every range holds alike, a hand-off commits only to a range holding its source's, and a range takes again a catalog it holds as done
+
+A range's fingerprint is the XXH3 hash of its catalog's image (D3791)
+with the parts that are each range's own left out, its sequence
+generators' counters, the database settings its node was given and the
+statements it logged. So two ranges have the same fingerprint when
+their definitions, privileges, users and roles are the same. The
+hand-off asks the target's (`HAND` 9) at the cutover, both bounds locks
+closed, and undoes itself with SQLSTATE 40001 if it differs from the
+source's, so keys never move to a range whose tables are not theirs. A
+range made incoming by a hand-off cut short is checked as the hand-off
+is run again, and refused with SQLCODE -900 if it holds another, so its
+keys go to a range made new. A range told to take a catalog whose
+fingerprint is its own already, as after a crash between taking it and
+being named incoming, takes nothing and is done. Comparing whole images
+was ruled out, as they differ by what each range holds of its own, and
+sending one costs as much as the catalog.
+`src/db/snapshot/fingerprint.rs`,
+`src/db/rollback/branch/handing/joined.rs`,
+`src/db/rollback/branch/ranged.rs`.
+
+#### D4242. A definition reaches each range's peer as well as its neighbours, and a range named a peer that has taken no catalog runs none
+
+DEFINED answers with the range's peer after its neighbours, 0 for none,
+and the node running a definition walks peers as it walks neighbours,
+starting from its own range's peer. So the definition reaches a range
+made new while keys move to it, and the range a range made new moves
+them from. A range never given bounds that holds no table and is asked
+a definition is one a hand-off named its peer and has not yet sent a
+catalog, as after a crash between the two. It answers DEFINED and runs
+nothing, as the catalog it is sent when the hand-off is run again holds
+the definition. A range never given bounds that holds a table runs it.
+`src/span/wire/define.rs`, `src/db/rollback/branch/defining.rs`,
+`src/db/rollback/branch/served/defined.rs`.
 
 #### D3880. STATUS is asked of any range, whatever ranges the asker's certificate binds, and by a log node too, so any node of a CLOSED cluster sends a client on to a range's writer
 
@@ -46547,7 +47292,9 @@ handle of the same file written (`files/fence/tests.rs`).
 A transaction rolled back appends an abort record, and a failed append
 stops the database's changes (D1258). Once the changes stopped, recovery
 undoes every transaction with no commit record, so the record says
-nothing a recovery needs. A session that rolls back after its database
+nothing a recovery needs. A branch prepared is not undone but kept
+again, so its rollback then leaves it prepared with its locks for the
+opening to keep and ask its anchor (D4304). A session that rolls back after its database
 was opened again in place would append it to the old service's log,
 whose segment may be created anew through the shared file manager over
 the new log's. So no abort record is appended once the database's
@@ -47427,34 +48174,17 @@ view timeout's ticks and see a group of one's wait to serve, the asks
 for a whole index's run and a replica job's longest wait follow them
 (`server/src/replication/tests.rs`, `replication/src/driver/job/tests.rs`).
 
-#### D3924. A client of ranges waits on another's work for a time limit, its record deadline by default, with waits doubling from a millisecond, in place of counts of tries and fixed sleeps
+#### D3924. A step of the ranges client's moves waits on another's work for a time limit, with waits doubling from a millisecond, in place of counts of tries and fixed sleeps
 
-The client of a cluster's ranges (D3108, D3109) bounded its waits by
-counts chosen by guess. A step that met an intent still pending resolved
-it up to 50 times with 2 ms between, an anchor whose answer was lost was
-asked up to 50 times 20 ms apart, a transaction was pushed 3 times and
-its writes sent on 16 times as keys moved, a step was sent on 64 hops,
-and a step held back by a move was asked every 5 ms for 10 seconds. None
-of these follows from what the client waits on. An intent of a
-transaction whose record stays PENDING for many seconds outlasts 100 ms
-of tries, and a cluster of more than 64 ranges in a line is past 64 hops.
-
-Each wait now ends at one time limit, the client's wait, set by
-`Ranges::waiting` and by default the deadline its records stay PENDING
-(`client/src/ranges/patience.rs`). The default is derived. An intent met
-is resolved within its record's deadline at most, since the first reader
-past it aborts the record (`steps::expire`), so a wait of the deadline
-ends every wait that can end when the clients of a cluster share one
-deadline, and a shorter one would refuse transactions that would go on.
-The last try is made as the limit ends, so no margin is added for a
-resolve round. That try aborts a record past its deadline and frees the
-key, and only a read after it finds the key free, so a step whose try
-resolved an intent reads once more even past the limit
-(`Patience::progressed`). Without it the derived default refused the
-very waits it is derived to end, which the server's test found. Clocks of the clients that differ add their difference,
-and a try that still finds the intent pending refuses the step as a
-conflict, SQLSTATE 40001, to be run again, as before. A limit of zero
-tries each once.
+The client of a cluster's ranges bounded its waits by counts chosen by
+guess, a step held back by a move asked every 5 ms for 10 seconds among
+them. None of these follows from what the client waits on. A step of a
+split or a merge (D3614, D3615) that conflicts with a transaction that
+read the bounds it changes is now run again until one time limit has
+passed, the wait given with the client's way to reach each range
+(`Ranges::reaching`, `client/src/ranges/patience.rs`). A limit of zero
+tries each once. Each step sets bounds only if they are still those it
+read, so the next try takes up where it stopped.
 
 Between tries the waits double from `LEAST_PAUSE`, 1 ms (D3530), by the
 helper a client's rounds of the hosts use, each cut to what the limit
@@ -47464,47 +48194,28 @@ CACM 19(7), 1976), which Jacobson carried to the retransmission timer
 of TCP ("Congestion Avoidance and Control", SIGCOMM 1988). A holder that
 ends soon is met within about the time it held, and one that holds long
 is asked a number of times that grows as the logarithm of the wait, so
-clients waiting on a hot key load its range little. A fixed pause either
-loads the range while the holder runs or adds its length to every wait.
-Linear backoff was weighed and lost, as its tries grow as the square
-root of the wait, many more than doubling's logarithm for a long hold.
-
-A push and a sending on of writes as keys move are tries made at once,
-as each follows another's progress, and go on while the limit leaves
-time (`PUSHES` and `SENT_ON` are gone). A step sent to a range it was
-not sent to before goes on at once, as it comes a range nearer its key
-and a cluster has finitely many ranges. A step sent back to a range it
-met waits as above, as the bounds changed under it, and fails with
-SQLSTATE 08T03 once the limit has passed (`HOPS` is gone). A step a
-move held back forgets the ranges it met once it is let through, as the
-move changed their bounds. A merge sends a step held at the range merged
-away to the range below, often the one the step came from, and that hop
-follows the move's progress, not bounds changing under the step, so it
-goes on at once even when the hold took the whole limit. Counting it as
-a hop back refused the step with 08T03, not to be run again, whenever a
-merge ended in the last wait of its hold, while a hold a moment longer
-gave a conflict to be run again. A forward learned is followed until a
-range forwarded nowhere or one met before.
-A move's steps that conflict are run again with the same waits.
+a move waiting on busy bounds loads its range little. A fixed pause
+either loads the range while the holder runs or adds its length to every
+wait. Linear backoff was weighed and lost, as its tries grow as the
+square root of the wait, many more than doubling's logarithm for a long
+hold.
 
 The sends of a connection to a range's writer are counted by D4050.
-`turborel range` begins no transaction over ranges, so its deadline
-only sets its wait, which is its connect timeout, or 30 seconds
-(`CONNECT_WITHIN`) with none, as long as a person waits for an answer,
-rather than a fixed 30 seconds or a flag of its own. The unit tests take the waits as 1, 2 and 4 ms, cut to
-what is left and none past it, and the hops back and held steps within
-the limit (`ranges/patience.rs`, `ranges/route.rs`). The server's test
-has a client of no wait refused at once by a pending intent and by a
-push, the same push commit under the default, and a reader wait out a
-record's deadline with no sleep of its own (`server/test/ranges.rs`).
+
+Withdrawn by D3792 and D3793. The client moves no key, as a split, a
+merge and a move of a boundary are statements the server runs, which
+waits on a bounds lock for LOCKS.TIMEOUT_MS (D3789). So the client's
+steps and their waits are gone, and `turborel range` waits for its
+statement as any session does. The doubling waits stay for a client's
+rounds of the hosts (D3530).
 
 #### D3925. A move copies rows in batches of a client's batch bytes, 256 KiB by default and at most a quarter of a message, each read sized by the mean width of the rows read
 
 A split or merge (D3614, D3615) read 500 rows at a time and wrote them in
 statements of at most 256 KiB, both numbers chosen by guess, and the row
 count ignored how wide the rows were. The batch is now one quantity,
-the client's batch bytes, set by `Ranges::batched` and by `turborel
-range --batch-bytes N` (`client/src/ranges/moves.rs`). A read takes as
+the client's batch bytes, set by `Ranges::batched`
+(`client/src/ranges/moves.rs`). A read takes as
 many rows as the batch bytes over the mean width of the rows read so far
 in the copy, the first read one row, at least one, so a batch holds
 about its bytes whatever the rows' width, and the statements that write
@@ -47533,6 +48244,11 @@ a smaller batch (`ranges/moves.rs`). The command's test refuses 0, one
 past the most and no number, and its moves run in batches of one byte,
 each row its own statement, and move the same keys
 (`cli/test/subcommands.rs`).
+
+Withdrawn by D3792 and D3793. The client copies no row, as the server
+hands keys off by a copy and a tail of its log (D3789), whose batches
+are CLUSTER.BATCH_BYTES. So the client's batch bytes are gone, and
+`turborel range` takes no batch.
 
 #### D3928. A link's small frames count what holding them costs, a copy's parents are followed to the first, and the replication's other bounds are derived or shown as bounds
 
@@ -49114,14 +49830,9 @@ with SQLSTATE 08004, as each names the database it enters and the two
 could disagree. A program serving a range database as its default, as
 a library test does, serves a Hello naming its range there.
 
-A client that does not ask for `range` is refused with SQLSTATE 08T04
-by a range that keeps bounds (D3619). The range is the database the
-connection enters, so the check is made of that database, the one its
-Hello names or the default. The node's own database keeps no range, so
-a client of an earlier release that names no database enters it and is
-refused nothing (`server/src/native/routed.rs`). The test of clients
-sent to their range names the range's database for a client of no
-capabilities (`turboreld/test/cluster/routed.rs`).
+A client that does not ask for `range` is served whatever bounds the
+range it enters keeps (D3619), as the node coordinates its statements
+over every range their keys reach (`server/src/native/routed.rs`).
 
 Narrowed by D4260 and D4261. A Hello naming no range and no database
 now enters the node's default range, or is refused with SQLSTATE 08T05
@@ -50244,6 +50955,383 @@ local clients set as the range opened, then a follower replaying it,
 and a standby logging its own once it takes the range
 (`turboreld/test/cluster/followed.rs`).
 
+#### D4296. A branch prepared that commits having written nothing is moved from its prepared place among the validated to its commit, so it holds what it read no more
+
+A branch prepared is validated as if it commits after every other and
+is kept in each table's validated at that place until it ends, so every
+writer of what it read and every reader of what it wrote meanwhile is
+refused (D3776). Its commit validates it again at its commit timestamp,
+which moves it to that place. A transaction that wrote nothing commits
+without validating, as it is ordered at its snapshot, so the anchor of a
+transaction over ranges that only read on its own range left its
+prepared place in the table for as long as the table stayed open. A
+branch that only read rolls back instead, which takes its place away. Every later writer of a row
+it read was then refused with SQLSTATE 40001, run again as often as it
+would. A hand-off whose target was such an anchor was refused at every
+cutover, as its branch writes the rows handed there, so a merge or a
+move of a boundary over rows a transaction coordinated at the target had
+written never ended.
+
+Now a table's commit of a transaction kept prepared that was not
+validated again moves it from its prepared place to the timestamp it
+commits at (`RowTable::read_prepared`, `engine/rows/mvcc/stamps.rs`), as
+its validation would have. A read alone commits at its snapshot, before
+any validation that could miss it, so it orders nothing after and is
+collected with the rest. Removing it was weighed and is the same here,
+but moving it keeps one path for every branch that ends committed. The
+integration tests commit an anchor that read a row and see the row's
+next writer commit (`branches/prepared.rs`), and merge into a range the
+range a transaction coordinated there wrote into, the merge committing
+at its first try (`branches/handed.rs`). The examples of `turborel
+range` have the ranges client write before it moves a boundary
+(`cli/test/manual/ranges.rs`).
+
+#### D4297. An anchor told its global timestamp waits for an undecided transaction before it only if its own is the older, and for none under NOWAIT, and else its transaction rolls back
+
+A branch told its global timestamp waits for every branch on its range
+before it in the global order, undecided or decided and not yet
+committed (D3777). The anchor's branch commits first, and its commit
+record is the decision, so while it waits its transaction stays
+undecided. Two transactions over the same two ranges, each anchored on
+one, could each prepare a branch on the other's anchor range below the
+other's global timestamp. Each anchor then waited for the other's
+branch, which waited for the other's decision, a deadlock over two
+ranges that no range's graph of waits holds whole. On one thread the
+wait could not end even with no cycle. The seed sweep drives every
+session from its thread, so an anchor that found a branch ahead of it
+waited for a decision only a later turn of that thread would bring, and
+the sweep hung.
+
+An anchor that has not written its decision may still roll back, as
+presumed abort reads a transaction with no commit record. So the anchor
+waits as a lock request does under wait-die (D. J. Rosenkrantz, R. E.
+Stearns and P. M. Lewis, "System Level Concurrency Control for
+Distributed Database Systems", ACM TODS 3(2), 1978). It waits for an
+undecided branch only if its own transaction is the older, by the
+anchor's clock reading its name holds (D3773), and else its transaction
+rolls back with SQLSTATE 40001 and every branch is told. A branch
+decided ahead of it waits only for branches with times below a smaller
+global timestamp, each of them ahead of the anchor too, so a wait through
+one is judged as a wait for them. Every wait of a decision is then for a
+younger transaction, and no cycle closes. Under LOCKS.WAIT NOWAIT,
+which a program running several sessions on one thread sets, the anchor
+waits for no branch at all, as nothing would end the wait. A
+participant waits as before, since its transaction is decided and must
+commit, and its wait holds no decision back.
+
+So the oldest transaction never dies at this wait. The paper's younger
+transaction restarts with its first timestamp, so it grows oldest and
+cannot starve. A transaction retried after 40001 is a new one with a new
+name and a younger reading, as the database cannot tell a retry from any
+other transaction. It still finishes: it dies only for an older
+transaction undecided ahead of it, each already prepared and never
+refused here, so each decides in bounded time, and the retry meets only
+those still undecided as it commits.
+
+Wound-wait was weighed. It rolls back the younger holder, which here is
+a branch prepared and perhaps decided elsewhere, which no range may
+undo. A timeout was ruled out, as LOCKS.TIMEOUT_MS is none by default
+and any bound either aborts transactions that would have committed or
+leaves a deadlock standing for its length. Writing the decision before
+the wait, as a record of its own, keeps every commit but adds a record
+and a sync to each commit over ranges, and was not needed once the wait
+cannot cycle. The integration test commits an anchor that finds an
+undecided branch before it under NOWAIT, then an older and a younger
+anchor under WAIT (`branches/prepared.rs`), and the sweep runs seed 1,
+which hung, to its checks (`server/src/cluster/tests/swept.rs`).
+
+#### D4298. A branch kept prepared whose link is lost before its decision is told asks its anchor, whatever it last sent
+
+A branch whose link is lost after it prepared asks its anchor for the
+decision (D3777). It was noted as one with no link only where it waited
+for the decision. Two other ways left a branch prepared with no link and
+not so noted, so nothing ever asked for it. Its PREPARED, or the FAILED
+of a prepare whose record may stand (D4232), could be lost as it was
+sent, its prepare record already written. And a decision that failed
+on the branch, told back as FAILED, could be lost as it was sent. The
+branch then held its rows and locks for good, and every branch prepared
+after it on its range waited for it in the global order. The seed sweep
+hung so, a branch on one range waiting for one whose PREPARED a fault
+had cut.
+
+So a branch whose serving ends before it hears its decision, and which
+is kept prepared, is noted as one with no link and asks its anchor as
+any such branch does. Its coordinator, having heard no PREPARED, rolls
+the transaction back and keeps no decision, so the anchor answers that
+it rolled back. A failed decision whose answer is lost is so noted too.
+
+The integration test loses a PREPARED as it is sent and finds the
+branch rolled back once it asks (`branches/decided.rs`), and the sweep
+runs seeds 1, 5 and 7, which hung, to their checks
+(`server/src/cluster/tests/swept.rs`).
+
+#### D4299. An anchor asks LEARNED? of each range yet to learn a decision it keeps, round after round, until each has learned it
+
+The anchor keeps a decision until every other branch has said it
+learned it, by its DONE to the COMMIT its coordinator sent, or to the
+anchor once it asked (D3777, D4237). A DONE lost as it was sent left the
+decision kept for good, as the branch had committed and let it go and
+would say nothing again. On a cluster that runs for long each lost DONE
+held memory without end, and CLUSTER_TRANSACTIONS showed the decision
+awaiting that range for good.
+
+In two-phase commit the coordinator keeps its decision only until each
+participant acknowledges it, and sends it again until the
+acknowledgement comes (P. A. Bernstein, V. Hadzilacos and N. Goodman,
+"Concurrency Control and Recovery in Database Systems", Addison-Wesley,
+1987, chapter 7; J. Gray and L. Lamport, "Consensus on Transaction
+Commit", ACM TODS 31(1), 2006). So the outcomes job of the anchor's
+database asks, each round, each range a decision kept there still awaits
+LEARNED?, over a link of its own, for every decision no session is
+committing now. The range answers DONE 1 if it remembers its branch
+ended committed (D4252), or if, opened and writing, its branch is
+neither served, kept, nor left by its last log read to be kept again. A
+branch gone so committed: its anchor committed only once it prepared,
+and keeps the decision, so nothing rolled it back. Else it answers DONE
+0. A database being opened again, held (following another, deposed,
+retired or awaiting its group's state) or stopped by its log failing
+has not yet kept its branches again, or may not have, so it says nothing of
+a branch it does not remember, and the answer counts only if one
+service stood open from before the look to after it. A first build
+answered from the branches alone, and a range whose commit record its
+log refused (D4236), asked while it was opened again, said its branch
+had learned the decision. The anchor forgot it, and the branch kept
+again from the log then asked, was told its transaction rolled back,
+and rolled back a commit every other range had made. The seed sweep
+found it as it made its tables. DONE 1
+counts as the branch's own word, and the last lets the decision go with
+its end record. A range not reached, or not yet done, is asked again
+after the job's back-off (D4237), and a commit that leaves a decision
+kept asks for the job. Sending COMMIT again, as the protocol's
+coordinator does, was weighed. A branch already committed and let go
+would then have to answer a COMMIT of a transaction it no longer knows,
+and one still prepared with its link waiting would hear its decision
+twice. Asking changes no branch, and a branch still prepared learns its
+decision as before.
+
+The integration test loses a DONE as it is sent, finds the decision
+kept awaiting that range, and forgotten once the anchor's job ran
+(`branches/decided.rs`). A unit test holds a decision kept awaiting a range
+it cannot reach, with no branch prepared, and finds the job asks to run
+again after a wait within the ranger's bounds, and idle once the range
+learned it (`db/rollback/branch/outcome/tests.rs`), so the job never
+goes idle while a decision is awaited. The seed sweep settles only once no decision is
+kept awaiting a range, and checks that none is
+(`server/src/cluster/tests/swept.rs`).
+
+#### D4300. A range answers a branch of its branches and decisions only while it stands open, and else answers not yet decided
+
+The anchor's answer to a branch asking its decision (D3777) read the
+maps of its branches and decisions as LEARNED? first did (D4299), and
+so had the same fault. An anchor opened again in place, asked before
+its log was read, holds a state that keeps no decision, holds no branch
+and is committing nothing, so it answered that the transaction rolled
+back. The branch asking would then roll back a transaction the anchor
+keeps committed once its log is read, and every other range commits.
+So every answer a range gives from its
+branches and decisions is read only while one service stood open and
+writing from before the read to after it, not being opened again, held
+or stopped by its log (`Database::while_open`). Otherwise the anchor
+answers not yet decided, which a branch asks again on, and LEARNED?
+answers from what the range remembers alone. A fellow's answer to
+PREPARED? already says not yet decided of a branch it does not know.
+
+A unit test holds an anchor that keeps no decision and finds it
+answers not yet decided, and rolled back once open again
+(`db/rollback/branch/outcome/tests.rs`). The seed sweep checks, over
+every workload, that no range shows a transaction rolled back that
+another shows committed (D4231).
+
+#### D4301. A branch the log read left open and not yet held again is neither rolled back nor learned, so no answer reads its absence while it is kept again
+
+A database opened again or promoted keeps again each branch its log
+read left prepared, one by one, each in a new transaction (D3776). A
+branch was taken from those left before it was held again, and for
+that while it was in neither place. An anchor asked its decision then,
+or a range asked LEARNED? (D4299), read its absence as its end, and so
+answered rolled back or learned of a branch still prepared. So the
+names taken to keep again are kept aside until each is held, and an
+answer finds a branch left, taken or held as not yet ended. The anchor
+answers not yet decided of it, which the branch asks again on, and the
+range answers LEARNED? with no.
+
+#### D4302. A branch that logged its prepare record ends with a commit record though it wrote no row
+
+A transaction that wrote no row commits with no commit record (D29),
+and an anchor's branch that logged its prepare record was made an
+exception (D4238). Another branch was not. A branch that only read on
+its range logs its prepare record all the same, and told to commit it
+rolled back with no commit record and was noted as committed, its
+answer DONE. The anchor, all its ranges done, let its decision go. A
+range promoted from that log then found the prepare record with no end
+after it and kept the branch prepared. Asked, the anchor answered
+rolled back, as presumed abort reads a decision it keeps no more (C.
+Mohan, B. Lindsay and R. Obermarck, ACM TODS 11(4), 1986). The
+transaction so rolled back on one range and committed on the others.
+Presumed abort lets a participant that only read vote read-only and
+write no record at all, but one that wrote its prepare record must log
+its end. Now a branch that logged any record ends through the path of
+one that wrote, its commit record appended and synced before it
+answers. The seed sweep found it as a transaction rolled back on one
+range and committed on another (D4231). The regression test commits a
+branch that only read, crashes, and finds it held prepared no more,
+its global timestamp read back from the log
+(`replicated_state/branches/prepared.rs`).
+
+#### D4303. The job asking outcomes waits for no branch before the one it commits, asks the earliest prepared first, and commits those told in the global order
+
+A branch told to commit at a global timestamp waits for each branch
+before it in the global order (D3777), as one prepared earlier may yet
+be told an earlier timestamp. A branch with no link is told its
+decision by the job that asks the anchors (D4298), one thread asking
+each such branch in turn. Told that a later branch committed, the job
+waited for an earlier one still undecided, which only the job itself
+would go on to ask. It so waited for good, every branch with no link on
+its range left prepared with its locks. Two branches kept again by a
+promotion made it so in the seed sweep (D4231), where the job runs on
+the thread that steps the whole cluster, and the sweep stopped whole.
+A wait for an event only the waiter can cause is a deadlock of one, as
+in the wait-for graphs of R. Holt (ACM Computing Surveys 4(3), 1972).
+Now the job waits for nothing. It asks the branches with no link the
+earliest prepared first. A branch it is told committed with a branch
+still before it keeps its global timestamp, so a branch after it goes
+on, and is left. Once the round has asked each, the job commits those
+left in the global order, pass after pass while one commits, and asks
+again in the next round for any still left. A session or a link's
+thread still waits, as the job or another thread ends what it waits
+for. The unit test keeps two branches, the later one first by name,
+commits both in one round, then leaves both while the earlier's anchor
+cannot be reached, the job waiting for nothing, and commits both once
+it can (`db/rollback/branch/outcome/tests.rs`).
+
+#### D4304. A branch prepared lets its locks go only once its end is durable in the log, and stays prepared if its end cannot be made so
+
+A branch told to roll back undid its changes, appended its abort
+record and let its locks go at once, as presumed abort lets a
+participant write its abort record unforced (C. Mohan, B. Lindsay and
+R. Obermarck, ACM TODS 11(4), 1986). A commit let its locks go before
+its sync, as every transaction's does (D441). A log a group of replicas
+keeps drops a record of a view that ended unless its own sync knew it
+held (D3102), so the end could be lost while a later record stood. The
+seed sweep (D4231) found a CREATE TABLE's branch rolled back, its abort
+record lost so, and a second CREATE TABLE of the same name prepared
+over it once the name was let go. Each opening after kept the first
+branch again, which took the name, was refused the second, and stopped,
+for good. The write-ahead rule asks that the log hold a change's undo
+before the change reaches its place (J. Gray and A. Reuter, Transaction
+Processing: Concepts and Techniques, 1993), and a lock let go is such a
+change, as a later transaction acts on it.
+
+Now a branch prepared on this range keeps its locks until its end is
+durable. Its rollback syncs its abort record, and its commit lets its
+locks go only once its commit record is synced. An anchor's branch and
+a transaction on one range still let theirs go before the sync, as no
+opening keeps them again. An abort record not appended or not synced
+leaves the branch prepared with its locks, the rollback answered in
+doubt, and the database taking no change until it is opened again,
+whose recovery keeps the branch and asks the anchor (D4236). So does a
+rollback while the database is held or its changes stopped, which
+appends no abort record (D3822), a write of its prepare record answered
+in doubt among them, as that stops the changes. The branch is neither
+ended nor answered as rolled back meanwhile, and asked again it answers
+in doubt again. A promotion keeps only what its database replayed, so
+each writer replays its range's log through its claim first (D3114),
+and a branch whose abort record the log holds is not kept again. Two
+branches prepared over the same names then never stand in the log
+together. An opening that finds them refuses the log loudly, naming the
+branch, rather than guess either's outcome from a lock. A commit's early
+release is kept for every other transaction, as any record after it in
+one view is synced after it. A branch's is not, as a record of a view
+that ended stands only if its own sync knew it held (D3102). Its commit
+record could so be lost while a later branch that took its locks
+prepared and synced in the next view, the two prepared together in the
+log.
+
+An anchor whose own commit is refused before its commit record is
+written rolls its branch back the same way, syncing its abort record,
+and keeps the branch held in doubt if that record is not durable. Every
+other branch is told it rolled back, as no commit record was written.
+Opened again, the anchor finds the prepare record and no commit record,
+so it keeps no branch of its own, asks no range, itself included, and
+answers rolled back. That is presumed abort as Mohan, Lindsay and
+Obermarck define it, where a coordinator's log with no commit record
+decides the transaction aborted, so no fellow need remember it. A
+commit record whose append was answered in doubt may stand (D3401), so
+the anchor holds its branch undecided and tells no branch it rolled
+back, and its opening reads the decision from its log. Asked PREPARED?
+by a fellow (D4251), an anchor's branch answers not yet decided while it
+is held, as it takes its global timestamp as it decides, before its
+commit record is durable, and keeps it while held in doubt. Another
+branch is given one only once told to commit, after the anchor's record
+is durable, so it answers committed. A standby promoted that replayed
+an anchor's prepare with no end keeps no branch of it, so it ends that
+transaction with an abort record as it ends every other one left open,
+and no database following the log after holds it open and keeps the log
+from its first record. A standby being
+promoted takes changes again to keep its branches again, and is marked
+being opened from then until they hold their locks (D4210), so no login
+or statement of a session writes over what a branch holds meanwhile.
+A branch none of whose records was ever appended, as one whose database
+stopped taking changes after it wrote and before its prepare, has
+nothing of it in the log, neither prepared nor at all. Its rollback ends
+it at once with no abort record and its locks go, as recovery would
+find nothing of it. A transaction counts as having reached the log once
+any append of its records is tried, a run of what it holds, a load's
+group, its prepare or commit record, or a definition of its own, and a
+branch kept again after a crash counts so from the start, as its
+records stand under the id it had. One that reached the log appends no
+abort record on a database taking no change (D3822), so it stays held.
+The regression tests refuse a branch's abort record and find the
+branch still prepared with its row held, shown rolled back nowhere, in
+doubt again when asked again and kept again by an opening, with no later
+branch prepared over it. They answer a branch's prepare in doubt and
+find its rollback leaves it prepared. They hold a branch's commit sync
+and find a definition of its table refused until the sync ends
+(`replicated_state/branches/unwritten.rs`). A branch whose database
+stops taking changes before it prepares ends at once rolled back if
+none of its records reached the log, the anchor's commit answered
+rolled back rather than in doubt, and stays held if some did
+(`replicated_state/branches/unlogged.rs`). A split whose branch on the
+range taking the keys is told to roll back while that range refuses its
+abort record keeps the branch prepared and in doubt
+(`replicated_state/branches/handed/refused.rs`). A standby replaying a
+branch's abort record before it is promoted keeps no branch, and one
+promoted short of it keeps the branch, which is why a writer catches up
+first (`replicated_state/branches/prepared.rs`). An anchor refused its
+commit record and its abort record holds its branch in doubt, every
+other range rolls back, and opened again it keeps no branch and answers
+rolled back. An anchor whose commit record's append is answered in
+doubt leaves every other branch prepared and, opened again, answers
+committed (`replicated_state/branches/unwritten.rs`). A session that
+writes while a standby being promoted keeps its branch again is refused
+(`replicated_state/branches/promoted.rs`). A fellow asking PREPARED? of
+an anchor whose commit record's sync is under way is answered not yet
+decided (`replicated_state/branches/unwritten.rs`). A standby promoted
+over an anchor's prepare ends it, and a database following the log
+after holds nothing open (`db/standby/anchored.rs`).
+
+#### D4310. A branch whose own commit record was refused stays held in doubt, neither ended nor shown rolled back
+
+A prepared branch whose own commit record its log refuses keeps its
+changes and locks, and its database takes no change until it is opened
+again and recovery keeps the branch to ask the anchor (D4236). Its
+commit was nonetheless noted as ended with no decision, as a rollback is.
+So the branch left the branches held, the range showed it rolled back
+while its fellows showed it committed, and a fellow asking it under
+cooperative termination (D4251) was answered rolled back and undid its
+own part of a committed transaction. Nor did the range list it
+prepared, so a cluster could look settled before the database was
+opened again. A participant that voted to commit is uncertain until it
+learns the outcome, and only the coordinator's decision ends it (C.
+Mohan, B. Lindsay and R. Obermarck, ACM TODS 11(4), 1986). Now such a
+branch, like an anchor whose commit record failed to sync, stays held
+in doubt, shown committing, until the database is opened again. The
+simulated sweep (D4231) found it once it checked that no range shows
+rolled back a transaction another range committed. The regression test
+refuses a branch's commit record and checks its range still holds the
+branch and shows none rolled back
+(`replicated_state/branches/unwritten.rs`).
+
 #### D4220. A call that reads the CPU clock leaves out what its reads cost, so CPU_MICROS estimates a call that reads none
 
 A read of the thread's CPU clock takes its count partway through its
@@ -50279,6 +51367,307 @@ estimate's test compares it with the CPU of a session that reads no
 clock running the same workload in turns with the one read (D2547),
 since the calls read still pay for their reads in the thread's CPU and
 the estimate no longer counts them.
+#### D4230. A coordinator tells its node's ranger each point of its commit it reaches, so a simulated cluster kills it there
+
+Two-phase commit is safe only if every participant learns one decision
+however the coordinator fails between its steps, and it blocks only while
+the coordinator is lost there, as Gray and Lamport show in "Consensus on
+Transaction Commit" (ACM TODS 31(1), 2006). A test of those failures must
+stop the coordinator at each step. The coordinator of a transaction over
+ranges (D3777) tells `Ranger::reached` of four points, before each PREPARE it
+sends, after its own prepare record is synced, after its commit record,
+the decision, and before each COMMIT it sends (`span/points.rs`). The
+seam is the ranger, which a server gives and which already carries every
+link of the commit, so the core gains no switch of its own and a server's
+ranger does nothing at a point. A simulated node killed at a point stops
+there as a crash would, nothing it does after reaching a log, the page
+node or a link (D4231). Points read from the wire alone could not name
+the step between the anchor's prepare and its decision, which sends no
+message.
+
+#### D4231. Transactions over ranges are swept in the simulated cluster by seed, through coordinators and participants killed, range links cut and log primaries changed, and checked serializable, whole on every range and decided on every range
+
+The simulator of the cluster (D3113) runs three log groups, a page node
+and three compute nodes of one spanning database, its registers and lists
+split over the three ranges by key. The history workloads of D1888, list
+append, a bank and registers, run as SQL sessions on nodes the seed
+draws, so most transactions have branches on two or three ranges, after
+Kingsbury and Alvaro, "Elle: Inferring Isolation Anomalies from
+Experimental Observations" (VLDB 2020), whose list append makes every
+version order known. The seed kills coordinators at the points of D4230,
+kills a node as its branch answers PREPARED, cuts range links as a
+message or an answer crosses, and the log groups hand their primacy over
+through crashes and partitions. A node killed is started again in its
+place, claiming its range and taking up its log as a writer does.
+
+The run is deterministic, as FoundationDB's simulation is (Zhou et al.,
+"FoundationDB: A Distributed Unbundled Transactional Key Value Store",
+SIGMOD 2021). One thread drives it, and the thread serving a branch runs
+only while the node that sent it a message waits, until it waits for the
+next message or ends. While it waits inside its database for another
+branch's decision (D3777), the sender moves the world on a step at a time
+and looks again after each, which the database's branches alone decide.
+
+Once the faults stop and every range has a node, no branch prepared and
+no log failed, the final reads run and the checks follow. A node whose
+log failed opens its database again in place at a later step, which
+ends every session it served, so final reads begun before it would be
+refused as a client is that must connect again. The history shows nothing
+SERIALIZABLE excludes (D1885). A transaction whose commit was answered
+holds each of its appends on every range, one rolled back holds none, and
+one in doubt holds all or none. Over every workload, no range shows a
+transaction rolled back that another shows committed or keeps the
+decision of, as far as the ranges remember the transactions that ended
+there (D4252). The bank's committed audits and its final
+reads find its total. Every link that was asked a question answered it,
+and the log groups stay safe. TURBOREL_SPAN_SEEDS gives the seeds as a
+count or a range; the regular run takes two, and a sweep runs more on
+hosted runners (`cluster/tests/swept.rs`).
+
+#### D4232. A branch whose prepare record failed to sync waits for its decision as one prepared, and ends rolled back with the rest once its range is opened again
+
+A prepare whose record's sync failed keeps its branch prepared, as the
+record may stand in the log (D3776). Before this rule the branch so kept
+had no one to decide it. A participant answered FAILED and ended its
+link's service, so it neither heard the coordinator's ABORT nor asked its
+anchor, and an anchor's own branch stayed prepared when the coordinator
+told the others to roll back. Each held its locks on a node that went on
+serving, refusing every writer of its rows. The simulated sweep (D4231)
+found it as a definition whose anchor's prepare met a log member down,
+after which the table's lock refused every later definition. Now a
+participant whose prepare failed so answers FAILED and waits for its
+decision as a prepared branch does, and a coordinator whose own prepare
+failed so tells the others to roll back. A database whose log failed a
+sync takes no more changes, so the failed range cannot make the abort
+record of its branch durable, and a prepared branch lets its locks go
+only once its end is durable (D4304). The branch stays held in doubt,
+its range refusing every change, until the range is opened again from
+its log. There a participant's prepare record keeps its branch, which
+asks its anchor and rolls back as it answers. An anchor's prepare record
+with no commit record keeps no branch and answers rolled back, as
+presumed abort reads the log (D3777) [Mohan, Lindsay and Obermarck, ACM
+TODS 11(4), 1986]. So every range ends rolled back with no row of the
+transaction, and the range opened again takes writes. A prepare record
+whose append the log refused, a member down, keeps the branch too, as
+the record may have reached the log. That log takes and syncs the abort
+record, so the branch rolls back at once, its locks let go, and its
+range serves on. The regression tests fail a range's log syncs as the
+commit prepares, then open the failed range again from its log and
+check each range, and refuse an anchor's or a branch's prepare record
+and check each range serves on (`replicated_state/branches/unsynced.rs`).
+
+#### D4233. A branch kept again holds the tables and views its definitions make, alter or drop, as it held them first
+
+A branch that changed definitions keeps them staged while it waits
+(D3780), holding exclusively the names of the tables and views they
+make, alter or drop. Kept again after a crash or a promotion (D3776), a
+new transaction stands for it, logs its definitions again and makes them
+anew. Before this rule that transaction held none of those names, so
+while the branch waited another transaction could make a table of the
+name it made, or change one it altered, and the branch's commit would
+then find its definitions could not be published. Now the transaction
+keeping a branch again takes each such table and view exclusively, as a
+transaction recovered in doubt reacquires its locks before new work
+runs in ARIES (C. Mohan, D. Haderle, B. Lindsay, H. Pirahesh and P.
+Schwarz, ACM TODS 17(1), 1992). The simulated sweep (D4231) met the
+branch kept again on a range whose node was restarted while the
+definition of a spanning table was prepared. The regression test crashes
+a branch that made a table and makes one of its name while the branch
+waits (`replicated_state/branches/republished.rs`).
+
+#### D4234. A definition's record keeps the span tag of each spanning table it made, and a definition made again from the log takes them
+
+A spanning table's tag leads the keys of its rows on every range, so
+each range's copy of the table must hold the same tag (D3771). The tag
+is drawn by the node's ranger as the table is made, or given by the
+coordinator that runs the definition on every range (D3786). Neither is
+there when the definition is made again from the log. Recovery replays
+before any ranger is told, a standby replays its primary's records, and
+a branch kept again makes its definitions anew (D3780). Before this rule
+a table made again so took tag 0, or a tag drawn afresh, and its range
+refused every piece its coordinator sent of it, as of another table.
+The simulated sweep (D4231) found it as a range whose node was rebuilt
+from its log after its tables were made. Now the records of a schema, a
+schema statement and an ALTER TABLE end in the tags of the spanning
+tables they made, taken from the definitions as they stand once the
+statement ran, when each tag is drawn or given. Before such a record is
+made again, the database is given its tags, as a branch is given its
+coordinator's, so the tables take them and draw none. This changes the
+three records' layout in place, in format version 1. It is the rule of
+the log that a record holds what replaying its text alone would not
+know, as a created table's engine and generation are kept (D25). The
+regression tests rebuild a database from its log after a crash and by
+a standby's promotion, and compare each table's tag
+(`replicated_state/branches/tagged.rs`).
+
+#### D4235. An anchor whose commit record could not be written keeps no decision, and its coordinator tells every branch to roll back
+
+The anchor's commit record is its transaction's decision (D3777). A
+commit whose record the log refused to append, as one whose members are
+down does, is refused and rolled back, its record never written. Before
+this rule the anchor's branch was let go as committed all the same, its
+decision kept, so a branch that asked it was answered COMMIT and made
+what the anchor had undone, and the coordinator returned with no word to
+the branches. The simulated sweep (D4231) found it as a table one range
+held and the others never made, after a log member was down as its
+definition committed. Now a branch whose commit was refused before its
+record was written keeps no decision, so the anchor answers a branch
+that asks that the transaction aborted, as presumed abort reads a
+prepare record with no commit record after it (C. Mohan, B. Lindsay and
+R. Obermarck, ACM TODS 11(4), 1986), and the coordinator tells each
+branch to roll back. A commit held in doubt (D3401) may stand in the
+log, so no branch is told to roll back and each asks. So is one whose
+record was appended but whose sync failed, however the sync was
+answered, since the record may stand and the anchor has published what
+the transaction defined. Such a commit may stand or not, so the anchor
+keeps its branch held and answers undecided until its database, taking
+no change, is opened again and its recovery reads the log. A form of
+this rule that kept the decision answered committed to a branch while
+the record was later lost, and the sweep found a table on two ranges
+and not on the anchor's. The commit itself answers whether its
+record was appended, and the anchor and its coordinator go by that, not
+by the code of the error. A first form of this rule went by the code,
+and the sweep found it telling the branches of a CREATE TABLE to roll
+back after a sync answered as a lost connection, the table left on the
+anchor's range alone. The regression tests refuse the anchor's commit
+record and check that no range keeps the branch or its row, and fail
+its sync and check that each other range keeps its branch prepared
+and the anchor answers undecided
+(`replicated_state/branches/unwritten.rs`).
+
+#### D4236. A prepared branch whose commit record was refused stops its database's changes and is decided after recovery, never rolled back alone
+
+A branch that answered PREPARED gave up the right to abort on its own,
+as two-phase commit has every participant do once it votes yes (J. Gray,
+Notes on Data Base Operating Systems, 1978; C. Mohan, B. Lindsay and R.
+Obermarck, ACM TODS 11(4), 1986). Its commit, told by its coordinator,
+took the path of any commit, so a commit record its log refused to
+append, as one whose members are down does, rolled the branch back here
+while the other ranges committed. The simulated sweep (D4231) found it
+as a table its transaction made standing on every range but one. Now the
+branch's commit leaves it as it was, its changes not undone and its
+locks held, so no reader on its range sees the transaction there in
+part. The database takes no change from then on, as after a sync that
+failed (D25), and holds the branch in doubt. The branch answers in
+doubt, so its coordinator keeps the decision. A first form of this rule
+undid the branch's changes as a commit in doubt does (D3401), and the
+sweep found an audit reading a bank total short by the amount that
+range had undone while the others committed. A compute node's watch opens the database again, and its
+recovery keeps the branch again from its prepare record (D3776), which
+asks the anchor and commits. An anchor's own commit refused is the
+transaction's decision to abort instead (D4235). The regression test
+refuses range 2's commit record and checks that range 3 committed, that
+range 2 takes no change, and that its log read again leaves the branch
+prepared (`replicated_state/branches/unwritten.rs`).
+#### D4250. A branch is told its fellow ranges as it is told to prepare, and its prepare record keeps them, so a branch kept again after a crash knows them too
+
+Two-phase commit blocks a participant prepared whose coordinator is
+gone, and the termination protocols that shorten the block need each
+participant to know the others (Bernstein, Hadzilacos and Goodman,
+"Concurrency Control and Recovery in Database Systems", Addison-Wesley
+1987, chapter 7). The coordinator knows every branch once the last
+statement ended, so PREPARE names the transaction's ranges but its
+anchor, changed in place within version 1 of the range link (D3788),
+and the branch's prepare record names them beside the anchor's other
+ranges, changed in place within version 1 of the log (D3777). A
+branch kept again after a crash or a promotion takes them from its
+record. The anchor's branch, whose record already names every other
+range, records none. Asking the anchor for them was ruled out, as they
+are wanted exactly when the anchor cannot be reached.
+`src/span/wire/fellows.rs`, `src/log/record/marks.rs`,
+`src/db/recovery/branches.rs`.
+
+#### D4251. A branch prepared whose anchor cannot be reached asks its fellows, and a fellow not yet prepared is refused for good, by the cooperative termination protocol
+
+A branch prepared that asks its anchor for the decision (D3777) and
+cannot reach it asks each fellow (D4250) over a link of its own that
+opens with PREPARED?, the cooperative termination protocol of Bernstein,
+Hadzilacos and Goodman (1987, chapter 7). A fellow prepared answers
+PREPARED with its prepare time, one told to commit or whose branch
+ended answers DECIDED with what it learned while it remembers it
+(D4252), and one whose branch is open and not preparing marks it
+refused and answers REFUSED, after which its PREPARE fails with SQLSTATE
+40001. A fellow preparing, and one that knows nothing of the
+transaction, answers not yet decided, as its branch may have committed
+and been forgotten. The asker commits on a decision committed, and rolls
+back on one rolled back or a refusal, since the anchor's own branch
+prepares only once every other has (D3777), so a branch refused means
+the anchor never commits. Fellows all prepared tell nothing, and the
+branch waits for its anchor, as the protocol must block then (Skeen,
+"Nonblocking Commit Protocols", SIGMOD 1981). An anchor that answers
+not yet decided is alive and decides, so presumed abort keeps it the one
+place a decision is made and its fellows are not asked (Mohan, Lindsay
+and Obermarck, "Transaction Management in the R* Distributed Database
+Management System", ACM TODS 11(4), 1986).
+
+The refusal is kept in memory and is durable all the same. A branch not
+prepared does not outlast its writer, as a crash or a failover closes
+its link and only a prepare record keeps a branch again, so its PREPARE
+can come over no other link and the coordinator rolls back. A refusal
+written to the log was ruled out, as it would sync a record to guard a
+branch that no crash can bring back. Three-phase commit, which never
+blocks, was ruled out too, as it costs every commit a round and assumes
+no partitions (Skeen, 1981), while each range here is a replicated
+group whose writer fails over in seconds, after Gray and Lamport,
+"Consensus on Transaction Commit" (ACM TODS 31(1), 2006), so a
+coordinator's crash blocks a branch only for a failover.
+`src/txn/branches/fellows.rs`, `src/db/rollback/branch/cooperative.rs`,
+`src/db/rollback/branch/served.rs`.
+
+#### D4252. A range remembers the last transactions over ranges whose part on it ended, in memory alone, to show them and to answer a fellow
+
+As a branch prepared ends, a decision kept lets go of its branch, or a
+branch served ends before it prepared, the range remembers its name,
+its ranges, its prepare time and global timestamp if it had them, and
+how it ended, the last few hundred, the oldest forgotten first. They
+show what the range recently decided (D4254) and answer a fellow that
+asks (D4251). A fellow asks only while an anchor's failover lasts, so
+the few hundred cover what a busy range commits then, and a transaction
+forgotten is answered not yet decided, which is safe. Nothing of it is
+logged, as the prepare, commit and end records are the transaction's
+record (D3777), and after a crash a range remembers nothing. A decision
+the anchor keeps again after a crash knows the ranges yet to learn it
+alone, as its checkpoint image and replay keep no more (D3777).
+`src/txn/branches/shown.rs`.
+
+#### D4253. RANGES.TXNS shows the records a range keeps of transactions over ranges, a branch prepared, a decision kept and a branch refused, from what the range keeps and nowhere else
+
+A database given its ranges (`Database::set_ranger`) has the system
+table RANGES.TXNS, of a row for each transaction over ranges the range
+holds a record of. TX is its name, sixteen octets, the anchor range and
+the anchor's clock reading (D3773). STATUS is P for a branch prepared
+here, C for a decision kept here as the anchor until every branch has
+learned it, and R for a branch refused here (D4251). G is the global
+timestamp of one decided or told to commit, else NULL. PARTICIPANTS
+names the anchor and the ranges known here, by commas. The rows are
+made from what the range keeps as it reads them, its prepare, commit and
+end records and the refusals in memory (D3777, D4251), so the table is
+no second record to keep in step. A record kept as rows of a table, as
+the design first had it, was ruled out once the commit was built on
+those records, as the rows would double each commit's log and could
+disagree with them. It is read only, as every system table is, and is
+shown as the cluster's views are (D3553).
+`src/system/spanned.rs`.
+
+#### D4254. INFORMATION_SCHEMA.CLUSTER_TRANSACTIONS shows each transaction over ranges in flight on a range or recently decided there, to those who see the cluster's views
+
+A database given its ranges has INFORMATION_SCHEMA.CLUSTER_TRANSACTIONS,
+of a row for each transaction over ranges its range takes part in. A
+branch served here and not prepared is ACTIVE, or REFUSED (D4251). One
+prepared is PREPARED, and COMMITTING once told to commit while it waits
+for those before it (D3777). A decision kept here as the anchor is
+COMMITTED with the ranges yet to learn it, and one remembered (D4252) is
+COMMITTED or ROLLED BACK. A row names the transaction, its anchor
+range, whose node coordinates it, whether this range is its anchor, its
+ranges, its prepare time here and its global timestamp, each a hybrid
+reading (D3779) and the wall clock time it was read at, and how long it
+has stood so. A view reads no other node, as the cluster's views read
+none (D3551). It is shown as they are (D3553), to the database's owner,
+a holder of REPLICATION_ADMIN, a user granted MONITOR and a holder of
+OPERATOR, and to no other user, who sees no row, as it names no address
+to keep from a monitor.
+`src/system/spanned.rs`, `src/txn/branches/shown.rs`.
+
 
 #### D4270. A state transfer refused room again after its limit was raised is told at once, as the export it is served may have grown past the limit told
 
@@ -50344,6 +51733,68 @@ and sees it refused again with the same export and limit, then to the
 limit told and sees it install (`turborel-replication`'s
 `test/transfer_room.rs`). The test of D4270 no longer needs its group to
 outgrow the margin a stale look left, only to grow.
+
+#### D4237. A branch that asks its anchor learns the decision only once it says it committed
+
+Under presumed abort the anchor keeps a commit decision until every
+other branch has learned it, and a branch learns it by acknowledging it
+(C. Mohan, B. Lindsay and R. Obermarck, ACM TODS 11(4), 1986). The
+anchor took a branch's asking (D3777) for that acknowledgement, so the
+last branch to ask let the decision go before it committed. A branch
+whose commit then failed, its range opened again and the branch kept
+again (D4236, D3776), asked once more and was answered rolled back,
+since the anchor keeps no decision of it. The simulated sweep (D4231)
+found it as a bank total off by one transfer. Now the anchor answers an
+outcome asked and keeps the decision (`Database::branch_outcome`). The
+branch commits and then sends DONE over the same link, and only that
+learns the decision (`Database::branch_learned`), the last one letting
+it go with its end record. A branch whose commit fails, or whose DONE
+is lost, asks again and is answered as before. The regression test asks
+an anchor's decision twice and checks it kept, then lets it go once the
+branch says it committed
+(`replicated_state/branches/prepared.rs`).
+
+#### D4238. A transaction that logged a record though it wrote no row, as an anchor's branch that prepared, commits with a commit record
+
+A transaction that wrote no row commits with no commit record, as it
+changed nothing (D29). An anchor's branch whose transaction wrote rows
+only on other ranges is such a one, though it logged its prepare record,
+and its commit record is the transaction's decision (D3777). So the
+decision lived in memory alone. Once the anchor's database was opened
+again, after a sync failed or its node restarted, a branch still to
+learn it asked and was answered rolled back, as presumed abort reads a
+prepare record with no commit record after it (C. Mohan, B. Lindsay and
+R. Obermarck, ACM TODS 11(4), 1986). The branch undid the rows of a
+transaction whose commit its client had been told. The simulated sweep
+(D4231) found it as a committed list append held on no range. Now a
+transaction that logged any record commits through the path of one that
+wrote, its participants validated and its commit record appended and
+synced, whether or not it wrote a row. The regression test commits an
+anchor's branch that only read, crashes, and checks the anchor still
+answers committed (`replicated_state/branches/prepared.rs`).
+
+#### D4239. A branch kept again ends its old transaction only once its new prepare record is written
+
+A branch prepared outlasts a crash and is kept again by a new
+transaction, which makes its changes again and prepares under its name
+(D3776). An abort record ended the old transaction first, and the new
+prepare record followed. A log that refused or failed that prepare
+record, as one whose members are down does, so left the branch ended in
+the log, its changes undone, and the opening that failed was tried
+again and found nothing to keep. A branch of a committed transaction so
+lost its rows, which the simulated sweep (D4231) found as a bank
+transfer that left the total short. A prepared participant must keep
+its prepare record until it learns the outcome (C. Mohan, B. Lindsay and
+R. Obermarck, ACM TODS 11(4), 1986). So the old transaction now ends
+only once the new prepare record is written and synced. A failure
+before leaves the old prepare record standing, and the database takes
+no change until it is opened again and keeps the branch again from it.
+A failure after the new record was appended leaves the branch prepared
+twice, under both transactions, and recovery keeps it once, from the
+later record, ending the earlier with it. The regression tests refuse
+and fail to sync the prepare record of a branch kept again, recover
+again, and check the branch is kept once and commits its row once
+(`replicated_state/branches/rekept.rs`).
 
 #### D4280. A primary's count toward silence starts again, and one fallen silent beats again, once the members whose RECOVERY it answered make a quorum with itself
 

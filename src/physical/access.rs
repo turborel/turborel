@@ -22,7 +22,7 @@ use super::expression_index::Keyed;
 use super::kept::point_probe;
 use super::probe::{Alternatives, Compared, comparisons_of, served_by};
 use super::{Built, CostModel, PhysicalPlanner, ProbeSlot, TableRead};
-use crate::catalog::{ColumnDesc, IndexDesc};
+use crate::catalog::{ColumnDesc, IndexDesc, TableDesc};
 use crate::engine::key::restores;
 use crate::error::Result;
 use crate::index::{BTREE_METHOD, BTreeMethod, Index, IndexMethod, Probe};
@@ -246,6 +246,8 @@ impl PhysicalPlanner<'_> {
         let scan_total = seq_cost + scanned * check + self.sort_penalty((want, read), scanned, false);
         let mut best = self.scan_path(&**storage, want, Path { total: scan_total, cost: seq_cost, est: scanned, ..unread });
         let mut spatial: Option<geometric::Priced> = None;
+        let reaching = crate::exec::reach::table_reaches(self.db, read.table);
+        let mut home = !reaching;
         let asked = Asked { conds, implied, compared: &compared, ors: &ors, all, known };
         // An index being built is not read until it is (`Database::create_index`).
         for ix in indexes.iter().map(|ix| &**ix).filter(|ix| !self.db.building.contains(&ix.name)) {
@@ -258,12 +260,13 @@ impl PhysicalPlanner<'_> {
             let on =
                 On { ix, kind: &**kind, found: &**found, types, columns, storage: &**storage, conds, evaluation, check, scan: seq_cost };
             for c in self.candidates_of(ix, (&**kind, found, types), &asked) {
+                let here = !reaching || self.reads_home((desc, ix), &c);
                 let Some((path, priced)) = self.candidate_path(read, &on, c, want) else { continue };
                 if priced.is_some_and(|p| spatial.is_none_or(|s| p.probe < s.probe)) {
                     spatial = priced;
                 }
-                if path.total < best.total || fewer_alike(&path, &best, (cost.estimate_margin, all)) {
-                    best = path;
+                if better((here, home), &path, &best, (cost.estimate_margin, all)) {
+                    (best, home) = (path, here);
                 }
             }
         }
@@ -271,6 +274,16 @@ impl PhysicalPlanner<'_> {
         let shown = read.shown.names().is_some();
         best.note = spatial.filter(|_| shown).map(|p| p.text(seq_cost, evaluation)).unwrap_or_default();
         best
+    }
+
+    /// \[EXTENSION\] Whether the candidate `c` of `ix`, of a table whose
+    /// rows lie on other ranges too, reads only keys its own range holds:
+    /// one probe of its primary key that its range's bounds contain
+    /// (RULES.md D3774).
+    fn reads_home(&self, (desc, ix): (&TableDesc, &IndexDesc), c: &Candidate) -> bool {
+        let [probe] = c.probes.as_slice() else { return false };
+        crate::exec::reach::probed_keys(self.db, (desc, &ix.name), probe)
+            .is_some_and(|keys| !crate::exec::reach::keys_reach(self.db, &keys))
     }
 
     /// What sorting a path's `est` rows of the columns `read` needs costs, if
@@ -543,4 +556,16 @@ fn in_order(storage: &dyn TableStorage, want: &[SortKey], scan: Path) -> Path {
 fn scan_priced(storage: &dyn TableStorage, needed: &[usize], conds: &[Cond]) -> (f64, f64) {
     let share = and_all(conds.to_vec()).as_ref().and_then(pushed_conjuncts).map_or(1.0_f64, |c| storage.scan_share(&c));
     (storage.scan_cost(needed) * share, cost_of(storage.row_count()) * share)
+}
+
+/// Whether `path` is taken over `best`, `here` and `home` whether each
+/// reads only keys its own range holds. One that does is taken over one
+/// that reaches other ranges, as it sends no message, which a read of
+/// another range always costs (RULES.md D3774). Else the cheaper is, or
+/// one fewer alike.
+fn better((here, home): (bool, bool), path: &Path, best: &Path, margins: (f64, f64)) -> bool {
+    if here != home {
+        return here;
+    }
+    path.total < best.total || fewer_alike(path, best, margins)
 }

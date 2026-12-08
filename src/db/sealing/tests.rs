@@ -27,6 +27,7 @@ fn table(encodings: &str) -> TableDesc {
         options: vec![(ENCODINGS.to_owned(), Value::Char(encodings.into()))],
         generation: 0,
         temporary: None,
+        span: 0,
     }
 }
 

@@ -42,6 +42,8 @@
 //!           `catalog/codec/partitions.rs` writes them)
 //! ```
 
+mod fingerprint;
+mod later;
 mod sized;
 pub(super) mod xml_schemas;
 mod xquery_modules;

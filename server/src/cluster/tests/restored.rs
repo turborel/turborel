@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use turborel::db::Database;
 use turborel::diagnostics::{Diagnostics, Event};
 use turborel::error::{Code, SqlState};
+use turborel::span::{Bounds, Interval};
 use turborel_test_support::Scratch;
 use turborel_test_support::database::rows;
 
@@ -385,41 +386,32 @@ fn a_restore_is_refused_where_it_cannot_run() {
     c.stop();
 }
 
-/// Verifies: [EXTENSION] RULES.md D3754. A restore as of a point before a
-/// split changed the range's bounds, as a table BOUNDS holds them, is
-/// refused with SQLSTATE TBB02, naming the change's position, the range
-/// as it was; one as of a point after the split restores it, its bounds
-/// as the split left them.
+/// Verifies: [EXTENSION] RULES.md D3754, D4190. A restore as of a point
+/// before a hand-off changed the range's bounds, as the records of its
+/// bounds in the log tell, is refused with SQLSTATE TBB02, naming the
+/// change's position, the range as it was; one as of a point after the
+/// hand-off restores it, its bounds as the hand-off left them.
 #[test]
 fn a_restore_across_a_change_of_bounds_is_refused() {
     let c = Cluster::new("ranges_restore_bounds", 32);
     let one = c.writer();
-    one.1
-        .schema(
-            "CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER) CREATE TABLE BOUNDS (ID INTEGER PRIMARY KEY, \
-             STATE CHAR(1) NOT NULL, LO VARCHAR(1000) NOT NULL, HI VARCHAR(1000), BELOW BIGINT NOT NULL, ABOVE BIGINT NOT NULL, \
-             PEER BIGINT NOT NULL)",
-        )
-        .unwrap();
+    one.1.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER)").unwrap();
     committed(&one.1, false, &[1]);
-    let app = one.1.session("APP");
-    app.run("INSERT INTO BOUNDS VALUES (32, 'S', '', NULL, 0, 0, 0)").unwrap();
-    app.commit().unwrap();
+    one.1.set_span_bounds(Bounds::serving(32, Interval::every(), (0, 0))).unwrap();
     committed(&one.1, false, &[2]);
     one.1.create_restore_point("BEFORE_SPLIT").unwrap();
-    app.run("UPDATE BOUNDS SET HI = 'm', ABOVE = 33").unwrap();
-    app.commit().unwrap();
+    let narrowed = Bounds::serving(32, Interval { low: Vec::new(), high: Some(b"m".to_vec()) }, (0, 33));
+    one.1.set_span_bounds(narrowed.clone()).unwrap();
     committed(&one.1, false, &[3]);
     one.1.create_restore_point("AFTER_SPLIT").unwrap();
     committed(&one.1, false, &[4]);
     let refused = restore(&one.1, 32, "RESTORE POINT BEFORE_SPLIT").unwrap_err();
     assert_eq!(refused.sqlstate(), SqlState::RECOVERY_TARGET_NOT_REACHED, "{refused}");
-    assert!(refused.msg.contains("split or a merge") && refused.msg.contains("APP.BOUNDS"), "{refused}");
+    assert!(refused.msg.contains("hand-off"), "{refused}");
     assert!(eventually(|| held(&one.1) == Some(as_held(&[1, 2, 3, 4]))), "the range as it was: {:?}", held(&one.1));
     restore(&one.1, 32, "RESTORE POINT AFTER_SPLIT").unwrap();
     assert!(eventually(|| held(&one.1) == Some(as_held(&[1, 2, 3]))), "as of after the split: {}", unread(&one.1));
-    let bounds = rows(&one.1.session("APP"), "SELECT HI, ABOVE FROM BOUNDS").unwrap();
-    assert_eq!(bounds, ["m,33"], "the bounds the split left");
+    assert_eq!(one.1.span_bounds(), Some(narrowed), "the bounds the hand-off left");
     one.0.stop();
     drop(one.1.close());
     c.stop();

@@ -14,6 +14,7 @@ use crate::error::{Code, Result, SqlError};
 use crate::hash::xxhash::Xxh3Set;
 use crate::storage::{Row, RowId};
 use crate::sync::lock_builtin;
+use crate::txn::branches::KEPT_AGAIN;
 use crate::txn::{Timestamp, TxId};
 
 impl RowTable {
@@ -21,10 +22,28 @@ impl RowTable {
     /// transaction whose writes keep what every snapshot reads
     /// (`TableStorage::preserving`) is not validated, and no other is
     /// checked against it.
+    ///
+    /// \[EXTENSION\] At `PREPARED` it is a branch of a transaction over
+    /// ranges that prepares, whose commit timestamp is not yet known
+    /// (RULES.md D3776). It is checked as one committing after every other,
+    /// and kept so until it commits or rolls back. Every validation meanwhile
+    /// is refused if it read what the branch writes or wrote what the branch
+    /// read, either way, as is a branch preparing beside it. So its validation
+    /// at its commit timestamp, which comes after every other taken
+    /// meanwhile, only moves it to its commit's place. At `KEPT_AGAIN` it
+    /// is such a branch kept again after a crash, which no other kept again
+    /// refuses, as they were ordered against each other before it.
     pub(in crate::engine::rows) fn validate_open(&self, tx: TxId, at: Timestamp) -> Result<()> {
         let mut me = {
             let open = self.open_of(tx)?;
             let mut open = lock_builtin(&open);
+            if open.prepared {
+                open.prepared = false;
+                drop(open);
+                lock_builtin(&self.versions.validated).commit_prepared(tx, at);
+                self.versions.validated_due.fetch_min(at, Ordering::SeqCst);
+                return Ok(());
+            }
             if open.preserving {
                 return Ok(());
             }
@@ -42,6 +61,7 @@ impl RowTable {
                     Ok(())
                 })?;
             }
+            open.prepared = at >= KEPT_AGAIN;
             let snapshot = open.reads_since.unwrap_or(open.snapshot);
             Validated { tx, snapshot, at, reads: mem::take(&mut open.reads), writes, wrote_many, images: None }
         };
@@ -57,7 +77,13 @@ impl RowTable {
             // It commits after this one, but read what this one writes
             // before this one committed. So it missed this one.
             let missed_me = other.snapshot < at && at < other.at && self.wrote_any(&mut me, (&other.reads, &other.writes))?;
-            if missed_other || missed_me {
+            // [EXTENSION] RULES.md D3776. A branch prepared is ordered
+            // against either way until it ends. Two kept again after a
+            // crash were ordered against each other as they prepared.
+            let held = other.at >= KEPT_AGAIN
+                && !(at == KEPT_AGAIN && other.at == KEPT_AGAIN)
+                && (self.wrote_any(other, (&me.reads, &me.writes))? || self.wrote_any(&mut me, (&other.reads, &other.writes))?);
+            if missed_other || missed_me || held {
                 return Err(SqlError::new(
                     Code::Conflict,
                     "[DESIGN] the transaction read rows another transaction changed meanwhile, or changed rows another read: it is not serializable; run it again",
@@ -186,6 +212,16 @@ impl Certified {
         self.readers = self.readers.saturating_add(usize::from(v.reads.any()));
         let place = self.entries.partition_point(|kept| kept.at <= v.at);
         self.entries.insert(place, v);
+    }
+
+    /// \[EXTENSION\] Moves the branch `tx` prepared to its commit at `at`,
+    /// if it is kept prepared (RULES.md D3776).
+    pub(super) fn commit_prepared(&mut self, tx: TxId, at: Timestamp) {
+        let Some(place) = self.entries.iter().rposition(|v| v.tx == tx && v.at >= KEPT_AGAIN) else { return };
+        let mut v = self.entries.remove(place);
+        self.readers = self.readers.saturating_sub(usize::from(v.reads.any()));
+        v.at = at;
+        self.push(v);
     }
 
     /// Those committed after `snapshot`.

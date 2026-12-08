@@ -14,8 +14,9 @@
 //! (RULES.md D1550), unless the program tells another. A compute node or
 //! follower tells its default range's database for a Hello naming none,
 //! and its own database for one naming NODE (RULES.md D4260, D4261). Such
-//! a Hello is refused by a range that keeps bounds if it does not ask for
-//! `range`, with SQLSTATE 08T04 (RULES.md D3619).
+//! a Hello is served whatever bounds the range keeps, as the node
+//! coordinates a statement over every range its keys reach (RULES.md
+//! D3619).
 
 use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel_protocol::Attributes;
@@ -47,18 +48,17 @@ fn named(capabilities: &[String], attributes: &Attributes) -> Result<Option<u64>
 /// The database the connection over `wire` enters, by its Hello, of
 /// `capabilities`, `attributes` and the database it names. That is the
 /// one it names or the program tells, none for the default, or the range's
-/// it names, as the module's documentation tells. It is refused if it names a range the node of
-/// `services` does not write, or does not ask for `range` of a range that
-/// keeps bounds. The writer is looked for on a blocking thread, as a
-/// login's checks are, since the log nodes are asked.
+/// it names, as the module's documentation tells. It is refused if it
+/// names a range the node of `services` does not write. The writer is
+/// looked for on a blocking thread, as a login's checks are, since the
+/// log nodes are asked.
 ///
 /// # Errors
 ///
-/// SQLCODE -919: SQLSTATE 08T03 naming the writer; 08T04 if the client
-/// does not read the bounds its range keeps; 08004 if the range is not
-/// served now, the attribute is no range, or a database is named beside
-/// it; 08T05 if it names nothing on a node of several ranges and no
-/// default; as the log nodes fail to answer.
+/// SQLCODE -919: SQLSTATE 08T03 naming the writer; 08004 if the range is
+/// not served now, the attribute is no range, or a database is named
+/// beside it; 08T05 if it names nothing on a node of several ranges and
+/// no default; as the log nodes fail to answer.
 pub(super) async fn routed(
     wire: &mut Wire,
     services: &Services,
@@ -66,10 +66,8 @@ pub(super) async fn routed(
 ) -> Result<Option<String>> {
     let Some(range) = named(capabilities, attributes)? else {
         // [EXTENSION] RULES.md D4260. The program says what a Hello naming
-        // no range enters, so a node's default range is checked as entered.
-        let entered = services.entering(database)?;
-        unread(services, capabilities, entered.as_deref()).await?;
-        return Ok(entered);
+        // no range enters.
+        return services.entering(database);
     };
     if database.is_some() {
         let msg =
@@ -89,31 +87,6 @@ pub(super) async fn routed(
     // `range` reads, so this one reply carries its diagnostics.
     wire.grant(None, true);
     Err(routing::elsewhere(range, &address))
-}
-
-/// Refuses a client of `capabilities` that does not ask for `range` if the
-/// database it enters, `database` of `services`' server or the default,
-/// is a range that keeps bounds (RULES.md D3619). One naming a database not
-/// served is refused as it enters.
-///
-/// # Errors
-///
-/// SQLCODE -919, SQLSTATE 08T04, if the range keeps bounds.
-async fn unread(services: &Services, capabilities: &[String], database: Option<&str>) -> Result<()> {
-    if capabilities.iter().any(|asked| asked == RANGE) {
-        return Ok(());
-    }
-    let entered = match database {
-        Some(name) => crate::databases::folded_name(name).ok().and_then(|name| services.named(&name)),
-        None => Some(services.clone()),
-    };
-    let Some(entered) = entered else { return Ok(()) };
-    let db = entered.database().clone();
-    if !routing::holds_a_range(&db) {
-        return Ok(());
-    }
-    let looked = db.clone();
-    entered.logins().check(&db, move || routing::unread_refused(&looked)).await?
 }
 
 #[cfg(test)]

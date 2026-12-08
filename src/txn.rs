@@ -60,20 +60,21 @@
 //! transactions on different tables take no lock in common.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::thread::ThreadId;
 
 use crate::catalog::QualifiedName;
 use crate::error::{Result, SqlError};
-use crate::log::{Log, Lsn};
 use crate::sync::{Alone, Gate, lock, lock_builtin};
 
 mod access;
 mod begin;
+pub(crate) mod branches;
 mod capabilities;
 mod clock;
 mod collect;
+mod counted;
 mod defining;
 mod durable;
 mod end;
@@ -94,6 +95,7 @@ mod reuse;
 mod row_waits;
 mod savepoints;
 mod service;
+mod spanned;
 mod stop;
 mod undo;
 mod write;
@@ -148,6 +150,8 @@ pub type TxId = u64;
 /// of the latest committed state outside any transaction, as when an index
 /// is built. No transaction is given this id.
 pub const NO_TRANSACTION: TxId = 0;
+/// \[EXTENSION\] The commit timestamp a branch over ranges is validated at as it prepares, before its own is known (RULES.md D3776).
+pub const PREPARED: Timestamp = Timestamp::MAX;
 /// The id of the first transaction the coordinator starts.
 const FIRST_TRANSACTION: TxId = 1;
 
@@ -195,6 +199,15 @@ pub(crate) struct TxState {
     /// The commit timestamp it took and committed nothing at, 0 for none.
     /// Its abort record names it (RULES.md D1501).
     abandoned: Timestamp,
+    /// Where the log took its abort record, once it did, for a branch
+    /// prepared that ends only once its abort is durable (RULES.md D4304).
+    aborted: Option<crate::log::Lsn>,
+    /// \[EXTENSION\] Of a branch prepared, the global timestamp of its transaction's commit, which its commit record names (RULES.md D3777).
+    global: Timestamp,
+    /// \[EXTENSION\] Its branches on other ranges, once a statement opens one (`txn/spanned.rs`).
+    spanned: Option<crate::span::branches::Spanned>,
+    /// \[EXTENSION\] Its place in its range's bounds lock, held to its end (RULES.md D3789).
+    bounded: Option<crate::span::gate::Entered>,
     /// The state of the first unrecoverable error a statement of it failed
     /// with, such as a refused conflict (RULES.md D1415). Its session's end
     /// then rolls it back.
@@ -302,6 +315,8 @@ pub(crate) struct Transactions {
     maintenance: Mutex<BTreeSet<QualifiedName>>,
     /// Whether `maintenance` names any table.
     noted: AtomicBool,
+    /// \[EXTENSION\] The branches of transactions over ranges prepared here (`txn/branches.rs`, RULES.md D3777).
+    pub(crate) branches: branches::Branches,
     /// Whether the maintenance job was asked for since it last took the
     /// tables noted, or looks again itself (RULES.md D2810).
     maintenance_asked: AtomicBool,
@@ -377,6 +392,7 @@ impl Default for Transactions {
             pass_since: Mutex::new(None),
             pass_now: AtomicBool::new(false),
             pass_told: AtomicBool::new(false),
+            branches: branches::Branches::default(),
             maintenance: Mutex::new(BTreeSet::new()),
             noted: AtomicBool::new(false),
             maintenance_asked: AtomicBool::new(false),
@@ -421,37 +437,6 @@ impl Transactions {
     /// The latest commit timestamp given, or a followed log named.
     pub(crate) fn latest_commit(&self) -> Timestamp {
         self.clock.latest_commit()
-    }
-
-    /// Row changes logged since the last checkpoint taken.
-    pub(crate) fn since_checkpoint(&self) -> u64 {
-        self.logged.load(Ordering::Relaxed).saturating_sub(self.checkpointed.load(Ordering::Relaxed))
-    }
-
-    /// The bytes `log` holds from the last checkpoint to `to`, told by its
-    /// positions (RULES.md D1137, D1231). Before the first checkpoint the
-    /// first call notes `to` as the start and counts none.
-    pub(crate) fn bytes_since_checkpoint(&self, log: &dyn Log, to: Lsn) -> u64 {
-        let from = match self.checkpointed_at.load(Ordering::Relaxed) {
-            0 => self.checkpointed_at.compare_exchange(0, to.0, Ordering::Relaxed, Ordering::Relaxed).err().unwrap_or(to.0),
-            from => from,
-        };
-        log.bytes_between(Lsn(from), to)
-    }
-
-    /// The row changes logged so far, as a checkpoint captures what it holds
-    /// through the log's position `through`. It notes `through` too. Only
-    /// one checkpoint captures at a time.
-    pub(crate) fn captured(&self, through: Lsn) -> u64 {
-        self.capturing_at.store(through.0, Ordering::Relaxed);
-        self.logged.load(Ordering::Relaxed)
-    }
-
-    /// Notes a checkpoint taken. It holds the first `logged` row changes and
-    /// the position `captured` noted.
-    pub(crate) fn checkpointed(&self, logged: u64) {
-        self.checkpointed.fetch_max(logged, Ordering::Relaxed);
-        self.checkpointed_at.fetch_max(self.capturing_at.load(Ordering::Relaxed), Ordering::Relaxed);
     }
 
     /// How many transactions are open.
@@ -558,6 +543,7 @@ impl Txn {
             st.statement_savepoints.clear();
             st.statement_from = None;
             st.clear_marks();
+            st.spanned.iter_mut().for_each(crate::span::branches::Spanned::begin_statement);
             self.settle_places(&mut st);
             st.undo.loads()
         };
@@ -581,12 +567,3 @@ struct UndoFailure {
 
 #[cfg(test)]
 mod tests;
-
-/// \[DESIGN\] A page written back takes the latest commit timestamp as its
-/// version, so it is no older than any commit whose change it may hold
-/// (`disk/pager/version.rs`, RULES.md D1642).
-impl crate::disk::pager::PageClock for Transactions {
-    fn page_version(&self) -> u64 {
-        self.clock.latest_commit()
-    }
-}

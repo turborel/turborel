@@ -18,6 +18,7 @@ use crate::db::State;
 use crate::db::constraints::periods::{Defining, period_of};
 use crate::db::ddl::Dropped;
 use crate::db::rule;
+use crate::db::schema::catalog_span;
 use crate::db::sequences::Epochs;
 use crate::db::write::system_time::history_name;
 use crate::error::{At, Result};
@@ -48,6 +49,7 @@ impl State {
             c.default = None;
             c.domain = None;
         }
+        let span = if base.span == 0 { 0 } else { catalog_span(&*catalog, &self.jobs, &name) };
         let desc = TableDesc {
             name,
             columns,
@@ -58,6 +60,7 @@ impl State {
             generation,
             engine: base.engine.clone(),
             options: base.options.clone(),
+            span,
         };
         if catalog.schema_exists(DEFINITION_SCHEMA) {
             catalog.add_table(desc.clone());

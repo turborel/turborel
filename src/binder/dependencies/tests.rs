@@ -41,6 +41,7 @@ fn database(constraints: Vec<ConstraintDesc>) -> State {
         options: Vec::new(),
         generation: 0,
         temporary: None,
+        span: 0,
     });
     State::with_builtins(Box::new(catalog))
 }

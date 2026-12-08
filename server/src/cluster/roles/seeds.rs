@@ -131,7 +131,16 @@ mod tests {
         move |request| {
             if matches!(request, Request::Status { .. }) {
                 let (leader, committed) = (String::new(), Lsn(epoch));
-                return Answer::Status(Status { known: true, serving: true, committed, epoch, leader, nonce: 0, floor: Lsn(0) });
+                return Answer::Status(Status {
+                    known: true,
+                    serving: true,
+                    committed,
+                    epoch,
+                    leader,
+                    nonce: 0,
+                    floor: Lsn(0),
+                    link: String::new(),
+                });
             }
             if matches!(request, Request::Claim { .. }) { Answer::Claimed { view: 1, at: Lsn(6) } } else { Answer::Done }
         }
@@ -153,7 +162,7 @@ mod tests {
     fn a_seed_claims_only_a_range_unclaimed_and_writes_under_its_own_claim() {
         let seeds = Seeds::default();
         let why = "CLAIM is asked by a node of role compute alone";
-        let claim = Request::Claim { group: 1, nonce: 9, address: String::new() };
+        let claim = Request::Claim { group: 1, nonce: 9, address: String::new(), link: String::new() };
         assert!(refused(&seeds.answer(&claim, why, node(4)), "claimed already, at 4"));
         assert_eq!(seeds.answer(&claim, why, node(0)), Answer::Claimed { view: 1, at: Lsn(6) });
         let append = |epoch: u64, nonce: u64| Request::Append { group: 1, epoch, nonce, records: Vec::new() };

@@ -89,6 +89,7 @@ fn database(routines: Vec<SqlRoutineDesc>) -> State {
         options: Vec::new(),
         generation: 0,
         temporary: None,
+        span: 0,
     };
     catalog.create_schema("S", "S", vec![table]);
     for r in routines {

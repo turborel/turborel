@@ -114,6 +114,7 @@ fn table(bench: &Bench, long: usize) -> (RowStore, Arc<dyn TableStorage>) {
         generation: 0,
         temporary: None,
         typed: None,
+        span: 0,
     };
     let table = store.create_table(&desc).unwrap().into();
     (store, table)

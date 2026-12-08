@@ -34,8 +34,10 @@
 //! CLUSTER.DROP_RANGES once its drop is (`cluster/pages/drops.rs`).
 //!
 //! Each range has its own writer, so writes to different ranges commit on
-//! different compute nodes. A transaction over ranges is coordinated by its
-//! client (`turborel_client::ranges`, RULES.md D3108). Any node sends a
+//! different compute nodes. The writers of a spanning database link to
+//! each other at their CLUSTER.LISTEN, each serving the branches of the
+//! others' transactions on its range (`replication/spans.rs`, RULES.md
+//! D3788). Any node sends a
 //! client naming a range to the range's writer (`cluster/routing.rs`,
 //! RULES.md D3610).
 //!
@@ -440,6 +442,7 @@ pub fn compute_config(db: &Database, range: u64) -> Result<compute::ComputeConfi
         log_nodes: log_nodes(db)?,
         page_nodes: page_nodes(db)?,
         address: address(db),
+        link: settings::text(db, LISTEN),
         tick: tick(db),
         log_wait: log_wait(db),
         // Each step of a start waits for the log or page nodes to answer,

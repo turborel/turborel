@@ -101,6 +101,7 @@ pub(super) fn transition_item(b: &Bounds<'_>, t: &NamedTable, offset: usize) -> 
         options: Vec::new(),
         generation: 0,
         temporary: None,
+        span: 0,
     };
     Some(FromItem {
         table: name,

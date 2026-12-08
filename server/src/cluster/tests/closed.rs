@@ -95,7 +95,7 @@ fn a_closed_node_finds_the_writer_of_a_range_it_is_not_bound_to() {
     let making = client(&authority, 1, &nodes, &["turborel:role:pages"]);
     assert!(eventually(|| making.create().unwrap_or(false)), "range 1 is made");
     let writer = client(&authority, 1, &nodes, &["turborel:role:compute", "turborel:range:1"]);
-    assert!(writer.claim(7, "compute1:7400").unwrap() > 0, "a compute node claims range 1");
+    assert!(writer.claim(7, ("compute1:7400", "")).unwrap() > 0, "a compute node claims range 1");
     let named: Vec<String> = nodes.iter().map(|(id, at)| format!("{}={at}", id.0)).collect();
     let listed = named.join(",");
     for (role, uris) in [
@@ -296,13 +296,13 @@ fn refused(answer: &Answer, why: &str) -> bool {
 /// primary, found as a client finds it, holds the claim in force and
 /// refuses it so (RULES.md D3881).
 fn seed_claim_refused(authority: &Pki, nodes: &BTreeMap<ReplicaId, String>) {
-    let claim = Request::Claim { group: 1, nonce: 9, address: String::new() };
+    let claim = Request::Claim { group: 1, nonce: 9, address: String::new(), link: String::new() };
     for log in nodes.values() {
         let answered = answer(authority, log, &PAGES_ONE, &claim);
         let referred = matches!(answered, Answer::Refused(Refusal::NotPrimary(_)));
         assert!(referred || refused(&answered, "range 1 is claimed already"), "{answered:?}");
     }
-    let primary = client(authority, 1, nodes, &PAGES_ONE).claim(9, "").unwrap_err();
+    let primary = client(authority, 1, nodes, &PAGES_ONE).claim(9, ("", "")).unwrap_err();
     assert!(primary.msg.contains("range 1 is claimed already"), "{primary}");
 }
 
@@ -335,7 +335,7 @@ fn a_closed_page_node_seeds_a_range_and_claims_no_other() {
     assert_eq!(rows(&seeded.session("APP"), "SELECT K FROM T ORDER BY K").unwrap(), ["1", "2", "3", "4", "5", "6"]);
 
     let writer = client(&authority, 1, &nodes, &["turborel:role:compute", "turborel:range:1"]);
-    let epoch = writer.claim(8, "compute1:7400").unwrap();
+    let epoch = writer.claim(8, ("compute1:7400", "")).unwrap();
     let status = writer.status().unwrap();
     assert_eq!((status.epoch, status.nonce), (epoch, 8), "the writer's claim is in force");
     seed_claim_refused(&authority, &nodes);
@@ -370,7 +370,7 @@ fn a_closed_page_node_fences_a_writer_only_by_its_order() {
     let making = client(&authority, 1, &nodes, &["turborel:role:pages"]);
     assert!(eventually(|| making.create().unwrap_or(false)), "range 1 is made");
     let writer = client(&authority, 1, &nodes, &["turborel:role:compute", "turborel:range:1"]);
-    writer.claim(7, "compute1:7400").unwrap();
+    writer.claim(7, ("compute1:7400", "")).unwrap();
     let order = ordered::fresh().unwrap();
     let pages = client(&authority, 1, &nodes, &PAGES_ONE);
     let unordered = pages.claim_ordered(&order).unwrap_err();
@@ -380,7 +380,7 @@ fn a_closed_page_node_fences_a_writer_only_by_its_order() {
         answer(&authority, first, &["turborel:role:compute", "turborel:range:1"], &Request::Ordered { group: 1, order: order.clone() });
     assert!(refused(&by_compute, "ORDERED"), "a compute node's: {by_compute:?}");
 
-    let epoch = writer.claim(ordered::nonce_of(1, &order), "").unwrap();
+    let epoch = writer.claim(ordered::nonce_of(1, &order), ("", "")).unwrap();
     for other in [ordered::fresh().unwrap(), Vec::new()] {
         let wrong = pages.claim_ordered(&other).unwrap_err();
         assert!(wrong.msg.contains("ordered restored by no claim"), "{wrong}");

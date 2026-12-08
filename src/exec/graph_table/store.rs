@@ -107,6 +107,11 @@ impl Store {
         for (k, source) in graph.tables.iter().enumerate() {
             let rows = if let Some(rows) = held.get_mut(k).and_then(Option::take) {
                 TableRows::Held(rows)
+            } else if crate::exec::reach::table_reaches(db, &source.table) {
+                // [EXTENSION] A table whose rows lie on other ranges too is
+                // read whole through its scan, which reaches them, and held
+                // (RULES.md D3774).
+                TableRows::Held(crate::exec::spanned::whole(db, tx, &source.table)?)
             } else {
                 let storage = Arc::clone(db.storage_of(&source.table)?);
                 storage.read_by_condition(tx, &Condition { columns: Vec::new(), probe: Probe::All })?;

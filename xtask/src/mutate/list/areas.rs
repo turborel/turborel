@@ -47,6 +47,8 @@ mod counted_groups;
 mod debugger;
 mod debugger_api;
 mod declared_types;
+mod handed;
+mod joined_ranges;
 mod kept_costs;
 mod keyed_loads;
 mod lane_runs;
@@ -59,6 +61,9 @@ mod outside_bounds;
 mod pinned_users;
 mod ranged_nodes;
 mod row_hints;
+mod span_fellows;
+mod spanned_constraints;
+mod spanning;
 mod storage_bounds;
 mod write_costs;
 // The measures of codes' mutations, beside the areas as `list.rs` holds no more modules.
@@ -387,7 +392,14 @@ pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
         &super::xquery_modules::XQUERY_MODULES,
         &super::xml::XML,
     ];
-    json.into_iter().chain(xml).chain(plugins()).chain(last()).chain(lists::closing()).chain(grouping()).chain(lists::newest())
+    json.into_iter()
+        .chain(xml)
+        .chain(plugins())
+        .chain(last())
+        .chain(lists::closing())
+        .chain(grouping())
+        .chain(lists::newest())
+        .chain(lists::latest())
 }
 
 /// The newer areas, in order, in a list of their own as `closing` holds

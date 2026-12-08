@@ -5,7 +5,9 @@
 //! (RULES.md D1683), and the hub hands it to that group's transport, which
 //! reads it as its own listener would. A client's link begins with the
 //! service's hello, `TBSERV`, and carries its requests, each a frame
-//! answered by a frame (`turborel_replication::service`).
+//! answered by a frame (`turborel_replication::service`). A compute node's
+//! hub takes the range links of the other writers of its spanning database
+//! too, which begin with `TBSPAN` (`replication/spans.rs`, RULES.md D3788).
 //!
 //! A request is answered on a thread that may block, as a sync waits for
 //! its position to commit. A link's requests are answered in order, and a
@@ -43,6 +45,7 @@ use turborel_replication::{Capabilities, ReplicaId};
 
 use super::super::member_tls::Security;
 use super::super::parts::{self, Serving, Timing};
+use super::super::spans::Spanning;
 use super::frames::{Pieces, write_message};
 use super::queue::Counter;
 use super::{HELLO, TcpTransport, hello, host_and_port, refused, sockets};
@@ -101,6 +104,10 @@ pub struct Hub {
     /// \[EXTENSION\] The parts it serves and how their links are kept
     /// alive, if it takes them (`with_parts`).
     parts: Option<(Arc<Serving>, Timing)>,
+    /// \[EXTENSION\] The ranges of the compute node whose range links it
+    /// takes, by the range each writes, a node of several ranges taking
+    /// those of each at one hub (RULES.md D3788, D4127).
+    spans: Mutex<BTreeMap<u64, Arc<Spanning>>>,
 }
 
 /// \[DESIGN\] What MEMORY_RESERVATIONS calls the bytes held of requests
@@ -124,7 +131,21 @@ impl Hub {
         let (tasks, taken, unheld, unbound, pieces) =
             (Mutex::default(), Mutex::default(), Mutex::default(), Mutex::default(), Counter::default());
         let seeds = Arc::default();
-        Ok(Hub { listen, security, closed, tick, serve, tasks, taken, unheld, unbound, seeds, pieces, parts: None })
+        Ok(Hub {
+            listen,
+            security,
+            closed,
+            tick,
+            serve,
+            tasks,
+            taken,
+            unheld,
+            unbound,
+            seeds,
+            pieces,
+            parts: None,
+            spans: Mutex::default(),
+        })
     }
 
     /// \[EXTENSION\] It, taking a part's links too, each served by the
@@ -133,6 +154,17 @@ impl Hub {
     pub fn with_parts(mut self) -> Hub {
         self.parts = Some((Arc::new(Serving::default()), Timing::of(self.tick)));
         self
+    }
+
+    /// \[EXTENSION\] Takes the range links of `spanning`'s range from now
+    /// on (RULES.md D3788), beside those of the node's other ranges.
+    pub fn take_spans(&self, spanning: Arc<Spanning>) {
+        self.spans.lock().unwrap_or_else(PoisonError::into_inner).insert(spanning.range(), spanning);
+    }
+
+    /// \[EXTENSION\] Takes no more range links of range `range`.
+    pub fn let_spans(&self, range: u64) {
+        self.spans.lock().unwrap_or_else(PoisonError::into_inner).remove(&range);
     }
 
     /// \[EXTENSION\] Listens on `runtime` at every address its name gives,
@@ -248,6 +280,14 @@ impl Hub {
         }
         if name == parts::HELLO.as_slice() {
             return self.part(stream, from, admission).await;
+        }
+        if name == super::super::spans::HELLO.as_slice() {
+            let mut asked = [0_u8; 8];
+            stream.read_exact(&mut asked).await.map_err(|e| format!("a range link names no range: {e}"))?;
+            let asked = u64::from_le_bytes(asked);
+            let spanning = self.spans.lock().unwrap_or_else(PoisonError::into_inner).get(&asked).cloned();
+            let spanning = spanning.ok_or_else(|| format!("a range link asked range {asked}, which this node does not write"))?;
+            return spanning.taken(stream, admission).await;
         }
         if name != HELLO.as_slice() {
             return Err("not a hello of a member or a client of the cluster".to_owned());

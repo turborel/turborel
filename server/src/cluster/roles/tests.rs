@@ -37,7 +37,7 @@ fn every_request() -> Vec<Request> {
     vec![
         Request::Status { group: 1 },
         Request::Create { group: 1 },
-        Request::Claim { group: 1, nonce: 7, address: "c1:7400".into() },
+        Request::Claim { group: 1, nonce: 7, address: "c1:7400".into(), link: String::new() },
         Request::Append { group: 1, epoch: 1, nonce: 7, records: Vec::new() },
         Request::Sync { group: 1, through: Lsn(1), view: 1 },
         Request::Read { group: 1, from: Lsn(1), most: 1 },
@@ -170,6 +170,20 @@ fn closed_a_copy_is_taken_of_a_certificate_binding_the_range_copied() {
     assert!(read.contains("other ranges than range 2"), "no right to the new range: {read}");
 }
 
+/// Verifies: [EXTENSION] RULES.md D3788, D3761. A range link is a
+/// compute node's alone, of a range both certificates bind.
+#[test]
+fn a_range_link_is_a_compute_nodes_of_a_range_bound() {
+    use CertifiedRole::Compute;
+    assert_eq!(SPAN_ASKERS.1, &[Compute]);
+    for role in CertifiedRole::ALL {
+        let refused = admitting(named(&[role]), one(), true).span(1);
+        assert_eq!(refused.is_none(), role == Compute, "a range link of {role:?}: {refused:?}");
+    }
+    let unbound = admitting(named(&[Compute]), one(), true).span(2).unwrap();
+    assert!(unbound.contains("other ranges than range 2"), "{unbound}");
+}
+
 /// Verifies: [EXTENSION] RULES.md D3760, D3761. What a link takes, by the
 /// MC/DC pairs of its conditions. A role the request is asked by, named,
 /// passes OPEN (pair one, against a role not named, refused OPEN or
@@ -182,7 +196,7 @@ fn closed_a_copy_is_taken_of_a_certificate_binding_the_range_copied() {
 fn a_link_takes_a_request_of_a_named_role_and_closed_a_bound_range() {
     use CertifiedRole::{Compute, Follower, Pages};
     let status = Request::Status { group: 1 };
-    let claim = Request::Claim { group: 1, nonce: 7, address: "c1:7400".into() };
+    let claim = Request::Claim { group: 1, nonce: 7, address: "c1:7400".into(), link: String::new() };
     assert_eq!(admitting(named(&[Compute]), Binding::Every, false).request(&claim), None, "pair one, named, OPEN");
     for closed in [false, true] {
         let refused = admitting(named(&[Pages]), Binding::Every, closed).request(&claim).unwrap();
@@ -269,7 +283,7 @@ fn the_writer_of_any_range_is_asked_by_any_node() {
 #[test]
 fn a_page_nodes_claim_append_and_sync_are_taken_only_as_a_seed() {
     use CertifiedRole::{Compute, Follower, Pages};
-    let claim = Request::Claim { group: 1, nonce: 7, address: String::new() };
+    let claim = Request::Claim { group: 1, nonce: 7, address: String::new(), link: String::new() };
     let append = Request::Append { group: 1, epoch: 1, nonce: 7, records: Vec::new() };
     let sync = Request::Sync { group: 1, through: Lsn(1), view: 1 };
     let pages = admitting(named(&[Pages]), one(), true);
@@ -279,7 +293,7 @@ fn a_page_nodes_claim_append_and_sync_are_taken_only_as_a_seed() {
     assert!(!pages.seeding(&Request::Read { group: 1, from: Lsn(1), most: 1 }), "pair one");
     assert!(!pages.seeding(&Request::Create { group: 1 }), "pair one");
     assert!(!admitting(named(&[Follower]), one(), true).seeding(&claim), "pair two");
-    assert!(!pages.seeding(&Request::Claim { group: 2, nonce: 7, address: String::new() }), "pair three");
+    assert!(!pages.seeding(&Request::Claim { group: 2, nonce: 7, address: String::new(), link: String::new() }), "pair three");
     assert!(admitting(named(&[Pages]), Binding::Every, true).seeding(&claim), "a page node's naming no range binds every one");
     assert!(admitting(named(&[Compute]), one(), true).request(&claim).is_none());
     let seeding = every_request().iter().filter(|r| asked_by_seed(r)).count();

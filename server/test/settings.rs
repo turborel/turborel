@@ -197,7 +197,10 @@ fn appendix_section(listed: &[&turborel::settings::Listed]) -> String {
 /// values it takes, when a change takes effect, whether a session sets
 /// it, and its sentence, as INFORMATION_SCHEMA.SETTINGS has them. The
 /// server's, CLUSTER's among them (RULES.md D3104), are those of its default, SERVER.DATABASES among them
-/// (RULES.md D1551). It lists no setting that is not declared.
+/// (RULES.md D1551). A setting a database declares alone is the
+/// database's, whatever its name, as CLUSTER.BATCH_BYTES and
+/// CLUSTER.BATCH_CHANGES are (RULES.md D3775). It lists no setting that is
+/// not declared.
 #[test]
 fn appendix_c_lists_every_setting_as_declared() {
     let db = turborel::db::Database::new();
@@ -205,8 +208,10 @@ fn appendix_c_lists_every_setting_as_declared() {
     turborel_server::databases::declare(&db).unwrap();
     let mut listed = db.settings().unwrap();
     listed.sort_by(|a, b| a.definition.name.cmp(&b.definition.name));
-    let (server, own): (Vec<_>, Vec<_>) =
-        listed.iter().partition(|l| ["SERVER.", "REPLICATION.", "CLUSTER."].iter().any(|p| l.definition.name.starts_with(p)));
+    // The database's are those a database declares alone, the batches of
+    // a transaction over ranges among them though named CLUSTER.
+    let own_names: Vec<String> = turborel::db::Database::new().settings().unwrap().into_iter().map(|l| l.definition.name).collect();
+    let (own, server): (Vec<_>, Vec<_>) = listed.iter().partition(|l| own_names.contains(&l.definition.name));
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../doc/appendix/c-settings.md");
     let page = std::fs::read_to_string(path).unwrap();
     for (heading, section) in

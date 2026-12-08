@@ -333,8 +333,14 @@ impl State {
     /// `begin_waiting`, of the origin `kept` keeps, made in the transaction
     /// it keeps retired, if any (RULES.md D844, D3714).
     pub(crate) fn begin_kept(&self, beginning: Beginning, kept: &mut Begins) -> Arc<Txn> {
+        // [EXTENSION] RULES.md D3789. Its place in its range's bounds lock
+        // first, so no change of the bounds falls after its snapshot.
+        let ranging = self.jobs.ranging();
+        let entered = kept.bounded.take(ranging.gate(), ranging.spans());
         let spare = kept.spare.take();
-        self.origin(&mut kept.origin).begin_into(beginning, spare)
+        let tx = self.origin(&mut kept.origin).begin_into(beginning, spare);
+        tx.bound(entered);
+        tx
     }
 
     /// \[DESIGN\] A transaction reading at `snapshot` and changing nothing,

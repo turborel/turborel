@@ -13,11 +13,11 @@
 //!              the before-image's columns changed (`record/images.rs`)
 //! delete (3):  table | generation u32 | row id u64 | before-image row
 //! commit (4):  commit timestamp u64 | wall time i128 | floor u64
-//! abort (5):   commit timestamp u64 it took and committed nothing at, 0
-//!              for none
+//! abort (5):   commit timestamp u64 it took and committed nothing at, 0 for none
 //! schema (6):  owner | the `<schema>` text | tables (count u32, each:
 //!              identifier, engine) | now | epochs | flags u8, bit 0
-//!              typed statically, bit 1 its epochs numbering its routines
+//!              typed statically, bit 1 its epochs numbering its routines |
+//!              tags
 //! create index (7): name | table | columns (count u32, names) | method |
 //!              options | expressions (count u32, each: place u32, text)
 //! undone (8):  position u64 of the statement's first change
@@ -28,24 +28,24 @@
 //!              schema's, a cast's two types, or a transform's type and
 //!              group u8, 1 for one, then its name | cascade u8
 //! alter table (12): table | the `<alter table action>` text | default
-//!              schema | zone | epochs | typed u8
+//!              schema | zone | epochs | typed u8 | tags
 //! setting (13): name | value, null for its default again
 //! alter index (14): name | options
 //! stale (15):  checkpoint's position u64 | index | row id u64 | key row
 //! user (16):   authorization identifier | kept u8 | verifier bytes, if kept
 //! owner (17):  authorization identifier
 //! defined (18): authorization identifier | role u8, 1 for one, then its
-//!              name | default schema | the
-//!              statement's text | placed u8, 1 for a table created, then
-//!              its engine and its storage's generation u32 | now | epochs |
-//!              flags u8, as a schema's
+//!              name | default schema | the statement's text | placed u8,
+//!              1 for a table created, then its engine and its storage's
+//!              generation u32 | now | epochs | flags u8, as a schema's |
+//!              tags
 //! reconfiguration (19): members
 //! sequence (20): sequence generator, as a table | epoch u64 | resume i128
 //! role creator (21): authorization identifier | allowed u8
 //! large object (22): table | generation u32 | object id u64 | body bytes
-//! stale objects (23): checkpoint's position u64 | table | ids (count
-//!              u32, each u64)
+//! stale objects (23): checkpoint's position u64 | table | ids (count u32, each u64)
 //! spatial (24): a change, as `catalog/codec/spatial.rs` says
+//! ranged (39): as `record/ranged.rs` says
 //! restore point (25): name | wall time i128
 //! range restored (36): branch u64 | wall time i128
 //! insert rows (26): as `record/batch.rs` says
@@ -62,6 +62,7 @@
 //! zone:    time zone displacement in minutes, i128
 //! now:     zone | instant, microseconds from 0001-01-01 00:00 UTC, i128
 //! epochs:  count u32, each u64 (RULES.md D62)
+//! tags:    count u32, each: table | span tag u64 (RULES.md D4234)
 //! ```
 //!
 //! A row change's generation is that of its table's storage
@@ -71,7 +72,6 @@
 //! block holding it has one.
 
 use super::Lsn;
-use crate::bytes::Put;
 use crate::catalog::QualifiedName;
 use crate::storage::{Row, RowId};
 use crate::txn::{Timestamp, TxId};
@@ -84,12 +84,14 @@ pub const RECORD_VERSION: u8 = 1;
 mod batch;
 mod decode;
 mod definitions;
+mod encode;
 mod fields;
 mod groups;
 mod images;
 mod kinds;
 mod lobs;
 pub mod marks;
+mod ranged;
 mod sized;
 
 pub use batch::{
@@ -97,14 +99,13 @@ pub use batch::{
     put_update_record_of, update_record,
 };
 pub use definitions::DropTarget;
-use definitions::{put_altered, put_create_index, put_creator, put_defined, put_dropped, put_schema, put_sequence};
 use fields::put_row_change;
 pub(super) use fields::{now, put_now, put_table, table, zone};
 pub use groups::{GroupLoaded, group_record_head};
 pub use images::put_update_of;
-use lobs::put_lob_change;
 
 pub use kinds::{KINDS, REPLICATED};
+pub use ranged::Ranged;
 
 /// What a transaction did, as a log record.
 #[derive(Debug, Clone)]
@@ -167,6 +168,10 @@ pub enum Change {
         /// before it had ended, so its record is earlier in the log, or it
         /// logged nothing (RULES.md D1500).
         floor: Timestamp,
+        /// \[EXTENSION\] Of a branch of a transaction over ranges, the
+        /// transaction's global timestamp, 0 for a transaction on one range
+        /// (RULES.md D3777).
+        global: Timestamp,
     },
     /// \[EXTENSION\] A restore point, recovery's target by name (RULES.md
     /// D164); replayed as nothing.
@@ -175,6 +180,34 @@ pub enum Change {
         name: String,
         /// When it was made by the database's clock.
         wall: i64,
+    },
+    /// \[EXTENSION\] The transaction, a branch of a transaction over
+    /// ranges, prepared. Its records before this are durable, and it waits
+    /// for its transaction's decision. Recovery and a database promoted
+    /// keep it prepared (RULES.md D3776).
+    Prepared {
+        /// Its branch's name, its transaction's, the same on every range.
+        name: Vec<u8>,
+        /// Its range's hybrid clock reading as it prepared (RULES.md D3779).
+        time: u64,
+        /// The tables it joined. Kept again, it counts as having read each
+        /// whole.
+        joined: Vec<QualifiedName>,
+        /// Of the branch on its transaction's anchor range, the other
+        /// ranges its transaction has branches on, whose decision its
+        /// commit record makes; none for another branch (RULES.md D3777).
+        ranges: Vec<u64>,
+        /// Of a branch on another range, its transaction's ranges but the
+        /// anchor, whose branches it asks while the anchor cannot be
+        /// reached; none for the anchor's (RULES.md D4250).
+        fellows: Vec<u64>,
+    },
+    /// \[EXTENSION\] Every branch of the transaction over ranges named
+    /// `name`, committed on its anchor range, has learned its decision, so
+    /// the anchor no longer keeps it to answer them (RULES.md D3777).
+    Forgotten {
+        /// The transaction's name.
+        name: Vec<u8>,
     },
     /// \[EXTENSION\] A cluster's range restored in place as of `branch`,
     /// appended by its page node's opening that finishes the restore, so a
@@ -276,6 +309,8 @@ pub enum Change {
         /// name its routines of no SPECIFIC. An older record's does not
         /// (RULES.md D3410, D3412).
         numbered: bool,
+        /// \[EXTENSION\] The span tag of each spanning table it made (RULES.md D4234).
+        tags: Vec<(QualifiedName, u64)>,
     },
     /// \[EXTENSION\] An index created.
     CreateIndex {
@@ -327,6 +362,8 @@ pub enum Change {
         /// typed statically, as XQUERY.STATIC_TYPING was for it, which
         /// replaying the text alone would not know (RULES.md D106).
         typed: bool,
+        /// \[EXTENSION\] The span tag of each spanning table it made (RULES.md D4234).
+        tags: Vec<(QualifiedName, u64)>,
     },
     /// \[EXTENSION\] [ISO/IEC 9075:1992 §11.2, §11.18, §11.20, §11.27,
     /// §11.35] A table, view, schema, domain or assertion dropped by its
@@ -376,6 +413,8 @@ pub enum Change {
         /// name its routines of no SPECIFIC. An older record's does not
         /// (RULES.md D3410, D3412).
         numbered: bool,
+        /// \[EXTENSION\] The span tag of each spanning table it made (RULES.md D4234).
+        tags: Vec<(QualifiedName, u64)>,
     },
     /// \[DESIGN\] (RULES.md D62) Where the counter of a sequence generator
     /// goes on after a crash. It is logged before the values it reserves
@@ -475,6 +514,9 @@ pub enum Change {
     /// registered or not, by a procedure in a transaction
     /// (`geometry/procedures.rs`).
     Spatial(crate::catalog::SpatialChange),
+    /// \[EXTENSION\] A range's bounds, or the catalog it took of its
+    /// source, outside any transaction (RULES.md D4190, D3791).
+    Ranged(Ranged),
     /// \[DESIGN\] (RULES.md D1580) What an index trained, as its method
     /// writes it, which every replica's copy takes in place of training.
     Trained {
@@ -511,55 +553,6 @@ impl Record {
         let mut out = Vec::new();
         self.encode_into(&mut out);
         out
-    }
-
-    /// Appends the record's bytes to `out`, as `encode` gives them.
-    pub fn encode_into(&self, out: &mut Vec<u8>) {
-        out.put_u8(RECORD_VERSION);
-        out.put_u8(self.change.kind());
-        out.put_u64(self.tx);
-        match &self.change {
-            Change::Insert { table, generation, row, after } => put_row_change(out, (table, *generation, *row), &[after]),
-            Change::InsertRows { .. } => batch::put_change(out, &self.change),
-            Change::GroupLoaded(loaded) => groups::put_change(out, loaded),
-            Change::Update { table, generation, row, before, after } => {
-                images::put_update(out, (table, *generation, *row), before, after);
-            }
-            Change::Delete { table, generation, row, before } => put_row_change(out, (table, *generation, *row), &[before]),
-            Change::Commit { at, wall, floor } => marks::put_commit(out, *at, *wall, *floor),
-            Change::RestorePoint { name, wall } => marks::put_point(out, name, *wall),
-            Change::RangeRestored { branch, wall } => marks::put_restored(out, *branch, *wall),
-            Change::Abort { at } => out.put_u64(*at),
-            Change::Checkpoint => {}
-            Change::StatementUndone { from } => out.put_u64(from.0),
-            Change::Stale { through, index, row, key } => definitions::put_stale(out, *through, index, *row, key),
-            Change::LobPut { .. } | Change::LobStale { .. } => put_lob_change(out, &self.change),
-            Change::Schema { sql, owner, engines, now, epochs, typed, numbered } => {
-                put_schema(out, (owner, sql, *now), (engines, epochs), (*typed, *numbered));
-            }
-            Change::Defined { auth, role, schema, now, sql, placed, epochs, typed, numbered } => {
-                put_defined(out, ((auth, role.as_deref()), schema, sql, *now), placed.as_ref(), epochs, (*typed, *numbered));
-            }
-            Change::Sequence { name, epoch, resume } => put_sequence(out, name, *epoch, *resume),
-            Change::CreateIndex { .. } => put_create_index(out, &self.change),
-            Change::AlterIndex { name, options } => definitions::put_index_options(out, name, options),
-            Change::DropIndex { name } | Change::Owner { name } | Change::Reconfiguration { members: name } => out.put_str(name),
-            Change::Drop { object, cascade } => put_dropped(out, object, *cascade),
-            Change::AlterTable { table, action, schema, zone, epochs, typed } => {
-                put_altered(out, (table, action, schema, *zone), epochs, *typed);
-            }
-            Change::Setting { name, value } => definitions::put_setting(out, name, value.as_ref()),
-            Change::User { name, verifier, made } => crate::db::put_user(out, name, verifier.as_deref(), made),
-            Change::RoleCreator { name, allowed } | Change::UserProtected { name, protected: allowed } => put_creator(out, name, *allowed),
-            Change::UserLimits { name, limits } => crate::db::put_limits(out, name, limits),
-            Change::UserRole { name, role } => crate::db::put_default_role(out, name, role.as_deref()),
-            Change::UserSignIn { name, sign_in } => crate::db::put_sign_in(out, name, *sign_in),
-            Change::UserStatementLog { name, on } => crate::db::put_statement_log(out, name, *on),
-            Change::StatementLogged(entry) => crate::db::put_logged(out, entry),
-            Change::Spatial(change) => crate::catalog::codec::put_spatial_change(out, change),
-            Change::Trained { index, state } => definitions::put_trained(out, index, state),
-            Change::Linked { index, first, deltas } => definitions::put_linked(out, index, *first, deltas),
-        }
     }
 }
 

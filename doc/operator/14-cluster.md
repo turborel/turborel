@@ -42,7 +42,9 @@ configuration file ([Running the Server](02-turboreld.md)).
 | CLUSTER.LOG_NODES | every node | the log nodes, each its number, =, and the host and port it takes links at, by commas |
 | CLUSTER.PAGE_NODES | compute nodes and followers | the page nodes' hosts and ports, by commas |
 | CLUSTER.NODE | log nodes | its number in CLUSTER.LOG_NODES |
-| CLUSTER.LISTEN | log and page nodes and followers | the host and port it takes links at, at every address a name gives; empty, a log node's own in CLUSTER.LOG_NODES, and a follower takes no part of its writer's queries |
+| CLUSTER.LISTEN | log, page and compute nodes and followers | the host and port it takes links at, at every address a name gives, a compute node's range links for each range it writes; empty, a log node's own in CLUSTER.LOG_NODES, no range links, and a follower takes no part of its writer's queries |
+| CLUSTER.BATCH_BYTES | compute nodes, a session's own | the most octets a transaction sends another range in one message, 1 MiB by default |
+| CLUSTER.BATCH_CHANGES | compute nodes, a session's own | the most changes or keys in one such message, 16384 by default |
 | CLUSTER.RANGES | page and compute nodes and followers | the ranges a page node keeps, a compute node writes or a follower serves, by commas, taken while it runs |
 | CLUSTER.DEFAULT_RANGE | compute nodes and followers | the range a client naming no range and no database enters, taken while it runs; 0, the default, the only range CLUSTER.RANGES names ([Several ranges on one node](#several-ranges-on-one-node)) |
 | CLUSTER.DROP_RANGES | page nodes | the ranges a page node drops, by commas, taken while it runs |
@@ -125,9 +127,10 @@ An authority that takes requests rather than extension files is given
 the same names, each `URI:` one a uniform resource identifier of the
 subject alternative names.
 
-A log or page node takes a request only if the certificate of the node
-asking names a role that asks it, as the table says, and only of a
-range that certificate and the node's own both bind. So a compute node
+A log or page node, and a compute node taking range links, takes a
+request only if the certificate of the node asking names a role that
+asks it, as the table says, and only of a range that certificate and
+the node's own both bind. So a compute node
 issued for range 1 cannot claim, write or read range 2, cannot open a
 member's link of a log group or tell its floor, and a page node issued
 for ranges 1 and 2 keeps no other. STATUS is the exception. It tells
@@ -162,6 +165,7 @@ compute node ordered ([Restoring a range in place](#restoring-a-range-in-place))
 | COPY, a range made a copy of another, both bound, or CLOSED the range copied alone | compute |
 | RESTORE, a range restored in place as of a point | compute |
 | ORDERED, a page node's claim of a range its compute node ordered restored | pages |
+| a range link, a writer running a branch of a transaction on another range of its spanning database | compute |
 
 CLUSTER.CERTIFICATES is CLOSED by default. A closed node takes only a
 certificate that names a role, and one of a compute node or a follower
@@ -671,14 +675,162 @@ is rolled back and is run again, as SQLSTATE 40001 says. One whose
 commit was asked and never answered may have committed, and is told so.
 The Client Reference has the calls.
 
+A compute node taking range links (CLUSTER.LISTEN) also runs a
+statement over the rows of tables that span the ranges, its session's
+transaction opening a branch on each other range it reaches. A read of
+keys its own range holds is read there as on any database, with no
+message. A read that reaches other ranges sends each range its piece,
+its filter with it, and an index join sends the keys of a batch of its
+outer rows to each range in one message. Writes to another range go in
+batches of up to CLUSTER.BATCH_BYTES octets and CLUSTER.BATCH_CHANGES
+changes. The default suits hosts of one data center; a link of a longer
+round trip or more bandwidth wants a batch of about nine times its
+bandwidth times its round trip. Savepoints and ROLLBACK TO reach every
+range the transaction wrote on. A definition, grant, user's change or
+SET DATABASE run on one node runs on every range, and commits on every
+range with its transaction or on none. A transaction may change
+definitions or write rows on another range, not both, and is refused
+the second with SQLSTATE 25007. EXPLAIN names the reads that reach other
+ranges ([EXPLAIN](../sql/statements/explain.md)). A standby that takes
+its range takes its range links too, at its CLUSTER.LISTEN.
+
+Constraints hold over the ranges as on one database. A UNIQUE
+constraint whose columns hold the primary key's is checked by each
+range alone, as two rows of one primary key lie on one range. Any other
+is kept in a hidden table of DEFINITION_SCHEMA spanning the ranges,
+whose one entry of each key names the row holding it, so a value taken
+on one range is refused on another. Such a constraint may not be NULLS
+NOT DISTINCT or WITHOUT OVERLAPS, and ALTER TABLE adds one only while
+the table is empty. A foreign key reads its parent, and a parent's
+delete or update its children, wherever they lie, at every isolation
+level, and a deferred constraint is checked before any range prepares
+to commit. With P's rows keyed below 1000 on range 1 and the rest on
+range 2, a session of APP's on range 1 runs
+
+```sql
+CREATE TABLE P (K INTEGER NOT NULL PRIMARY KEY, U INTEGER UNIQUE);
+INSERT INTO P VALUES (1, 5);
+INSERT INTO P VALUES (1500, 5);
+```
+
+```
+OK
+OK
+turborel: SQLCODE -201 (SQLSTATE 23000): UNIQUE APP.P_UNIQUE1 (U) of APP.P would be violated: a row of these values is there [X3.135-1986 §6.4 GR2]
+```
+
+A sequence generator gives its values on one range, the one holding its
+key, and a node of another range asks it for a block at a time, from
+32 values up to 1024, so values drawn on two nodes interleave and none
+is given twice. Values a node holds when it stops are skipped.
+
+The commit of a transaction over ranges is decided on the range of the
+node running it. A range whose branch of it prepared and then lost its
+link, or whose writer restarted, asks that range for the decision
+through the job `turborel-branch-outcomes` until it hears one, and
+holds the branch's locks until then. It asks again after a wait drawn
+between REPLICATION.TICK_MS and a ceiling that doubles with each ask left
+undecided, up to CLUSTER.LOG_WAIT_MS, so many ranges asking after one
+failure do not ask together. A transaction the
+deciding range keeps no record of is told it rolled back.
+
+While that range cannot be reached, as while its writer fails over, a
+branch prepared asks the other ranges of its transaction instead, which
+each branch is told as it prepares and keeps through a restart. A range
+whose branch learned the decision tells it, and one whose branch has not
+yet prepared refuses it for good, so the transaction rolls back. When
+every other branch is prepared too, none can tell, and the branch waits
+for the deciding range's new writer, whose own log keeps the decision.
+
+### Transactions over ranges shown
+
+A compute node taking range links shows the transactions over ranges
+its range takes part in, in INFORMATION_SCHEMA.CLUSTER_TRANSACTIONS, and
+the records its range keeps of them in RANGES.TXNS. Each is read from
+what the node holds, asking no other node, and is seen as the cluster's
+other views are, by the owner, a holder of REPLICATION_ADMIN and a
+holder of MONITOR or OPERATOR, while any other user sees no row.
+
+CLUSTER_TRANSACTIONS has a row for each transaction in flight on the
+range and each it recently decided. TRANSACTION_ID names it, the same on
+every range. ANCHOR_RANGE is the range of the node that runs it and
+decides its commit, and ROLE is ANCHOR on that range and BRANCH on the
+others. STATE is ACTIVE for a branch not yet prepared, REFUSED for one
+another range's question refused, PREPARED for a branch prepared and
+waiting for the decision, COMMITTING for one told to commit and waiting
+for the commits before it, COMMITTED, and ROLLED BACK. PARTICIPANTS
+names its ranges, the anchor first, as far as this range knows them,
+and on the anchor AWAITING names the ranges yet to learn a decision it
+keeps. PREPARE_TIME and PREPARED_AT are when its branch here prepared,
+GLOBAL_TIMESTAMP and DECIDED_AT the time it committed at, each a
+reading of the range's hybrid clock and the wall clock time of that
+reading, and AGE_MS how long it has stood so. A range remembers the
+last few hundred decided, and none after a restart.
+
+RANGES.TXNS has a row for each record the range keeps. TX is the
+transaction's name. STATUS is P for a branch prepared here, C for a
+decision this range keeps as the anchor until each range learned it,
+and R for a branch refused here. G is the global timestamp of one
+committed or told to commit, and PARTICIPANTS its ranges as known here.
+Neither view can be written.
+
+A transaction over ranges 1, 2 and 3 committed from the compute node
+writing range 1, and the COMMIT to range 2 was lost with its link. Run
+by the owner on that node, the decision is kept for range 2.
+
+```sql
+SELECT ANCHOR_RANGE, ROLE, STATE, PARTICIPANTS, AWAITING
+    FROM INFORMATION_SCHEMA.CLUSTER_TRANSACTIONS;
+```
+
+```
+         ANCHOR_RANGE | ROLE   | STATE       | PARTICIPANTS                                                 | AWAITING
+----------------------+--------+-------------+--------------------------------------------------------------+--------------------------------------------------------------
+                    1 | ANCHOR | COMMITTED   | 1,2,3                                                        | 2
+(1 row)
+```
+
+On the compute node writing range 2, its branch is still prepared.
+
+```sql
+SELECT STATUS, PARTICIPANTS FROM RANGES.TXNS;
+```
+
+```
+ STATUS | PARTICIPANTS
+--------+--------------------------------------------------------------
+ P      | 1,2,3
+(1 row)
+```
+
+Once range 2 asked range 1 and committed, it shows the transaction
+committed, and keeps no record of it.
+
+```sql
+SELECT ROLE, STATE, GLOBAL_TIMESTAMP IS NOT NULL AS DECIDED
+    FROM INFORMATION_SCHEMA.CLUSTER_TRANSACTIONS;
+SELECT COUNT(*) AS KEPT FROM RANGES.TXNS;
+```
+
+```
+ ROLE   | STATE       | DECIDED
+--------+-------------+---------
+ BRANCH | COMMITTED   | TRUE
+(1 row)
+                 KEPT
+----------------------
+                    0
+(1 row)
+```
+
 ## Sending clients to their range
 
 A client need not know which compute node writes which range. A
-connection that names its range, by the connection setting `range` or
-through the ranges client, may be made to any compute node. A compute
-node that writes that range serves it, entering the connection into the
-range's database, and so does a standby follower once it has taken the
-range. A node serves the range by what it does
+connection that names its range, by the connection setting `range`,
+may be made to any compute node. A compute node that writes that range
+serves it, entering the connection into the range's database, and so
+does a standby follower once it has taken the range. A node serves the
+range by what it does
 now, not by the role it was started in, so a compute node fenced by
 another or restoring its range sends the client on as any other node
 does. Any other, or a follower, asks the log nodes
@@ -697,73 +849,84 @@ A server that is no node of a cluster refuses a connection naming a
 range with SQLSTATE 08004. A connection that does not name a range is
 served by any server as before. On a compute node or a follower it
 enters the database it names, or the node's default range if it names
-none ([Several ranges on one node](#several-ranges-on-one-node)). A
-client that does not
-ask for ranges and names a range's database that keeps bounds is
-refused with SQLSTATE 08T04, as it would read rows outside them.
+none ([Several ranges on one node](#several-ranges-on-one-node)).
 
 ## Splitting and merging ranges
 
-A range may be given bounds, the keys of the ranges client it holds,
-from its lowest key up to the key past its last. A client asks a range
-for a key, and a range that does not hold the key tells the client the
-range toward it and what it holds itself, so the client goes there and
-remembers. Bounds are given once, to one range that then holds every
-key, and later splits and merges divide them. A range that keeps no
-bounds holds the keys its client's own route sends it, as before.
+The ranges of a spanning database each hold the keys of one interval,
+a key being a table's span tag and its row's primary key. A range is
+given bounds once, holding every key, and later hand-offs divide them.
+A range never given bounds holds every key it is sent. The bounds are
+the range's own, logged and kept by its checkpoints, so a restart or a
+standby taking the range keeps them.
 
-A split moves the keys of one range from a key up to another range,
-which holds nothing and was made by its page node already. A merge
-moves every key and record of a range into the range next below it.
-Both run while transactions run. A key is held by one range at every
-moment, and a step on a key being moved waits until the move commits
-the batch that holds it. A transaction that read keys a move changed
-is refused with SQLSTATE 40001 and is run again. A split or a merge cut
-off by a failure is finished by running it again. A range merged away
-holds nothing from then on and sends every step to the range it was
-merged into, and its number is never given keys again, since a
-transaction's record may still name it. Its page node keeps it, and it
-is never named by CLUSTER.DROP_RANGES, as a transaction anchored there
-could no longer be decided.
+A split gives the keys of a range from a key up to its end to a range
+made new by its page node, as
+[Adding and dropping ranges](#adding-and-dropping-ranges) tells, which
+takes the source's catalog first. A merge gives every key of a range to
+the range next to it, and the range merged away is forwarded there. A
+move of a boundary gives the keys between the old boundary and the new
+from one of the two ranges at it to the other. Each is one hand-off,
+run by the writer of the range giving keys. It copies their rows while
+both ranges serve, reads the changes made meanwhile from its log, and
+then, both ranges' bounds locks closed for a moment, sends the last
+changes and commits the move over both ranges. A transaction waits to
+begin while its range's lock is closed, and a step another range sends
+there is refused with SQLSTATE 40001 and is run again. A hand-off cut
+off by a failure is ended by the next hand-off its range runs. A range
+merged away is never given keys again, since a transaction's record may
+still name it. Its page node keeps it, and it is never named by
+CLUSTER.DROP_RANGES.
 
-A split takes an empty range made by its page node, as
-[Adding and dropping ranges](#adding-and-dropping-ranges) tells, so a
-range is first named in CLUSTER.RANGES and then split into.
-
-Splits and merges are calls of the ranges client, `split`, `merge` and
-`bound`, which the Client Reference has, and an operator runs them with
-`turborel range`
-([Ranges](../client/02-turborel-commands.md#ranges)), naming any node
-with the connection options of any `turborel` session, over TLS and
-with the user's password or certificate. Each command writes the bounds
-of the ranges it names. Here OPS, its password in TURBOREL_PASSWORD,
-gives range 1 every key, at compute node 1.
+The hand-offs are the statements ALTER RANGE BOUND, SPLIT AT, MERGE
+INTO and MOVE BOUNDARY TO
+([ALTER RANGE](../sql/statements/alter-range.md)), run by the
+database's owner or a holder of OPERATOR at any compute node, and an
+operator runs them with `turborel range`
+([Ranges](../client/02-turborel-commands.md#ranges)), naming any compute
+node with the connection options of any `turborel` session. A key is
+written as a table's name and the values of its primary key. Here OPS,
+the owner, its password in TURBOREL_PASSWORD, gives range 1 every key
+at compute node 1, then splits it at key 100 of APP.T into range 2,
+which its page node made.
 
 ```
 $ turborel range -h compute1 -p 7422 -U ops --tls ca.pem bound 1
-range 1 serving low "" high none below 0 above 0 peer 0
+Range 1 holds every key.
+$ turborel range -h compute1 -p 7422 -U ops --tls ca.pem split 1 2 APP.T 100
+Range 1 gave its keys from APP.T (100) to range 2.
 ```
 
-Once clients have written keys on both sides of `m`, range 1 is split
-at `m` into range 2, which its page node made, and range 2 is merged
-back. The commands are given at compute node 2, which sends each
-connection for range 1 on to compute node 1. A range merged away is
-forwarded to the range it merged into.
+At compute node 2 the boundary between the two is moved down to key
+50, and range 2 is merged back into range 1, which then holds every key
+again.
 
 ```
-$ turborel range -h compute2 -p 7422 -U ops --tls ca.pem split 1 m 2
-range 1 serving low "" high "m" below 0 above 2 peer 0
-range 2 serving low "m" high none below 1 above 0 peer 1
-$ turborel range -h compute2 -p 7422 -U ops --tls ca.pem merge 1 2
-range 1 serving low "" high none below 0 above 0 peer 0
-range 2 forwarded low "m" high none below 1 above 0 peer 1
+$ turborel range -h compute2 -p 7422 -U ops --tls ca.pem move 1 APP.T 50
+The boundary of range 1 is at APP.T (50).
+$ turborel range -h compute2 -p 7422 -U ops --tls ca.pem merge 2 1
+Range 2 gave every key to range 1.
 ```
 
-Every client of ranges that keep bounds must be of a release that reads
-them. A compute node or a follower whose range keeps bounds refuses a
-client of an earlier release that enters the range's database before
-sign-in with SQLSTATE 08T04, as it would write keys the range no longer
-holds. A range that keeps none serves it as before.
+A key is resolved by the catalog of the node the statement runs on, so
+a split names its key at a node of a range that holds the table.
+
+Definitions go on while keys move. Before a range made new takes the
+source's catalog, the source closes its bounds lock a moment, so no
+definition is open on it, and names the new range its peer in its
+bounds. Every table, index, grant or user made after that reaches the
+new range as well, at whichever node it is made, so the new range holds
+the chain's catalog as it takes its keys. A hand-off cut short leaves
+the source naming its peer, so the new range keeps up until the
+hand-off is run again. At the cutover the two ranges' catalogs are
+compared, and a hand-off whose target holds another is undone with
+SQLSTATE 40001. A split run again into a range made new by a hand-off
+cut short, whose catalog is no longer the chain's, is refused with
+SQLSTATE 0A000, and its keys are given to another range made new.
+
+A client of any release is served by a range that keeps bounds, as by
+any other, since the node a client reached writes each row on the range
+that holds its key.
 
 ## When a node fails
 
@@ -775,7 +938,7 @@ holds. A range that keeps none serves it as before.
 | A compute node | its ranges take no writes until a compute node is started for them, anywhere, or a standby follower takes each within twice the log's view timeout; either claims the range, which fences the one before, and serves every commit that was answered |
 | The links of a compute node | as a compute node lost, for its range, while they stay cut; joined again, it serves on if no other claimed its range, and stops if one did |
 | A follower | its clients connect to another follower or to the compute node; nothing else changes |
-| A client during a transaction over ranges | its transaction holds its rows until another client meets them after the deadline and aborts it, unless it had committed |
+| A client during a transaction over ranges | the node running it rolls it back on every range, unless its commit was asked, which commits on every range or on none |
 
 A compute node whose commit could not be confirmed refuses changes for
 a moment, claims its range again and serves on. Its client is told the
@@ -1074,11 +1237,11 @@ and runs it once the compute node shows the range SERVING. A
 connection naming the range meanwhile is refused with SQLSTATE 08004
 and tried again ([Sending clients to their range](#sending-clients-to-their-range)).
 
-A split or a merge changes a range's bounds, and a restore across it
-would leave the range holding keys another range holds now, or lacking
-keys it holds now. So a restore is refused with SQLSTATE TBB02 when the
-rows of a table BOUNDS of any schema differ at the point from the rows
-as the restore begins, and the message names the position of the change.
+A split, a merge or a move of a boundary changes a range's bounds, and
+a restore across it would leave the range holding keys another range
+holds now, or lacking keys it holds now. So a restore is refused with
+SQLSTATE TBB02 when the range's bounds changed past the point, and the
+message names the position of the change.
 A restore as of that position or later is restored. A point an earlier
 restore of the range undid, or one reached only by reading across that
 restore's mark, is refused too.

@@ -5,8 +5,13 @@
 //! level (`planted.rs`, `correct.rs`). Then Turborel itself runs the same
 //! workloads at every level, in sessions interleaved statement by
 //! statement, and its histories must show nothing the level excludes
-//! (`engine.rs`).
+//! (`engine.rs`). So must its SERIALIZABLE histories with every commit a
+//! branch over ranges, through crashes (`branched.rs`), and its histories
+//! over the ranges of a spanning database with a UNIQUE key and a
+//! foreign key held there (`spanned.rs`).
 
+mod branched;
 mod correct;
 mod engine;
 mod planted;
+mod spanned;

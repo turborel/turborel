@@ -2,7 +2,7 @@
 //! checked once before it is encoded (`codec::sized`), so `Record::encode`
 //! stays infallible and cuts no count.
 
-use super::{Change, Record};
+use super::{Change, Ranged, Record};
 use crate::bytes::fits;
 use crate::error::Result;
 use crate::value::codec::sized;
@@ -26,12 +26,15 @@ impl Record {
             Change::Setting { value, .. } => value.as_ref().map_or(Ok(()), |v| sized(std::slice::from_ref(v))),
             Change::Trained { state, .. } => fits(state.len(), "an index's trained state"),
             Change::Linked { deltas, .. } => fits(deltas.len(), "an index's changes of structure"),
+            Change::Ranged(Ranged::Adopted(catalog)) => fits(catalog.len(), "a catalog a range took"),
             Change::StatementLogged(entry) => fits(entry.text.len(), "a statement's text in its user's log"),
             Change::GroupLoaded(_)
             | Change::Commit { .. }
             | Change::RestorePoint { .. }
             | Change::RangeRestored { .. }
             | Change::Abort { .. }
+            | Change::Prepared { .. }
+            | Change::Forgotten { .. }
             | Change::Checkpoint
             | Change::StatementUndone { .. }
             | Change::LobPut { .. }
@@ -53,7 +56,8 @@ impl Record {
             | Change::UserSignIn { .. }
             | Change::UserProtected { .. }
             | Change::UserStatementLog { .. }
-            | Change::Spatial(_) => Ok(()),
+            | Change::Spatial(_)
+            | Change::Ranged(Ranged::Bounds(_)) => Ok(()),
         }
     }
 }

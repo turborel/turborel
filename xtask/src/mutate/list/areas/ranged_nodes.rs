@@ -1,17 +1,16 @@
 //! The mutations of a node of several ranges, each a database of its own
 //! (RULES.md R-TEST-9, D4120 to D4127). A Hello naming a range not let
-//! into the range's database, or let name a database too, a client of no
-//! capabilities checked in the node's database however it names another,
-//! a range fenced and taken back at once, a range no longer named kept, a
-//! range taken on with no look at the node's certificate, the node's own
-//! settings not given to a range or its database settings given as
-//! defaults, the hub reading a part in another range's database, and the
-//! node's trust of local clients not carried to its ranges. Then the
-//! default range a Hello naming nothing enters (RULES.md D4260 to D4262)
-//! not taken, its setting passed by, a node of several entering its first
-//! range or a default it does not serve, NODE not taken for its own
-//! database, the setting unchecked at start, and the settings given at
-//! start not given the default range.
+//! into the range's database, or let name a database too, a range fenced
+//! and taken back at once, a range no longer named kept, a range taken on
+//! with no look at the node's certificate, the node's own settings not
+//! given to a range or its database settings given as defaults, the hub
+//! reading a part in another range's database, and the node's trust of
+//! local clients not carried to its ranges. Then the default range a
+//! Hello naming nothing enters (RULES.md D4260 to D4262) not taken, its
+//! setting passed by, a node of several entering its first range or a
+//! default it does not serve, NODE not taken for its own database, the
+//! setting unchecked at start, and the settings given at start not given
+//! the default range.
 
 use super::super::{Mutation, Package};
 
@@ -31,11 +30,9 @@ const ONE_RANGE: &str = "cluster::tests::ranged_default::a_node_of_one_range_ser
 const SEVERAL: &str = "cluster::tests::ranged_default::a_node_of_several_ranges_serves_a_client_naming_nothing_in_its_default";
 /// The unit test of the node's settings given a range.
 const GIVEN: &str = "cluster::tests::ranged::a_range_takes_the_nodes_own_settings_of_how_it_serves";
-/// The program's test of clients sent to their range.
-const ROUTED: &str = "cluster::routed::any_node_sends_a_client_to_its_range_as_ranges_split_and_merge";
 
 /// The mutations of a node of several ranges, in the order they run.
-pub const RANGED_NODES: [Mutation; 19] = [
+pub const RANGED_NODES: [Mutation; 18] = [
     Mutation {
         name: "range-database-not-entered",
         package: Package::Server,
@@ -55,16 +52,6 @@ pub const RANGED_NODES: [Mutation; 19] = [
         replacement: "    if false && database.is_some() {\n",
         integration: &[],
         unit: &[APART],
-    },
-    Mutation {
-        name: "unread-of-default-only",
-        package: Package::Turboreld,
-        breaks: "a client of no capabilities naming a range's database reads it, though it keeps bounds",
-        file: "server/src/native/routed.rs",
-        original: "        Some(name) => crate::databases::folded_name(name).ok().and_then(|name| services.named(&name)),",
-        replacement: "        Some(_) => Some(services.clone()),",
-        integration: &[ROUTED],
-        unit: &[],
     },
     Mutation {
         name: "reaped-not-kept-out",

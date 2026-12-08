@@ -167,6 +167,7 @@ pub(super) fn var_item(d: &Declared, (tables, infos): (&[usize], &[TableInfo]), 
         options: Vec::new(),
         generation: 0,
         temporary: None,
+        span: 0,
     };
     let mut item = FromItem::alone(name, d.at, (desc, super::super::views::Source::Table));
     item.correlation = Some(d.name.clone());

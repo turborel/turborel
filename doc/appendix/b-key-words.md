@@ -96,6 +96,10 @@ statements.
 | RESCAN | none | at the start of RESCAN BACKUP |
 | RESTORE | none | after CREATE, in CREATE RESTORE POINT, and after AS OF in CREATE DATABASE COPY |
 | POINT | none | after CREATE, in CREATE RESTORE POINT, and after AS OF in CREATE DATABASE COPY |
+| BOUND | none | in ALTER RANGE, after the range's number |
+| SPLIT | none | in ALTER RANGE, after the range's number |
+| MOVE | none | in ALTER RANGE, after the range's number |
+| BOUNDARY | none | in ALTER RANGE, after MOVE |
 | INCREMENTAL | none | in BACKUP DATABASE and the statements of backups |
 | LABEL | none | in BACKUP DATABASE and the statements of backups |
 | TARGET | none | in BACKUP DATABASE and the statements of backups |
@@ -291,7 +295,7 @@ which SQL-92 reserves, begins NEXT VALUE FOR.
 | SYSTEM | SQL:2023 | in the override clause of an INSERT, or of a MERGE's insert |
 | TRUNCATE | SQL:2023 | at the start of a statement, where TABLE follows it |
 | RESTART | none | after the table of TRUNCATE TABLE, before IDENTITY |
-| MERGE | SQL:2023 | at the start of a statement, where INTO follows it |
+| MERGE | SQL:2023 | at the start of a statement, where INTO follows it, and in ALTER RANGE, after the range's number |
 | MATCHED | none | after WHEN or WHEN NOT, in a MERGE |
 | SAVEPOINT | SQL:2023 | at the start of a statement before a savepoint's name, after RELEASE and ROLLBACK TO, and in NEW SAVEPOINT LEVEL and OLD SAVEPOINT LEVEL |
 | RELEASE | SQL:2023 | at the start of a statement, where SAVEPOINT follows it |

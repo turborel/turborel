@@ -52,6 +52,7 @@ mod memory;
 mod retained;
 mod settings;
 mod sizes;
+mod spanned;
 mod spatial;
 mod statement_log;
 mod statements;
@@ -334,6 +335,15 @@ pub(crate) fn backup_tables(tables: &mut SystemTables, backups: &Arc<crate::db::
     }
 }
 
+/// \[EXTENSION\] Adds to `tables` those of a database given its ranges,
+/// RANGES.TXNS and CLUSTER_TRANSACTIONS (RULES.md D4253, D4254).
+pub(crate) fn spanned_tables(tables: &mut SystemTables) {
+    for table in spanned::tables() {
+        let table: Arc<dyn SystemTable> = Arc::from(table);
+        tables.insert(name_of(&*table), table);
+    }
+}
+
 /// The description of system table `table`, with no constraints and no engine.
 pub(crate) fn desc_of(table: &dyn SystemTable) -> TableDesc {
     TableDesc {
@@ -346,6 +356,7 @@ pub(crate) fn desc_of(table: &dyn SystemTable) -> TableDesc {
         options: Vec::new(),
         generation: 0,
         temporary: None,
+        span: 0,
     }
 }
 

@@ -363,8 +363,10 @@ it begin, takes a savepoint of each engine that undoes its own changes,
 and notes the log place of its first change. Going back applies the
 entries, returns each engine to its savepoint and logs the changes since
 as undone, with the record a failed statement writes. So a savepoint has
-no record, undo entry or message of its own, and recovery and replicas
-skip what it canceled. Staged definitions are canceled too (D33, D88).
+no record or undo entry of its own, and recovery and replicas skip what
+it canceled. A transaction with branches on other ranges tells each
+branch its savepoints before it next sends the branch work, and going
+back undoes on each branch what it did since (D3775, 14.14). Staged definitions are canceled too (D33, D88).
 
 An undo that fails damages its table rather than leave a state no
 transaction made (D19). The table refuses statements, and no checkpoint
@@ -404,12 +406,124 @@ begins only if no horizon the clock has given is past it, since a
 collection using such a horizon may have freed what it would read. The clock notes
 each horizon it gives, so the check takes no lock a writer waits on.
 
+## 7.13 Branches prepared
+
+A transaction over the ranges of a spanning database has a branch on
+each range it touches, and each branch is a transaction of that range's
+database (D3776). A branch prepares before its transaction is decided.
+Every engine it joined validates it as one committing after every other,
+since its own commit timestamp is not known yet, and its records and a
+prepare record are synced. Its session gives it up, and the database
+keeps it by its name with its locks and versions. Until it ends, each
+validation that read what it writes or wrote what it read is refused,
+either way, so nothing it depends on can change before its decision, and
+its validation at its commit timestamp only moves it to its place. A
+branch that gave up its reads at prepare could meet a branch on another
+range that wrote them, a write skew no serial order gives. A branch that
+changed definitions keeps them staged while it waits and publishes them
+with its commit (D3780), and changes no rows, as one kept again after a
+crash would make its rows before its definitions are published.
+
+A branch told to commit takes its commit timestamp then, as any commit
+does, and its commit record names its transaction's global timestamp
+(D3777). It first waits for each branch beside it prepared at a hybrid
+time below that timestamp that is undecided, or decided earlier in the
+global order and not yet committed. A branch preparing later reads a
+time past every global timestamp committed on its range. So a snapshot
+sees the transactions over ranges committed on a range as a run of their
+global order, never one without another before it. The wait is for
+decisions and for commits ahead in that order, which wait for no lock.
+The anchor's branch, whose commit is the decision, waits for an
+undecided branch only if its own transaction is the older, and for none
+under NOWAIT, and else its transaction rolls back
+(`txn/branches/ahead.rs`, D4297). So no two decisions wait for each
+other.
+
+The branch on the transaction's anchor range is the coordinator's own.
+It prepares last, naming the other ranges, and commits first, and its
+commit record is the decision (D3777). The database keeps the decision
+until every other branch is known to have learned it
+(`txn/branches/decided.rs`). A branch whose link is lost after it
+prepared asks the anchor, which answers from the decision kept, not yet
+decided while the transaction is committing there, and else rolled
+back, as it commits nothing it keeps no record of. A branch kept
+prepared whose link is lost before its PREPARED reaches the coordinator,
+or before a failed decision is told back, asks the anchor too
+(`db/rollback/branch/served.rs`, D4298). The anchor in turn asks
+LEARNED? of each range a kept decision still awaits, round after round,
+so a DONE lost as it is sent does not keep the decision for good
+(`db/rollback/branch/outcome.rs`, D4299). A range answers of its
+branches and decisions only while it stands open, as one opened again
+has yet to keep them again, and else says not yet decided (D4300). A
+branch its log read left open counts as prepared from then until it is
+held again, so no answer reads it as ended while it is kept again
+(D4301). The job waits for no branch before the one it commits, as it
+may be what would end that one. It asks the earliest prepared first and
+commits those it is told committed in the global order (D4303). A branch
+prepared lets its locks go only once its end is durable, its abort
+record synced as its commit record is, and stays prepared with them if
+its end cannot be written. An anchor whose commit is refused holds its
+branch so too, and opened again with no commit record in its log it
+answers rolled back, asking no range. Asked PREPARED? by a fellow, an
+anchor's branch still held answers not yet decided. A standby being
+promoted serves no statement until its branches hold their locks again,
+and ends an anchor's prepare it replayed with no end (D4304). A branch
+no record of which reached the log has nothing of it there, so its
+rollback ends it at once with no abort record, even on a database that
+takes no change.
+
+A prepare whose record's sync failed keeps its branch all the same, as
+the record may stand in the log (D4232). A branch kept so waits for its
+decision as any prepared one does, and the coordinator, told it failed,
+decides a rollback. A coordinator whose own prepare failed so tells the
+others to roll back, since no commit record follows. The failed range
+takes no more changes, so its branch, whose abort record cannot be made
+durable, stays held in doubt until the range is opened again. There a
+participant's branch asks its anchor and rolls back, and an anchor's
+prepare record with no commit record keeps no branch and answers rolled
+back. No branch is then left holding its locks with no one to decide
+it. An anchor whose commit record cannot be written rolls back and
+keeps no decision, and its coordinator tells each branch to roll back
+(D4235). The commit says whether the log took its record. One the log
+took but whose sync failed may stand or not, so the anchor answers
+undecided until its database is opened again and recovery reads the
+log. A prepared branch whose own commit record the log refuses
+never rolls back alone. It keeps its changes and locks, its database takes no
+change until it is opened again, and recovery keeps the branch to ask
+the anchor (D4236). It stays held in doubt meanwhile, shown committing,
+never rolled back (D4310). A branch that asks its anchor learns the decision only once it
+says it committed, so one whose commit fails asks again and is answered
+as before (D4237). An anchor's branch that wrote no row of its own range still
+commits with a commit record, as it logs its prepare record, so its
+decision outlasts a crash (D4238). Any other branch that logged its
+prepare record does the same though it only read, so a range promoted
+from its log finds its end there (D4302).
+
+A branch kept again after a crash or a promotion is a new transaction
+standing for the old (D3776). It holds again the tables and views the
+branch's definitions make, alter or drop, so no other transaction
+changes them while it waits (D4233). The old transaction ends only once
+the new one's prepare record is written and synced, so a failure leaves
+the branch prepared in the log, and a branch prepared twice so is kept
+once, from its later prepare record (D4239).
+
+Every other branch is told its fellow ranges as it prepares, and its
+prepare record names them (D4250). While the anchor cannot be reached it
+asks them instead (`txn/branches/fellows.rs`, D4251). A fellow prepared
+answers with its prepare time, one that learned the decision tells it,
+and one served and not yet preparing is marked refused, so its own
+prepare fails and the anchor never commits. A range remembers the last
+transactions whose part on it ended, in memory alone, to answer so and
+to show them (`txn/branches/shown.rs`, D4252).
+
 ## See also
 
 - Decisions D19, D25, D28, D29, D31, D33, D38, D44, D49, D79, D88,
   D224, D296, D440, D441, D442, D443, D445, D448, D450, D451,
   D452, D453, D454, D455, D456, D470, D533, D743, D746, D747, D844,
-  D851, D920, D925, D1236, D1259, D1886, D1889 and D4147 in RULES.md.
+  D851, D920, D925, D1236, D1259, D1886, D1889, D3775, D3776, D3777,
+  D3780, D4147, D4232, D4233, D4235, D4236, D4237, D4238, D4239, D4250, D4251,
+  D4252, D4297, D4298, D4299, D4300, D4301, D4302, D4303, D4304 and D4310 in RULES.md.
 - The contracts `TableStorage`, `StorageEngine`, `Index` and `Log`.
 - The modules `src/txn`, `src/storage`, `src/engine/rows`,
   `src/engine/columns`, `src/db` and `test/integration`.

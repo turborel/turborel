@@ -156,8 +156,8 @@ impl ServiceLog {
         if status.nonce != nonce && status.epoch > self.epoch() {
             return Ok(Lsn(status.epoch));
         }
-        let address = self.address.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
-        let epoch = self.client.claim(nonce, &address)?;
+        let (address, link) = self.address.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+        let epoch = self.client.claim(nonce, (&address, &link))?;
         self.epoch.store(epoch, std::sync::atomic::Ordering::Release);
         Ok(Lsn(epoch))
     }

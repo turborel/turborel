@@ -139,6 +139,12 @@ impl Session {
         if tx.begin_statement(|| !self.cursors_open())? && !continues {
             st.end_load(tx)?;
         }
+        // [EXTENSION] Its batches to other ranges as its settings say
+        // (RULES.md D3775).
+        if st.jobs.ranging().spans() {
+            let batch = crate::span::branches::Batch::of(&st.settings);
+            tx.spanned(|spanned| spanned.iter_mut().for_each(|s| s.batch = batch))?;
+        }
         Ok(())
     }
 

@@ -172,12 +172,12 @@ fn closed_page_node(
 fn log_requests(authority: &Pki, nodes: &BTreeMap<ReplicaId, String>) {
     let compute = client_tls(&presenting(authority, "compute", &COMPUTE_ONE, CLOSED)).unwrap();
     let writer = LogClient::new(1, nodes, compute.as_ref(), (Duration::from_secs(10), TICK));
-    assert!(writer.claim(7, "c1:7400").unwrap() > 0, "a compute node claims its range");
+    assert!(writer.claim(7, ("c1:7400", "")).unwrap() > 0, "a compute node claims its range");
     let log = &nodes[&ReplicaId(1)];
     let ask = |uris: &[&str], request: &Request| answer(authority, log, uris, request);
     assert!(refused(&ask(&COMPUTE_ONE, &Request::Floor { group: 1, through: Lsn(1) }), "FLOOR is asked by a node of role pages alone"));
     assert!(refused(&ask(&COMPUTE_ONE, &Request::Create { group: 1 }), "CREATE is asked by a node of role pages alone"));
-    let claim = Request::Claim { group: 1, nonce: 9, address: "c9:7400".into() };
+    let claim = Request::Claim { group: 1, nonce: 9, address: "c9:7400".into(), link: String::new() };
     let read = Request::Read { group: 1, from: Lsn(1), most: 1024 };
     assert!(taken(&ask(&FOLLOWER_ONE, &read)), "a follower reads the log");
     assert!(refused(&ask(&FOLLOWER_ONE, &claim), "CLAIM is asked by a node of role compute alone"));

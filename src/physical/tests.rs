@@ -31,6 +31,7 @@ fn a_table_without_storage_is_scanned_and_reported() {
             options: Vec::new(),
             generation: 0,
             temporary: None,
+            span: 0,
         }],
     );
     let st = Arc::new(State::with_builtins(Box::new(catalog)));

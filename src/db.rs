@@ -46,7 +46,7 @@
 //! | `TableFunction`, `Procedure` | the spatial routines, ST_TINTable | table functions and CALL (RULES.md D125) |
 //! | `Embedder`          | the feature-hashing models | CREATE EMBEDDING MODEL (RULES.md D101) |
 //! | `PackageCrypto`     | none in the core      | packages' digests and signatures (RULES.md D173) |
-//! | `Spreader`, `PartLink` | none, every part read on its own node | a query's parts on other members (`set_spreader`, RULES.md D1511) |
+//! | `Spreader`, `PartLink`; `Ranger`, `BranchLink` | none, every part and row on its own node | a query's parts on other members (`set_spreader`, RULES.md D1511); a spanning database's branches (`set_ranger`, RULES.md D3788) |
 //! | `LimitSource`       | `Contained`, `GivenLimit` | the memory limit the budgets follow (`follow_memory`, RULES.md D2960) |
 //! | `RangeRestorer`     | none, no cluster range | ALTER RANGE, the range a node writes (`set_range_restorer`, RULES.md D3750, D4100) |
 //!
@@ -214,6 +214,7 @@ pub use stores::{DirectoryKind, MEMBER, STANDALONE, member_file_text, record_mem
 pub(crate) use {
     assignment::{assign_targets, assignment_type, check_targets},
     database::WeakDatabase,
+    ddl::{Publish, Staged},
     routines::run_unhosted,
     triggers::trigger_texts,
 };
@@ -292,7 +293,7 @@ struct SessionState {
     /// a table they read, and taken away when it ends.
     anonymous: Vec<Weak<Mutex<Option<Stream>>>>,
     /// The definitions its transaction changed, until it ends (`db/ddl.rs`).
-    staged: Option<ddl::Staged>,
+    staged: Option<Staged>,
     /// Its diagnostics area (`db/area.rs`).
     area: area::Area,
     /// Its prepared statements and SQL descriptor areas (`db/dynamic.rs`).
@@ -520,7 +521,7 @@ impl Session {
         }
         let reading = self.mode.get().reading();
         let SessionState { tx, origin, .. } = &mut *inner;
-        Arc::clone(tx.get_or_insert_with(|| st.begin_kept((wait, reading, Arc::clone(&self.stop)), origin)))
+        Arc::clone(tx.get_or_insert_with(|| self.spanning(st, st.begin_kept((wait, reading, Arc::clone(&self.stop)), origin))))
     }
 
     /// Take the current transaction, closing every cursor it opened
@@ -573,8 +574,7 @@ impl Session {
         // Whether it committed, though its definitions failed to publish.
         let committed = Cell::new(false);
         let ended = match (&ending, staged) {
-            (Some(tx), None) => st.commit(tx),
-            (Some(tx), Some(staged)) => self.db.commit_staged(tx, &staged, &committed),
+            (Some(tx), staged) => self.db.commit_staged(tx, staged, &committed),
             (None, _) => return Ok(()),
         };
         // [DESIGN] The tables it wrote are named only for the embedders,

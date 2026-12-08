@@ -346,8 +346,22 @@ fn a_standby_shows_its_primarys_names() {
 fn defined(tx: u64, sql: &str, (epochs, numbered): (&[u64], bool)) -> Vec<u8> {
     let (auth, schema, now) = ("ANN".to_owned(), "ANN".to_owned(), Now::default());
     let epochs = epochs.to_vec();
-    Record { tx, change: Change::Defined { auth, role: None, schema, now, sql: sql.into(), placed: None, epochs, typed: false, numbered } }
-        .encode()
+    Record {
+        tx,
+        change: Change::Defined {
+            auth,
+            role: None,
+            schema,
+            now,
+            sql: sql.into(),
+            placed: None,
+            epochs,
+            typed: false,
+            numbered,
+            tags: vec![],
+        },
+    }
+    .encode()
 }
 
 /// Verifies: [DESIGN] RULES.md D3412. A schema statement's record logged
@@ -366,6 +380,7 @@ fn an_older_record_numbers_its_routine_as_then() {
         epochs: Vec::new(),
         typed: false,
         numbered: false,
+        tags: Vec::new(),
     };
     log.append(&Record { tx: NO_TRANSACTION, change: schema }.encode()).unwrap();
     let function = |name: &str| format!("CREATE FUNCTION {name} () RETURNS INTEGER CONTAINS SQL RETURN 1");
@@ -373,7 +388,7 @@ fn an_older_record_numbers_its_routine_as_then() {
     for (i, (sql, epochs)) in records.into_iter().enumerate() {
         let tx = u64::try_from(i).unwrap() + 2;
         log.append(&defined(tx, &sql, epochs)).unwrap();
-        log.append(&Record { tx, change: Change::Commit { at: tx, wall: 0, floor: 0 } }.encode()).unwrap();
+        log.append(&Record { tx, change: Change::Commit { at: tx, wall: 0, floor: 0, global: 0 } }.encode()).unwrap();
     }
     let standby = Database::new();
     standby.set_log(Arc::new(MemoryLog::new())).unwrap();

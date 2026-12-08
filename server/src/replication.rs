@@ -43,6 +43,7 @@ mod owner;
 mod parts;
 mod ranged;
 mod shown;
+mod spans;
 pub mod staged;
 #[cfg(test)]
 mod tests;
@@ -76,6 +77,7 @@ pub use self::net::{
 pub use self::ranged::RangeParts;
 pub(crate) use self::shown::role_of;
 pub use self::shown::{Links, Replicas};
+pub use self::spans::Spanning;
 use crate::settings::seeding::{SEED_ARCHIVE, SEED_BACKUP};
 use crate::settings::{self, LINK_BYTES, LISTEN, MEMBERS, REPLICA, RETAIN_BYTES, TICK_MS};
 pub use turborel_replication::JOURNAL;

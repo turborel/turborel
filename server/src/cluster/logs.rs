@@ -273,6 +273,7 @@ fn unheld(request: &Request) -> Answer {
             committed: Lsn(0),
             epoch: 0,
             leader: String::new(),
+            link: String::new(),
             nonce: 0,
             floor: Lsn(0),
         }),

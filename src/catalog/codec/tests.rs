@@ -127,12 +127,14 @@ fn a_tables_kind_reads_back() {
             options: Vec::new(),
             generation: 7,
             temporary: of,
+            span: 0,
         };
         let mut out = Vec::new();
         put_table(&mut out, &desc);
         let read = table(&mut Reader::new(&out, "table")).unwrap();
         assert_eq!((read.temporary, read.generation), (of, 7));
-        let last = if of.is_some() { out.len() - 2 } else { out.len() - 1 };
+        // Before the span tag's eight octets, which end the table.
+        let last = if of.is_some() { out.len() - 10 } else { out.len() - 9 };
         let mut bad = out.clone();
         bad[last] = 9;
         assert_eq!(refused(&bad, table), Some(Code::Corrupt), "{of:?}");

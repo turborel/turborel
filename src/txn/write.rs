@@ -26,6 +26,7 @@ pub(crate) use entries::row_logged;
 mod escrowed;
 mod noted;
 mod rehint;
+mod routed;
 
 /// What a writer refused does next (RULES.md D442, D747).
 enum Next {
@@ -189,13 +190,13 @@ impl State {
         self.change_row(tx, (writing, id), (Write::Update(Cow::Borrowed(row)), How::Fold), Some(recheck))
     }
 
-    /// Makes `write` of row `id`, tried again as long as another
-    /// transaction's change refuses it and LOCKS.WAIT lets it wait. Once
-    /// that transaction ends it is tried over the version it committed, if
-    /// `recheck` is given and the transaction reads at a snapshot for each
-    /// statement [ISO/IEC 9075:1992 §4.28]. It returns the row replaced, or
-    /// none if the row was left alone.
-    fn change_row(
+    /// `change_row`'s work for a row of its own range: `write` of row `id`,
+    /// tried again as long as another transaction's change refuses it and
+    /// LOCKS.WAIT lets it wait. Once that transaction ends it is tried over
+    /// the version it committed, if `recheck` is given and the transaction
+    /// reads at a snapshot for each statement [ISO/IEC 9075:1992 §4.28]. It
+    /// returns the row replaced, or none if the row was left alone.
+    fn change_here(
         &self,
         tx: &Txn,
         (writing, id): (&Writing<'_>, RowId),
@@ -203,7 +204,6 @@ impl State {
         mut recheck: Option<Recheck<'_>>,
     ) -> Result<Option<Row>> {
         let table = writing.table();
-        self.check_written(writing, &write)?;
         self.prepare_in(tx, writing)?;
         // [ISO/IEC 9075-2:2023 §15.14 GR10a] A row of a system-time period
         // is stamped, and of a system-versioned table is kept as it was.

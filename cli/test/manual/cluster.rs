@@ -157,6 +157,9 @@ fn the_cluster_examples_run_as_printed() {
     owned(&compute.db);
     let range = compute.range(1);
     owned(&range);
+    // A session of APP's on the range makes the table of its example.
+    range.create_user("APP", b"x").unwrap();
+    range.schema("CREATE SCHEMA AUTHORIZATION APP").unwrap();
     for log in &logs {
         owned(&log.db);
     }
@@ -166,7 +169,10 @@ fn the_cluster_examples_run_as_printed() {
     assert!(settled, "log node 1 knows the writer: {:?}", logs.iter().map(|log| table(&log.db, per_node)).collect::<Vec<_>>());
 
     let page = "operator/14-cluster.md";
-    let all = examples(page);
+    // The transactions over ranges shown need ranges this cluster of one
+    // range has not, and run in `spanned.rs`.
+    let over_ranges = |sql: &str| sql.contains("CLUSTER_TRANSACTIONS") || sql.contains("RANGES.TXNS");
+    let all: Vec<Example> = examples(page).into_iter().filter(|e| !matches!(e, Example::Sql { sql, .. } if over_ranges(sql))).collect();
     for (n, example) in all.iter().enumerate() {
         let Example::Sql { sql, shown: printed } = example else { continue };
         // A client of its own for each, as CREATE DATABASE COPY runs
@@ -182,11 +188,12 @@ fn the_cluster_examples_run_as_printed() {
         } else {
             &range
         };
-        let mut client = Client::of(of, "OWNER");
+        let user = if sql.contains("CREATE TABLE") { "APP" } else { "OWNER" };
+        let mut client = Client::of(of, user);
         let shown = client.shown(sql);
         assert_eq!(Some(shown.as_str()), printed.as_deref(), "{page}, example {n}:\n{sql}");
     }
-    assert_eq!(all.iter().filter(|e| matches!(e, Example::Sql { .. })).count(), 8, "it shows its examples' output");
+    assert_eq!(all.iter().filter(|e| matches!(e, Example::Sql { .. })).count(), 9, "it shows its examples' output");
     for each in [compute, pages].into_iter().chain(logs) {
         each.node.stop(&each.db).unwrap();
         drop(each.db.close());

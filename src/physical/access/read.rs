@@ -40,6 +40,12 @@ impl PhysicalPlanner<'_> {
         let (implied, kept): (Vec<Cond>, Vec<Cond>) = conds.into_iter().partition(xml::implied);
         conds = kept;
         let best = self.best_path(read, (&conds, &implied), want);
+        // [EXTENSION] A table whose rows lie on other ranges too is read in
+        // the order of its primary key alone, as its ranges give their rows
+        // in the order of their keys (RULES.md D3774).
+        let in_order = best.ordered
+            && (!crate::exec::reach::table_reaches(self.db, read.table)
+                || self.db.catalog.table(read.table).is_some_and(|d| primary_order(d, &best)));
         // A scan's filter keeps its share of the table's rows, but no more
         // than the scan reads, the rows its zones or chunks may match.
         let (plan, (found, most)) = match best.index {
@@ -74,8 +80,18 @@ impl PhysicalPlanner<'_> {
         };
         let (cost, stats) = (self.weights(), self.statistics(read.table));
         let known = Known { stats: stats.as_deref(), cost: &cost };
-        let with =
-            Filtered { shown: read.shown, known, ordered: best.ordered, read: found, most, note: &best.note, windowed: best.windowed };
+        let with = Filtered { shown: read.shown, known, ordered: in_order, read: found, most, note: &best.note, windowed: best.windowed };
         filtered(plan, conds, &with)
+    }
+}
+
+/// \[EXTENSION\] Whether `best` reads the rows of `desc` in the order of
+/// its primary key: by its primary key's index, or a scan in the order of
+/// a prefix of its columns.
+fn primary_order(desc: &crate::catalog::TableDesc, best: &super::Path) -> bool {
+    let Some(primary) = desc.primary_key() else { return false };
+    match &best.index {
+        Some(probed) => probed.columns.as_slice() == primary,
+        None => primary.starts_with(&best.order),
     }
 }

@@ -149,6 +149,7 @@ fn threads_are_shown_to_the_owner() {
         Ok(vec![
             "turborel-archive,IDLE,NO,0,0,NULL".to_owned(),
             "turborel-assertion-totals,IDLE,NO,0,0,NULL".to_owned(),
+            "turborel-branch-outcomes,IDLE,NO,0,0,NULL".to_owned(),
             "turborel-checkpoint,IDLE,NO,0,0,NULL".to_owned(),
             "turborel-embedding,IDLE,NO,0,0,NULL".to_owned(),
             "turborel-fence,IDLE,NO,0,0,NULL".to_owned(),

@@ -38,6 +38,7 @@ fn table() -> (State, Joined) {
         options: Vec::new(),
         generation: 0,
         temporary: None,
+        span: 0,
     };
     let engine = RowStore::in_memory(TableOptions::default());
     let storage: Arc<dyn TableStorage> = Arc::from(engine.create_table(&desc).unwrap());

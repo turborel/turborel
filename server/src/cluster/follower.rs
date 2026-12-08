@@ -54,6 +54,7 @@ use turborel_replication::service::{Answer, Refusal, Request};
 
 use super::client::LogClient;
 use super::clock::{Clock, wall};
+use super::compute::linked::Links;
 use super::compute::{ComputeConfig, Writer, dropped, patiently};
 use super::follow;
 use super::pages::range_path;
@@ -109,6 +110,11 @@ struct Follower {
     runtime: Option<Handle>,
     /// The writer it became, once it took the range.
     taken: OnceLock<Arc<Writer>>,
+    /// Its hub, if it takes parts, which takes its range links too once it
+    /// takes the range.
+    hub: OnceLock<Arc<Hub>>,
+    /// Its range links, once it took the range (RULES.md D3788).
+    links: Mutex<Option<Links>>,
 }
 
 /// An error of the follower's.
@@ -148,7 +154,11 @@ impl FollowerNode {
         let mut node = FollowerNode::hubless(db, config, (follow, runtime), nodes)?;
         if let (Some(listen), Some(runtime)) = (&follow.listen, runtime) {
             match parts_hub(db, (listen, config.tick), &node.follower, runtime) {
-                Ok(hub) => node.hub = Some(hub),
+                Ok(hub) => {
+                    // Set once, as the node is made.
+                    let _first = node.follower.hub.set(Arc::clone(&hub));
+                    node.hub = Some(hub);
+                }
                 Err(e) => {
                     node.stop();
                     return Err(e);
@@ -181,6 +191,13 @@ impl FollowerNode {
             .spawn(move || watcher.watch(&watching, tick))
             .map_err(|e| SqlError::new(Code::Io, format!("[EXTENSION] RULES.md D3606: no thread for the watch: {e}")))?;
         Ok(FollowerNode { follower, stopping, watch: Mutex::new(Some(watch)), hub: None })
+    }
+
+    /// \[EXTENSION\] Takes its range links at `hub`, its node's that takes
+    /// its parts, once it takes the range (RULES.md D3788, D4127).
+    pub(super) fn takes_links_at(&self, hub: &Arc<Hub>) {
+        // Set once, as the node of several ranges opens it.
+        let _first = self.follower.hub.set(Arc::clone(hub));
     }
 
     /// What it writes as once it took its range, for the views of a node
@@ -236,6 +253,9 @@ impl FollowerNode {
         }
         if let Some(writer) = self.follower.taken.get() {
             writer.unspread();
+        }
+        if let Some(links) = self.follower.links.lock().unwrap_or_else(PoisonError::into_inner).take() {
+            links.stop();
         }
     }
 }
@@ -303,6 +323,8 @@ impl Follower {
             holder: turborel_replication::nonce(),
             runtime: runtime.cloned(),
             taken: OnceLock::new(),
+            hub: OnceLock::new(),
+            links: Mutex::new(None),
         };
         let read = |next: Lsn| follower.client.read_next(next);
         let replay = |records: Vec<(Lsn, Vec<u8>)>| follower.replay(records);
@@ -390,8 +412,9 @@ impl Follower {
         }
     }
 
-    /// Takes the range, as the module's documentation tells. A claim that
-    /// fails leaves it following, to stand by again.
+    /// Takes the range, as the module's documentation tells, its range
+    /// links taken first so its claim tells where. A claim that fails
+    /// leaves it following, to stand by again.
     fn take(&self) {
         // [EXTENSION] RULES.md D3753. A claim with no address is a page
         // node's that restores the range, which no standby takes from it.
@@ -401,7 +424,14 @@ impl Follower {
         let (target, through) = self.kept.1.lock().unwrap_or_else(PoisonError::into_inner).clone();
         let kept = (Arc::clone(&self.kept.0), target, through);
         let replayed = Lsn(self.replayed.load(Ordering::Acquire));
-        let writer = match Writer::take_over(&self.db, &self.config, kept, (&wall(), replayed)) {
+        let link = match self.linked() {
+            Ok(link) => link,
+            Err(e) => {
+                self.db.tell(&turborel::diagnostics::Event::Failed(e));
+                return;
+            }
+        };
+        let writer = match Writer::take_over(&self.db, &self.config, kept, (&wall(), replayed, &link)) {
             Ok(writer) => writer,
             Err(e) => {
                 self.db.tell(&turborel::diagnostics::Event::Failed(e));
@@ -415,5 +445,30 @@ impl Follower {
         }
         // Taken once, by the watch's one thread.
         let _first = self.taken.set(writer);
+    }
+
+    /// \[EXTENSION\] Takes its range links, at its hub if it takes parts,
+    /// else listening at CLUSTER.LISTEN if it names an address, and gives the address its
+    /// claim tells, empty if it takes none (RULES.md D3788). Taken once,
+    /// so a claim tried again tells the same address.
+    fn linked(&self) -> Result<String> {
+        let mut links = self.links.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(runtime) = &self.runtime else { return Ok(String::new()) };
+        let hub = self.hub.get().filter(|_| self.follow.listen.is_some());
+        let link = match (hub, &self.follow.listen) {
+            (Some(_), Some(listen)) => listen.clone(),
+            _ => self.config.link.clone(),
+        };
+        if links.is_none() && !link.is_empty() {
+            let taken = match hub {
+                Some(hub) => Links::on_hub(&self.db, &self.config, Arc::clone(hub), runtime)?,
+                None => match Links::listen(&self.db, &self.config, runtime)? {
+                    Some(taken) => taken,
+                    None => return Ok(String::new()),
+                },
+            };
+            *links = Some(taken);
+        }
+        Ok(link)
     }
 }

@@ -43,6 +43,7 @@
 //! same result.
 
 mod analysis;
+mod branches;
 mod changes;
 mod groups;
 mod mend;
@@ -101,6 +102,10 @@ struct Replaying {
     /// The stale entries of indexes whose structure the log holds, taken
     /// back once every record is replayed (`recovery/stale.rs`).
     deferred: Vec<(String, RowId, Key)>,
+    /// \[EXTENSION\] The anchor's branches prepared and not yet ended, by
+    /// transaction, with their names and other ranges, whose commits are
+    /// their transactions' decisions (RULES.md D3777).
+    anchors: HashMap<TxId, (Vec<u8>, Vec<u64>)>,
 }
 
 impl Replaying {
@@ -177,6 +182,7 @@ impl Database {
         self.snapshot()?.prune_counters()?;
         self.set_log(log)?;
         self.apply_settings()?;
+        self.keep_branches_again()?;
         Ok(report)
     }
 
@@ -227,7 +233,8 @@ impl Database {
         let keeping = matches!(definitions, Definitions::Following(_));
         let mut analysis = Analysis::captured_at(captured);
         let mut changes = Changes::new(self.snapshot()?.list_space());
-        let mut replaying = Replaying { definitions, pending: HashMap::new(), lobs: HashMap::new(), deferred: Vec::new() };
+        let mut replaying =
+            Replaying { definitions, pending: HashMap::new(), lobs: HashMap::new(), deferred: Vec::new(), anchors: HashMap::new() };
         for read in records {
             let (lsn, record) = read?;
             report.records = report.records.saturating_add(1);
@@ -241,6 +248,13 @@ impl Database {
         // kept or dropped first (RULES.md D533).
         self.settle_loads(&analysis)?;
         let touched = self.undone_and_redone(&mut changes, (&analysis, keeping), &mut report)?;
+        // [EXTENSION] RULES.md D3776, D3780. The branches left prepared are noted, with their definitions, to be kept again.
+        let open = analysis.open_branches();
+        let defined = open.iter().filter_map(|(tx, ..)| Some((*tx, replaying.pending.remove(tx)?.into_iter().map(|(_, c)| c).collect())));
+        let defined: HashMap<TxId, Vec<Change>> = defined.collect();
+        let left = if open.is_empty() { Vec::new() } else { self.branches_left(&mut changes, &analysis, open, defined)? };
+        self.snapshot()?.tx.branches.leave(left);
+        self.snapshot()?.tx.branches.saw(analysis.global);
         // The large objects no row names now are freed. They are those of
         // transactions that did not commit, or of versions replaced
         // (RULES.md D79).
@@ -296,12 +310,15 @@ impl Database {
             | Change::Reconfiguration { .. }
             | Change::Trained { .. }
             | Change::Linked { .. }
+            | Change::Ranged(_)
             | Change::Drop { .. }
             | Change::AlterTable { .. }
             | Change::Defined { .. }
             | Change::Spatial(_)
             | Change::Commit { .. }
             | Change::Abort { .. }
+            | Change::Prepared { .. }
+            | Change::Forgotten { .. }
             | Change::Stale { .. }
             | Change::LobStale { .. }
             | Change::LobPut { .. }
@@ -337,7 +354,8 @@ impl Database {
             | Change::Sequence { .. }
             | Change::Reconfiguration { .. }
             | Change::Trained { .. }
-            | Change::Linked { .. }) => self.definition_at((lsn, tx), definition, replaying, report)?,
+            | Change::Linked { .. }
+            | Change::Ranged(_)) => self.definition_at((lsn, tx), definition, replaying, report)?,
             // [EXTENSION] RULES.md D2985. Taken in unless the image holds it.
             Change::StatementLogged(entry) => {
                 let st = self.snapshot()?;
@@ -346,14 +364,24 @@ impl Database {
             definition @ (Change::Drop { .. } | Change::AlterTable { .. } | Change::Defined { .. } | Change::Spatial(_)) => {
                 replaying.pending.entry(tx).or_default().push((lsn, definition));
             }
-            Change::Commit { .. } => self.committed((lsn, tx), replaying, report)?,
+            Change::Commit { global, .. } => {
+                // [EXTENSION] RULES.md D3777. An anchor's commit is its transaction's decision, kept.
+                if let Some((name, ranges)) = replaying.anchors.remove(&tx) {
+                    self.snapshot()?.tx.branches.decide(&name, global, &ranges);
+                }
+                self.committed((lsn, tx), replaying, report)?;
+            }
             Change::Abort { .. } => {
                 replaying.pending.remove(&tx);
                 replaying.lobs.remove(&tx);
+                replaying.anchors.remove(&tx);
             }
             kept @ (Change::Stale { .. } | Change::LobStale { .. } | Change::LobPut { .. }) => self.kept_at((lsn, tx), kept, replaying)?,
             Change::StatementUndone { from } => replaying.cancel(tx, from),
-            Change::Checkpoint | Change::RestorePoint { .. } | Change::RangeRestored { .. } => {}
+            // [EXTENSION] RULES.md D3776. Noted by analysis, and kept again once the log is read (`recovery/branches.rs`).
+            Change::Prepared { name, ranges, .. } if !ranges.is_empty() => drop(replaying.anchors.insert(tx, (name, ranges))),
+            Change::Forgotten { name } => self.snapshot()?.tx.branches.forget(&name),
+            Change::Prepared { .. } | Change::Checkpoint | Change::RestorePoint { .. } | Change::RangeRestored { .. } => {}
             Change::Insert { .. } | Change::InsertRows { .. } | Change::GroupLoaded(_) | Change::Update { .. } | Change::Delete { .. } => {
                 return Err(SqlError::new(Code::Corrupt, "[DESIGN] a row change is replayed as one"));
             }
@@ -408,8 +436,9 @@ impl Database {
     /// logging it. It is recorded among the definitions.
     pub(super) fn replay_definition(&self, change: &Change) -> Result<()> {
         self.change(|st| {
+            st.give_tags(change);
             match change {
-                Change::Schema { sql, owner, engines, now, epochs, typed, numbered } => {
+                Change::Schema { sql, owner, engines, now, epochs, typed, numbered, .. } => {
                     let _typed = crate::binder::making_typed(*typed);
                     st.reschema((sql, owner, *now), engines, None, &mut super::sequences::Epochs::logged(epochs, *numbered))?.discard();
                 }
@@ -441,6 +470,8 @@ impl Database {
                 Change::Drop { .. } | Change::AlterTable { .. } | Change::Defined { .. } | Change::Spatial(_) => {
                     st.apply_change(change, None)?.discard();
                 }
+                // [EXTENSION] RULES.md D4190, D3791.
+                Change::Ranged(ranged) => st.replay_ranged(ranged)?,
                 Change::Insert { .. }
                 | Change::InsertRows { .. }
                 | Change::GroupLoaded(_)
@@ -448,6 +479,8 @@ impl Database {
                 | Change::Delete { .. }
                 | Change::Commit { .. }
                 | Change::Abort { .. }
+                | Change::Prepared { .. }
+                | Change::Forgotten { .. }
                 | Change::Checkpoint
                 | Change::RestorePoint { .. }
                 | Change::RangeRestored { .. }

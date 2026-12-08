@@ -41,6 +41,7 @@ pub(super) fn described(options: Vec<(String, Value)>) -> (TableDesc, IndexDesc)
         options: Vec::new(),
         generation: 0,
         temporary: None,
+        span: 0,
     };
     let index = IndexDesc {
         name: "T_D".into(),

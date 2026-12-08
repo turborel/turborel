@@ -9,7 +9,7 @@ fn requests() -> Vec<Request> {
     vec![
         Request::Status { group: 1 },
         Request::Create { group: 2 },
-        Request::Claim { group: 3, nonce: 99, address: "c1:7400".into() },
+        Request::Claim { group: 3, nonce: 99, address: "c1:7400".into(), link: "c1:7500".into() },
         Request::Append { group: 4, epoch: 7, nonce: 99, records: vec![b"one".to_vec(), Vec::new(), vec![0_u8; 300]] },
         Request::Sync { group: 5, through: Lsn(12), view: 3 },
         Request::Read { group: 6, from: Lsn(3), most: 65_536 },
@@ -35,7 +35,16 @@ fn requests() -> Vec<Request> {
 
 /// One answer of each kind, and each refusal.
 fn answers() -> Vec<Answer> {
-    let status = Status { known: true, serving: true, committed: Lsn(9), epoch: 4, leader: "c1:7400".into(), nonce: 7, floor: Lsn(2) };
+    let status = Status {
+        known: true,
+        serving: true,
+        committed: Lsn(9),
+        epoch: 4,
+        leader: "c1:7400".into(),
+        link: "c1:7500".into(),
+        nonce: 7,
+        floor: Lsn(2),
+    };
     vec![
         Answer::Done,
         Answer::Status(status),
@@ -61,11 +70,12 @@ fn answers() -> Vec<Answer> {
 }
 
 /// Verifies: [EXTENSION] RULES.md D3102, D3590, D3601, D3603, D3730,
-/// D3740, D3741, D3742, D3750. Every request and answer is read back as
-/// it was written, its group kept, a creation at a base, a drop, a copy at
-/// each kind of point, a restore and its ordered claim, a follower's
-/// FOLLOW, a writer's FOLLOWERS and the answers HEARD and COPIED among
-/// them, and each kind's first byte is one the registry names. Among the refusals is that of a group a node's
+/// D3740, D3741, D3742, D3750, D3788. Every request and answer is read
+/// back as it was written, its group kept, a creation at a base, a drop,
+/// a copy at each kind of point, a restore and its ordered claim, a
+/// follower's FOLLOW, a writer's FOLLOWERS and the answers HEARD and
+/// COPIED among them, and each kind's first byte is one the registry
+/// names. Among the refusals is that of a group a node's
 /// certificate does not bind.
 #[test]
 fn every_message_is_read_back_as_written() {

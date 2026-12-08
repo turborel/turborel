@@ -178,7 +178,7 @@ pub(super) fn claimed_first(client: &LogClient, number: u64, first: u64, records
         return Err(refused(&format!("the log nodes do not all answer, so range {number} is not made yet")));
     }
     let nonce = turborel_replication::nonce();
-    let epoch = client.claim(nonce, "")?;
+    let epoch = client.claim(nonce, ("", ""))?;
     if epoch != base.saturating_add(1) {
         return Err(refused(&format!("the seed's claim took position {epoch}, not {}, before its records", base.saturating_add(1))));
     }

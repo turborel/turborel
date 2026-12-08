@@ -398,7 +398,7 @@ impl Txn {
         // a commit with no record that misses this sees a floor past it.
         let clock = &self.origin.shared.clock;
         clock.appending(at);
-        let record = Record { tx: self.id, change: Change::Commit { at, wall, floor: clock.stable() } };
+        let record = Record { tx: self.id, change: Change::Commit { at, wall, floor: clock.stable(), global: self.global() } };
         // [DESIGN] RULES.md D470. Its held records and the commit record go in one write.
         let lsn = self.write_with(log, &record).map_err(|e| commit_unwritten(&e, refused))?;
         // [DESIGN] RULES.md D194. Its position is told for the client's read-after.
@@ -495,20 +495,18 @@ impl Txn {
             return;
         }
         let Some(log) = self.origin.log.as_ref() else { return };
-        if let Err(e) = log.append(&Record { tx: self.id, change: Change::Abort { at } }.encode()) {
-            // [DESIGN] RULES.md D2938. Refused as its replica takes no
-            // record between views or epochs, the abort of a transaction
-            // with no record in the log leaves nothing open there, and the
-            // next record any primary appends covers its timestamp.
-            if e.code == Code::Connection && !self.reached_log() {
-                return;
-            }
-            let why = format!(
-                "[DESIGN] the abort record of a transaction rolled back could not be appended after its records: {}",
-                e.described()
-            );
-            shared.stop_changes(&kept_as(&e, why));
+        let appended = log.append(&Record { tx: self.id, change: Change::Abort { at } }.encode());
+        let Err(e) = appended.map(|lsn| lock_builtin(&self.state).aborted = Some(lsn)) else { return };
+        // [DESIGN] RULES.md D2938. Refused as its replica takes no record
+        // between views or epochs, the abort of a transaction with no
+        // record in the log leaves nothing open there, and the next record
+        // any primary appends covers its timestamp.
+        if e.code == Code::Connection && !self.reached_log() {
+            return;
         }
+        let why =
+            format!("[DESIGN] the abort record of a transaction rolled back could not be appended after its records: {}", e.described());
+        shared.stop_changes(&kept_as(&e, why));
     }
 }
 

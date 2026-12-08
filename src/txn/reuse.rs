@@ -24,6 +24,9 @@ pub(crate) struct Begins {
     /// Its last transaction, ended, until its call holds it alone, and
     /// then retired.
     pub(crate) spare: Option<Arc<Txn>>,
+    /// \[EXTENSION\] How its next transaction takes its place in its
+    /// range's bounds lock (RULES.md D3789).
+    pub(crate) bounded: crate::span::gate::Bounded,
 }
 
 impl Begins {
@@ -82,11 +85,15 @@ impl TxState {
             written,
             doomed,
             abandoned,
+            aborted,
             unrecoverable,
             first_write_external,
             forced,
             alone,
             kept_rows,
+            global,
+            spanned,
+            bounded,
         } = self;
         (*undo, *savepoints) = (UndoLog::default(), Savepoints::default());
         joined.clear();
@@ -98,7 +105,8 @@ impl TxState {
         written.clear();
         alone.clear();
         kept_rows.clear();
-        (*statement_start, *abandoned, *logged, *wrote, *forced) = (0, 0, false, false, false);
-        (*statement_from, *doomed, *unrecoverable, *first_write_external) = (None, None, None, None);
+        (*statement_start, *abandoned, *global, *logged, *wrote, *forced) = (0, 0, 0, false, false, false);
+        (*statement_from, *doomed, *unrecoverable, *first_write_external, *spanned) = (None, None, None, None, None);
+        (*bounded, *aborted) = (None, None);
     }
 }

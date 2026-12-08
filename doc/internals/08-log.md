@@ -69,10 +69,13 @@ outside any txn   a setting, a user, an owner, a user's leave to create
                   a user, a user's log of statements turned on or
                   off, a statement that log keeps, a sequence's
                   resume point, what an index trained
-ends and marks    commit, abort, a statement undone
+ends and marks    commit, abort, a statement undone, a branch
+                  over ranges prepared, a decision over ranges
+                  let go
 checkpoints       a checkpoint, an index entry gone stale
 targets, groups   a restore point, a replica group's new members, a
-                  cluster's range restored in place
+                  cluster's range restored in place, a range's
+                  bounds, a catalog a range took
 ```
 
 A row change names its table, the generation of the table's storage and
@@ -93,10 +96,12 @@ would not tell a replay. That is the engine a table went to, its
 storage's generation, the statement's current timestamp and the epochs
 of any sequence counters it made (D25, D62), among them the orders of
 creation that end its routines' generated specific names. A byte of
-flags ends the record, bit 0 of XQuery typed statically and bit 1 of
-epochs that number its routines. An older record leaves bit 1 clear,
-and a replay numbers its routines after the catalog it meets (D3410,
-D3412). A user's certificate
+flags follows, bit 0 of XQuery typed statically and bit 1 of epochs
+that number its routines. An older record leaves bit 1 clear, and a
+replay numbers its routines after the catalog it meets (D3410, D3412).
+The records of a schema, a schema statement and an ALTER TABLE end in
+the span tag of each spanning table they made, which a replay gives the
+database before it makes them, so each takes the tag it had (D4234). A user's certificate
 cutoff is logged in the user's own record, its verifier unchanged, so a
 replica and a replay alter the user as the primary did (D3022). That
 record's byte of flags has bit 0 of a verifier kept, bit 1 of a user
@@ -211,11 +216,12 @@ txn 7  GROUP_LOADED  facts   rows first..last  extent        written at once
 txn 7  UPDATE        items   row 41            before, after held
 txn 7  INSERT        events  row 900           after         held
 txn 7  COMMIT        timestamp, wall time,     written with the held two
-                     floor
+                     floor, global
 ```
 
 Here `items` is a row table, and `events` and `facts` are column
-tables. A group's record is the one row record not held to its commit
+tables. The global timestamp is 0, as the transaction runs on one range
+(8.9). A group's record is the one row record not held to its commit
 (8.4). It is written as soon as its group is, after whatever the
 transaction holds, so order is kept. Until its transaction commits, the
 group is stamped with it, and no other transaction sees it (D533). After
@@ -521,6 +527,37 @@ records arrive, and a restore runs it over a log seeded from a backup
 and the archive (D57). A kind of record recovery handles needs nothing
 more anywhere else.
 
+A branch over ranges prepared is a transaction left open with a prepare
+record and no end (D3776). Recovery undoes it as it undoes every such
+transaction, and notes it with the changes it made that stand. Once the
+database serves, before any session runs, an abort record ends the old
+transaction, and a transaction of its own makes the changes again and
+prepares under the branch's name and hybrid time. Its reads are not
+logged, so it counts as having read the whole of each table the branch
+joined, which refuses more than it must and never less. No branch kept
+again refuses another kept again, as their first prepares ordered them
+against each other, and an opening that finds one refused says its log
+is broken rather than guess either's outcome (D4304). Commit records
+name the global timestamps of the branches that committed, and a
+checkpoint's image carries the greatest of them, so a range's clock
+reads past them however far back its log is cut (D3777).
+
+The branch on a transaction's anchor range is the coordinator's own,
+and its prepare record names the transaction's other ranges. Another
+branch's prepare record names its fellows, the transaction's ranges but
+the anchor, so a branch kept again can ask them while its anchor cannot
+be reached (D4250). Its commit
+record is the transaction's decision, made durable before any other
+branch is told, and the anchor keeps the decision for the branches that
+have not learned it. Replay keeps it again from the two records, and a
+checkpoint's image carries those kept. Once every branch has learned it,
+an end record lets it go, and is not synced, since one lost leaves the
+decision kept and a branch asking again is answered as before. An
+anchor's branch the log leaves prepared and undecided is not kept
+again, as its coordinator is gone, and a branch asking of it is told it
+rolled back. The anchor commits nothing it keeps no record of, which is
+the presumed abort of two-phase commit (D3777).
+
 ## 8.10 Torn tails and damage
 
 A crash may cut the last write to the log short, which loses nothing
@@ -595,7 +632,10 @@ it never decodes (D57). A replicated log is another `Log`, whose sync
 returns once the group has committed the record, so the commit point
 stays the core's. A following database applies records by the same
 replay, and when promoted it aborts every transaction its log left open
-(D57). A commit record carries the floor its reader on a replica moves
+(D57), but for a branch over ranges prepared, which it keeps again as
+recovery does (8.9). An anchor's branch is not kept again, so it is
+aborted with the rest, and the promoted database serves no statement
+until the branches it keeps hold their locks again (D4304). A commit record carries the floor its reader on a replica moves
 its covered timestamp by, and an abort record the timestamp its
 transaction took, so every timestamp is named by a record (D1500,
 D1501). A member promoted begins no timeline, as its log goes on with
@@ -628,13 +668,19 @@ point up to the mark are undone. A read of records for a copy or a
 restore that crosses a mark, and a point the mark undid, are refused
 (D3751, 14.12).
 
+A range's bounds are records too. Each change a hand-off makes to them
+is logged, and a range made new logs the catalog it takes from the range
+handing it keys as one record, so a crash or a standby promoted finds
+both again by replay (D3791, D4190, 14.6).
+
 ## See also
 
 - Decisions D25, D30, D31, D38, D48, D57, D62, D160, D163, D164, D165,
   D441, D470, D475, D530, D533, D590, D740, D921, D1137, D1146,
   D1147, D1235, D1250, D1258, D1537 to D1545, D1590 to D1594, D1597
   to D1599, D1615, D1618, D1628, D1629, D1641, D1643, D1644, D2791,
-  D2793 to D2798, D3022, D3410, D3412, D3591, D3830 and D3831 in RULES.md.
+  D2793 to D2798, D3022, D3410, D3412, D3591, D3776, D3777, D3791, D3830,
+  D3831, D4190 and D4234 in RULES.md.
 - The contracts `Log`, `LogStorage`, `TableStorage` and `Standby`.
 - The modules `src/log`, `src/txn`, `src/db/checkpoint`,
   `src/db/recovery`, `src/db/standby`, `src/db/backup`, `src/backup`,

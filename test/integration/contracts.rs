@@ -68,6 +68,7 @@ fn table_desc(auth: &str, ident: &str, engine: &str) -> TableDesc {
         options: Vec::new(),
         generation: 0,
         temporary: None,
+        span: 0,
     }
 }
 

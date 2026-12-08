@@ -159,6 +159,13 @@ impl State {
                 self.check_holds(table, row)?;
             }
         }
+        // [EXTENSION] A row whose key another range holds is inserted
+        // there (RULES.md D3775).
+        if let Some(keyed) = &writing.span
+            && let Some(id) = self.insert_elsewhere(tx, (table, keyed), row)?
+        {
+            return Ok(id);
+        }
         self.prepare_in(tx, writing)?;
         // A row of large objects is copied, so each names one the table
         // keeps for it, or is held in the row inside another value

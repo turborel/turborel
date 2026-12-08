@@ -127,7 +127,7 @@ pub fn query_columns(
 pub(super) fn query_desc(cx: Context<'_>, name: &QualifiedName, text: &str) -> Result<(TableDesc, QueryExpression)> {
     let query = Parser::for_stored(text)?.view_query()?;
     let bound = super::set_operations::bind_query_expression(cx, &query, &super::query::Nesting::Query)?;
-    let desc = TableDesc { columns: super::views::described(&bound.columns), ..super::views::unconstrained(name) };
+    let desc = TableDesc { columns: super::views::described(&bound.columns), ..TableDesc::bare(name) };
     Ok((desc, query))
 }
 

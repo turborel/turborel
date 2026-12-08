@@ -56,6 +56,7 @@ const RECORD_BYTES: usize = 1 << 20;
 
 pub(super) mod keyed;
 pub(super) mod load;
+mod spanning;
 
 /// An index the rows of a table go to, and where its entries are.
 struct Indexed {
@@ -94,6 +95,9 @@ pub(in crate::db) struct Together<'s> {
     qualifies: bool,
     /// Whether its rows are inserted together (`State::inserts_together`).
     batched: bool,
+    /// \[EXTENSION\] What makes its rows' keys, if it spans the ranges of
+    /// a database told its range's bounds (RULES.md D3775).
+    span: Option<crate::span::keys::Keyed>,
 }
 
 /// The rows of a batch gone in.
@@ -137,7 +141,8 @@ impl State {
         let logs = Self::logs_changes(caps.persistence);
         let qualifies = indexes.is_empty() && self.catalog.table(table).is_some_and(qualifies);
         let batched = self.inserts_together(table)?;
-        Ok(Together { table, storage, undo: caps.undo, logs, indexes, grouped: None, qualifies, batched })
+        let span = self.catalog.table(table).filter(|_| self.jobs.ranging().spans()).and_then(crate::span::keys::Keyed::of);
+        Ok(Together { table, storage, undo: caps.undo, logs, indexes, grouped: None, qualifies, batched, span })
     }
 
     /// [X3.135-1986 §8.7] Inserts `rows` into the table of `together`, with
@@ -155,6 +160,12 @@ impl State {
             crate::geometry::registered::check_row(&*self.catalog, table, row)?;
         }
         let one_at_a_time = rows.len() < 2 || rows.iter().flatten().any(Value::needs_keeping) || !together.batched;
+        if !one_at_a_time
+            && let Some(keyed) = &together.span
+            && let Some(gone) = self.insert_spanning(tx, together, (keyed, rows), notes)?
+        {
+            return Ok(gone);
+        }
         if one_at_a_time {
             // What each needs of the table, found once (RULES.md D872).
             let writing = self.writing(table)?;
@@ -273,7 +284,9 @@ impl State {
     pub(in crate::db) fn insert_records(&self, tx: &Txn, together: &Together<'_>, columns: &[Records]) -> Result<Option<Gone>> {
         let count = columns.first().map_or(0, Records::len);
         // A group takes as many rows as its load's groups do at most, as rows given are split.
-        let fits = together.grouped.filter(|&most| count <= most);
+        // [EXTENSION] A spanning table's rows go to the ranges their keys
+        // go to, as rows (RULES.md D3775).
+        let fits = together.grouped.filter(|&most| count <= most && together.span.is_none());
         let Some(loading) = fits.and_then(|_| together.storage.loading()) else { return Ok(None) };
         self.prepare_write(tx, together.table)?;
         // Held to the last entry, so a checkpoint holds the group and its entries or neither.

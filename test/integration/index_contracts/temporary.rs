@@ -43,6 +43,7 @@ fn described(method: &str, types: &[DataType]) -> (TableDesc, IndexDesc) {
         options: Vec::new(),
         generation: 0,
         temporary: None,
+        span: 0,
     };
     let index = IndexDesc {
         name: format!("{}_{method}", TABLE.1),

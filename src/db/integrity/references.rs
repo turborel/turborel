@@ -8,6 +8,8 @@
 //! the rows an action is for are held as a list that spills (RULES.md D34,
 //! D38).
 
+mod spanned;
+
 use std::ops::ControlFlow;
 use std::sync::Arc;
 
@@ -72,6 +74,22 @@ impl State {
         (columns, values): (&[usize], &[Value]),
         each: Visit<'_>,
     ) -> Result<()> {
+        // [EXTENSION] Its own range's rows, then those of the other ranges
+        // its table spans (RULES.md D3785).
+        let mut broke = false;
+        self.each_row_with_here(tx, table, (columns, values), &mut |id, row| {
+            let flow = each(id, row)?;
+            broke = flow.is_break();
+            Ok(flow)
+        })?;
+        if broke {
+            return Ok(());
+        }
+        self.each_elsewhere(tx, table, (columns, values, &|_| true), each)
+    }
+
+    /// `each_row_with`'s work on its own range's rows.
+    fn each_row_with_here(&self, tx: &Txn, table: &QualifiedName, (columns, values): (&[usize], &[Value]), each: Visit<'_>) -> Result<()> {
         // Values compare by each column's collation, as an index of it holds them.
         let wanted = self.normal(table, columns, values)?;
         // A row's values that cannot be collated fail the search. They are
@@ -86,7 +104,7 @@ impl State {
             .into_iter()
             .find(|ix| ix.columns.len() == columns.len() && ix.columns.iter().all(|c| columns.contains(c)));
         let Some(ix) = index else {
-            return self.each_row_where(tx, table, &|_| true, &mut |id, row| {
+            return self.each_row_where_here(tx, table, &|_| true, &mut |id, row| {
                 if equal(&row)? { each(id, row) } else { Ok(ControlFlow::Continue(())) }
             });
         };
@@ -121,6 +139,22 @@ impl State {
         keep: &dyn Fn(&Row) -> bool,
         each: Visit<'_>,
     ) -> Result<()> {
+        // [EXTENSION] Its own range's rows, then those of the other ranges
+        // its table spans (RULES.md D3785).
+        let mut broke = false;
+        self.each_row_where_here(tx, table, keep, &mut |id, row| {
+            let flow = each(id, row)?;
+            broke = flow.is_break();
+            Ok(flow)
+        })?;
+        if broke {
+            return Ok(());
+        }
+        self.each_elsewhere(tx, table, (&[], &[], keep), each)
+    }
+
+    /// `each_row_where`'s work on its own range's rows.
+    fn each_row_where_here(&self, tx: &Txn, table: &QualifiedName, keep: &dyn Fn(&Row) -> bool, each: Visit<'_>) -> Result<()> {
         self.read_lock(tx, table)?;
         let width = self.catalog.table(table).map_or(0, |t| t.columns.len());
         let all: Vec<usize> = (0..width).collect();
@@ -208,7 +242,7 @@ impl State {
             return Ok(false);
         }
         if let Some(id) = id {
-            let now = self.storage_of(&fk.table)?.get(tx.id, id)?;
+            let now = self.row_at(tx, &fk.table, id)?;
             let normal = self.normal(&fk.table, &fk.referenced, &key)?;
             let row_now = now.as_ref().and_then(|r| project(r, &fk.referenced));
             if row_now.map(|k| self.normal(&fk.table, &fk.referenced, &k)).transpose()?.is_some_and(|k| same(&k, &normal)) {

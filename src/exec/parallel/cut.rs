@@ -47,6 +47,11 @@ impl<'c> Cutting<'c> {
         Cutting { rows, cuts: None }
     }
 
+    /// The rows of a morsel it cuts by size, none if it cuts where told.
+    pub(super) fn size(&self) -> Option<usize> {
+        self.cuts.is_none().then_some(self.rows)
+    }
+
     /// Whether it cuts where it is told.
     pub(super) fn cut(&self) -> bool {
         self.cuts.is_some()

@@ -549,12 +549,10 @@ failure if none is left. A server that is no node of a cluster refuses
 it with SQLSTATE 08004. The
 attribute alone, `range` not asked, is an attribute like any other.
 
-Asking for `range` says too that the client reads the bounds a range
-keeps, and a client of this release asks for it whether or not it names
-a range. A compute node or a follower whose range keeps bounds refuses
-a Hello that does not ask for it, before the user is proved, with
-SQLSTATE 08T04, not to be retried
-([Splitting and merging ranges](../operator/14-cluster.md#splitting-and-merging-ranges)).
+A client of this release asks for `range` whether or not it names a
+range. A Hello that does not ask for it is served alike by every node,
+whatever bounds its range keeps, as the node writes each row on the
+range that holds its key.
 
 ### Answer 'A'
 

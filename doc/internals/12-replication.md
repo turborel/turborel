@@ -283,7 +283,11 @@ A view change may keep records that never committed, the first records
 of a transaction whose commit the deposed primary never appended. So a
 database promoted ends every transaction it holds open, appending and
 syncing an abort record for each before it serves, and every replica
-following the new log ends them too (D57).
+following the new log ends them too (D57). A branch over ranges
+prepared is kept again instead, but for an anchor's, which is ended
+with the rest, so no replica holds it open for good. The database
+promoted serves no statement until the branches it keeps hold their
+locks again (D4304).
 
 A graph index whose run of its whole graph a crash cut, its first
 records replayed and its last not, is built of its rows as the database

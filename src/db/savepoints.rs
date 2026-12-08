@@ -255,13 +255,14 @@ impl Session {
         let gone = self.nesting.savepoints.borrow_mut().retain(|h| h.tx == cx.tx.id && cx.tx.has_savepoint(h.id));
         drop(gone);
         match s {
-            SavepointStatement::Establish(name) => self.establish(cx.tx, name),
+            SavepointStatement::Establish(name) => self.establish(cx, name),
             SavepointStatement::Release(name) => {
                 let released = self.nesting.savepoints.borrow_mut().release(name)?;
                 for h in &released {
                     cx.tx.forget_savepoint(h.id);
                 }
-                Ok(())
+                // [EXTENSION] Of its branches too (RULES.md D3775).
+                released.iter().map(|h| h.id).min().map_or(Ok(()), |id| crate::span::saved::released(cx.tx, id))
             }
             SavepointStatement::RollbackTo(name) => self.rollback_to(cx, name, within),
         }
@@ -269,13 +270,16 @@ impl Session {
     }
 
     /// [ISO/IEC 9075-2:2023 §17.5 GR2 to GR4] SAVEPOINT `name` in `tx`.
-    fn establish(&self, tx: &Txn, name: &str) -> Result<()> {
+    fn establish(&self, cx: StatementContext<'_>, name: &str) -> Result<()> {
+        let tx = cx.tx;
         if let Some(replaced) = self.nesting.savepoints.borrow_mut().make_room(name)? {
             tx.forget_savepoint(replaced.id);
+            crate::span::saved::released(tx, replaced.id)?;
         }
         // Taken with no borrow held, as it calls the engines (RULES.md
-        // R-ERR-4).
+        // R-ERR-4); [EXTENSION] and on its branches (RULES.md D3775).
         let id = tx.savepoint()?;
+        crate::span::saved::taken(cx.st, tx, id)?;
         let staged = self.inner.borrow().staged.as_ref().map_or(0, super::ddl::Staged::len);
         let locators = self.locators.borrow().issued();
         self.nesting.savepoints.borrow_mut().establish(name, Held { tx: tx.id, id, staged, locators });
@@ -302,8 +306,9 @@ impl Session {
         for h in &after {
             cx.tx.forget_savepoint(h.id);
         }
-        // [GR3d] Its rows first, then the definitions they were written in.
-        let undone = cx.st.undo_to_savepoint(cx.tx, id);
+        // [GR3d] Its rows first, here and on its branches (RULES.md
+        // D3775), then the definitions they were written in.
+        let undone = cx.st.undo_to_savepoint(cx.tx, id).and(crate::span::saved::rolled_back(cx.tx, id));
         let cancelled = if now > staged { self.cancel_definitions(cx.tx, staged) } else { Ok(()) };
         // [GR3f] The locators given since, invalid.
         self.locators.borrow_mut().given_after(locators);

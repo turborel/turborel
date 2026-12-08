@@ -325,7 +325,9 @@ impl State {
         // [ISO/IEC 9075-2:2023 §11.3 GR4f, GR4h, GR4i] what makes it typed.
         let typed = self.typed_desc(names, t, earlier)?;
         let (temporary, periods) = (t.temporary, Vec::new());
-        let desc = TableDesc { typed, name, columns, constraints, engine, options: Vec::new(), generation: 0, temporary, periods };
+        // [EXTENSION] its span tag, in a spanning database (RULES.md D3771).
+        let span = if temporary.is_some() { 0 } else { self.drawn_span(&name) };
+        let desc = TableDesc { typed, name, columns, constraints, engine, options: Vec::new(), generation: 0, temporary, periods, span };
         // [EXTENSION] its engine and options, if written (RULES.md D41).
         let mut desc = self.stored(&desc, &t.storage)?;
         desc.refresh_not_null();
@@ -430,6 +432,7 @@ impl State {
                 options: Vec::new(),
                 generation: 0,
                 temporary: None,
+                span: 0,
             }),
             (None, None) => rule(format!("[X3.135-1986 §5.4 SR5] table {name} is not defined")),
         }
@@ -545,7 +548,9 @@ impl State {
         // [EXTENSION] A node or edge table's own indexes (RULES.md D143).
         let kept = |name: &str| made.and_then(|m| m.indexes.iter().find(|(n, _)| n == name)).map(|(_, s)| Arc::clone(s));
         indexes.extend(self.pseudo_indexes(catalog, d, &kept)?);
-        Ok(Made { storage: Some(storage), indexes, tables: Vec::new() })
+        // [EXTENSION] The entries of its UNIQUE constraints over ranges (RULES.md D3784).
+        let tables = self.make_entries(catalog, d, made)?;
+        Ok(Made { storage: Some(storage), indexes, tables })
     }
 }
 
@@ -561,3 +566,18 @@ pub(super) fn constraint_index_name(table: &QualifiedName, k: usize) -> String {
 // a refused `<schema>` changes nothing (RULES.md R-TEST-2 robustness).
 #[cfg(test)]
 mod tests;
+
+impl State {
+    /// \[EXTENSION\] The span tag of the base table `name` made now, 0 if
+    /// the database spans no ranges (RULES.md D3771).
+    pub(in crate::db) fn drawn_span(&self, name: &QualifiedName) -> u64 {
+        catalog_span(&*self.catalog, &self.jobs, name)
+    }
+}
+
+/// \[EXTENSION\] The span tag of the base table `name` made now in
+/// `catalog`, drawn by `jobs`' ranger, 0 if none is registered (RULES.md
+/// D3771).
+pub(in crate::db) fn catalog_span(catalog: &dyn Catalog, jobs: &crate::threads::Jobs, name: &QualifiedName) -> u64 {
+    jobs.ranging().draw(name, catalog.tables().iter().map(|d| d.span)).unwrap_or(0)
+}

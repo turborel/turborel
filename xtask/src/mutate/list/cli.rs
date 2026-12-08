@@ -5,7 +5,7 @@
 use super::{Mutation, Package};
 
 /// Each mechanism of the client broken alone, and the tests that fail.
-pub const CLI: [Mutation; 22] = [
+pub const CLI: [Mutation; 21] = [
     Mutation {
         name: "cli-timing-off-screen",
         package: Package::Cli,
@@ -177,36 +177,6 @@ pub const CLI: [Mutation; 22] = [
         unit: &["format::tests::json_arrays"],
     },
     Mutation {
-        name: "cli-range-target-unmade",
-        package: Package::Cli,
-        breaks: "turborel range splits into a range its page node just made, which has no tables of the ranges client",
-        file: "cli/src/range.rs",
-        original: "            ranges.prepare_ranges(&[*target])?;",
-        replacement: "            ranges.prepare_ranges(&[])?;",
-        integration: &["subcommands::range_commands_move_keys_and_tell_bounds"],
-        unit: &[],
-    },
-    Mutation {
-        name: "cli-range-target-untold",
-        package: Package::Cli,
-        breaks: "turborel range tells the bounds of a split's source alone",
-        file: "cli/src/range.rs",
-        original: "ranges.split(*source, at, *target).map(|()| vec![*source, *target])",
-        replacement: "ranges.split(*source, at, *target).map(|()| vec![*source])",
-        integration: &["subcommands::range_commands_move_keys_and_tell_bounds"],
-        unit: &[],
-    },
-    Mutation {
-        name: "cli-range-in-the-clear",
-        package: Package::Cli,
-        breaks: "turborel range reaches the nodes over plain TCP whatever the TLS options say, so a password is never proved",
-        file: "cli/src/range.rs",
-        original: "inner(address).map(|(targets, _)| (targets, preferring))",
-        replacement: "in_the_clear()(address).map(|(targets, _)| (targets, preferring))",
-        integration: &["manual::ranges::the_range_examples_run_as_printed"],
-        unit: &[],
-    },
-    Mutation {
         name: "cli-gset-many-rows",
         package: Package::Cli,
         breaks: "\\gset of several rows stores the first",
@@ -217,12 +187,32 @@ pub const CLI: [Mutation; 22] = [
         unit: &[],
     },
     Mutation {
-        name: "cli-batch-bytes-unbounded",
+        name: "cli-range-split-reversed",
         package: Package::Cli,
-        breaks: "turborel range takes a batch of no bytes, or one past a quarter of a message",
+        breaks: "turborel range split runs a split of the target into the source",
         file: "cli/src/range.rs",
-        original: "    if (1..=MOST_BATCH_BYTES).contains(&bytes) { Ok(bytes) } else { Err(wrong()) }",
-        replacement: "    Ok(bytes)",
+        original: "Move::Split(range, target, key) => format!(\"ALTER RANGE {range} SPLIT AT {} INTO RANGE {target}\", key.written()),",
+        replacement: "Move::Split(range, target, key) => format!(\"ALTER RANGE {target} SPLIT AT {} INTO RANGE {range}\", key.written()),",
+        integration: &["subcommands::range_commands_hand_keys_off"],
+        unit: &[],
+    },
+    Mutation {
+        name: "cli-range-merge-reversed",
+        package: Package::Cli,
+        breaks: "turborel range merge merges the target into the range named first",
+        file: "cli/src/range.rs",
+        original: "Move::Merge(range, target) => format!(\"ALTER RANGE {range} MERGE INTO RANGE {target}\"),",
+        replacement: "Move::Merge(range, target) => format!(\"ALTER RANGE {target} MERGE INTO RANGE {range}\"),",
+        integration: &["subcommands::range_commands_hand_keys_off"],
+        unit: &[],
+    },
+    Mutation {
+        name: "cli-range-words-extra",
+        package: Package::Cli,
+        breaks: "turborel range takes words past those its command takes",
+        file: "cli/src/range.rs",
+        original: "if args.len() == wanted { Ok(()) }",
+        replacement: "if args.len() >= wanted { Ok(()) }",
         integration: &["subcommands::range_commands_run_as_a_process"],
         unit: &[],
     },

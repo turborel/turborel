@@ -134,10 +134,13 @@ impl Txn {
     /// when it is dropped, which finds nothing left to release.
     pub(super) fn release(&self) {
         // What it holds, taken under its lock once.
-        let (escrowed, held, pinned) = {
+        // [EXTENSION] RULES.md D3789. Its place in its range's bounds lock
+        // is let go with its locks, a prepared branch's once it is decided.
+        let (escrowed, held, pinned, bounded) = {
             let mut st = lock_builtin(&self.state);
-            (mem::take(&mut st.escrowed), mem::take(&mut st.held), mem::take(&mut st.pinned))
+            (mem::take(&mut st.escrowed), mem::take(&mut st.held), mem::take(&mut st.pinned), st.bounded.take())
         };
+        drop(bounded);
         // [DESIGN] RULES.md D452. Its increments reserved end with it,
         // before the writers waiting for them go on.
         for escrow in escrowed {

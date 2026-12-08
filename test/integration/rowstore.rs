@@ -166,6 +166,7 @@ fn table(store: &RowStore, name: &str, length: u32) -> Arc<dyn TableStorage> {
         options: Vec::new(),
         generation: 0,
         temporary: None,
+        span: 0,
     };
     store.create_table(&desc).unwrap().into()
 }

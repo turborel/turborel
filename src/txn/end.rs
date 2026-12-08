@@ -55,6 +55,29 @@ impl State {
     /// As for `commit`. The error of `publish`, with the transaction
     /// committed.
     pub(crate) fn commit_publishing(&self, tx: &Txn, publish: &mut dyn FnMut(Timestamp) -> Result<()>) -> Result<()> {
+        self.commit_recording(tx, publish, (&mut false, false, false))
+    }
+
+    /// `commit_publishing`, which also sets `recorded` once the transaction
+    /// may have committed: its commit record was appended, or of an
+    /// anchor's branch its append was answered in doubt, or it committed
+    /// with nothing to record. It is left unset if the commit was refused
+    /// before its record was written, as an anchor keeps no decision of a
+    /// transaction then (RULES.md D4235). Such a commit rolls back, unless
+    /// `kept`, a branch prepared here, which stays prepared, the database
+    /// taking no change from then (RULES.md D4236). An anchor's branch,
+    /// `prepared` and not kept, ends as `rollback_prepared` ends one, held
+    /// in doubt unless its abort record is durable (RULES.md D4304).
+    ///
+    /// # Errors
+    ///
+    /// As for `commit_publishing`.
+    pub(crate) fn commit_recording(
+        &self,
+        tx: &Txn,
+        publish: &mut dyn FnMut(Timestamp) -> Result<()>,
+        (recorded, kept, prepared): (&mut bool, bool, bool),
+    ) -> Result<()> {
         // A load under way is ended before it commits (RULES.md D532).
         self.end_load(tx)?;
         let (joined, wrote) = {
@@ -62,10 +85,15 @@ impl State {
             // [DESIGN] RULES.md D922. Its participants are taken, not
             // copied. One that wrote is given them back for its rollback
             // if the commit fails. One that only read is done with them.
-            (mem::take(&mut st.joined), st.wrote)
+            // [EXTENSION] One that logged a record though it wrote no row,
+            // as an anchor's branch that prepared does, ends with a commit
+            // record, which is its transaction's decision (RULES.md D4238).
+            (mem::take(&mut st.joined), st.wrote || st.logged)
         };
         if !wrote {
-            return Self::commit_read(tx, &joined);
+            let read = Self::commit_read(tx, &joined);
+            *recorded = read.is_ok();
+            return read;
         }
         // The commit record and the versions stamped are one change to a
         // checkpoint.
@@ -75,6 +103,7 @@ impl State {
         let validated = tx.check_committable().map_err(|e| (e, 0)).and_then(|()| self.commit_appended(tx, &joined));
         match validated {
             Ok((committing, (lsn, now))) => {
+                *recorded = true;
                 // Phase 2 uses storages already found, so it cannot fail part
                 // way. Each engine makes the changes committed at once, as
                 // the row store does with one store (RULES.md D440).
@@ -93,8 +122,12 @@ impl State {
                 // following database may wait on it.
                 tx.cover_unrecorded(at);
                 // [DESIGN] RULES.md D441. Its locks go before the sync, so
-                // the next writer of its rows goes on at once.
-                tx.release();
+                // the next writer of its rows goes on at once. A branch
+                // prepared here keeps them until its record is durable, as
+                // the log holds it prepared until then (RULES.md D4304).
+                if !kept {
+                    tx.release();
+                }
                 // [DESIGN] RULES.md D440. The versions are stamped in place
                 // once its locks are released. That is before the gate lets
                 // a checkpoint capture the pages, whose record syncs this
@@ -103,7 +136,7 @@ impl State {
                     participant.storage.settle(tx.id);
                 }
                 drop(gate);
-                let durable = self.durable(tx, lsn, at);
+                let durable = self.durable_releasing(tx, (lsn, at), kept);
                 self.collect_ended(tx, &joined);
                 durable.and(published)
             }
@@ -114,12 +147,44 @@ impl State {
                     st.joined = joined;
                     st.abandoned = abandoned;
                 }
-                self.rollback(tx)?;
-                // The transaction was rolled back, so a conflict is a
-                // serialization failure [ISO/IEC 9075:1992 §22.1].
-                tx.replied(Err(if e.code == Code::Conflict { e.with_state(SqlState::SERIALIZATION_FAILURE) } else { e }))
+                self.commit_refused(tx, e, (recorded, kept, prepared))
             }
         }
+    }
+
+    /// The end of `tx`, whose commit was refused with `e` before its record
+    /// was written or as its append was answered, as `commit_recording`
+    /// says of `recorded`, `kept` and `prepared`.
+    ///
+    /// # Errors
+    ///
+    /// `e`, or the rollback's.
+    fn commit_refused(&self, tx: &Txn, e: SqlError, (recorded, kept, prepared): (&mut bool, bool, bool)) -> Result<()> {
+        if kept && !*recorded {
+            // [EXTENSION] A branch prepared here promised to commit
+            // as its anchor decides, so it is not rolled back. It
+            // stays as it was, its locks held, and the database
+            // takes no change until it is opened again and its
+            // recovery keeps the branch (RULES.md D4236).
+            self.tx.stop_changes(&e);
+            return Err(e);
+        }
+        // [EXTENSION] RULES.md D4304. An anchor's commit record whose
+        // append was answered in doubt may stand, so the anchor keeps
+        // its branch undecided and tells no branch it rolled back.
+        // Its changes are stopped, so no abort record follows it.
+        if prepared && e.code == Code::InDoubt {
+            *recorded = true;
+        }
+        // An anchor's branch lets its locks go only once its abort
+        // record is durable after its prepare record. Else it stays
+        // held in doubt until the database is opened again, and its
+        // recovery, finding no commit record, rolls it back, as
+        // presumed abort reads the log.
+        self.rollback_logged(tx, prepared)?;
+        // The transaction was rolled back, so a conflict is a
+        // serialization failure [ISO/IEC 9075:1992 §22.1].
+        tx.replied(Err(if e.code == Code::Conflict { e.with_state(SqlState::SERIALIZATION_FAILURE) } else { e }))
     }
 
     /// \[DESIGN\] The commit of `tx`, which changed nothing. It read one
@@ -148,6 +213,47 @@ impl State {
     /// # Errors
     ///
     /// SQLCODE -922 if its sync, or one before, failed, so it is in doubt.
+    /// Syncs the abort record `tx` appended, of a branch whose prepare
+    /// record the log may hold, before it lets its locks go (RULES.md
+    /// D4304).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -922 if no abort record was appended or its sync failed. The
+    /// database then takes no change until it is opened again.
+    fn abort_durable(&self, tx: &Txn) -> Result<()> {
+        let Some(log) = tx.origin.log.as_ref() else { return Ok(()) };
+        // None was appended while the database is held or its changes
+        // stopped, as a write answered in doubt stops them (D3401, D3822).
+        let aborted = lock_builtin(&tx.state).aborted;
+        let synced = match aborted {
+            Some(lsn) => self.tx.sync(&**log, lsn),
+            // [EXTENSION] RULES.md D4304. No record of it was ever appended,
+            // so the log holds it neither prepared nor at all, and it ends
+            // with no abort record, as recovery would find nothing of it.
+            None if !tx.reached_log() => Ok(()),
+            None => Err(SqlError::new(Code::Io, "no abort record was appended, as the database takes no change")),
+        };
+        synced.map_err(|e| {
+            let why = format!(
+                "[EXTENSION] RULES.md D4304: the abort record of a branch prepared here is not durable, so it stays prepared with its locks until the database is opened again and its recovery asks the anchor: {}",
+                e.described()
+            );
+            self.tx.stop_changes(&SqlError::new(Code::Io, why.clone()));
+            SqlError::new(Code::InDoubt, why).with_state(SqlState::TRANSACTION_RESOLUTION_UNKNOWN)
+        })
+    }
+
+    /// `durable`, after which a branch prepared here, `kept`, lets its
+    /// locks go once its record is durable (RULES.md D4304).
+    fn durable_releasing(&self, tx: &Txn, (lsn, at): (Option<Lsn>, Timestamp), kept: bool) -> Result<()> {
+        let durable = self.durable(tx, lsn, at);
+        if kept && durable.is_ok() {
+            tx.release();
+        }
+        durable
+    }
+
     fn durable(&self, tx: &Txn, lsn: Option<Lsn>, at: Timestamp) -> Result<()> {
         let Some(lsn) = lsn else { return self.tx.wait_durable(at) };
         crate::threads::waiting(crate::threads::WaitKind::Sync, || {
@@ -184,13 +290,13 @@ impl State {
 
     /// Phase 1. Asks every participant in `joined` to validate at the
     /// commit timestamp `at`. Nothing has committed if this fails.
-    fn validate_participants(tx: &Txn, joined: &[Joined], at: Timestamp) -> Result<()> {
+    pub(super) fn validate_participants(tx: &Txn, joined: &[Joined], at: Timestamp) -> Result<()> {
         for Joined { table, storage } in joined {
             if let Err(e) = storage.validate(tx.id, at) {
                 // [DESIGN] RULES.md D441. The refusal rests on commits
                 // before it, and is told once they are durable.
                 if e.code == Code::Conflict {
-                    tx.depend(at.saturating_sub(1));
+                    tx.depend(Self::rests_on(tx, at));
                 }
                 // A conflict keeps its code, so the program can tell it to
                 // run the transaction again (RULES.md D29).
@@ -207,6 +313,15 @@ impl State {
         Ok(())
     }
 
+    /// The last commit a refusal of `tx` validated at `at` rests on, that
+    /// before `at`. \[EXTENSION\] A branch preparing has no commit
+    /// timestamp yet (`PREPARED`, `KEPT_AGAIN`), so its refusal rests on
+    /// the commits taken so far, and not on one never taken (RULES.md
+    /// D3776).
+    fn rests_on(tx: &Txn, at: Timestamp) -> Timestamp {
+        if at >= super::branches::KEPT_AGAIN { tx.origin.shared.clock.latest_commit() } else { at.saturating_sub(1) }
+    }
+
     /// [X3.135-1986 §8.9 GR1, GR3] Cancels every change and terminates the transaction.
     ///
     /// # Errors
@@ -214,6 +329,19 @@ impl State {
     /// SQLCODE -914 if a change could not be undone. The transaction still ends.
     /// SQLCODE -922 if a commit it rests on was left in doubt by a failed sync.
     pub(crate) fn rollback(&self, tx: &Txn) -> Result<()> {
+        self.rollback_logged(tx, false)
+    }
+
+    /// `rollback`, which if `durable` lets its locks go only once its abort
+    /// record is synced, as a branch prepared does, its prepare record in
+    /// the log (RULES.md D4304).
+    ///
+    /// # Errors
+    ///
+    /// As `rollback`'s. If `durable`, SQLCODE -922 if its abort record was
+    /// not appended or not synced. Its changes are undone, its locks still
+    /// held and the database takes no change until it is opened again.
+    pub(crate) fn rollback_logged(&self, tx: &Txn, durable: bool) -> Result<()> {
         // Never refused by the memory budget, nor the collection after,
         // which gives back what the undo leaves (RULES.md D38).
         let _undoing = Undoing::begin();
@@ -221,6 +349,9 @@ impl State {
         // its locks are released, so no other transaction sees it partly undone.
         let (failures, joined) = tx.undo_whole()?;
         let damage = self.report_damage(&failures, "the transaction's rollback");
+        if durable {
+            self.abort_durable(tx)?;
+        }
         tx.release();
         self.collect_ended(tx, &joined);
         // [DESIGN] RULES.md D850. A completion told only as the
