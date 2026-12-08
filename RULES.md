@@ -1681,7 +1681,7 @@ as the core of its verification approach (§8).
 | D4220 | A call that reads the CPU clock leaves out what its reads cost, so CPU_MICROS estimates a call that reads none |
 | D4230 | A coordinator tells its node's ranger each point of its commit it reaches, so a simulated cluster kills it there |
 | D4231 | Transactions over ranges are swept in the simulated cluster by seed, through coordinators and participants killed, range links cut and log primaries changed, and checked serializable, whole on every range and decided on every range |
-| D4232 | A branch whose prepare record failed to sync waits for its decision as one prepared, and an anchor's rolls back with the rest |
+| D4232 | A branch whose prepare record failed to sync waits for its decision as one prepared, and ends rolled back with the rest once its range is opened again |
 | D4233 | A branch kept again holds the tables and views its definitions make, alter or drop, as it held them first |
 | D4234 | A definition's record keeps the span tag of each spanning table it made, and a definition made again from the log takes them |
 | D4235 | An anchor whose commit record could not be written keeps no decision, and its coordinator tells every branch to roll back |
@@ -51409,7 +51409,7 @@ and the log groups stay safe. TURBOREL_SPAN_SEEDS gives the seeds as a
 count or a range; the regular run takes two, and a sweep runs more on
 hosted runners (`cluster/tests/swept.rs`).
 
-#### D4232. A branch whose prepare record failed to sync waits for its decision as one prepared, and an anchor's rolls back with the rest
+#### D4232. A branch whose prepare record failed to sync waits for its decision as one prepared, and ends rolled back with the rest once its range is opened again
 
 A prepare whose record's sync failed keeps its branch prepared, as the
 record may stand in the log (D3776). Before this rule the branch so kept
@@ -51421,12 +51421,20 @@ serving, refusing every writer of its rows. The simulated sweep (D4231)
 found it as a definition whose anchor's prepare met a log member down,
 after which the table's lock refused every later definition. Now a
 participant whose prepare failed so answers FAILED and waits for its
-decision as a prepared branch does, rolling back as the coordinator tells
-it or, its link lost, as its anchor answers. A coordinator whose own
-prepare failed so rolls back the anchor's branch after telling the
-others. Under presumed abort (D3777) a prepare record with no commit
-record is a rollback, so a crash after either reads the same. The
-regression tests fail a range's log syncs as the commit prepares
+decision as a prepared branch does, and a coordinator whose own prepare
+failed so tells the others to roll back. A database whose log failed a
+sync takes no more changes, so the failed range cannot make the abort
+record of its branch durable, and a prepared branch lets its locks go
+only once its end is durable (D4304). The branch stays held in doubt,
+its range refusing every change, until the range is opened again from
+its log. There a participant's prepare record keeps its branch, which
+asks its anchor and rolls back as it answers. An anchor's prepare record
+with no commit record keeps no branch and answers rolled back, as
+presumed abort reads the log (D3777) [Mohan, Lindsay and Obermarck, ACM
+TODS 11(4), 1986]. So every range ends rolled back with no row of the
+transaction, and the range opened again takes writes. The regression
+tests fail a range's log syncs as the commit prepares, then open the
+failed range again from its log and check each range
 (`replicated_state/branches/unsynced.rs`).
 
 #### D4233. A branch kept again holds the tables and views its definitions make, alter or drop, as it held them first

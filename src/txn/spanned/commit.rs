@@ -65,8 +65,11 @@ pub(super) fn committed(
         // A prepare record whose sync failed keeps the anchor's branch, as
         // the record may stand. No commit record follows it, so the
         // transaction rolled back, as presumed abort reads it, and so does
-        // that branch, its locks let go (RULES.md D4232). An abort record
-        // lost leaves no decision, which is read as a rollback all the same.
+        // that branch (RULES.md D4232). Its locks go only once its abort
+        // record is durable, so on a database that takes no more changes it
+        // stays held in doubt until an opening reads the log (RULES.md
+        // D4304). An abort record lost leaves no decision, which is read as
+        // a rollback all the same.
         if st.tx.branches.listed().iter().any(|b| b.name == spanned.name) {
             drop(st.rollback_prepared(&spanned.name));
         }

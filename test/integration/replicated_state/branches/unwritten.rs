@@ -394,11 +394,15 @@ fn a_branch_whose_abort_record_was_refused_keeps_what_it_holds() {
 }
 
 /// Verifies: [EXTENSION] RULES.md D4304, D441. A branch prepared and told
-/// to commit keeps its row held until its commit record is synced, so a
-/// later writer of the row is refused while the sync is under way, and
-/// goes on once it is done. Regression test (R-TEST-7): its locks went
-/// before the sync, as a transaction's do, so a later transaction could
-/// prepare over its row while the log still held the branch prepared.
+/// to commit keeps what it holds until its commit record is synced, so a
+/// later definition of its table is refused while the sync is under way,
+/// and a later writer of its row goes on once it is done. A writer of the
+/// row is told a conflict only once the commit it met is durable (D441),
+/// so the definition, refused at the table's lock, is the one that shows
+/// the lock held during the sync. Regression test (R-TEST-7): its locks
+/// went before the sync, as a transaction's do, so a later transaction
+/// could prepare over its row while the log still held the branch
+/// prepared.
 #[test]
 fn a_branch_committing_keeps_what_it_holds_until_its_record_is_durable() {
     let log = Arc::new(Faulty::default());
@@ -421,7 +425,8 @@ fn a_branch_committing_keeps_what_it_holds_until_its_record_is_durable() {
     }
     thread::sleep(Duration::from_millis(50));
     let later = db.session("APP");
-    assert_eq!(exec(&later, "UPDATE T SET V = 12 WHERE K = 1").map(|_| ()), Err(Code::Conflict), "held while its sync is under way");
+    let defined = exec(&later, "ALTER TABLE T ADD COLUMN W INTEGER").map(|_| ());
+    assert_eq!(defined, Err(Code::Conflict), "held while its sync is under way");
     later.rollback().unwrap();
     word.send(()).unwrap();
     assert_eq!(commit.join().unwrap(), Ok(()));
