@@ -19,7 +19,8 @@
 //! roll back or answering committed (D4235), a prepared branch whose
 //! commit record was refused rolling back alone (D4236), and an anchor
 //! letting go of a decision as a branch asks it (D4237), and an anchor
-//! that wrote no row committing with no record (D4238), each broken.
+//! that wrote no row committing with no record (D4238), and a branch
+//! prepared twice kept again twice (D4239), each broken.
 
 use super::super::{Mutation, Package};
 
@@ -58,6 +59,7 @@ const UNSYNCED_TOLD: &str =
 const REFUSED_KEPT: &str = "replicated_state::branches::unwritten::a_branch_whose_commit_record_was_refused_stays_to_be_decided";
 const ASKED_KEPT: &str = "replicated_state::branches::prepared::an_anchor_keeps_its_decision_until_the_branch_asking_has_committed";
 const READER_DECIDED: &str = "replicated_state::branches::prepared::an_anchor_that_wrote_no_row_keeps_its_decision_through_a_crash";
+const REKEPT_ONCE: &str = "replicated_state::branches::rekept::a_branch_prepared_twice_in_the_log_is_kept_again_once";
 const POINTS: &str = "cluster::tests::swept::a_coordinator_killed_at_each_point_of_its_commit_leaves_one_decision";
 /// An index join's test.
 const JOINED: &str = "replicated_state::branches::reached::a_join_asks_each_range_its_keys_together";
@@ -69,7 +71,7 @@ const ANCHORED: &str = "replicated_state::branches::prepared::an_anchor_keeps_it
 
 /// Each mechanism of the keyspace, the map and the clock taken away, which
 /// its tests must then fail.
-pub const SPANNING: [Mutation; 35] = [
+pub const SPANNING: [Mutation; 36] = [
     Mutation {
         name: "span-key-tag",
         package: Package::Core,
@@ -398,6 +400,16 @@ pub const SPANNING: [Mutation; 35] = [
         original: "        let in_doubt = recorded && ended.is_err() && self.tx.stopped_by().is_some();\n",
         replacement: "        let in_doubt = false;\n",
         integration: &[UNSYNCED_TOLD],
+        unit: &[],
+    },
+    Mutation {
+        name: "span-rekept-twice",
+        package: Package::Core,
+        breaks: "a branch prepared twice in the log, its old transaction never ended, is kept again twice",
+        file: "src/db/recovery/branches.rs",
+        original: "            if let Some(at) = left.iter().position(|b| b.name == name) {\n",
+        replacement: "            if let Some(at) = left.iter().position(|b| b.name == name && b.tx == tx) {\n",
+        integration: &[REKEPT_ONCE],
         unit: &[],
     },
     Mutation {

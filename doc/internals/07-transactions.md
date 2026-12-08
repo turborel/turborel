@@ -466,7 +466,10 @@ decision outlasts a crash (D4238).
 A branch kept again after a crash or a promotion is a new transaction
 standing for the old (D3776). It holds again the tables and views the
 branch's definitions make, alter or drop, so no other transaction
-changes them while it waits (D4233).
+changes them while it waits (D4233). The old transaction ends only once
+the new one's prepare record is written and synced, so a failure leaves
+the branch prepared in the log, and a branch prepared twice so is kept
+once, from its later prepare record (D4239).
 
 Every other branch is told its fellow ranges as it prepares, and its
 prepare record names them (D4250). While the anchor cannot be reached it
@@ -483,7 +486,7 @@ to show them (`txn/branches/shown.rs`, D4252).
   D224, D296, D440, D441, D442, D443, D445, D448, D450, D451,
   D452, D453, D454, D455, D456, D470, D533, D743, D746, D747, D844,
   D851, D920, D925, D1236, D1259, D1886, D1889, D3775, D3776, D3777,
-  D3780, D4147, D4232, D4233, D4235, D4236, D4237, D4238, D4250, D4251 and
+  D3780, D4147, D4232, D4233, D4235, D4236, D4237, D4238, D4239, D4250, D4251 and
   D4252 in RULES.md.
 - The contracts `TableStorage`, `StorageEngine`, `Index` and `Log`.
 - The modules `src/txn`, `src/storage`, `src/engine/rows`,

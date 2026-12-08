@@ -1688,6 +1688,7 @@ as the core of its verification approach (§8).
 | D4236 | A prepared branch whose commit record was refused stops its database's changes and is decided after recovery, never rolled back alone |
 | D4237 | A branch that asks its anchor learns the decision only once it says it committed |
 | D4238 | A transaction that logged a record though it wrote no row, as an anchor's branch that prepared, commits with a commit record |
+| D4239 | A branch kept again ends its old transaction only once its new prepare record is written |
 | D4250 | A branch is told its fellow ranges as it is told to prepare, and its prepare record keeps them, so a branch kept again after a crash knows them too |
 | D4251 | A branch prepared whose anchor cannot be reached asks its fellows, and a fellow not yet prepared is refused for good, by the cooperative termination protocol |
 | D4252 | A range remembers the last transactions over ranges whose part on it ended, in memory alone, to show them and to answer a fellow |
@@ -51358,6 +51359,29 @@ wrote, its participants validated and its commit record appended and
 synced, whether or not it wrote a row. The regression test commits an
 anchor's branch that only read, crashes, and checks the anchor still
 answers committed (`replicated_state/branches/prepared.rs`).
+
+#### D4239. A branch kept again ends its old transaction only once its new prepare record is written
+
+A branch prepared outlasts a crash and is kept again by a new
+transaction, which makes its changes again and prepares under its name
+(D3776). An abort record ended the old transaction first, and the new
+prepare record followed. A log that refused or failed that prepare
+record, as one whose members are down does, so left the branch ended in
+the log, its changes undone, and the opening that failed was tried
+again and found nothing to keep. A branch of a committed transaction so
+lost its rows, which the simulated sweep (D4231) found as a bank
+transfer that left the total short. A prepared participant must keep
+its prepare record until it learns the outcome (C. Mohan, B. Lindsay and
+R. Obermarck, ACM TODS 11(4), 1986). So the old transaction now ends
+only once the new prepare record is written and synced. A failure
+before leaves the old prepare record standing, and the database takes
+no change until it is opened again and keeps the branch again from it.
+A failure after the new record was appended leaves the branch prepared
+twice, under both transactions, and recovery keeps it once, from the
+later record, ending the earlier with it. The regression tests refuse
+and fail to sync the prepare record of a branch kept again, recover
+again, and check the branch is kept once and commits its row once
+(`replicated_state/branches/rekept.rs`).
 
 ## 2. Project layout
 
