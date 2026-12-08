@@ -55,7 +55,7 @@ fn the_outcomes_job_runs_again_while_a_decision_kept_is_awaited() {
     db.set_ranger(Some(Arc::new(Unreached::default()))).unwrap();
     let name = [1u64.to_be_bytes(), 7u64.to_be_bytes()].concat();
     db.snapshot().unwrap().tx.branches.decide(&name, 9, &[2]);
-    assert!(db.prepared_branches().is_empty());
+    assert_eq!(db.prepared_branches().len(), 0);
     let again = db.ask_outcomes().unwrap();
     assert!(again.is_some_and(|wait| (WAITS.0..=WAITS.1).contains(&wait)), "the job runs again: {again:?}");
     db.snapshot().unwrap().tx.branches.learned(&name, 2);

@@ -110,5 +110,5 @@ fn a_decision_whose_done_is_lost_is_asked_and_forgotten() {
     assert_eq!(tables(&dbs), [strings(&["60,1"]), strings(&["1700,2"]), strings(&["8000,3"])]);
     assert_eq!(awaited(&dbs[0]), [vec![2]], "the anchor heard no DONE from range 2");
     dbs[0].run_due().unwrap();
-    assert!(awaited(&dbs[0]).is_empty(), "the anchor asked range 2 and forgot the decision");
+    assert_eq!(awaited(&dbs[0]).len(), 0, "the anchor asked range 2 and forgot the decision");
 }
