@@ -100,12 +100,12 @@ impl Writer {
             Ok(()) => {
                 self.serving.store(true, Ordering::Release);
                 self.entered(Phase::Serving);
+                self.tried.served();
             }
             Err(e) => {
                 // The watch tries again.
                 self.serving.store(false, Ordering::Release);
-                self.entered(Phase::Waiting);
-                self.db.tell(&turborel::diagnostics::Event::Failed(e));
+                self.failed(e);
             }
         }
         self.restoring.store(false, Ordering::Release);

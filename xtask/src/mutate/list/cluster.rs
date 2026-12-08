@@ -13,15 +13,21 @@
 //! range attribute read without its capability, a refusal not followed to
 //! the writer, a split copying before it narrows the source, a batch copied
 //! twice, a range merged away left unforwarded, the range above a move left
-//! untold, a move's waits and batches, and the ranges client's commit, its
-//! writes, its isolation and its reads of its own writes (RULES.md R-TEST-9,
+//! untold, a move's waits and batches, the ranges client's commit, its
+//! writes, its isolation and its reads of its own writes, a writer's failed
+//! tries never put off, a failure told at every try, and a try after a
+//! failure replaying from the checkpoint it opened from (RULES.md R-TEST-9,
 //! D3101, D3102, D3103, D3106, D3110, D3114, D3115, D3116, D3610, D3611,
-//! D3614, D3615, D3792, D3924, D3925).
+//! D3614, D3615, D3792, D3924, D3925, D4282, D4283, D4284).
 
 use super::{Mutation, Package};
 
+/// The test of a compute node whose promotion is refused alike.
+const REFUSED: &str =
+    "cluster::tests::simulated::refused::a_promotion_failing_alike_backs_off_shows_its_failure_once_and_replays_from_the_newest_checkpoint";
+
 /// Each mechanism of the cluster broken alone, and the tests that fail.
-pub const CLUSTER: [Mutation; 28] = [
+pub const CLUSTER: [Mutation; 31] = [
     Mutation {
         name: "cluster-relay-fence",
         package: Package::Replication,
@@ -307,5 +313,35 @@ pub const CLUSTER: [Mutation; 28] = [
         replacement: "        if let Some(value) = None::<&String> {",
         integration: &["ranges::a_transaction_reads_its_writes_and_a_stale_one_is_refused"],
         unit: &[],
+    },
+    Mutation {
+        name: "cluster-tries-never-put-off",
+        package: Package::Server,
+        breaks: "a compute node whose try to serve again fails tries again at every watch, however many failed in a row (RULES.md D4282)",
+        file: "server/src/cluster/compute.rs",
+        original: "        if !self.tried.due(self.timing.0.now()) {",
+        replacement: "        if false {",
+        integration: &[],
+        unit: &[REFUSED],
+    },
+    Mutation {
+        name: "cluster-failure-told-every-try",
+        package: Package::Server,
+        breaks: "a compute node failing alike tells the failure at every try, not once (RULES.md D4283)",
+        file: "server/src/cluster/compute/tried.rs",
+        original: "        let told = failures.last.as_ref().is_none_or(|last| !alike(last, failure));",
+        replacement: "        let told = true;",
+        integration: &[],
+        unit: &["cluster::compute::tried::tests::failures_put_tries_off_and_are_told_once_each_change", REFUSED],
+    },
+    Mutation {
+        name: "cluster-retry-from-old-checkpoint",
+        package: Package::Server,
+        breaks: "a try after one that failed replays from the checkpoint the node opened from, the whole log of a node started early (RULES.md D4284)",
+        file: "server/src/cluster/compute.rs",
+        original: "        if self.tried.failing() {",
+        replacement: "        if false {",
+        integration: &[],
+        unit: &[REFUSED],
     },
 ];

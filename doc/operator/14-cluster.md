@@ -946,7 +946,14 @@ commit is in doubt, SQLSTATE 08007, and may find it committed or not,
 so it never runs the commit again on its own.
 A change refused meanwhile fails with SQLSTATE 08006, a connection
 lost, or 25000 while the node follows its log again, and the client
-runs it again a moment later. A compute node that
+runs it again a moment later. A try to serve again that fails, as when
+the database cannot be promoted, is made again after a tick of
+REPLICATION.TICK_MS, and each that fails after it doubles the wait, up
+to CLUSTER.LOG_WAIT_MS. Each try after one that failed joins the range
+from the newest checkpoint its page node keeps, so it replays only the
+log past that checkpoint. Meanwhile CLUSTER_RANGES shows the tries that
+failed and the last failure, and the node's log tells a failure once,
+and again only when another follows it. A compute node that
 finds another has claimed its range stops, since the range is that
 node's. A compute node reads its pages as of the checkpoint it started
 from, which its page node keeps for CLUSTER.KEEP_SECONDS after a newer
@@ -1009,6 +1016,14 @@ counts a database's, once its checkpoint has counted them, and NULL
 before and while the range is not open
 ([Stores and Copies](12-stores.md#monitoring)).
 
+FAILED_TRIES and LAST_FAILURE are known on a compute node alone, and
+NULL on the others. FAILED_TRIES is how many of the node's tries to
+serve the range again failed in a row, 0 once it serves. LAST_FAILURE
+is the last one's message, NULL once the node serves, cut at 1024
+characters. A range whose FAILED_TRIES keeps rising while its STATE is
+WAITING has a writer that fails the same way at every try, and
+LAST_FAILURE names why.
+
 Neither a page node's own database nor a compute node's shows its
 ranges' bytes as a database kept in a store does. A page node's own
 database is kept in its directory, in no store, and its ranges are not
@@ -1045,8 +1060,9 @@ lacks, 0 of the primary itself, and NULL on another node.
 
 They are shown as REPLICAS is. The owner of a node's database and a
 holder of REPLICATION_ADMIN see every row and column. A holder of
-MONITOR or OPERATOR sees every row with ADDRESS, WRITER_ADDRESS and
-PAGE_NODE NULL, as how the cluster is reached is the owner's to know.
+MONITOR or OPERATOR sees every row with ADDRESS, WRITER_ADDRESS,
+PAGE_NODE and LAST_FAILURE NULL, as how the cluster is reached is the
+owner's to know, and a failure may name an address.
 Any other user sees no row ([Monitoring](11-monitoring.md#who-sees-what)).
 
 Run by the owner on the compute node writing range 1, which takes

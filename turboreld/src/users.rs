@@ -129,31 +129,51 @@ impl Writing {
 
 /// \[EXTENSION\] Does `work` on the database once its node writes its log,
 /// as `writing` tells, on `runtime` (RULES.md D57, D4070). It looks once a
-/// tick until the node does, or never will. A failure of the work is told
-/// as an event, named `what`. This is for what a node starting cannot do
-/// itself, as it is logged and only the writer logs. That is the settings
-/// given as it starts, and the owner `--owner` names.
+/// tick until the node does, or never will. This is for what a node
+/// starting cannot do itself, as it is logged and only the writer logs.
+/// That is the settings given as it starts, and the owner `--owner` names.
+/// \[DESIGN\] Work that failed as the node stopped writing, its service
+/// ended by a view change, is done again once the node writes again, until
+/// it is done (RULES.md D4281). Each part of it is the same done twice. A
+/// failure while the node still writes is the work's own, told as an
+/// event named `what`, and not tried again.
 pub(crate) fn once_serving(
     db: &Database,
     writing: Writing,
     runtime: &Handle,
-    (what, work): (&'static str, impl FnOnce(&Database) -> Result<(), String> + Send + 'static),
+    (what, work): (&'static str, impl Fn(&Database) -> Result<(), String> + Send + 'static),
 ) {
     let db = db.clone();
     runtime.spawn(async move {
-        let writes = loop {
-            match (writing.writes)() {
-                Some(writes) => break writes,
-                None => tokio::time::sleep(writing.tick).await,
+        let mut work = work;
+        loop {
+            let writes = loop {
+                match (writing.writes)() {
+                    Some(writes) => break writes,
+                    None => tokio::time::sleep(writing.tick).await,
+                }
+            };
+            if !writes {
+                return;
             }
-        };
-        if !writes {
-            return;
-        }
-        let telling = db.clone();
-        let done = tokio::task::spawn_blocking(move || work(&db)).await;
-        if let Ok(Err(why)) = done {
-            telling.tell(&Event::Failed(SqlError::new(Code::Api, format!("[EXTENSION] RULES.md D57: {what}: {why}"))));
+            let on = db.clone();
+            let Ok((back, done)) = tokio::task::spawn_blocking(move || {
+                let done = work(&on);
+                (work, done)
+            })
+            .await
+            else {
+                return;
+            };
+            work = back;
+            match done {
+                Ok(()) => return,
+                Err(_) if (writing.writes)() != Some(true) => {}
+                Err(why) => {
+                    db.tell(&Event::Failed(SqlError::new(Code::Api, format!("[EXTENSION] RULES.md D57: {what}: {why}"))));
+                    return;
+                }
+            }
         }
     });
 }
@@ -440,3 +460,6 @@ pub fn run_user(config: &Config, command: &UserCommand, (input, out): (&mut dyn 
     }
     within(config, None, |server| act(server.database(), command, (&mut read, out)))
 }
+
+#[cfg(test)]
+mod tests;

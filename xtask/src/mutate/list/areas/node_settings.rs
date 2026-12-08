@@ -9,7 +9,8 @@
 //! D4103, D4105, D4125). Of the core, the node's values not carried over a
 //! reopen in place, or only those set, so a value put back to its default
 //! since returns, and a node's value an older build logged taken from the
-//! log or an image (D4104).
+//! log or an image (D4104). The start work a member's service ending
+//! failed never done again (D4281).
 
 use super::super::{Mutation, Package};
 
@@ -40,7 +41,7 @@ const TRANSFERRED: &str = "node_settings_kept::a_state_transfer_keeps_the_nodes_
 const REGROUPED: &str = "node_settings_kept::a_regroup_keeps_the_nodes_settings";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const NODE_SETTINGS: [Mutation; 11] = [
+pub const NODE_SETTINGS: [Mutation; 12] = [
     Mutation {
         name: "node-settings-deferred",
         package: Package::Turboreld,
@@ -150,5 +151,15 @@ pub const NODE_SETTINGS: [Mutation; 11] = [
         replacement: "                if listed.definition.name.is_empty() && !same(&own.value, &listed.value) {",
         integration: &[],
         unit: &["cluster::tests::ranged::a_range_takes_the_nodes_own_settings_of_how_it_serves"],
+    },
+    Mutation {
+        name: "start-work-lost-with-its-service",
+        package: Package::Turboreld,
+        breaks: "the settings given at start and the owner fail for good when a view change ends the service they ran in, lost until the node restarts (RULES.md D4281)",
+        file: "turboreld/src/users.rs",
+        original: "                Err(_) if (writing.writes)() != Some(true) => {}",
+        replacement: "                Err(_) if false => {}",
+        integration: &[],
+        unit: &["users::tests::start_work_failed_as_the_service_ended_is_done_once_it_serves_again"],
     },
 ];

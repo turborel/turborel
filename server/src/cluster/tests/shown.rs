@@ -85,18 +85,23 @@ const NODES: &str = "SELECT NODE_KIND, NODE_NUMBER, ADDRESS, IS_SELF FROM INFORM
 const NODE_RANGES: &str = "SELECT DISTINCT RANGES FROM INFORMATION_SCHEMA.CLUSTER_NODES";
 /// The ranges a node shows, each its writer, page node and state.
 const RANGES: &str = "SELECT RANGE_ID, WRITER_ADDRESS, PAGE_NODE, STATE FROM INFORMATION_SCHEMA.CLUSTER_RANGES ORDER BY RANGE_ID";
+/// The tries to serve again that failed in a row of each range a node
+/// shows, and the last failure.
+const FAILED: &str = "SELECT FAILED_TRIES, LAST_FAILURE FROM INFORMATION_SCHEMA.CLUSTER_RANGES ORDER BY RANGE_ID";
 /// The members of each range's group a log node shows.
 const GROUPS: &str = "SELECT RANGE_ID, MEMBER FROM INFORMATION_SCHEMA.CLUSTER_LOG_GROUPS ORDER BY RANGE_ID, MEMBER";
 
-/// Verifies: [EXTENSION] RULES.md D3551, D3552, D3553, D3745. Each kind of node
+/// Verifies: [EXTENSION] RULES.md D3551, D3552, D3553, D3745, D4283. Each kind of node
 /// shows the cluster as it knows it. The compute node of range 1 shows
 /// the three log nodes and its page node, each holding its range, and
 /// itself, and its range serving at its own address under its claim, read
 /// from its page node, with the log node that answered its claim as
 /// primary, that answer's view, the checkpoint it opened from and the log
-/// committed past its claim. The page node shows the log nodes and itself,
+/// committed past its claim, and no try to serve again failed. The page
+/// node shows the log nodes and itself,
 /// each holding both its ranges, and both ranges serving, kept by it,
-/// replayed and checkpointed, with no log primary or view. Regression
+/// replayed and checkpointed, with no log primary or view and no failed
+/// tries, which a page node never makes. Regression
 /// test (R-TEST-7): a page node showed the log node that last answered it
 /// as primary, which its manual says it does not know. A log node shows the three log nodes, linked
 /// to each, holding both ranges, range 1 serving its writer and range 2,
@@ -140,6 +145,7 @@ fn compute_shows(cluster: &Started) {
     let known = "SELECT CLAIM_EPOCH, LOG_PRIMARY BETWEEN 1 AND 3, LOG_VIEW_NUMBER IS NOT NULL, CHECKPOINT_POSITION <= LOG_POSITION, \
                  LOG_POSITION >= CLAIM_EPOCH FROM INFORMATION_SCHEMA.CLUSTER_RANGES";
     assert_eq!(read(one_db, "OWNER", known).unwrap(), [format!("{},TRUE,TRUE,TRUE,TRUE", one.epoch())]);
+    assert_eq!(read(one_db, "OWNER", FAILED).unwrap(), ["0,NULL"]);
 }
 
 /// What the page node shows, as the test above says.
@@ -154,6 +160,7 @@ fn page_node_shows(cluster: &Started) {
     assert!(eventually(|| read(page_db, "OWNER", kept).is_ok_and(|r| r == ["2"])), "{:?}", read(page_db, "OWNER", kept));
     let primary = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.CLUSTER_RANGES WHERE LOG_PRIMARY IS NULL AND LOG_VIEW_NUMBER IS NULL";
     assert_eq!(read(page_db, "OWNER", primary).unwrap(), ["2"], "a page node shows no log primary or view");
+    assert_eq!(read(page_db, "OWNER", FAILED).unwrap(), ["NULL,NULL", "NULL,NULL"]);
 }
 
 /// What log node 1 shows, as the test above says.

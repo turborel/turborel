@@ -68,10 +68,13 @@ use crate::replication::{Ask, RangeParts};
 pub mod linked;
 mod restore;
 mod shown;
+mod tried;
 
 #[cfg(test)]
 pub(crate) use restore::held as join_held;
 pub(super) use restore::restorer_of;
+#[cfg(test)]
+pub(crate) use tried::refused as promote_refused;
 
 /// \[DESIGN\] The ticks between a watch's asking whether the range was
 /// dropped while nothing failed, a view timeout (RULES.md D3923). So the
@@ -154,6 +157,8 @@ pub(super) struct Writer {
     /// Its spreader over the range's followers, once given a runtime
     /// (RULES.md D3741).
     spread: OnceLock<Arc<RangeParts>>,
+    /// Its tries to serve again that failed in a row (RULES.md D4282).
+    tried: tried::Tried,
 }
 
 /// \[EXTENSION\] Where a compute node stands (RULES.md D3552).
@@ -349,6 +354,7 @@ impl Writer {
             restoring: AtomicBool::new(false),
             phase: Mutex::new(Phase::Claiming),
             spread: OnceLock::new(),
+            tried: tried::Tried::default(),
         }
     }
 
@@ -381,8 +387,7 @@ impl Writer {
         restorer_of(db, &writer)?;
         show_cluster(db, &writer)?;
         if let Err(e) = writer.serve_from(replayed) {
-            writer.entered(Phase::Waiting);
-            db.tell(&turborel::diagnostics::Event::Failed(e));
+            writer.failed(e);
             return Ok(writer);
         }
         writer.serving.store(true, Ordering::Release);
@@ -440,6 +445,8 @@ impl Writer {
         let read = |next: Lsn| self.log.client().read_next(next);
         let replay = |records: Vec<(Lsn, Vec<u8>)>| Standby::replay(&self.db, &mut records.into_iter().map(Ok)).map(|_| ());
         follow::caught_up(positions, (&**clock, *patience, *tick), read, replay)?;
+        #[cfg(test)]
+        tried::refused::point(&self.address, (positions.1.0, clock.now()))?;
         let log: Arc<dyn turborel::log::Log> = Arc::<ServiceLog>::clone(&self.log);
         Standby::promote(&self.db, log)
     }
@@ -470,12 +477,17 @@ impl Writer {
             self.heard();
             return self.standing();
         }
+        // [EXTENSION] RULES.md D4282. A try that failed puts the next off.
+        if !self.tried.due(self.timing.0.now()) {
+            return true;
+        }
         let why = failure.map_or_else(|| "an earlier try to serve again failed".to_owned(), |e| e.msg);
         self.serving.store(false, Ordering::Release);
         self.entered(Phase::Claiming);
         let Err(e) = self.serve_again() else {
             self.serving.store(true, Ordering::Release);
             self.entered(Phase::Serving);
+            self.tried.served();
             return true;
         };
         if e.code == Code::Api {
@@ -484,8 +496,7 @@ impl Writer {
             let _stopped = self.db.stop_node(&format!("{why}; then {}", e.msg));
             return false;
         }
-        self.entered(Phase::Waiting);
-        self.db.tell(&turborel::diagnostics::Event::Failed(e));
+        self.failed(e);
         true
     }
 
@@ -505,8 +516,7 @@ impl Writer {
             && status.leader.is_empty()
         {
             if let Err(e) = self.rejoin() {
-                self.entered(Phase::Waiting);
-                self.db.tell(&turborel::diagnostics::Event::Failed(e));
+                self.failed(e);
             }
             return true;
         }
@@ -544,6 +554,11 @@ impl Writer {
         }
         if status.nonce != self.nonce {
             return Err(behind(status.epoch, claimed));
+        }
+        // [EXTENSION] RULES.md D4284. After a try that failed, the next
+        // replays from the newest checkpoint, not the one it was opened from.
+        if self.tried.failing() {
+            return self.rejoin();
         }
         Standby::depose(&self.db)?;
         self.log.forget();
