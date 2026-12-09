@@ -111,6 +111,17 @@ impl Driver {
     pub(super) fn apply(self: &Arc<Self>, db: &dyn Standby) -> Result<()> {
         loop {
             let Some(effect) = self.next_effect()? else { return Ok(()) };
+            let kind = match &effect {
+                Effect::Deliver(at) => format!("deliver through {}", at.0),
+                Effect::Serve(view) => format!("serve {view}"),
+                Effect::Stop => "stop".to_owned(),
+                Effect::Restart => "restart".to_owned(),
+                Effect::Answer(from, _) => format!("answer {}", from.0),
+                Effect::Install => "install".to_owned(),
+                Effect::Retire => "retire".to_owned(),
+            };
+            let began = std::time::Instant::now();
+            turborel::repro_trace(&format!("driver {:p} begins {kind}, holds {}", Arc::as_ptr(self), self.holds().0));
             match effect {
                 Effect::Deliver(through) => self.deliver(db, through)?,
                 Effect::Serve(view) => self.serve(db, view)?,
@@ -119,6 +130,7 @@ impl Driver {
                 Effect::Install => self.install(db)?,
                 Effect::Retire => self.retire(db)?,
             }
+            turborel::repro_trace(&format!("driver {:p} ends {kind} in {:?}, holds {}", Arc::as_ptr(self), began.elapsed(), self.holds().0));
             self.changed.notify_all();
         }
     }

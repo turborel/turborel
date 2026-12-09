@@ -109,3 +109,14 @@ mod version_tests {
         assert_eq!(super::product(), format!("turborel {}", super::VERSION));
     }
 }
+
+/// Repro only: a line to standard error, with the time and the thread's
+/// name, when REPRO_TRACE is set.
+#[doc(hidden)]
+pub fn repro_trace(what: &str) {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *ON.get_or_init(|| std::env::var_os("REPRO_TRACE").is_some()) {
+        let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+        eprintln!("REPRO-TRACE {}.{:03} {} {what}", at.as_secs(), at.subsec_millis(), std::thread::current().name().unwrap_or("?"));
+    }
+}

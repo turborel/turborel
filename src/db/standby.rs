@@ -384,10 +384,14 @@ impl Standby for Database {
             let mut followed = lock_builtin(&tx.followed);
             open.iter().chain(prepared).filter_map(|id| followed.remove(id)).collect()
         };
+        crate::repro_trace(&format!("promote synced its aborts {open:?}"));
         self.replay_now(ends, held, last.unwrap_or_default())?;
         // [DESIGN] RULES.md D1584. A run of the whole a crash cut ends in
         // no log it will follow, so its index is built of its rows.
+        let began = std::time::Instant::now();
+        crate::repro_trace("promote builds the cut runs");
         let cut = self.build_cut_runs()?;
+        crate::repro_trace(&format!("promote built the cut runs {cut:?} in {:?}", began.elapsed()));
         self.set_log(log)?;
         // [DESIGN] RULES.md D1503. Its commits from now are past every
         // timestamp it was given, and what it applied is read.
@@ -406,7 +410,9 @@ impl Standby for Database {
         // [DESIGN] RULES.md D1580. Its indexes train again, as maintenance
         // finds them due.
         self.follow_indexes(false)?;
+        crate::repro_trace("promote logs the wholes");
         self.log_wholes(&cut)?;
+        crate::repro_trace(&format!("promote logged the wholes, promote took {:?}", began.elapsed()));
         self.snapshot()?.note_due_maintenance();
         self.maintain_if_due();
         self.archive_settings_applied()

@@ -150,7 +150,7 @@ impl Node {
 
     /// Where its replica stands, in words, for a failure's message.
     pub(crate) fn standing(&self) -> String {
-        self.replica.as_ref().map_or_else(|| "stopped".to_owned(), |r| format!("holds {:?}, {}", r.driver().holds(), r.driver().describe()))
+        self.replica.as_ref().map_or_else(|| "stopped".to_owned(), |r| format!("driver {:p} holds {:?}, {}", std::sync::Arc::as_ptr(r.driver()), r.driver().holds(), r.driver().describe()))
     }
 }
 
@@ -332,10 +332,12 @@ impl Group {
         });
         if !ok {
             let pid = std::process::id().to_string();
-            let out = std::process::Command::new("gdb").args(["-p", &pid, "-batch", "-ex", "thread apply all bt"]).output();
-            if let Ok(out) = out {
-                std::fs::write(format!("/tmp/repro-stacks-{pid}.txt"), &out.stdout).unwrap();
+            let mut out = std::process::Command::new("gdb").args(["-p", &pid, "-batch", "-ex", "thread apply all bt"]).output().map(|o| o.stdout).unwrap_or_default();
+            if !String::from_utf8_lossy(&out).contains("Thread ") {
+                out = std::process::Command::new("sudo").args(["-n", "gdb", "-p", &pid, "-batch", "-ex", "thread apply all bt"]).output().map(|o| o.stdout).unwrap_or_default();
             }
+            let dir = std::env::var("REPRO_STACKS").unwrap_or_else(|_| "/tmp".to_owned());
+            std::fs::write(format!("{dir}/repro-stacks-{pid}.txt"), &out).unwrap();
         }
         assert!(
             ok,
