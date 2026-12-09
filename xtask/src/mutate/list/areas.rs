@@ -268,7 +268,7 @@ pub fn all() -> impl Iterator<Item = &'static [Mutation]> {
 }
 
 /// The second half of the areas, in order, unnesting's last.
-fn second() -> [&'static [Mutation]; 49] {
+fn second() -> [&'static [Mutation]; 48] {
     [
         &super::hypothetical::HYPOTHETICAL,
         &super::distribution::DISTRIBUTION,
@@ -491,7 +491,7 @@ fn plugins() -> [&'static [Mutation]; 18] {
 
 /// The last areas, in order, from graph compatibility's to those of
 /// RULES.md D330 to D336.
-fn last() -> [&'static [Mutation]; 49] {
+fn last() -> [&'static [Mutation]; 48] {
     [
         &super::graph_compat::GRAPH_COMPAT,
         &super::near::NEAR,
