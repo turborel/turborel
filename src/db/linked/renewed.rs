@@ -61,15 +61,18 @@ impl State {
         failed.map_or(Ok(()), Err)
     }
 
-    /// Of a database following a log, has each of `renewed`, made as its
-    /// definition is replayed, follow and hold a run begun until the
-    /// primary's run of its whole comes.
+    /// Has each of `renewed`, made as its definition is replayed, hold a
+    /// run begun until the primary's run of its whole comes, and of a
+    /// database following a log, follow. A recovery whose log holds no
+    /// such run, as a crash after the commit and before the run left it,
+    /// so finds the index begun and never ended, and builds it of its rows
+    /// and logs it whole as it does an index whose run a crash cut.
     pub(in crate::db) fn follow_renewed(&self, renewed: &Renewed) {
-        if !self.holding() {
-            return;
-        }
+        let holding = self.holding();
         for (_, index) in renewed {
-            index.follow(true);
+            if holding {
+                index.follow(true);
+            }
             index.begin_run();
         }
     }

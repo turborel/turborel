@@ -26,6 +26,7 @@ mod built;
 mod cut;
 mod hybrid;
 mod loaded;
+mod renewed;
 mod rewritten;
 mod synced;
 mod unfollowed;

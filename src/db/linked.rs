@@ -33,7 +33,7 @@ use crate::txn::{HELD_BYTES, NO_TRANSACTION, Timestamp, Transactions};
 mod renewed;
 mod wholes;
 #[cfg(feature = "test-hooks")]
-pub use wholes::{cut_next_run, scramble_before_replay};
+pub use wholes::{cut_next_run, lose_next_run, scramble_before_replay};
 
 /// Where an index's deltas go: its database's log.
 struct Sink {

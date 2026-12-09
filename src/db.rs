@@ -122,7 +122,7 @@ mod linked;
 #[cfg(feature = "test-hooks")]
 pub use files::opened_stamped;
 #[cfg(feature = "test-hooks")]
-pub use linked::{cut_next_run, scramble_before_replay};
+pub use linked::{cut_next_run, lose_next_run, scramble_before_replay};
 #[cfg(feature = "test-hooks")]
 pub use settings::memory::hook as memory_hook;
 mod lobs;
