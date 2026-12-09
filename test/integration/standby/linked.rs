@@ -27,6 +27,7 @@ mod cut;
 mod hybrid;
 mod loaded;
 mod synced;
+mod takeover;
 mod unfollowed;
 
 /// The tag of a record of changes of an index's structure.

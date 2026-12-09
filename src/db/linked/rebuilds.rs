@@ -44,11 +44,11 @@ impl State {
     fn rebuilt_name(&self, name: &str) -> String {
         // One of as many names as there are indexes, and one more, is free.
         let free = |n: &String| self.catalog.index(n).is_none() && !self.building.contains(n);
-        let names = (1..=self.indexes.len().saturating_add(1)).map(|k| match k {
+        let mut names = (1..=self.indexes.len().saturating_add(1)).map(|k| match k {
             1 => format!("{name} (rebuilt)"),
             k => format!("{name} (rebuilt {k})"),
         });
-        names.clone().find(free).or_else(|| names.last()).unwrap_or_default()
+        names.clone().find(free).or_else(|| names.next_back()).unwrap_or_default()
     }
 }
 
@@ -83,11 +83,14 @@ impl Database {
 
     /// Builds again index `name`, of its rows, beside its writers, and puts
     /// it in the old one's place, its whole run logged after it, as ALTER
-    /// INDEX REBUILD does (`Database::altered_index`). Whether it was built:
-    /// false if the index was dropped meanwhile.
-    fn rebuild_cut(&self, name: &str) -> Result<bool> {
+    /// INDEX REBUILD does (`Database::altered_index`). One dropped, or
+    /// built again by other means, holds no run begun, and is passed over.
+    fn rebuild_cut(&self, name: &str) -> Result<()> {
         let current = self.snapshot()?;
-        let Some(ix) = current.catalog.index(name).cloned() else { return Ok(false) };
+        let Some(ix) = current.catalog.index(name).cloned() else { return Ok(()) };
+        if current.index_of(name)?.whole_run() != Some(false) {
+            return Ok(());
+        }
         let table = current.catalog.table(&ix.table).ok_or_else(|| SqlError::new(Code::Api, format!("[EXTENSION] no table {}", ix.table)))?;
         let columns = ix.columns.iter().filter_map(|&c| table.columns.get(c)).map(|c| c.name.clone()).collect();
         let built = current.rebuilt_name(name);
@@ -109,19 +112,13 @@ impl Database {
             }
             Ok(())
         })?;
-        let made = self.build_index(&spec, &|st, _| {
+        self.build_index(&spec, &|st, _| {
             #[cfg(feature = "test-hooks")]
             hooks::failed(name)?;
             st.swap_index((&built, name))?;
-            st.tx.note_rebuild(name, None);
             st.log_built(&ix.table);
             st.link_built(name)
-        });
-        match made {
-            Ok(()) => Ok(true),
-            Err(_) if self.snapshot()?.catalog.index(name).is_none() => Ok(false),
-            Err(e) => Err(e),
-        }
+        })
     }
 }
 
@@ -144,9 +141,8 @@ pub(in crate::db) fn rebuilt(db: &Database) -> Result<Option<Duration>> {
     }
     let mut failed = None;
     for name in st.tx.rebuilds().into_keys() {
-        let cut = db.snapshot()?.index_of(&name).is_ok_and(|i| i.whole_run() == Some(false));
-        match if cut { db.rebuild_cut(&name) } else { Ok(false) } {
-            Ok(_) => st.tx.note_rebuild(&name, None),
+        match db.rebuild_cut(&name) {
+            Ok(()) => st.tx.note_rebuild(&name, None),
             Err(e) => {
                 st.tx.note_rebuild(&name, Some(Rebuild::Failed(e.msg.clone())));
                 db.emit(&Event::Failed(e.clone()));
