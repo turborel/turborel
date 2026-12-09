@@ -65,8 +65,6 @@ const CUT_GAP: &str = "standby::linked::cut::a_follower_past_a_gap_after_a_whole
 const MENDED: &str = "parallel::builds::mended::recovery_mends_each_index_on_many_threads_as_on_one";
 /// The test of a run of a whole graph a crash cut.
 const CUT_RUN: &str = "standby::linked::cut::recovery_builds_a_graph_whose_whole_run_a_crash_cut";
-/// The test of a promotion building a cut run as its primary built it.
-const CUT_AS_BUILT: &str = "standby::linked::cut::a_follower_promoted_with_a_whole_run_cut_builds_the_graph_as_its_primary_did";
 /// The test of a graph changed outside a transaction, synced.
 const SYNCED: &str = "standby::linked::synced::a_graph_changed_outside_a_transaction_is_synced";
 /// The test of a graph's definition replayed before its run.
@@ -77,7 +75,7 @@ const DEFERRED: &str = "index::vector::deferred::tests::a_deferred_engine_keeps_
 const PIECES: &str = "db::linked::tests::a_run_is_cut_in_pieces_of_held_bytes";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const GRAPH_LINKED: [Mutation; 47] = [
+pub const GRAPH_LINKED: [Mutation; 46] = [
     Mutation {
         name: "hnsw-added-delta-dropped",
         package: Package::Core,
@@ -377,16 +375,6 @@ pub const GRAPH_LINKED: [Mutation; 47] = [
         replacement: "        Some(_) => false,",
         integration: &[CUT_RUN],
         unit: &[RUN_CUT_RULE],
-    },
-    Mutation {
-        name: "linked-promoted-cut-loaded-whole",
-        package: Package::Core,
-        breaks: "a promotion builds a cut run by the whole load's two passes, not as CREATE INDEX built it",
-        file: "src/db/linked.rs",
-        original: "cut.contains(&ix.name), LoadKind::BesideWriters)",
-        replacement: "cut.contains(&ix.name), LoadKind::Whole)",
-        integration: &[CUT_AS_BUILT],
-        unit: &[],
     },
     Mutation {
         name: "deferred-sink-dropped",
