@@ -114,12 +114,8 @@ fn searches_decline_until_the_background_rebuild_ends() {
         let (a, _, _) = taken_over(&scratch.path("m"), ("T_TO_DECLINES", method, 1_000), &log);
         let s = a.session("S");
         s.run("SET VECTOR.APPROX_FALLBACK = 'OFF'").unwrap();
-        let asked = format!(
-            "SELECT N FROM T ORDER BY VECTOR_DISTANCE(V, {}, 'EUCLIDEAN') FETCH APPROX FIRST 10 ROWS ONLY HINT (VECTOR_INDEX (T T_TO_DECLINES))",
-            super::vector(7, 8)
-        );
-        eprintln!("PLAN {:?} RUN {:?}", s.explain(&asked, &turborel::params::Params::new()), rows(&s, &asked));
-        eprintln!("READY {:?}", counted(&a, "SELECT INDEX_NAME || IS_READY || COALESCE(NOT_READY_REASON, '-') FROM INFORMATION_SCHEMA.INDEXES"));
+        // The metric each graph method orders by unless asked otherwise.
+        let asked = format!("SELECT N FROM T ORDER BY VECTOR_DISTANCE(V, {}, 'COSINE') FETCH APPROX FIRST 10 ROWS ONLY", super::vector(7, 8));
         assert_eq!(rows(&s, &asked).unwrap_err(), Code::Unsupported, "{method}");
         a.run_due().unwrap();
         assert_eq!(rows(&s, &asked).unwrap().len(), 10, "{method}");
