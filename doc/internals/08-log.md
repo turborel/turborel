@@ -162,10 +162,14 @@ too. A built index is logged whole after its definition, as a run that
 empties a copy first and carries the codebook its build trained, and so is each index of a database recovered,
 since recovery mended it before its log is set. The run ends with a
 delta of its own, so recovery tells a run a crash cut from one applied
-whole, and builds an index whose run a crash cut again of its rows. A
-follower keeps a cut run, as its stream brings the rest, but builds the
-index of its rows when it is promoted, or when the log it follows goes
-on past a gap after the run, and then waits for a run of the whole. A
+whole. A database that will serve, recovered or promoted, keeps an
+index whose run a crash or a view change cut begun and serves at once,
+and its index rebuild job builds the index again of its rows beside the
+writers and logs it whole (D4288). A checkpoint leaves such an index
+out, so an open from it finds the index unbuilt. A follower keeps a cut
+run, as its stream brings the rest, but builds the index of its rows
+when the log it follows goes on past a gap after the run, and then
+waits for a run of the whole. A
 copy replaying the index's definition builds no graph of its rows, as
 the run after it empties the copy first. It holds a run begun until
 that run ends, and meanwhile every approximate search of the index
