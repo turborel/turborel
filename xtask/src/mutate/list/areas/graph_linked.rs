@@ -460,7 +460,7 @@ pub const GRAPH_LINKED: [Mutation; 46] = [
         name: "promoted-cut-kept",
         package: Package::Core,
         breaks: "a follower promoted serves a graph of which a crash cut the run of the whole",
-        file: "src/db/linked.rs",
+        file: "src/db/linked/rebuilds.rs",
         original: "i.whole_run() == Some(false)).map(",
         replacement: "i.whole_run() == Some(true)).map(",
         integration: &[CUT_PROMOTED],
