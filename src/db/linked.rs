@@ -25,12 +25,19 @@ use crate::catalog::IndexDesc;
 use crate::diagnostics::Event;
 use crate::engine::linked::{Applied, Bytes, LinkSink};
 use crate::error::Result;
-use crate::index::{Index, LoadKind};
+use crate::index::Index;
 use crate::log::record::{Change, Record};
 use crate::log::{Log, Lsn};
 use crate::txn::{HELD_BYTES, NO_TRANSACTION, Timestamp, Transactions};
 
+mod rebuilds;
 mod wholes;
+pub(crate) use rebuilds::Rebuilding;
+pub(in crate::db) use rebuilds::rebuilt;
+#[cfg(feature = "test-hooks")]
+pub(in crate::db) use rebuilds::hooks::defined as defined_hook;
+#[cfg(feature = "test-hooks")]
+pub use rebuilds::hooks::{fail_next_rebuild, while_building};
 #[cfg(feature = "test-hooks")]
 pub use wholes::{cut_next_run, scramble_before_replay};
 
@@ -297,37 +304,6 @@ impl Database {
             st.index_of(name)?.await_whole();
             Ok(())
         })
-    }
-
-    /// \[DESIGN\] (RULES.md D1584) Builds again of its rows each index
-    /// holding a run of its whole a crash cut, as a database following
-    /// that is promoted serves, and no log brings the rest of that run.
-    /// Gives their names, for `log_wholes`. \[DESIGN\] (RULES.md D4287)
-    /// Each is filled as CREATE INDEX fills one, by its inserts, so the
-    /// promotion waits on the build its primary made and no longer one.
-    ///
-    /// # Errors
-    ///
-    /// A database closed. As `State::rebuild_indexes_where`.
-    pub(super) fn build_cut_runs(&self) -> Result<Vec<String>> {
-        let now = self.snapshot()?;
-        let cut: Vec<String> = now.indexes.iter().filter(|(_, i)| i.whole_run() == Some(false)).map(|(n, _)| n.clone()).collect();
-        drop(now);
-        if !cut.is_empty() {
-            self.change(|st| st.rebuild_indexes_as(|ix| cut.contains(&ix.name), LoadKind::BesideWriters))?;
-        }
-        Ok(cut)
-    }
-
-    /// \[DESIGN\] (RULES.md D1584) Logs a run of the whole of each index
-    /// `names` names, so the members following hold what it was built of.
-    ///
-    /// # Errors
-    ///
-    /// SQLCODE -910 if there is no such index. The index's, and the log's.
-    pub(super) fn log_wholes(&self, names: &[String]) -> Result<()> {
-        let st = self.snapshot()?;
-        names.iter().try_for_each(|name| st.link_index(name, &**st.index_of(name)?, true))
     }
 
     /// \[DESIGN\] (RULES.md D1584) The number of the last change of index

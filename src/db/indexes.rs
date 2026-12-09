@@ -114,7 +114,7 @@ impl State {
     ///
     /// SQLCODE -910 if either is not there, as when the old one was dropped
     /// meanwhile.
-    fn swap_index(&mut self, (built, name): (&str, &str)) -> Result<()> {
+    pub(super) fn swap_index(&mut self, (built, name): (&str, &str)) -> Result<()> {
         let old = self.catalog.index(name).cloned().ok_or_else(|| api(format!("[EXTENSION] index {name} was dropped")))?;
         let new = self.catalog.index(built).cloned().ok_or_else(|| api(format!("[EXTENSION] no index {built}")))?;
         let mut catalog = self.catalog.duplicate();
@@ -436,6 +436,8 @@ impl Database {
         });
         drop(shut);
         let (index, ix, building) = defined?;
+        #[cfg(feature = "test-hooks")]
+        super::linked::defined_hook(name);
         // Step 2 fills it.
         let filled = self.snapshot().and_then(|st| st.fill_index(&index, &ix, tx.snapshot()));
         // Step 3 makes it ready, or takes it out.

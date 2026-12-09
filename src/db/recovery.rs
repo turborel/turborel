@@ -501,15 +501,8 @@ impl State {
         self.rebuild_indexes_where(|_| true)
     }
 
-    /// Rebuilds from its table's rows every index `chosen` chooses, each
-    /// loaded whole.
+    /// Rebuilds from its table's rows every index `chosen` chooses.
     pub(super) fn rebuild_indexes_where(&mut self, chosen: impl Fn(&IndexDesc) -> bool) -> Result<()> {
-        self.rebuild_indexes_as(chosen, LoadKind::Whole)
-    }
-
-    /// Rebuilds from its table's rows every index `chosen` chooses, each
-    /// filled as a load of `kind`.
-    pub(super) fn rebuild_indexes_as(&mut self, chosen: impl Fn(&IndexDesc) -> bool, kind: LoadKind) -> Result<()> {
         let indexes: Vec<IndexDesc> = self
             .catalog
             .tables()
@@ -529,7 +522,7 @@ impl State {
             // [DESIGN] RULES.md D1580. Following, it trains nothing, and what
             // the log holds of it it keeps.
             index.follow(self.holding());
-            self.fill_by_parts(&index, &ix, (Timestamp::MAX, kind))?;
+            self.load_index(&index, &ix, Timestamp::MAX)?;
             if let Some(state) = self.indexes.get(&ix.name).and_then(|old| old.carried()) {
                 index.train_as(&state)?;
             }

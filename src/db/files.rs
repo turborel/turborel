@@ -543,7 +543,7 @@ impl Database {
         self.apply_settings()?;
         // [EXTENSION] RULES.md D3776. A database following holds the records of a branch left open, and keeps none again.
         match mode {
-            Mode::Serve => self.keep_branches_again(),
+            Mode::Serve => self.keep_branches_again().and_then(|()| self.defer_cut_runs()),
             Mode::Follow => self.snapshot().map(|st| st.tx.branches.leave(Vec::new())),
         }
     }

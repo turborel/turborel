@@ -40,11 +40,13 @@ impl State {
             decided: self.tx.branches.decisions(),
             bounds: self.jobs.ranging().bounds().map(|b| (*b).clone()),
             snapshot,
-            // Only the catalog's indexes, not one whose build failed (`Database::create_index`).
+            // Only the catalog's indexes, not one whose build failed
+            // (`Database::create_index`), nor one holding a run of its
+            // whole begun, opened unbuilt (RULES.md D4288).
             indexes: self
                 .indexes
                 .iter()
-                .filter(|(name, _)| self.catalog.index(name).is_some())
+                .filter(|(name, index)| self.catalog.index(name).is_some() && index.whole_run() != Some(false))
                 .map(|(name, index)| (name.clone(), self.index_generation(name), index.locator()))
                 .collect(),
             ..Image::default()

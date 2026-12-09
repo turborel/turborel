@@ -56,13 +56,13 @@ pub(super) const VIEWS: &[SystemView] = &[
     },
     // [EXTENSION] [ISO/IEC 9075:1992 §21.1] INDEXES (RULES.md D34) shows
     // the indexes of the tables the current user has a privilege on, each
-    // with the constraint it enforces, if one (RULES.md D3576), and its
-    // remarks.
+    // with the constraint it enforces, if one (RULES.md D3576), whether it
+    // is ready and why not (RULES.md D4288), and its remarks.
     SystemView {
         name: "INDEXES",
         query: r"SELECT
        TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, INDEX_NAME, METHOD_NAME,
-       IS_UNIQUE, COLUMN_NAMES, CONSTRAINT_NAME,
+       IS_UNIQUE, COLUMN_NAMES, CONSTRAINT_NAME, IS_READY, NOT_READY_REASON,
        ( SELECT RM.REMARKS FROM DEFINITION_SCHEMA.REMARKS AS RM
            WHERE RM.OBJECT_TYPE = 'INDEX' AND RM.OBJECT_NAME = INDEX_NAME ) AS REMARKS
      FROM DEFINITION_SCHEMA.INDEXES

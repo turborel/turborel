@@ -120,6 +120,9 @@ pub struct State {
     /// Indexes being built, kept up to date by every write, but not read
     /// until built (`Database::create_index`).
     pub(crate) building: HashSet<String>,
+    /// \[DESIGN\] Indexes due to be built again of their rows, and where
+    /// each stands (RULES.md D4288).
+    pub(crate) rebuilding: HashMap<String, super::linked::Rebuilding>,
     pub(crate) functions: Registry,
     /// \[EXTENSION\] The functions a query of XQuery calls by name, the
     /// built-in ones and those registered (`xquery::Library`).

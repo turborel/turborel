@@ -7,7 +7,9 @@
 //!   change of it is made, and what it does.
 //! * INDEXES shows each index with its method and columns. An expression
 //!   is written in parentheses (RULES.md D92). An index that enforces a
-//!   UNIQUE or PRIMARY KEY constraint names it (RULES.md D3576).
+//!   UNIQUE or PRIMARY KEY constraint names it (RULES.md D3576). An index
+//!   whose approximate searches decline until its graph is built again of
+//!   its rows is not ready, and tells why (RULES.md D4288).
 //! * INDEX_COLUMNS shows each key part of each index, a row a part, in
 //!   key order, its column's name or its expression as written apart, so
 //!   a name that holds a comma reads whole (RULES.md D3576).
@@ -40,6 +42,8 @@ fn indexes_columns() -> Vec<ColumnDesc> {
         .data("IS_UNIQUE", true)
         .data("COLUMN_NAMES", false)
         .id("CONSTRAINT_NAME", false)
+        .data("IS_READY", true)
+        .data("NOT_READY_REASON", false)
         .done()
 }
 
@@ -52,6 +56,8 @@ fn indexes(seen: &Seen<'_>) -> Vec<Row> {
         let mut row: Row = ids(&catalog, &t.name).to_vec();
         row.extend([text(&ix.name), text(&ix.method), yes(ix.unique), long(&columns.join(", "))]);
         row.push(enforced(t, ix).map_or(Value::Null, text));
+        let not_ready = seen.state.not_ready(&ix.name);
+        row.extend([yes(not_ready.is_none()), not_ready.map_or(Value::Null, |why| long(&why))]);
         rows.push(row);
     }
     rows

@@ -71,6 +71,7 @@ impl State {
             log: None,
             reopening: None,
             building: HashSet::new(),
+            rebuilding: std::collections::HashMap::new(),
         }
     }
 }

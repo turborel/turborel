@@ -151,15 +151,22 @@ impl State {
         // synced and its last not, or one a definition replayed made that
         // the replay gave no whole run, is built of its rows. Its run of
         // the whole as the database opens links it again. A copy that will
-        // follow keeps a run cut, as the stream brings the rest.
+        // follow keeps a run cut, as the stream brings the rest. One that
+        // will serve keeps it begun and follows, and the index rebuild job
+        // builds it once the database serves (RULES.md D4288).
         let cut = |n: &String, i: &Arc<dyn Index>| built_of_rows(i.whole_run(), reopened.replayed.contains(n), mode);
         let (mut linked, mut torn) = (Vec::new(), Vec::new());
         for (n, i) in self.indexes.iter().filter(|(_, i)| i.logs_structure()) {
             if cut(n, i) { torn.push(n.clone()) } else { linked.push(n.clone()) }
         }
+        let deferred = |n: &String| mode == Mode::Serve && torn.contains(n);
+        for (_, index) in self.indexes.iter().filter(|(n, _)| deferred(n)) {
+            index.begin_run();
+            index.follow(true);
+        }
         let logs = |ix: &IndexDesc| linked.contains(&ix.name);
-        let rebuilt = |ix: &IndexDesc| reopened.rebuilds(ix, logs(ix)) || torn.contains(&ix.name);
-        let kept = |ix: &IndexDesc| !rebuilt(ix) && !reopened.whole(ix, logs(ix));
+        let rebuilt = |ix: &IndexDesc| !deferred(&ix.name) && (reopened.rebuilds(ix, logs(ix)) || torn.contains(&ix.name));
+        let kept = |ix: &IndexDesc| !rebuilt(ix) && !deferred(&ix.name) && !reopened.whole(ix, logs(ix));
         let methods = self.mend_indexes(touched, kept, mended)?;
         let building = Instant::now();
         self.rebuild_indexes_where(rebuilt)?;

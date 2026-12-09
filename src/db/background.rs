@@ -76,6 +76,9 @@ const FENCE: &str = "turborel-fence";
 /// journal that acknowledges its commits, each STORAGE.JOURNAL_FLUSH_MS
 /// and once the journal is full (RULES.md D3592).
 const JOURNAL: &str = "turborel-journal";
+/// The label of a database's job and thread building again of their rows
+/// the graph indexes a promotion or a recovery found cut (RULES.md D4288).
+const INDEX_REBUILD: &str = "turborel-index-rebuild";
 /// \[DESIGN\] How long after a failure, or a round that did no work while
 /// some is still due, maintenance looks again unasked. It is a second,
 /// as a freeze may be waiting out COLUMNSTORE.FREEZE_DELAY.
@@ -106,6 +109,7 @@ pub(super) struct Background {
     fence: JobId,
     journal: JobId,
     outcomes: JobId,
+    rebuilds: JobId,
     pub(super) maintenance_turn: Turn,
     /// Its backups, archive and history (`db/backup.rs`).
     pub(super) backups: Arc<Backups>,
@@ -116,8 +120,8 @@ pub(super) struct Background {
 impl Background {
     /// The background work of a database whose snapshots share `jobs`, with
     /// its checkpoint, maintenance, log sync, read-ahead, folding, rekey,
-    /// embedding, archive, history, memory, fence, journal and branch
-    /// outcomes jobs added.
+    /// embedding, archive, history, memory, fence, journal, branch outcomes
+    /// and index rebuild jobs added.
     pub(super) fn over(jobs: Arc<Jobs>, backups: Arc<Backups>) -> Background {
         let checkpoint = jobs.add(CHECKPOINT, Work::Own(checkpointed), None);
         let maintenance = jobs.add(MAINTENANCE, Work::Own(maintained), Some(AGAIN));
@@ -132,6 +136,7 @@ impl Background {
         let fence = jobs.add(FENCE, Work::Own(fence_checked), Some(AGAIN));
         let journal = jobs.add(JOURNAL, Work::Own(journal_flushed), Some(AGAIN));
         let outcomes = jobs.add(BRANCH_OUTCOMES, Work::Own(Database::ask_outcomes), Some(AGAIN));
+        let rebuilds = jobs.add(INDEX_REBUILD, Work::Own(super::linked::rebuilt), Some(AGAIN));
         let turn = Turn::default();
         Background {
             jobs,
@@ -148,6 +153,7 @@ impl Background {
             fence,
             journal,
             outcomes,
+            rebuilds,
             maintenance_turn: turn,
             backups,
             follow: Follow::default(),
@@ -324,6 +330,11 @@ impl Database {
     /// Asks for the maintenance job.
     pub(super) fn request_maintenance(&self) {
         self.background().jobs.request(self.background().maintenance, self, self.job_policy());
+    }
+
+    /// Asks for the index rebuild job (RULES.md D4288).
+    pub(super) fn request_rebuilds(&self) {
+        self.background().jobs.request(self.background().rebuilds, self, self.job_policy());
     }
 
     /// Asks for the maintenance job, `after` from now.
