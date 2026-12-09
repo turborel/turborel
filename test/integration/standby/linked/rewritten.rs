@@ -108,8 +108,9 @@ fn altered(case: &Case, (before, after): (&[&str], &[&str]), (wide, wider): (boo
 /// Verifies: [DESIGN] RULES.md D4317, D1584. Regression test. For the
 /// index of every method, after each ALTER TABLE that writes the table's
 /// storage again and rows inserted after it, a database following the
-/// primary's log holds as many entries in each index and answers each
-/// query as the primary does, and so does it once promoted.
+/// primary's log holds as many entries in each index, the same
+/// fingerprint, and answers each query as the primary does. Once promoted
+/// it holds as many entries, and of an exact index answers alike.
 #[test]
 fn a_follower_holds_every_index_after_its_table_is_written_again() {
     let mut wrong = Vec::new();
@@ -132,7 +133,9 @@ fn a_follower_holds_every_index_after_its_table_is_written_again() {
             }
             follower.promote(Arc::new(MemoryLog::new())).unwrap();
             let promoted = held(&follower, &case, true);
-            if (&promoted.0, &promoted.1) != (&want.0, &want.1) {
+            // An approximate index trains again once promoted (D1580), so
+            // only an exact one's answers are its primary's.
+            if promoted.0 != want.0 || (case.exact && promoted.1 != want.1) {
                 let same = (promoted.0 == want.0, promoted.1 == want.1);
                 wrong.push(format!("{} {name}: promoted {:?} primary {:?}, alike {same:?}", case.method, promoted.0, want.0));
             }
