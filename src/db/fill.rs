@@ -167,6 +167,7 @@ impl State {
             parts.watch.give(rows);
         }
         let area = self.load_area();
+        let began = std::time::Instant::now();
         let entries = if index.sorted_load(kind).is_some() {
             sorted::fill(self, (index, &parts), (degree, kind), area)?
         } else if index.concurrent_load(kind).is_some() {
@@ -174,6 +175,7 @@ impl State {
         } else {
             ordered::fill(self, (index, &parts), (degree, kind), area)?
         };
+        crate::repro_trace(&format!("fill of {} took {:?} at degree {degree} of {} parts, {} rows, kind {kind:?}, following {}", ix.name, began.elapsed(), parts.len(), parts.rows(), self.holding()));
         let built = Built { index: ix.name.clone(), workers: degree, parts: parts.len(), entries };
         // A thread ending as it fills has no change left to tell it of.
         let _ = BUILT.try_with(|b| b.borrow_mut().push(built));
