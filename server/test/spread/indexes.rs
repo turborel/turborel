@@ -204,7 +204,15 @@ fn repro_cut_during_setup() {
     let done = std::sync::atomic::AtomicBool::new(false);
     std::thread::scope(|scope| {
         scope.spawn(|| {
-            std::thread::sleep(std::time::Duration::from_millis(delay));
+            if std::env::var_os("REPRO_ON_STAMP").is_some() {
+                let backup = (first + 1) % 3;
+                while group.nodes[backup].db.index_stamp("TV").is_err() && !done.load(std::sync::atomic::Ordering::SeqCst) {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                eprintln!("REPRO stamp seen on {backup}: {:?}", group.nodes[backup].db.index_stamp("TV"));
+            } else {
+                std::thread::sleep(std::time::Duration::from_millis(delay));
+            }
             group.cut(first, true);
             let cut_at = std::time::Instant::now();
             std::thread::sleep(std::time::Duration::from_millis(1500));
