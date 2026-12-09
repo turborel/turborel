@@ -295,6 +295,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	decision	D64	afb0c724bef33c7f	
 05-catalog	decision	D780	494b43fc171d171c	
 05-catalog	decision	D88	dfc997e9a64b1cda	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+05-catalog	decision	D4316		
 05-catalog	item	src/catalog.rs#Catalog::duplicate	973404907e0abc1c	
 05-catalog	item	src/catalog.rs#IndexDesc	513cf7b24b7eb935	
 05-catalog	item	src/catalog.rs#TableDesc	8059d8eef71a0e3e	

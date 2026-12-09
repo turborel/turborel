@@ -102,7 +102,10 @@ The turn also binds a statement's change to the service of the database
 it began in. A database opened again in place begins another service
 while it holds the turn, so a change made under the turn for a statement
 of an earlier service is refused as a connection lost, and none is made
-on the state an opening begins from (11.6, 12.4).
+on the state an opening begins from (11.6, 12.4). What the new service
+carries over from the old, the node's settings among them, is read once
+the turn is held, so a setting changed while the old service ends is
+carried over too (D4316).
 
 Each session keeps its own copy of the last snapshot it took, and takes
 the current one again only after a change has been published (D780). A
