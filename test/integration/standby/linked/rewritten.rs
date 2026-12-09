@@ -22,14 +22,21 @@ const FILLED: u64 = 600;
 /// The rows inserted after it.
 const AFTER: u64 = 100;
 
-/// Each ALTER, by name, the statements made before the indexes and those
-/// after, `{T}` the table, and whether the table has a column X more than
+/// An ALTER, by name, the statements made before the indexes and those
+/// after, `{T}` the table, and whether the table has a column ADDED more than
 /// its case's rows before it and after it.
-const ALTERS: [(&str, &[&str], &[&str], (bool, bool)); 6] = [
-    ("add", &[], &["ALTER TABLE {T} ADD COLUMN X INTEGER"], (false, true)),
-    ("add default", &[], &["ALTER TABLE {T} ADD COLUMN X INTEGER DEFAULT 7"], (false, true)),
-    ("drop", &["ALTER TABLE {T} ADD COLUMN X INTEGER"], &["ALTER TABLE {T} DROP COLUMN X RESTRICT"], (true, false)),
-    ("retype", &["ALTER TABLE {T} ADD COLUMN X INTEGER"], &["ALTER TABLE {T} ALTER COLUMN X SET DATA TYPE BIGINT"], (true, true)),
+type Alter = (&'static str, &'static [&'static str], &'static [&'static str], (bool, bool));
+
+/// What a database holds of a case.
+type Held = (Vec<usize>, Vec<Vec<String>>, Vec<Option<u64>>);
+
+/// Each ALTER.
+const ALTERS: [Alter; 7] = [
+    ("none", &[], &[], (false, false)),
+    ("add", &[], &["ALTER TABLE {T} ADD COLUMN ADDED INTEGER"], (false, true)),
+    ("add default", &[], &["ALTER TABLE {T} ADD COLUMN ADDED INTEGER DEFAULT 7"], (false, true)),
+    ("drop", &["ALTER TABLE {T} ADD COLUMN ADDED INTEGER"], &["ALTER TABLE {T} DROP COLUMN ADDED RESTRICT"], (true, false)),
+    ("retype", &["ALTER TABLE {T} ADD COLUMN ADDED INTEGER"], &["ALTER TABLE {T} ALTER COLUMN ADDED SET DATA TYPE BIGINT"], (true, true)),
     ("reseal", &[], &["ALTER TABLE {T} RESEAL"], (false, false)),
     ("truncate", &[], &["TRUNCATE TABLE {T}"], (false, false)),
 ];
@@ -39,7 +46,7 @@ const ALTERS: [(&str, &[&str], &[&str], (bool, bool)); 6] = [
 fn insert(case: &Case, s: &Session, rows: Range<u64>, wider: bool) {
     let row = |n: u64| {
         let row = (case.row)(n);
-        if wider { format!("{}, 7)", &row[..row.len() - 1]) } else { row }
+        if wider { format!("{}, 7)", row.strip_suffix(')').unwrap()) } else { row }
     };
     for start in rows.clone().step_by(250) {
         let values: Vec<String> = (start..rows.end.min(start + 250)).map(row).collect();
@@ -61,9 +68,10 @@ fn ran(db: &Database, table: &str, statements: &[&str]) -> Result<(), String> {
     Ok(())
 }
 
-/// What `db` holds of `case`: each index's entries and each query's rows.
+/// What `db` holds of `case`: each index's entries and each query's rows,
+/// and each index's fingerprint.
 /// Its maintenance is done first if it takes changes, as `takes` says.
-fn held(db: &Database, case: &Case, takes: bool) -> (Vec<usize>, Vec<Vec<String>>) {
+fn held(db: &Database, case: &Case, takes: bool) -> Held {
     if takes {
         db.maintain().unwrap();
     }
@@ -71,19 +79,19 @@ fn held(db: &Database, case: &Case, takes: bool) -> (Vec<usize>, Vec<Vec<String>
     let s = db.session("S");
     let found = case.queries.iter().map(|(sql, _)| rows(&s, sql).unwrap()).collect();
     s.commit().unwrap();
-    (entries, found)
+    let prints = case.indexes.iter().map(|ix| db.linked_stamp(ix).unwrap().1).collect();
+    (entries, found, prints)
 }
 
 /// The primary of `case` after the statements `before` and `after`, its
-/// rows as wide as `widths` says, and its log. None if the ALTER is
-/// refused of the case's table.
-fn altered(case: &Case, (before, after): (&[&str], &[&str]), (wide, wider): (bool, bool)) -> Option<(Database, Arc<MemoryLog>)> {
+/// rows as wide as `widths` says, and its log, or the statement refused.
+fn altered(case: &Case, (before, after): (&[&str], &[&str]), (wide, wider): (bool, bool)) -> Result<(Database, Arc<MemoryLog>), String> {
     let log = Arc::new(MemoryLog::new());
     let primary = Database::new();
     primary.set_job_policy(JobPolicy::Manual).unwrap();
     primary.set_log(Arc::clone(&log) as Arc<dyn Log>).unwrap();
     (case.define)(&primary);
-    ran(&primary, case.table, before).map_err(|e| eprintln!("{e}")).ok()?;
+    ran(&primary, case.table, before)?;
     let s = primary.session("S");
     insert(case, &s, 0..FILLED, wide);
     s.commit().unwrap();
@@ -91,10 +99,10 @@ fn altered(case: &Case, (before, after): (&[&str], &[&str]), (wide, wider): (boo
         s.run(sql).unwrap();
         s.commit().unwrap();
     }
-    ran(&primary, case.table, after).map_err(|e| eprintln!("{e}")).ok()?;
+    ran(&primary, case.table, after)?;
     insert(case, &s, FILLED..FILLED + AFTER, wider);
     s.commit().unwrap();
-    Some((primary, log))
+    Ok((primary, log))
 }
 
 /// Verifies: [DESIGN] RULES.md D4317, D1584. Regression test. For the
@@ -107,21 +115,26 @@ fn a_follower_holds_every_index_after_its_table_is_written_again() {
     let mut wrong = Vec::new();
     for case in cases() {
         for (name, before, after, widths) in ALTERS {
-            let Some((primary, log)) = altered(&case, (before, after), widths) else {
-                eprintln!("{} {name}: refused", case.method);
-                continue;
+            let (primary, log) = match altered(&case, (before, after), widths) {
+                Ok(altered) => altered,
+                Err(refused) => {
+                    wrong.push(format!("{} {name}: {refused}", case.method));
+                    continue;
+                }
             };
             let want = held(&primary, &case, true);
             let follower = following_by_hand();
             Standby::replay(&follower, &mut log.read_from(Lsn(0))).unwrap();
             let got = held(&follower, &case, false);
             if got != want {
-                wrong.push(format!("{} {name}: follower {:?} primary {:?}", case.method, got.0, want.0));
+                let same = (got.0 == want.0, got.1 == want.1, got.2 == want.2);
+                wrong.push(format!("{} {name}: follower {:?} primary {:?}, alike {same:?}", case.method, got.0, want.0));
             }
             follower.promote(Arc::new(MemoryLog::new())).unwrap();
             let promoted = held(&follower, &case, true);
-            if promoted != want {
-                wrong.push(format!("{} {name}: promoted {:?} primary {:?}", case.method, promoted.0, want.0));
+            if (&promoted.0, &promoted.1) != (&want.0, &want.1) {
+                let same = (promoted.0 == want.0, promoted.1 == want.1);
+                wrong.push(format!("{} {name}: promoted {:?} primary {:?}, alike {same:?}", case.method, promoted.0, want.0));
             }
         }
     }
@@ -153,7 +166,7 @@ fn a_follower_promoted_before_the_run_of_an_index_made_anew_builds_it() {
             s.commit().unwrap();
         }
         let from = log.end();
-        ran(&primary, case.table, &["ALTER TABLE {T} ADD COLUMN X INTEGER"]).unwrap();
+        ran(&primary, case.table, &["ALTER TABLE {T} ADD COLUMN ADDED INTEGER"]).unwrap();
         let want = held(&primary, &case, true);
         let run = log.read_from(from).map(Result::unwrap).find(|(_, bytes)| kind(bytes) == LINKED).map(|(at, _)| at).unwrap();
         let follower = following_by_hand();
