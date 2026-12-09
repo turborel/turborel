@@ -229,10 +229,7 @@ impl Database {
     /// a change of a call admitted before is refused from then on, and none
     /// is made on `state` (`refuse_unadmitted`, RULES.md D1413).
     pub(in crate::db) fn restart_service(&self, mut state: State) -> Result<()> {
-        #[cfg(feature = "test-hooks")]
-        if let Some(pause) = SERVICE_PAUSE.with(std::cell::RefCell::take) {
-            pause();
-        }
+        service_paused();
         let _turn = self.take_turn()?;
         // [DESIGN] RULES.md D4316. What the service ending carries over is
         // read once the turn is held, so no change made meanwhile is lost.
@@ -254,6 +251,15 @@ impl Database {
         self.0.reopening.store(true, Ordering::Release);
         self.0.service.fetch_add(1, Ordering::AcqRel);
         self.publish(state)
+    }
+}
+
+/// Runs what this thread's next service begun in place was given to run
+/// first, if any (`Database::pause_next_service`).
+fn service_paused() {
+    #[cfg(feature = "test-hooks")]
+    if let Some(pause) = SERVICE_PAUSE.with(std::cell::RefCell::take) {
+        pause();
     }
 }
 
