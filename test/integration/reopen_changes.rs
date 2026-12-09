@@ -19,7 +19,7 @@ use turborel::disk::io::FileSystem;
 use turborel::disk::memory::MemoryFileSystem;
 use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel::log::{Log, Lsn, MemoryLog};
-use turborel::value::Value;
+use turborel::value::{Decimal, Value};
 
 /// The directory of the following database.
 const DIR: &str = "/db";
@@ -184,4 +184,35 @@ fn a_definition_made_while_its_database_is_opened_again_is_refused() {
         let level = |db: &Database| db.setting("DIAGNOSTICS.LEVEL").unwrap().to_string();
         assert_eq!(level(&replica), level(&primary), "{sql}: the setting its group committed");
     }
+}
+
+/// STORAGE.MAX_BYTES of `db`, as its setting and as its room has it.
+fn limit(db: &Database) -> (String, u64) {
+    (db.setting("STORAGE.MAX_BYTES").unwrap().to_literal(), Standby::space(db).unwrap().max)
+}
+
+/// Verifies: [DESIGN] RULES.md D4316, D3321, D3640. A replica's database
+/// is deposed and opened again in place three times, its STORAGE.MAX_BYTES,
+/// a node's value, raised before the first, while the next ends its
+/// service and before it begins the next, and after the last. Each time it
+/// holds the limit last set, as its setting and as its room. Regression
+/// test (R-TEST-7): the service ending took the node's values before it
+/// held the turn, so a limit raised meanwhile was lost, and a replica whose
+/// opening again its limit refused kept refusing after the raise.
+#[test]
+fn a_limit_raised_while_its_database_is_opened_again_holds() {
+    let log = Arc::new(MemoryLog::new());
+    let (_primary, replica, _pause) = promoted(&log);
+    let set = |db: &Database, bytes: i128| db.set_setting("STORAGE.MAX_BYTES", &Value::Exact(Decimal::new(bytes, 0))).unwrap();
+    set(&replica, 1_000_000_000);
+    replica.depose().unwrap();
+    replica.reopen().unwrap();
+    assert_eq!(limit(&replica), ("1000000000".to_owned(), 1_000_000_000), "set before");
+    let raised = replica.clone();
+    Database::pause_next_service(Box::new(move || set(&raised, 2_000_000_000)));
+    replica.reopen().unwrap();
+    assert_eq!(limit(&replica), ("2000000000".to_owned(), 2_000_000_000), "set as the service ends");
+    set(&replica, 0);
+    replica.reopen().unwrap();
+    assert_eq!(limit(&replica), ("0".to_owned(), 0), "lifted after");
 }
