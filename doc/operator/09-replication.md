@@ -507,7 +507,11 @@ shows the index with IS_READY NO and NOT_READY_REASON telling why, and
 its approximate searches read the table, or fail as
 VECTOR.APPROX_FALLBACK OFF asks. A build that fails is told there and
 in the job's last error, and is tried again a second later. A database
-recovered after a crash builds such an index the same way.
+recovered after a crash builds such an index the same way. The job
+gives way to its table's definitions. A DROP INDEX, DROP TABLE, DROP
+SCHEMA, ALTER TABLE or TRUNCATE TABLE meanwhile stops the build, waits
+for it to let go, and succeeds, and the job builds the index again
+afterwards if it is still there.
 
 A replica whose log cannot be written, as when its disk is full,
 stops taking part, and `turborel-replica`, or

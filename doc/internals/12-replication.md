@@ -305,8 +305,10 @@ will bring the rest. The database serves at once. The index keeps its
 run begun, so its approximate searches decline and INDEXES tells it not
 ready, and the job `turborel-index-rebuild` builds it beside the
 writers, as ALTER INDEX REBUILD does, then puts it in place and logs its
-whole graph (D4288). A recovery to serve finds such an index the same
-way. A replica following a log that goes on past a gap after
+whole graph (D4288). Its build yields to a definition of the table,
+which stops it as a cancel does and waits for it to let go, and the job
+builds the index again after. A recovery to serve finds such an index
+the same way. A replica following a log that goes on past a gap after
 such a run builds the index of its rows too and asks the primary for a
 run of the whole (D1584). A replica that replayed such an index's
 definition and not yet the run after it holds the run begun alike, so

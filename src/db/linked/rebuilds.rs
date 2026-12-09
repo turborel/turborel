@@ -8,7 +8,10 @@
 //! unbuilt. The index rebuild job builds it again as ALTER INDEX REBUILD
 //! does, a new structure defined beside the writers and filled, which
 //! takes the old one's place and logs a run of its whole after it, so
-//! every member following ends with the graph the primary serves.
+//! every member following ends with the graph the primary serves. No
+//! statement asked for the build, so it yields to a definition of its
+//! table, which stops its fill and waits for it to let go
+//! (`Transactions::yielding`).
 
 use std::sync::Arc;
 use std::time::Duration;

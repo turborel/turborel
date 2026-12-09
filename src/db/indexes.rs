@@ -419,7 +419,8 @@ impl Database {
         // The lock is shared with the table's writers, but not with a
         // transaction dropping or changing the table (`db/ddl.rs`). It is
         // taken before the gate is shut, so a wait for it never holds the
-        // gate.
+        // gate. A build of the index rebuild job yields to such a
+        // transaction (RULES.md D4288).
         let holder = current.begin();
         let _yields = current.tx.yielding(holder.id, super::fill::yields());
         current.acquire(&holder, qn, LockMode::Shared)?;

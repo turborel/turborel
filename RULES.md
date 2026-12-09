@@ -52246,12 +52246,23 @@ index unbuilt and due again, and the pages of the part it held are free.
 A database deposed or following builds none and forgets what was due,
 as the member promoted after it holds the run cut too and builds the
 index itself. An index dropped before the job reaches it is passed
-over. A DROP INDEX while the job fills waits for the table the build
-holds, as it waits for a CREATE INDEX. A name the job would take that
+over. A CREATE INDEX holds its table's lock shared with the writers and
+not with a definition of the table, which waits for it or under
+LOCKS.WAIT OFF is refused (D28), as the user asked for both. No
+statement asked for the job's build, so a definition of its table
+never waits on it nor is refused by it. A DROP INDEX, DROP TABLE, DROP
+SCHEMA, ALTER TABLE or TRUNCATE TABLE, or any request for the table's
+lock exclusive, stops the build as a cancel stops a statement (D44) and
+waits for it to let go, whatever LOCKS.WAIT says. The new structure is
+taken out and discarded, the writers that kept it holding it until
+their undo is done, and the index stays due, so the job runs again a
+second later. It passes over an index then dropped, and builds one
+still cut of the rows the definition left. A name the job would take that
 another index holds stops nothing, as the job takes the next free one.
 
 The tests in `test/integration/standby/linked/takeover.rs` hold each of
-these, and `recovery_builds_a_graph_whose_whole_run_a_crash_cut` holds
+these, a drop and a definition of the table during the build each
+succeeding at their first ask under LOCKS.WAIT OFF, and `recovery_builds_a_graph_whose_whole_run_a_crash_cut` holds
 a recovery that serves before the job builds the index.
 
 ## 2. Project layout

@@ -2,7 +2,8 @@
 //! database promoted or recovered to serve keeps a graph index a cut run
 //! left begun, leaves it out of its checkpoints, and has the index rebuild
 //! job build it again beside the writers, put it in place and log its
-//! whole run, forgetting it once built, dropped, or no longer served.
+//! whole run, forgetting it once built, dropped, or no longer served. Its
+//! build yields to a definition of its table, which stops it.
 
 use super::super::{Mutation, Package};
 
@@ -26,7 +27,7 @@ const NAMED: &str = "standby::linked::takeover::a_name_taken_meanwhile_stops_no_
 const RECOVERED: &str = "standby::linked::cut::recovery_builds_a_graph_whose_whole_run_a_crash_cut";
 
 /// The mutations.
-pub const TAKEOVER_SERVES: [Mutation; 10] = [
+pub const TAKEOVER_SERVES: [Mutation; 13] = [
     Mutation {
         name: "takeover-promotion-defers-nothing",
         package: Package::Core,
@@ -125,6 +126,36 @@ pub const TAKEOVER_SERVES: [Mutation; 10] = [
         original: "                st.tx.note_rebuild(&name, Some(Rebuild::Failed(e.msg.clone())));\n",
         replacement: "",
         integration: &[FAILED],
+        unit: &[],
+    },
+    Mutation {
+        name: "takeover-build-holds-the-table",
+        package: Package::Core,
+        breaks: "a definition of the table during a build again is refused under LOCKS.WAIT OFF",
+        file: "src/txn/locks.rs",
+        original: "if !tx.origin.shared.yielded(conflicting.iter().map(|h| h.tx)) && tx.lock_wait == LockWait::NoWait {",
+        replacement: "if tx.lock_wait == LockWait::NoWait {",
+        integration: &[STOPPED],
+        unit: &[],
+    },
+    Mutation {
+        name: "takeover-build-not-stopped",
+        package: Package::Core,
+        breaks: "a definition of the table waits for the whole build again instead of stopping it",
+        file: "src/txn/locks/builds.rs",
+        original: "Some(stop) => stop.cancel(),",
+        replacement: "Some(_) => {}",
+        integration: &[YIELDED],
+        unit: &[],
+    },
+    Mutation {
+        name: "takeover-stopped-taken-as-done",
+        package: Package::Core,
+        breaks: "a build again a definition stopped is forgotten, the index left declining for good",
+        file: "src/db/linked/rebuilds.rs",
+        original: "if matches!(e.code, Code::Cancelled | Code::Conflict) { Ok(false) } else { Err(e) }",
+        replacement: "if matches!(e.code, Code::Cancelled | Code::Conflict) { Ok(true) } else { Err(e) }",
+        integration: &[YIELDED],
         unit: &[],
     },
 ];
