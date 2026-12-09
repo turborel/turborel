@@ -77,7 +77,7 @@ const DEFERRED: &str = "index::vector::deferred::tests::a_deferred_engine_keeps_
 const PIECES: &str = "db::linked::tests::a_run_is_cut_in_pieces_of_held_bytes";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const GRAPH_LINKED: [Mutation; 46] = [
+pub const GRAPH_LINKED: [Mutation; 47] = [
     Mutation {
         name: "hnsw-added-delta-dropped",
         package: Package::Core,
