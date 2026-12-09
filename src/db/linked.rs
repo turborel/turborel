@@ -30,6 +30,7 @@ use crate::log::record::{Change, Record};
 use crate::log::{Log, Lsn};
 use crate::txn::{HELD_BYTES, NO_TRANSACTION, Timestamp, Transactions};
 
+mod renewed;
 mod wholes;
 #[cfg(feature = "test-hooks")]
 pub use wholes::{cut_next_run, scramble_before_replay};

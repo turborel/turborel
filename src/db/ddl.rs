@@ -239,7 +239,11 @@ impl State {
     fn publish(&mut self, staged: &Staged, at: Timestamp) -> Result<Vec<Dropped>> {
         let mut dropped = Vec::new();
         for (change, made) in staged.changes.iter().zip(&staged.made) {
-            dropped.push(self.apply_change(change, made.as_ref())?);
+            let (gone, renewed) = self.apply_renewing(change, made.as_ref())?;
+            dropped.push(gone);
+            // [DESIGN] RULES.md D4317. Each index made anew whose structure
+            // the log holds is logged whole, after the commit.
+            self.link_renewed(&renewed)?;
             // Statements and transactions that began before no longer see a
             // table altered or created, whose rows their snapshots do not
             // see (`TableLock::check_generation`).
