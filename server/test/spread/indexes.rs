@@ -235,3 +235,43 @@ fn repro_cut_during_setup() {
     });
     eprintln!("REPRO delay {delay} ms: setup done {:?}", began.elapsed());
 }
+
+/// Verifies: [DESIGN] repro only. How long each member takes to hold the
+/// setup and the index after the primary wrote them.
+#[test]
+fn repro_apply_time() {
+    let dims = 128;
+    let mut filled: Vec<String> = (0..3000_u32)
+        .step_by(250)
+        .map(|first| {
+            let values: Vec<String> = (first..first + 250).map(|k| format!("({k}, {}, {})", dense(k, dims), k % 3)).collect();
+            format!("INSERT INTO T VALUES {}", values.join(", "))
+        })
+        .collect();
+    filled.push("CREATE INDEX TV ON T (V) USING diskann WITH (DISKANN.METRIC = EUCLIDEAN, DISKANN.SEARCH_LIST = 40)".to_owned());
+    let tables = format!("CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V VECTOR({dims}, FLOAT32), C INTEGER)");
+    let case = Case { name: "repro-apply", tables: &tables, filled, counted: "SELECT COUNT(*), SUM(C) FROM T", queries: &[], cut: "" };
+    let group = Group::new("repro-apply", 3);
+    group.on_primary(|db: &Database| db.set_setting("EXECUTOR.DEGREE", &Value::Exact(Decimal::new(1, 0))).map_err(|e| e.code));
+    let before = *group.wrote.lock().unwrap();
+    let t0 = std::time::Instant::now();
+    made(&group, &case);
+    let rows_held = t0.elapsed();
+    let wrote = group.wrote.lock().unwrap().saturating_sub(before);
+    let primary = group.primary();
+    let at_primary = group.nodes[primary].db.index_stamp("TV").unwrap();
+    let mut times = Vec::new();
+    for (i, node) in group.nodes.iter().enumerate() {
+        let mut ok = false;
+        for _ in 0..30_000 {
+            if node.db.index_stamp("TV").ok() == Some(at_primary) {
+                ok = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        times.push((i, ok, t0.elapsed()));
+    }
+    eprintln!("REPRO apply: primary {primary} work {wrote:?}, every member holds the rows {rows_held:?} after the work began, index alike at {times:?}");
+    group.stop_all();
+}

@@ -172,7 +172,7 @@ pub(crate) struct Group {
     pub(crate) nodes: Vec<Node>,
     /// How long every try of work on a primary took together, which a
     /// member chosen primary later may take to apply (RULES.md D3081).
-    wrote: Mutex<Duration>,
+    pub(crate) wrote: Mutex<Duration>,
 }
 
 impl Group {
