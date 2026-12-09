@@ -525,7 +525,6 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1565	3ac8f26e4e90826d	
 08-log	decision	D1580	0065c67de4f9bcb6	D1580 now records the quantized codes priced by their own sweep and the widened BQ pool settled decoded, details of rounds this chapter does not state
 08-log	decision	D1584	b7cc25d16d09cd61	
-08-log	decision	D4288	0000000000000000	
 08-log	decision	D1590	b3fd08e5f179a2f3	
 08-log	decision	D1591	2cc13e882db2f773	
 08-log	decision	D1592	b337b074c9eef3c1	
@@ -588,6 +587,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D4190	51dd94e677390c92	
 08-log	decision	D4234	89f521a5c8de12f2	
 08-log	decision	D4250	21a2067ce1ec42f2	
+08-log	decision	D4288	15395b38cb0f4635	the passage on a cut graph run states D4288 as written with it
 08-log	decision	D4304	b60743bda23d1d25	D4304 gained the end of a branch none of whose records reached the log, which this chapter does not describe, so it stays true
 08-log	decision	D4313	86a4479cf339d664	
 08-log	decision	D441	3b308dd343859def	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
