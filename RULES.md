@@ -1721,6 +1721,7 @@ as the core of its verification approach (§8).
 | D4283 | A compute node shows its failed tries to serve again and the last failure in CLUSTER_RANGES, and logs a failure only when it changes |
 | D4284 | A compute node's try after one that failed joins its range from the newest checkpoint, not the position it had applied |
 | D4285 | A follower that read its range's log through a position and found no record past those it replayed has replayed through that position |
+| D4287 | A promotion builds an index whose run of its whole was cut as CREATE INDEX built it, by its inserts |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -52177,6 +52178,34 @@ read found, so it decides. The tests
 `a_following_database_passes_only_positions_a_read_found_no_record_through`
 and `a_database_following_with_no_mark_moves_through_its_groups_own_records`
 hold it.
+
+#### D4287. A promotion builds an index whose run of its whole was cut as CREATE INDEX built it, by its inserts
+
+A member promoted while it held a run of a graph index's whole cut
+short builds that index of its rows before it serves (D1584). The
+rebuild loaded the index whole, as recovery does, and for DiskANN a
+whole load is the paper's two Vamana passes over every vector, the
+first with alpha one and the second with the alpha asked [Subramanya
+and others, "DiskANN", NeurIPS 2019, §2.3], batched on the fill's
+workers (D1569). The primary had made that index by CREATE INDEX, whose
+fill inserts each vector once beside writers (D1565). A spread test of
+long vectors under an instrumented build caught the new primary of a
+view change in that rebuild. Its whole load took several times the
+primary's build at the same degree, so no member served within the
+test's bound, and a group of large indexes waited as much longer on a
+takeover.
+
+Now the promotion fills each such index as CREATE INDEX fills one, a
+load beside writers, at the degree its settings give
+(`State::rebuild_indexes_as`, `Database::build_cut_runs`). So a
+takeover waits on the build its primary made and no longer one. The
+graph is the one the primary's build would make of the same rows, and
+the run of its whole the promotion logs then gives it to every member
+as before. Recovery and a follower that lost the stream still load
+whole, as nothing waits on them to serve. The test
+`a_follower_promoted_with_a_whole_run_cut_builds_the_graph_as_its_primary_did`
+holds it, its graph's fingerprint the primary's at one thread for each
+graph method.
 
 ## 2. Project layout
 
