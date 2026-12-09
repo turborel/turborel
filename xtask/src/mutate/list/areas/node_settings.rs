@@ -18,8 +18,8 @@ use super::super::{Mutation, Package};
 const STARTED: &str = "node_settings::every_member_takes_its_nodes_settings_from_its_file";
 /// The program's test of a database served beside the default.
 const SERVED: &str = "databases::replicated::a_served_database_replicates_on_its_own";
-/// The reopen in place.
-const REOPEN: &str = "src/db/standby/reopen.rs";
+/// The service begun in place.
+const SERVICE: &str = "src/db/database/service.rs";
 /// The program's test of a follower and a standby given the database's
 /// settings.
 const FOLLOWED: &str = "cluster::followed::a_follower_and_a_standby_give_their_default_range_the_settings_given_at_start";
@@ -76,7 +76,7 @@ pub const NODE_SETTINGS: [Mutation; 12] = [
         name: "node-settings-not-carried",
         package: Package::Core,
         breaks: "a reopen in place takes the node's values of the first opening, losing those set since (RULES.md D3321)",
-        file: "src/db/database/service.rs",
+        file: SERVICE,
         original: "        state.settings.take_node_values(&now.settings);\n",
         replacement: "",
         integration: &[DEPOSED, TRANSFERRED, REGROUPED],
