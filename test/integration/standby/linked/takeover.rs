@@ -118,7 +118,8 @@ fn searches_decline_until_the_background_rebuild_ends() {
             "SELECT N FROM T ORDER BY VECTOR_DISTANCE(V, {}, 'EUCLIDEAN') FETCH APPROX FIRST 10 ROWS ONLY HINT (VECTOR_INDEX (T T_TO_DECLINES))",
             super::vector(7, 8)
         );
-        eprintln!("PLAN {:?}", rows(&s, &format!("EXPLAIN {asked}")));
+        eprintln!("PLAN {:?} RUN {:?}", s.explain(&asked, &turborel::params::Params::new()), rows(&s, &asked));
+        eprintln!("READY {:?}", counted(&a, "SELECT INDEX_NAME || IS_READY || COALESCE(NOT_READY_REASON, '-') FROM INFORMATION_SCHEMA.INDEXES"));
         assert_eq!(rows(&s, &asked).unwrap_err(), Code::Unsupported, "{method}");
         a.run_due().unwrap();
         assert_eq!(rows(&s, &asked).unwrap().len(), 10, "{method}");
