@@ -1033,6 +1033,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D4280	22ab0b35f73ffcbf	
 12-replication	decision	D4285	c10a32e88f7898d4	
 12-replication	decision	D4287	d2b0d9c14419b72e	
+12-replication	decision	D4288	0000000000000000	
 12-replication	decision	D4304	b60743bda23d1d25	D4304 gained the end of a branch none of whose records reached the log, which this chapter does not describe, so it stays true
 12-replication	decision	D4312	ef12cd6b9369bd10	
 12-replication	decision	D4314	46c6de4efd9307b3	

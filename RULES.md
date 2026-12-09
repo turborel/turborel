@@ -1722,6 +1722,7 @@ as the core of its verification approach (§8).
 | D4284 | A compute node's try after one that failed joins its range from the newest checkpoint, not the position it had applied |
 | D4285 | A follower that read its range's log through a position and found no record past those it replayed has replayed through that position |
 | D4287 | A promotion builds an index whose run of its whole was cut as CREATE INDEX built it, by its inserts |
+| D4288 | A database promoted or recovered serves at once and builds a graph index a cut run left again in the background |
 
 #### D3740. A follower tells its range's log primary each tick that it follows, and where it takes a part's links, for a lease of the view timeout
 
@@ -35434,12 +35435,14 @@ trains, repairs and consolidates nothing, and only writes its pages.
   read and checkpointed alike.
 - A run of the whole ends with a delta of its own, so a copy knows
   whether it applied the last run it began to its end
-  (`engine/linked.rs` `WholeRun`). Recovery builds an index again of its
-  rows if a crash cut that run, its first records synced and its last
-  not, or if a replayed definition made it and the replay gave it no
-  such run. A copy that will follow keeps a run cut, as the stream
-  brings the rest. Promoted, it builds that index of its rows before it
-  serves and logs a run of its whole. Given a log that goes on past a
+  (`engine/linked.rs` `WholeRun`). A crash that cut that run, its first
+  records synced and its last not, or a replayed definition that the
+  replay gave no such run, leaves an index only its rows can make whole.
+  A copy that will follow keeps a run cut, as the stream brings the
+  rest. A database that will serve, recovered or promoted, keeps it
+  begun and serves at once, and its index rebuild job builds the index
+  of its rows in the background and logs a run of its whole (D4288).
+  Given a log that goes on past a
   gap instead, another primary's or another timeline's, it has lost the
   stream (`past_gap`). It builds the index of its rows and waits for a
   run of the whole as a copy holding neither list does, DiskANN too,
@@ -52195,17 +52198,61 @@ primary's build at the same degree, so no member served within the
 test's bound, and a group of large indexes waited as much longer on a
 takeover.
 
-Now the promotion fills each such index as CREATE INDEX fills one, a
-load beside writers, at the degree its settings give
-(`State::rebuild_indexes_as`, `Database::build_cut_runs`). So a
-takeover waits on the build its primary made and no longer one. The
-graph is the one the primary's build would make of the same rows, and
-the run of its whole the promotion logs then gives it to every member
-as before. Recovery and a follower that lost the stream still load
-whole, as nothing waits on them to serve. The test
+Now an index so cut is filled as CREATE INDEX fills one, a load beside
+writers, at the degree its settings give, by the index rebuild job that
+builds it once the database serves (D4288). So the graph is the one the
+primary's build would make of the same rows, and the run of its whole
+the job logs gives it to every member. A follower that lost the stream
+loads whole, as nothing waits on it to serve. The test
 `a_follower_promoted_with_a_whole_run_cut_builds_the_graph_as_its_primary_did`
 holds it, its graph's fingerprint the primary's at one thread for each
 graph method.
+
+#### D4288. A database promoted or recovered serves at once and builds a graph index a cut run left again in the background
+
+A member promoted by a view change, or a database recovered to serve,
+may hold a run of a graph index's whole cut short, which no log it
+serves will end (D1584). Such an index holds part of its graph and is
+built again of its rows. That build was made before the database
+served, so a takeover waited on it, and the time a group went without a
+primary grew with the size of its graph indexes. The new primary of a
+view starts accepting requests once it holds the view's log and has run
+the committed operations it had not [VRR §4.2 step 4]. A graph index is
+none of those operations but a structure derived of their rows. Its
+rows are current, and the table answers every query the index would.
+
+Now the database serves at once. Each such index keeps its run begun,
+so every approximate search of it declines, read from the table or
+refused as VECTOR.APPROX_FALLBACK says, and a member asked a part of it
+declines too. It follows, so it logs no delta of the part it holds. The
+index rebuild job (`turborel-index-rebuild`, `db/linked/rebuilds.rs`)
+builds it again as ALTER INDEX REBUILD does. A new structure of the
+same definition is defined beside the writers, under a name no index
+holds, out of every plan until it is built, and filled by its inserts at
+the fill's degree (D4287), the build the DiskANN paper's insert path
+makes [Subramanya and others, "DiskANN", NeurIPS 2019, §2.3]. Every
+write after it is defined reaches it, as a CREATE INDEX beside writers
+holds (D1565). Once filled it takes the old one's place in the same
+change that links it to the log, so a run of its whole is logged after
+every delta and row before it, and every member following applies that
+run and ends with the graph the primary serves.
+
+INDEXES tells such an index not ready, with why: due, being built, or
+failed with its error. A build that fails leaves the index declining,
+its error in INDEXES and the job's last error, and the job runs again a
+second later. It never stops the database. A checkpoint leaves out an
+index holding a run begun, so a database opened again from it finds the
+index unbuilt and due again, and the pages of the part it held are free.
+A database deposed or following builds none and forgets what was due,
+as the member promoted after it holds the run cut too and builds the
+index itself. An index dropped before the job reaches it is passed
+over. A DROP INDEX while the job fills waits for the table the build
+holds, as it waits for a CREATE INDEX. A name the job would take that
+another index holds stops nothing, as the job takes the next free one.
+
+The tests in `test/integration/standby/linked/takeover.rs` hold each of
+these, and `recovery_builds_a_graph_whose_whole_run_a_crash_cut` holds
+a recovery that serves before the job builds the index.
 
 ## 2. Project layout
 

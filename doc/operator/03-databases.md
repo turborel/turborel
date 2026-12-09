@@ -516,6 +516,7 @@ is each failure of its work. The threads are named for their work.
 | `turborel-branch-outcomes` | asking a transaction's anchor range for its decision, of a branch over ranges prepared here whose link was lost, until it learns it, the asks spaced by a doubling wait from REPLICATION.TICK_MS to CLUSTER.LOG_WAIT_MS ([Clusters](14-cluster.md#transactions-over-ranges)) |
 | `turborel-fence` | looking whether a newer opener claimed the database's directory in its store, each STORAGE.FENCE_CHECK_MS ([Files in a store](12-stores.md#files-in-a-store)) |
 | `turborel-journal` | bringing the store up to the journal that acknowledges the database's commits, each STORAGE.JOURNAL_FLUSH_MS and once the journal holds STORAGE.JOURNAL_BYTES past it ([A journal for commits](12-stores.md#a-journal-for-commits)) |
+| `turborel-index-rebuild` | building again of its rows an HNSW or DiskANN index a takeover or a crash left holding part of its graph, while the database serves, tried again a second after a failure ([Replication](09-replication.md)) |
 | `turborel-<kind>` | the work a plug-in adds (`Database::add_job`, [The Embedded Library](../client/06-embedding.md)) |
 
 The server's own threads, which serve connections, are told in

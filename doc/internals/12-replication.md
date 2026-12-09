@@ -299,17 +299,20 @@ promoted serves no statement until the branches it keeps hold their
 locks again (D4304).
 
 A graph index whose run of its whole graph a crash cut, its first
-records replayed and its last not, is built of its rows as the database
-is promoted, and its whole graph logged, since no log it serves will
-bring the rest. A replica following a log that goes on past a gap after
+records replayed and its last not, is built of its rows once the
+database is promoted, and its whole graph logged, since no log it serves
+will bring the rest. The database serves at once. The index keeps its
+run begun, so its approximate searches decline and INDEXES tells it not
+ready, and the job `turborel-index-rebuild` builds it beside the
+writers, as ALTER INDEX REBUILD does, then puts it in place and logs its
+whole graph (D4288). A recovery to serve finds such an index the same
+way. A replica following a log that goes on past a gap after
 such a run builds the index of its rows too and asks the primary for a
 run of the whole (D1584). A replica that replayed such an index's
 definition and not yet the run after it holds the run begun alike, so
-promoted it builds that index of its rows too. A promotion fills such an
-index as CREATE INDEX fills one, by its inserts beside writers, so a
-takeover waits on the build its primary made and no longer one (D4287).
-Until the run ends no
-approximate search reads its graph. A member asked a part waits a bounded time to have applied the
+promoted it builds that index of its rows too. The job fills it as
+CREATE INDEX fills one, by its inserts, the build its primary made
+(D4287). Until the run ends no approximate search reads its graph. A member asked a part waits a bounded time to have applied the
 log through the part's position, then declines, and the node that
 asked reads the part itself (D1512).
 

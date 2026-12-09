@@ -496,6 +496,19 @@ make the log durable, the replica goes on hearing its primary and, as
 primary, sending its heartbeats, so that work, however long, starts no
 view change.
 
+A member promoted serves at once, however large its indexes. A crash or
+a view change can leave it holding part of an HNSW or DiskANN index's
+graph, as the old primary was sending it the whole graph when it
+stopped. That index is built again of its rows by the job
+`turborel-index-rebuild` while the database serves, as ALTER INDEX
+REBUILD builds one beside its writers, and every member following
+receives the graph it builds. Until then INFORMATION_SCHEMA.INDEXES
+shows the index with IS_READY NO and NOT_READY_REASON telling why, and
+its approximate searches read the table, or fail as
+VECTOR.APPROX_FALLBACK OFF asks. A build that fails is told there and
+in the job's last error, and is tried again a second later. A database
+recovered after a crash builds such an index the same way.
+
 A replica whose log cannot be written, as when its disk is full,
 stops taking part, and `turborel-replica`, or
 `turborel-replica-sync` when making the log durable failed, tells the

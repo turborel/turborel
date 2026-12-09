@@ -1681,8 +1681,10 @@ clause, and its distance computed again exactly. Rows of equal distance
 come in the order they were inserted. When too few rows are left, the
 index is asked again more widely, up to four times, and then the table
 is read exactly, unless [VECTOR.APPROX_FALLBACK](../appendix/c-settings.md) is OFF, when the query
-fails with SQLSTATE 0A000 (SQLCODE -900). A condition that the distance
-is below a constant tells the index how far to search.
+fails with SQLSTATE 0A000 (SQLCODE -900). An index that is not ready,
+as INFORMATION_SCHEMA.INDEXES tells, is read past the same way. A
+condition that the distance is below a constant tells the index how far
+to search.
 
 How the WHERE clause is applied follows the share of rows it keeps.
 Under 1%, the rows are found first and their distances computed
