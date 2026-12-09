@@ -20,6 +20,7 @@ use std::time::Instant;
 
 mod activity;
 mod builds;
+pub(crate) use builds::Rebuild;
 mod fast;
 
 pub(crate) use activity::{TableActivity, TableCounts, Wrote, stripes as counted_stripes};

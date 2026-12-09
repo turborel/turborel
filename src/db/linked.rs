@@ -32,7 +32,6 @@ use crate::txn::{HELD_BYTES, NO_TRANSACTION, Timestamp, Transactions};
 
 mod rebuilds;
 mod wholes;
-pub(crate) use rebuilds::Rebuilding;
 pub(in crate::db) use rebuilds::rebuilt;
 #[cfg(feature = "test-hooks")]
 pub(in crate::db) use rebuilds::hooks::defined as defined_hook;

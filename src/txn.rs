@@ -113,7 +113,7 @@ pub(crate) use followed::{Covered, Ended, Followed, FollowedRecords, Following};
 pub(crate) use kept::Sharing;
 use locks::WaitsFor;
 pub use locks::{Damage, STOP_POLL};
-pub(crate) use locks::{TableCounts, TableLock, Wrote, counted_stripes};
+pub(crate) use locks::{Rebuild, TableCounts, TableLock, Wrote, counted_stripes};
 pub(crate) use logging::Held;
 pub(crate) use marks::Mark;
 pub use modes::{LockMode, LockWait, SessionEnd};
@@ -265,6 +265,9 @@ pub(crate) struct Transactions {
     builds: Mutex<usize>,
     /// Signalled when a build ends.
     built: Condvar,
+    /// \[DESIGN\] Indexes due to be built again of their rows, by name,
+    /// and where each stands (RULES.md D4288).
+    rebuilds: Mutex<BTreeMap<String, Rebuild>>,
     /// The failure of the log that stopped the database's changes, if one
     /// did. It is a failed sync or a failed append of an abort record
     /// (`txn/logging.rs`).
@@ -377,6 +380,7 @@ impl Default for Transactions {
             checkpointed_at: AtomicU64::new(0),
             builds: Mutex::new(0),
             built: Condvar::new(),
+            rebuilds: Mutex::new(BTreeMap::new()),
             stopped: Mutex::new(None),
             stopping: Alone(AtomicBool::new(false)),
             files_end: Arc::default(),

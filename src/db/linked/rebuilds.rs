@@ -10,35 +10,12 @@
 //! takes the old one's place and logs a run of its whole after it, so
 //! every member following ends with the graph the primary serves.
 
-use std::collections::BTreeMap;
 use std::time::Duration;
 
 use super::{Database, IndexSpec, State};
 use crate::diagnostics::Event;
 use crate::error::{Code, Result, SqlError};
-
-/// \[DESIGN\] Where the build again of an index stands, as INDEXES tells
-/// it (`State::rebuilding`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Rebuilding {
-    /// Due, the job not yet at it.
-    Due,
-    /// The job builds it now.
-    Building,
-    /// The job's last build of it failed, with this error. It is tried again.
-    Failed(String),
-}
-
-impl Rebuilding {
-    /// Why an index so is not ready, as INDEXES tells it.
-    pub(crate) fn reason(&self) -> String {
-        match self {
-            Rebuilding::Due => "its graph is to be built again of its rows; approximate searches read the table".to_owned(),
-            Rebuilding::Building => "its graph is being built again of its rows; approximate searches read the table".to_owned(),
-            Rebuilding::Failed(e) => format!("its graph's build again of its rows failed and is tried again: {e}"),
-        }
-    }
-}
+use crate::txn::Rebuild;
 
 impl State {
     /// The indexes holding a run of their whole structure begun and not
@@ -55,8 +32,8 @@ impl State {
     /// that its stream has not yet ended. Its approximate searches decline
     /// meanwhile.
     pub(crate) fn not_ready(&self, name: &str) -> Option<String> {
-        if let Some(rebuilding) = self.rebuilding.get(name) {
-            return Some(rebuilding.reason());
+        if let Some(rebuild) = self.tx.rebuild_of(name) {
+            return Some(rebuild.reason());
         }
         let begun = self.indexes.get(name).is_some_and(|i| i.whole_run() == Some(false));
         begun.then(|| "a run of its whole graph is begun and not yet ended; approximate searches read the table".to_owned())
@@ -65,8 +42,13 @@ impl State {
     /// A name for index `name` built again that names no index, nor a
     /// structure a build of that name left.
     fn rebuilt_name(&self, name: &str) -> String {
+        // One of as many names as there are indexes, and one more, is free.
         let free = |n: &String| self.catalog.index(n).is_none() && !self.building.contains(n);
-        (1_u32..).map(|k| if k == 1 { format!("{name} (rebuilt)") } else { format!("{name} (rebuilt {k})") }).find(free).unwrap_or_default()
+        let names = (1..=self.indexes.len().saturating_add(1)).map(|k| match k {
+            1 => format!("{name} (rebuilt)"),
+            k => format!("{name} (rebuilt {k})"),
+        });
+        names.clone().find(free).or_else(|| names.last()).unwrap_or_default()
     }
 }
 
@@ -92,13 +74,9 @@ impl Database {
         for name in &cut {
             st.index_of(name)?.follow(true);
         }
-        drop(st);
-        self.change(|st| {
-            for name in &cut {
-                st.rebuilding.entry(name.clone()).or_insert(Rebuilding::Due);
-            }
-            Ok(())
-        })?;
+        for name in &cut {
+            st.tx.note_rebuild_due(name);
+        }
         self.request_rebuilds();
         Ok(())
     }
@@ -122,20 +100,20 @@ impl Database {
             nulls: ix.nulls,
             expressions: ix.texts(),
         };
+        current.tx.note_rebuild(name, Some(Rebuild::Building));
         drop(current);
-        self.change(|st| {
+        self.change(|next| {
             // A structure a failed build of that name left goes first.
-            if let Some(left) = st.indexes.remove(&built) {
+            if let Some(left) = next.indexes.remove(&built) {
                 left.discard();
             }
-            st.rebuilding.insert(name.to_owned(), Rebuilding::Building);
             Ok(())
         })?;
         let made = self.build_index(&spec, &|st, _| {
             #[cfg(feature = "test-hooks")]
             hooks::failed(name)?;
             st.swap_index((&built, name))?;
-            st.rebuilding.remove(name);
+            st.tx.note_rebuild(name, None);
             st.log_built(&ix.table);
             st.link_built(name)
         });
@@ -161,30 +139,16 @@ impl Database {
 pub(in crate::db) fn rebuilt(db: &Database) -> Result<Option<Duration>> {
     let st = db.snapshot()?;
     if st.holding() || st.tx.follows() {
-        if !st.rebuilding.is_empty() {
-            db.change(|st| {
-                st.rebuilding.clear();
-                Ok(())
-            })?;
-        }
+        st.tx.forget_rebuilds();
         return Ok(None);
     }
-    let due: BTreeMap<String, Rebuilding> = st.rebuilding.iter().map(|(n, r)| (n.clone(), r.clone())).collect();
-    drop(st);
     let mut failed = None;
-    for name in due.keys() {
-        let cut = db.snapshot()?.index_of(name).is_ok_and(|i| i.whole_run() == Some(false));
-        let built = if cut { db.rebuild_cut(name) } else { Ok(false) };
-        match built {
-            Ok(_) => db.change(|st| {
-                st.rebuilding.remove(name);
-                Ok(())
-            })?,
+    for name in st.tx.rebuilds().into_keys() {
+        let cut = db.snapshot()?.index_of(&name).is_ok_and(|i| i.whole_run() == Some(false));
+        match if cut { db.rebuild_cut(&name) } else { Ok(false) } {
+            Ok(_) => st.tx.note_rebuild(&name, None),
             Err(e) => {
-                db.change(|st| {
-                    st.rebuilding.insert(name.clone(), Rebuilding::Failed(e.msg.clone()));
-                    Ok(())
-                })?;
+                st.tx.note_rebuild(&name, Some(Rebuild::Failed(e.msg.clone())));
                 db.emit(&Event::Failed(e.clone()));
                 failed = failed.or(Some(e));
             }

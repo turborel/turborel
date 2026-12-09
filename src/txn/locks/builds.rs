@@ -1,9 +1,35 @@
-//! \[DESIGN\] The lock waits counted, and the index builds under way
-//! (`Database::create_index`), which checkpoints wait for.
+//! \[DESIGN\] The lock waits counted, the index builds under way
+//! (`Database::create_index`), which checkpoints wait for, and the indexes
+//! due to be built again of their rows (RULES.md D4288).
+
+use std::collections::BTreeMap;
 
 use super::super::Transactions;
 use crate::error::Result;
 use crate::sync::{lock, lock_builtin};
+
+/// \[DESIGN\] (RULES.md D4288) Where the build again of an index of its
+/// rows stands, as INDEXES tells it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Rebuild {
+    /// Due, the job not yet at it.
+    Due,
+    /// The job builds it now.
+    Building,
+    /// The job's last build of it failed, with this error. It is tried again.
+    Failed(String),
+}
+
+impl Rebuild {
+    /// Why an index so is not ready, as INDEXES tells it.
+    pub(crate) fn reason(&self) -> String {
+        match self {
+            Rebuild::Due => "its graph is to be built again of its rows; approximate searches read the table".to_owned(),
+            Rebuild::Building => "its graph is being built again of its rows; approximate searches read the table".to_owned(),
+            Rebuild::Failed(e) => format!("its graph's build again of its rows failed and is tried again: {e}"),
+        }
+    }
+}
 
 /// The lock waits, and the index builds under way (`Database::create_index`),
 /// which checkpoints wait for.
@@ -41,5 +67,35 @@ impl Transactions {
         while *builds > 0 {
             builds = self.built.wait(builds).unwrap_or_else(std::sync::PoisonError::into_inner);
         }
+    }
+
+    /// The indexes due to be built again of their rows, and where each stands.
+    pub(crate) fn rebuilds(&self) -> BTreeMap<String, Rebuild> {
+        lock_builtin(&self.rebuilds).clone()
+    }
+
+    /// Where the build again of index `name` stands, if it is due.
+    pub(crate) fn rebuild_of(&self, name: &str) -> Option<Rebuild> {
+        lock_builtin(&self.rebuilds).get(name).cloned()
+    }
+
+    /// Notes index `name`'s build again as standing at `at`, or, for none,
+    /// as done.
+    pub(crate) fn note_rebuild(&self, name: &str, at: Option<Rebuild>) {
+        let mut rebuilds = lock_builtin(&self.rebuilds);
+        match at {
+            Some(at) => rebuilds.insert(name.to_owned(), at),
+            None => rebuilds.remove(name),
+        };
+    }
+
+    /// Notes index `name`'s build again due, unless it is noted already.
+    pub(crate) fn note_rebuild_due(&self, name: &str) {
+        lock_builtin(&self.rebuilds).entry(name.to_owned()).or_insert(Rebuild::Due);
+    }
+
+    /// Forgets every build again noted, as a database that follows builds none.
+    pub(crate) fn forget_rebuilds(&self) {
+        lock_builtin(&self.rebuilds).clear();
     }
 }
