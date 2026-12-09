@@ -235,7 +235,7 @@ impl Database {
         // read once the turn is held, so no change made meanwhile is lost.
         let now = self.snapshot()?;
         state.generation = now.generation.saturating_add(1);
-        state.system = now.system.clone();
+        state.system.clone_from(&now.system);
         // [DESIGN] RULES.md D3321. A node's values are in no image nor log,
         // so those set since the first opening are carried over.
         state.settings.take_node_values(&now.settings);
