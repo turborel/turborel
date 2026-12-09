@@ -63,7 +63,7 @@ pub const TAKEOVER_SERVES: [Mutation; 13] = [
         package: Package::Core,
         breaks: "the index built again never takes the cut one's place",
         file: "src/db/linked/rebuilds.rs",
-        original: "            st.swap_index((&built, name))?;\n",
+        original: "            st.swap_index((&spec.name, name))?;\n",
         replacement: "",
         integration: &[SERVES],
         unit: &[],
