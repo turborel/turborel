@@ -323,7 +323,7 @@ pub const DURABLE: [Mutation; 29] = [
     },
     Mutation {
         name: "node-values-read-before-the-turn",
-        package: Package::Turborel,
+        package: Package::Core,
         breaks: "a service begun in place reads the node's values before it holds the turn, so a value set meanwhile is lost",
         file: "src/db/database/service.rs",
         original: "        service_paused();\n        let _turn = self.take_turn()?;\n        // [DESIGN] RULES.md D4316. What the service ending carries over is\n        // read once the turn is held, so no change made meanwhile is lost.\n        let now = self.snapshot()?;\n",
