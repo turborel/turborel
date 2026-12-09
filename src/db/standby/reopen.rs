@@ -454,13 +454,7 @@ impl Database {
         if let Some((data, _)) = current.rekey.data() {
             let _kept = data.resize(0);
         }
-        let fresh = State {
-            generation: current.generation.saturating_add(1),
-            tx: Arc::new(Transactions::default()),
-            sequences: Arc::default(),
-            system: current.system.clone(),
-            ..(*opening.state).clone()
-        };
+        let fresh = State { tx: Arc::new(Transactions::default()), sequences: Arc::default(), ..(*opening.state).clone() };
         drop(current);
         self.restart_service(fresh)
     }

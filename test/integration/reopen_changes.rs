@@ -186,33 +186,52 @@ fn a_definition_made_while_its_database_is_opened_again_is_refused() {
     }
 }
 
-/// STORAGE.MAX_BYTES of `db`, as its setting and as its room has it.
-fn limit(db: &Database) -> (String, u64) {
-    (db.setting("STORAGE.MAX_BYTES").unwrap().to_literal(), Standby::space(db).unwrap().max)
+/// STORAGE.MAX_BYTES of `db`, as its setting and as its room has it, and
+/// DATABASE.HOLD_MESSAGE, both node's values.
+fn limit(db: &Database) -> (String, u64, String) {
+    let message = db.setting("DATABASE.HOLD_MESSAGE").unwrap().to_literal();
+    (db.setting("STORAGE.MAX_BYTES").unwrap().to_literal(), Standby::space(db).unwrap().max, message)
+}
+
+/// Sets STORAGE.MAX_BYTES of `db` to `bytes` and DATABASE.HOLD_MESSAGE to
+/// a text naming them.
+fn set(db: &Database, bytes: i128) {
+    db.set_setting("STORAGE.MAX_BYTES", &Value::Exact(Decimal::new(bytes, 0))).unwrap();
+    db.set_setting("DATABASE.HOLD_MESSAGE", &Value::Char(format!("held {bytes}"))).unwrap();
+}
+
+/// What `limit` gives once `set` set `bytes`.
+fn held(bytes: i128) -> (String, u64, String) {
+    (bytes.to_string(), u64::try_from(bytes).unwrap(), format!("'held {bytes}'"))
 }
 
 /// Verifies: [DESIGN] RULES.md D4316, D3321, D3640. A replica's database
-/// is deposed and opened again in place three times, its STORAGE.MAX_BYTES,
-/// a node's value, raised before the first, while the next ends its
-/// service and before it begins the next, and after the last. Each time it
-/// holds the limit last set, as its setting and as its room. Regression
+/// is deposed and opened again in place four times, two node's values,
+/// STORAGE.MAX_BYTES and DATABASE.HOLD_MESSAGE, set before the first, while
+/// the next ends its service and before it begins the next, while the next
+/// opens its log, the new service begun, and after the last. Each time it
+/// holds the values last set, the limit as its setting and as its room, so
+/// its opening's writes are judged by the limit as it stands. Regression
 /// test (R-TEST-7): the service ending took the node's values before it
-/// held the turn, so a limit raised meanwhile was lost, and a replica whose
-/// opening again its limit refused kept refusing after the raise.
+/// held the turn, so values set meanwhile were lost, and a replica whose
+/// opening again its limit refused kept refusing once the limit was raised.
 #[test]
-fn a_limit_raised_while_its_database_is_opened_again_holds() {
+fn node_values_set_while_a_database_is_opened_again_hold() {
     let log = Arc::new(MemoryLog::new());
-    let (_primary, replica, _pause) = promoted(&log);
-    let set = |db: &Database, bytes: i128| db.set_setting("STORAGE.MAX_BYTES", &Value::Exact(Decimal::new(bytes, 0))).unwrap();
+    let (_primary, replica, pause) = promoted(&log);
     set(&replica, 1_000_000_000);
     replica.depose().unwrap();
     replica.reopen().unwrap();
-    assert_eq!(limit(&replica), ("1000000000".to_owned(), 1_000_000_000), "set before");
-    let raised = replica.clone();
-    Database::pause_next_service(Box::new(move || set(&raised, 2_000_000_000)));
+    assert_eq!(limit(&replica), held(1_000_000_000), "set before");
+    let ending = replica.clone();
+    Database::pause_next_service(Box::new(move || set(&ending, 2_000_000_000)));
     replica.reopen().unwrap();
-    assert_eq!(limit(&replica), ("2000000000".to_owned(), 2_000_000_000), "set as the service ends");
+    assert_eq!(limit(&replica), held(2_000_000_000), "set as the service ends");
+    let opening = replica.clone();
+    *pause.lock().unwrap() = Some(Box::new(move || set(&opening, 3_000_000_000)));
+    replica.reopen().unwrap();
+    assert_eq!(limit(&replica), held(3_000_000_000), "set as the log is opened");
     set(&replica, 0);
     replica.reopen().unwrap();
-    assert_eq!(limit(&replica), ("0".to_owned(), 0), "lifted after");
+    assert_eq!(limit(&replica), held(0), "lifted after");
 }

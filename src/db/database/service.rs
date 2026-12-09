@@ -220,8 +220,9 @@ impl Database {
     }
 
     /// Begins another service over `state`, the database as it was before
-    /// it was first opened from its files, with its node's values as they
-    /// stand once it holds the turn. Its files are given up, and its
+    /// it was first opened from its files, with its node's values, its
+    /// generation and its system tables as they stand once it holds the
+    /// turn. Its files are given up, and its
     /// transactions in doubt let go, as recovery from its files decides
     /// them. The sessions of earlier services are refused from now on. It
     /// holds the turn to change the definitions as the service changes, so
@@ -233,10 +234,15 @@ impl Database {
             pause();
         }
         let _turn = self.take_turn()?;
-        // [DESIGN] RULES.md D3321, D4316. A node's values are in no image
-        // nor log, so those set since the first opening are carried over,
-        // as they stand once the turn is held, so none set meanwhile is lost.
-        state.settings.take_node_values(&self.snapshot()?.settings);
+        // [DESIGN] RULES.md D4316. What the service ending carries over is
+        // read once the turn is held, so no change made meanwhile is lost.
+        let now = self.snapshot()?;
+        state.generation = now.generation.saturating_add(1);
+        state.system = now.system.clone();
+        // [DESIGN] RULES.md D3321. A node's values are in no image nor log,
+        // so those set since the first opening are carried over.
+        state.settings.take_node_values(&now.settings);
+        drop(now);
         // [DESIGN] RULES.md D3460. Nor are the shares of the memory limit
         // the budget follows, so the budget, pool and cache keep them.
         state.follow_defaults()?;
