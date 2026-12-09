@@ -13,7 +13,11 @@ const WRITES: &str = "standby::linked::takeover::writes_beside_a_background_rebu
 /// The test of a second takeover.
 const SECOND: &str = "standby::linked::takeover::a_second_takeover_mid_rebuild_builds_the_graph_once";
 /// The test of a DROP INDEX.
-const DROPPED: &str = "standby::linked::takeover::drop_index_before_or_during_the_background_rebuild_ends_consistently";
+const DROPPED: &str = "standby::linked::takeover::a_drop_index_before_the_background_rebuild_reaches_it_is_passed_over";
+/// The test of a drop that stops the build.
+const STOPPED: &str = "standby::linked::takeover::a_drop_while_the_background_rebuild_fills_stops_it_and_succeeds";
+/// The test of a definition the build yields to.
+const YIELDED: &str = "standby::linked::takeover::a_definition_while_the_background_rebuild_fills_succeeds_and_the_index_is_built_after";
 /// The test of a failed build and a restart.
 const FAILED: &str = "standby::linked::takeover::a_failed_background_rebuild_is_told_and_tried_again_across_a_restart";
 /// The test of a name taken.

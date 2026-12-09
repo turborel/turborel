@@ -69,13 +69,28 @@ pub(in crate::db) struct Asked {
     /// EXECUTOR.PARALLEL_MIN_ROWS.
     least: usize,
     stop: Option<Arc<Stop>>,
+    /// Whether its builds yield to a definition of their table, which then
+    /// stops them by `stop` (RULES.md D4288).
+    yields: bool,
 }
 
 impl Asked {
     /// What `st`'s settings ask, the fills stopped by `stop`, if given.
     pub(in crate::db) fn of(st: &State, stop: Option<Arc<Stop>>) -> Asked {
         let count = |key| st.settings.count(key);
-        Asked { degree: count(EXECUTOR_DEGREE), morsel: count(EXECUTOR_MORSEL_ROWS).max(1), least: count(EXECUTOR_PARALLEL_MIN_ROWS), stop }
+        Asked {
+            degree: count(EXECUTOR_DEGREE),
+            morsel: count(EXECUTOR_MORSEL_ROWS).max(1),
+            least: count(EXECUTOR_PARALLEL_MIN_ROWS),
+            stop,
+            yields: false,
+        }
+    }
+
+    /// \[DESIGN\] (RULES.md D4288) As `of`, the builds asked yielding to a
+    /// definition of their table, which stops them by `stop`.
+    pub(in crate::db) fn yielding(st: &State, stop: Arc<Stop>) -> Asked {
+        Asked { yields: true, ..Asked::of(st, Some(stop)) }
     }
 
     /// The threads a fill of `parts` takes. It is EXECUTOR.DEGREE, or
@@ -137,6 +152,12 @@ pub(in crate::db) fn asking<T>(asked: Asked, run: impl FnOnce() -> T) -> T {
     let before = ASKED.try_with(|a| a.replace(Some(asked))).ok().flatten();
     let _back = Back(before);
     run()
+}
+
+/// What stops the build this thread runs, if it yields to a definition of
+/// its table (`Asked::yielding`).
+pub(in crate::db) fn yields() -> Option<Arc<Stop>> {
+    ASKED.try_with(|a| a.borrow().as_ref().filter(|a| a.yields).and_then(|a| a.stop.clone())).ok().flatten()
 }
 
 /// The fills done on this thread since this was last asked, taken.

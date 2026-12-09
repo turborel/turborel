@@ -3,8 +3,9 @@
 //! due to be built again of their rows (RULES.md D4288).
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
-use super::super::Transactions;
+use super::super::{Stop, Transactions, TxId};
 use crate::error::Result;
 use crate::sync::{lock, lock_builtin};
 
@@ -97,5 +98,44 @@ impl Transactions {
     /// Forgets every build again noted, as a database that follows builds none.
     pub(crate) fn forget_rebuilds(&self) {
         lock_builtin(&self.rebuilds).clear();
+    }
+
+    /// \[DESIGN\] (RULES.md D4288) Has transaction `tx`, holding its
+    /// table's lock for a build of the index rebuild job, yield to a
+    /// definition of that table, which stops its fill by `stop` and waits
+    /// for it to let go, until the guard returned is dropped. For no
+    /// `stop`, it yields to none.
+    pub(crate) fn yielding(&self, tx: TxId, stop: Option<Arc<Stop>>) -> Yielding<'_> {
+        if let Some(stop) = stop {
+            lock_builtin(&self.yielding).insert(tx, stop);
+        }
+        Yielding { txs: self, tx }
+    }
+
+    /// Whether every one of transactions `holders` yields to a definition,
+    /// each of them that does stopped.
+    pub(crate) fn yielded(&self, holders: impl Iterator<Item = TxId>) -> bool {
+        let yielding = lock_builtin(&self.yielding);
+        let mut all = true;
+        for tx in holders {
+            match yielding.get(&tx) {
+                Some(stop) => stop.cancel(),
+                None => all = false,
+            }
+        }
+        all
+    }
+}
+
+/// A transaction yielding to a definition of its table, until dropped
+/// (`Transactions::yielding`).
+pub(crate) struct Yielding<'t> {
+    txs: &'t Transactions,
+    tx: TxId,
+}
+
+impl Drop for Yielding<'_> {
+    fn drop(&mut self) {
+        lock_builtin(&self.txs.yielding).remove(&self.tx);
     }
 }

@@ -421,6 +421,7 @@ impl Database {
         // taken before the gate is shut, so a wait for it never holds the
         // gate.
         let holder = current.begin();
+        let _yields = current.tx.yielding(holder.id, super::fill::yields());
         current.acquire(&holder, qn, LockMode::Shared)?;
         // [DESIGN] The fill counts every version it finds, so the table is
         // first collected as far as the horizon lets. A fill of a quiet

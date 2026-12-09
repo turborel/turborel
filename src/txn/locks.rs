@@ -541,7 +541,9 @@ fn wait_on<'l>(
         if conflicting.is_empty() {
             break Ok(());
         }
-        if tx.lock_wait == LockWait::NoWait {
+        // [DESIGN] RULES.md D4288. A build of the index rebuild job is
+        // stopped and waited for, as no statement asked for it.
+        if !tx.origin.shared.yielded(conflicting.iter().map(|h| h.tx)) && tx.lock_wait == LockWait::NoWait {
             break Err(refused(&format!("{what} is locked by another transaction; locking is no-wait")));
         }
         // A holder running a call on this very thread, as a plug-in called

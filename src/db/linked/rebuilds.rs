@@ -10,12 +10,15 @@
 //! takes the old one's place and logs a run of its whole after it, so
 //! every member following ends with the graph the primary serves.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use super::{Database, IndexSpec, State};
+use crate::db::background::AGAIN;
+use crate::db::fill::{Asked, asking};
 use crate::diagnostics::Event;
 use crate::error::{Code, Result, SqlError};
-use crate::txn::Rebuild;
+use crate::txn::{Rebuild, Stop};
 
 impl State {
     /// The indexes holding a run of their whole structure begun and not
@@ -81,45 +84,73 @@ impl Database {
         Ok(())
     }
 
-    /// Builds again index `name`, of its rows, beside its writers, and puts
-    /// it in the old one's place, its whole run logged after it, as ALTER
-    /// INDEX REBUILD does (`Database::altered_index`). One dropped, or
-    /// built again by other means, holds no run begun, and is passed over.
-    fn rebuild_cut(&self, name: &str) -> Result<()> {
+    /// The definition of index `name` built again under a name no index
+    /// holds, unless it was dropped, or built again by other means, so it
+    /// holds no run begun and is passed over.
+    fn rebuild_spec(&self, name: &str) -> Result<Option<IndexSpec>> {
         let current = self.snapshot()?;
-        let Some(ix) = current.catalog.index(name).cloned() else { return Ok(()) };
+        let Some(ix) = current.catalog.index(name).cloned() else { return Ok(None) };
         if current.index_of(name)?.whole_run() != Some(false) {
-            return Ok(());
+            return Ok(None);
         }
         let table =
             current.catalog.table(&ix.table).ok_or_else(|| SqlError::new(Code::Api, format!("[EXTENSION] no table {}", ix.table)))?;
         let columns = ix.columns.iter().filter_map(|&c| table.columns.get(c)).map(|c| c.name.clone()).collect();
-        let built = current.rebuilt_name(name);
-        let spec = IndexSpec {
-            name: built.clone(),
+        Ok(Some(IndexSpec {
+            name: current.rebuilt_name(name),
             table: ix.table.clone(),
             columns,
             method: ix.method.clone(),
             options: ix.options.clone(),
             nulls: ix.nulls,
             expressions: ix.texts(),
-        };
-        current.tx.note_rebuild(name, Some(Rebuild::Building));
-        drop(current);
+        }))
+    }
+
+    /// Takes out and discards a structure named `built` that no index of
+    /// the catalog is, as a build that failed or yielded leaves. A writer
+    /// that kept it up to date holds it until its undo is done.
+    fn clear_rebuilt(&self, built: &str) -> Result<()> {
         self.change(|next| {
-            // A structure a failed build of that name left goes first.
-            if let Some(left) = next.indexes.remove(&built) {
+            if next.catalog.index(built).is_none()
+                && let Some(left) = next.indexes.remove(built)
+            {
                 left.discard();
             }
             Ok(())
-        })?;
-        self.build_index(&spec, &|st, _| {
-            #[cfg(feature = "test-hooks")]
-            hooks::failed(name)?;
-            st.swap_index((&built, name))?;
-            st.log_built(&ix.table);
-            st.link_built(name)
         })
+    }
+
+    /// Builds again index `name`, of its rows, beside its writers, and puts
+    /// it in the old one's place, its whole run logged after it, as ALTER
+    /// INDEX REBUILD does (`Database::altered_index`). One passed over
+    /// (`rebuild_spec`) is done. The build yields to a definition of its
+    /// table, which stops it, and then is due again; so does one that met
+    /// such a definition holding the table. Whether it is done.
+    fn rebuild_cut(&self, name: &str) -> Result<bool> {
+        let Some(spec) = self.rebuild_spec(name)? else { return Ok(true) };
+        self.snapshot()?.tx.note_rebuild(name, Some(Rebuild::Building));
+        self.clear_rebuilt(&spec.name)?;
+        let stop = Arc::new(Stop::default());
+        let window = stop.window();
+        let asked = Asked::yielding(&*self.snapshot()?, Arc::clone(&stop));
+        let built = asking(asked, || {
+            self.build_index(&spec, &|st, _| {
+                #[cfg(feature = "test-hooks")]
+                hooks::failed(name)?;
+                st.swap_index((&spec.name, name))?;
+                st.log_built(&spec.table);
+                st.link_built(name)
+            })
+        });
+        drop(window);
+        match built {
+            Ok(()) => Ok(true),
+            Err(e) => {
+                self.clear_rebuilt(&spec.name)?;
+                if matches!(e.code, Code::Cancelled | Code::Conflict) { Ok(false) } else { Err(e) }
+            }
+        }
     }
 }
 
@@ -129,7 +160,8 @@ impl Database {
 /// a view change made it, builds none, and forgets them, as the primary
 /// it follows builds them. A build that fails leaves the index declining,
 /// its failure told in INDEXES, and the job fails, so it runs again a
-/// second later.
+/// second later. One that yielded to a definition of its table stays due,
+/// and the job runs again a second later.
 ///
 /// # Errors
 ///
@@ -140,10 +172,14 @@ pub(in crate::db) fn rebuilt(db: &Database) -> Result<Option<Duration>> {
         st.tx.forget_rebuilds();
         return Ok(None);
     }
-    let mut failed = None;
+    let (mut failed, mut again) = (None, None);
     for name in st.tx.rebuilds().into_keys() {
         match db.rebuild_cut(&name) {
-            Ok(()) => st.tx.note_rebuild(&name, None),
+            Ok(true) => st.tx.note_rebuild(&name, None),
+            Ok(false) => {
+                st.tx.note_rebuild(&name, Some(Rebuild::Due));
+                again = Some(AGAIN);
+            }
             Err(e) => {
                 st.tx.note_rebuild(&name, Some(Rebuild::Failed(e.msg.clone())));
                 db.emit(&Event::Failed(e.clone()));
@@ -151,7 +187,7 @@ pub(in crate::db) fn rebuilt(db: &Database) -> Result<Option<Duration>> {
             }
         }
     }
-    failed.map_or(Ok(None), Err)
+    failed.map_or(Ok(again), Err)
 }
 
 /// Test hooks of the index rebuild job.
@@ -187,6 +223,12 @@ pub(crate) mod hooks {
         if let Some(work) = work {
             work();
         }
+    }
+
+    /// Asks for `db`'s index rebuild job, as a database promoted does, so
+    /// the program runs it when it runs what is due.
+    pub fn ask_rebuilds(db: &crate::db::Database) {
+        db.request_rebuilds();
     }
 
     /// Has the next build again of index `name` by the index rebuild job

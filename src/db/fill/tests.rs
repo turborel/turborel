@@ -29,7 +29,7 @@ fn database() -> Database {
 /// What a statement asks of `degree`, morsels of `morsel` rows and
 /// `least` rows least.
 fn asked(degree: usize, morsel: usize, least: usize) -> Asked {
-    Asked { degree, morsel, least, stop: None }
+    Asked { degree, morsel, least, stop: None, yields: false }
 }
 
 /// Verifies: [DESIGN] RULES.md D1520, D1524. A table's versions are cut

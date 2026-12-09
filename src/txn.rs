@@ -268,6 +268,10 @@ pub(crate) struct Transactions {
     /// \[DESIGN\] Indexes due to be built again of their rows, by name,
     /// and where each stands (RULES.md D4288).
     rebuilds: Mutex<BTreeMap<String, Rebuild>>,
+    /// \[DESIGN\] The transactions of the index rebuild job's builds, each
+    /// with what stops its fill, which yield to a definition of their
+    /// table (RULES.md D4288).
+    yielding: Mutex<HashMap<TxId, Arc<Stop>>>,
     /// The failure of the log that stopped the database's changes, if one
     /// did. It is a failed sync or a failed append of an abort record
     /// (`txn/logging.rs`).
@@ -381,6 +385,7 @@ impl Default for Transactions {
             builds: Mutex::new(0),
             built: Condvar::new(),
             rebuilds: Mutex::new(BTreeMap::new()),
+            yielding: Mutex::new(HashMap::new()),
             stopped: Mutex::new(None),
             stopping: Alone(AtomicBool::new(false)),
             files_end: Arc::default(),

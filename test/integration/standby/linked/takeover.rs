@@ -5,12 +5,15 @@
 //! builds it beside the writers, puts it in the old one's place and logs a
 //! run of its whole, which every member following applies. A second
 //! takeover, a DROP INDEX, a failed build and a name taken meanwhile each
-//! end with the index built, or gone, alike on every member.
+//! end with the index built, or gone, alike on every member. A definition
+//! of the index's table meanwhile stops the build and succeeds.
 
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::Duration;
 
-use turborel::db::{Database, Standby, fail_next_rebuild, while_building};
+use turborel::db::{Database, Standby, ask_rebuilds, fail_next_rebuild, while_building};
 use turborel::error::Code;
 use turborel::log::{Log, Lsn, MemoryLog};
 
@@ -148,12 +151,9 @@ fn a_second_takeover_mid_rebuild_builds_the_graph_once() {
 
 /// Verifies: [DESIGN] RULES.md D4288. For each graph method, an index
 /// dropped before the index rebuild job reached it is passed over, the job
-/// fails nothing, and a member following drops it too. A DROP INDEX while
-/// the job fills the new index waits for the table the build holds, so
-/// under LockWait::NoWait it is refused (SQLCODE -911), and the index is
-/// built.
+/// fails nothing, and a member following drops it too.
 #[test]
-fn drop_index_before_or_during_the_background_rebuild_ends_consistently() {
+fn a_drop_index_before_the_background_rebuild_reaches_it_is_passed_over() {
     for method in METHODS {
         let scratch = Scratch::new(&format!("takeover-drop-{method}"));
         let log = Arc::new(MemoryLog::new());
@@ -165,22 +165,99 @@ fn drop_index_before_or_during_the_background_rebuild_ends_consistently() {
         assert_eq!(named(&a, "T_TO_DROP"), "0", "{method}");
         replayed(&b, &log, at);
         assert_eq!(named(&b, "T_TO_DROP"), "0", "{method}");
-        let scratch = Scratch::new(&format!("takeover-dropping-{method}"));
-        let log = Arc::new(MemoryLog::new());
-        let (a, _, _) = taken_over(&scratch.path("m"), ("T_TO_DROPPING", method, 1_000), &log);
-        let dropper = a.clone();
-        let refused = Arc::new(std::sync::Mutex::new(None));
-        let told = Arc::clone(&refused);
-        while_building(
-            "T_TO_DROPPING (rebuilt)",
-            Box::new(move || {
-                *told.lock().unwrap() = dropper.session("S").run("DROP INDEX T_TO_DROPPING").err().map(|e| e.code);
-            }),
-        );
-        a.run_due().unwrap();
-        assert_eq!(*refused.lock().unwrap(), Some(Code::Conflict), "{method}");
-        assert!(ready(&a, "T_TO_DROPPING"), "{method}");
-        assert_eq!(a.index_entries("T_TO_DROPPING").unwrap(), 1_000, "{method}");
+    }
+}
+
+/// The thread running a statement beside a build again, once it is given.
+type Ran = Arc<Mutex<Option<JoinHandle<Result<(), Code>>>>>;
+
+/// Has `sql` run and committed through `db` on a thread of its own once
+/// the index rebuild job defined index `index` built again, before it is
+/// filled. The build goes on once the statement waits for the table the
+/// build holds, or has ended.
+fn beside_rebuild(db: &Database, index: &str, sql: &str) -> Ran {
+    let ran: Ran = Arc::default();
+    let (asker, sql, given) = (db.clone(), sql.to_owned(), Arc::clone(&ran));
+    let work = move || {
+        let runner = asker.clone();
+        let thread = std::thread::spawn(move || {
+            let s = runner.session("S");
+            s.run(&sql).map(drop).and_then(|()| s.commit()).map_err(|e| e.code)
+        });
+        for _ in 0..30_000 {
+            if asker.waiting_statements().unwrap() > 0 || thread.is_finished() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        *given.lock().unwrap() = Some(thread);
+    };
+    while_building(&format!("{index} (rebuilt)"), Box::new(work));
+    ran
+}
+
+/// What the statement `beside_rebuild` ran gave.
+fn outcome(ran: &Ran) -> Result<(), Code> {
+    ran.lock().unwrap().take().unwrap().join().unwrap()
+}
+
+/// Verifies: [DESIGN] RULES.md D4288, D28, D44. For each graph method, a
+/// DROP INDEX, a DROP TABLE and a DROP SCHEMA of the index's table while
+/// the index rebuild job fills it each succeed at their first ask, though
+/// locking is no-wait. The build is stopped, as a cancel stops a
+/// statement, and the statement waits for it to let go. Neither the index
+/// nor the one built again is left, the job fails nothing, and a member
+/// following drops it too. Fails if the build holds the table against the
+/// statement.
+#[test]
+fn a_drop_while_the_background_rebuild_fills_stops_it_and_succeeds() {
+    for method in METHODS {
+        for (n, sql) in ["DROP INDEX T_TO_STOP", "DROP TABLE T", "DROP SCHEMA S CASCADE"].into_iter().enumerate() {
+            let scratch = Scratch::new(&format!("takeover-stop-{method}-{n}"));
+            let log = Arc::new(MemoryLog::new());
+            let (a, b, at) = taken_over(&scratch.path("m"), ("T_TO_STOP", method, 1_000), &log);
+            let ran = beside_rebuild(&a, "T_TO_STOP", sql);
+            a.run_due().unwrap();
+            assert_eq!(outcome(&ran), Ok(()), "{method}: {sql}");
+            assert_eq!(named(&a, "T_TO_STOP"), "0", "{method}: {sql}");
+            ask_rebuilds(&a);
+            a.run_due().unwrap();
+            assert_eq!(named(&a, "T_TO_STOP"), "0", "{method}: {sql}");
+            replayed(&b, &log, at);
+            assert_eq!(named(&b, "T_TO_STOP"), "0", "{method}: {sql}");
+        }
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D4288, D28, D44. For each graph method, an
+/// ALTER TABLE and a TRUNCATE TABLE of the index's table while the index
+/// rebuild job fills it each succeed at their first ask, though locking is
+/// no-wait, the build stopped and waited for. The index stays due, not
+/// ready, and the job's next run builds it of the rows then, with no index
+/// built again left beside it, and a member following holds the same.
+/// Fails if the build holds the table against the statement, or a build
+/// stopped is taken as done.
+#[test]
+fn a_definition_while_the_background_rebuild_fills_succeeds_and_the_index_is_built_after() {
+    for method in METHODS {
+        for (n, sql) in ["ALTER TABLE T ADD COLUMN X INTEGER", "TRUNCATE TABLE T"].into_iter().enumerate() {
+            let scratch = Scratch::new(&format!("takeover-yield-{method}-{n}"));
+            let log = Arc::new(MemoryLog::new());
+            let (a, b, at) = taken_over(&scratch.path("m"), ("T_TO_YIELD", method, 1_000), &log);
+            let ran = beside_rebuild(&a, "T_TO_YIELD", sql);
+            a.run_due().unwrap();
+            assert_eq!(outcome(&ran), Ok(()), "{method}: {sql}");
+            assert!(not_ready_for(&a, "T_TO_YIELD", "to be built again"), "{method}: {sql}");
+            ask_rebuilds(&a);
+            a.run_due().unwrap();
+            assert!(ready(&a, "T_TO_YIELD"), "{method}: {sql}");
+            assert_eq!(named(&a, "T_TO_YIELD"), "1", "{method}: {sql}");
+            let rows = counted(&a, "SELECT COUNT(*) FROM T");
+            assert_eq!(a.index_entries("T_TO_YIELD").unwrap().to_string(), rows, "{method}: {sql}");
+            replayed(&b, &log, at);
+            assert!(ready(&b, "T_TO_YIELD"), "{method}: {sql}");
+            assert_eq!(b.index_entries("T_TO_YIELD").unwrap().to_string(), rows, "{method}: {sql}");
+        }
     }
 }
 
