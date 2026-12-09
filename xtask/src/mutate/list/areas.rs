@@ -323,7 +323,7 @@ fn second() -> [&'static [Mutation]; 48] {
 
 /// The planner's newest areas, in the order they run, then the statistics
 /// views' later ones, as `last` holds no more.
-fn planner() -> [&'static [Mutation]; 22] {
+fn planner() -> [&'static [Mutation]; 23] {
     [
         &super::workers::WORKERS,
         &join_estimates::JOIN_ESTIMATES,
@@ -347,6 +347,7 @@ fn planner() -> [&'static [Mutation]; 22] {
         &computed_keys::COMPUTED_KEYS,
         &statistics_views::STATISTICS_VIEWS,
         &header_reads::HEADER_READS,
+        &takeover_serves::TAKEOVER_SERVES,
     ]
 }
 
@@ -405,7 +406,7 @@ pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
 
 /// The newer areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 49] {
+fn grouping() -> [&'static [Mutation]; 48] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -442,7 +443,6 @@ fn grouping() -> [&'static [Mutation]; 49] {
         &served_databases::SERVED_DATABASES,
         &ivf_logged::IVF_LOGGED,
         &graph_linked::GRAPH_LINKED,
-        &takeover_serves::TAKEOVER_SERVES,
         &icons::ICONS,
         &fulltext_cuts::FULLTEXT_CUTS,
         &graph_json_xml_cuts::GRAPH_JSON_XML_CUTS,
