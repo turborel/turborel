@@ -588,7 +588,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D4190	51dd94e677390c92	
 08-log	decision	D4234	89f521a5c8de12f2	
 08-log	decision	D4250	21a2067ce1ec42f2	
-08-log	decision	D4288	15395b38cb0f4635	the passage on a cut graph run states D4288 as written with it
+08-log	decision	D4288	503b6284481dd0e1	D4288 gained the build yielding to a definition of its table, which this chapter does not describe
 08-log	decision	D4304	b60743bda23d1d25	D4304 gained the end of a branch none of whose records reached the log, which this chapter does not describe, so it stays true
 08-log	decision	D4313	86a4479cf339d664	
 08-log	decision	D441	3b308dd343859def	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -872,7 +872,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	945204e2529a9c1b	
 11-server	tree	server/src/native	0a22c7b215cc4c4d	
-12-replication	chapter	-	ae2ed0ac4caf33ed	
+12-replication	chapter	-	22d26f515cb1aedd	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	f3e01645d1d291e4	
@@ -1035,7 +1035,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D4280	22ab0b35f73ffcbf	
 12-replication	decision	D4285	c10a32e88f7898d4	
 12-replication	decision	D4287	463d0ee7a7e40050	
-12-replication	decision	D4288	15395b38cb0f4635	
+12-replication	decision	D4288	503b6284481dd0e1	
 12-replication	decision	D4304	b60743bda23d1d25	D4304 gained the end of a branch none of whose records reached the log, which this chapter does not describe, so it stays true
 12-replication	decision	D4312	ef12cd6b9369bd10	
 12-replication	decision	D4314	46c6de4efd9307b3	
