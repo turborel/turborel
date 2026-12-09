@@ -438,10 +438,6 @@ impl Database {
         self.change(|st| {
             st.give_tags(change);
             match change {
-                Change::Schema { sql, owner, engines, now, epochs, typed, numbered, .. } => {
-                    let _typed = crate::binder::making_typed(*typed);
-                    st.reschema((sql, owner, *now), engines, None, &mut super::sequences::Epochs::logged(epochs, *numbered))?.discard();
-                }
                 Change::CreateIndex { .. } => replayed_index(change).map_or(Ok(()), |spec| st.replay_index(&spec))?,
                 Change::AlterIndex { name, options } => st.replay_index_options(name, options.clone())?,
                 Change::DropIndex { name } => st.drop_index(name)?,
@@ -467,8 +463,12 @@ impl Database {
                 Change::Linked { index, first, deltas } => st.index_of(index)?.apply_linked(*first, deltas).map(|_| ())?,
                 // [DESIGN] RULES.md D62. Its counter goes on from there.
                 Change::Sequence { name, epoch, resume } => st.sequences.replay(name, *epoch, *resume)?,
-                Change::Drop { .. } | Change::AlterTable { .. } | Change::Defined { .. } | Change::Spatial(_) => {
-                    st.apply_change(change, None)?.discard();
+                Change::Schema { .. } | Change::Drop { .. } | Change::AlterTable { .. } | Change::Defined { .. } | Change::Spatial(_) => {
+                    let (dropped, renewed) = st.apply_renewing(change, None)?;
+                    dropped.discard();
+                    // [DESIGN] RULES.md D4317. Its primary's run of each
+                    // index made anew is awaited.
+                    st.follow_renewed(&renewed);
                 }
                 // [EXTENSION] RULES.md D4190, D3791.
                 Change::Ranged(ranged) => st.replay_ranged(ranged)?,

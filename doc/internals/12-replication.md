@@ -314,7 +314,15 @@ run of the whole (D1584). A replica that replayed such an index's
 definition and not yet the run after it holds the run begun alike, so
 promoted it builds that index of its rows too. The job fills it as
 CREATE INDEX fills one, by its inserts, the build its primary made
-(D4287). Until the run ends no approximate search reads its graph. A member asked a part waits a bounded time to have applied the
+(D4287).
+An index whose structure the log holds that a change of definitions
+makes anew, as an ALTER TABLE or TRUNCATE TABLE writing its table's
+storage again makes each of the table's indexes, is logged whole after
+the commit, and a replica replaying the definition holds that run begun
+alike until it comes. A primary that crashed before the run logs it once
+recovered (D4317).
+Until the run ends no
+approximate search reads its graph. A member asked a part waits a bounded time to have applied the
 log through the part's position, then declines, and the node that
 asked reads the part itself (D1512).
 

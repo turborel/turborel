@@ -1716,6 +1716,7 @@ as the core of its verification approach (§8).
 | D4314 | A replica made again rejoins in a view it entered while its database opened, though it is that view's primary |
 | D4315 | A retention that lets every record go cuts the journal's log at its own entry |
 | D4316 | A service begun in place reads what it carries over from the last once it holds the turn, so no setting changed meanwhile is lost |
+| D4317 | An index whose structure the log holds, made anew as a change of definitions is published, is logged whole after the commit, and a copy holds a run begun until it comes |
 | D4280 | A primary's count toward silence starts again, and one fallen silent beats again, once the members whose RECOVERY it answered make a quorum with itself |
 | D4281 | The work a node does at start once it writes its log, failed as a view change ended its service, is done again once it writes again |
 | D4282 | A compute node's try to serve again that failed puts the next off a tick, doubled at each failure in a row up to its wait for the log |
@@ -51537,6 +51538,68 @@ database again in place four times, setting STORAGE.MAX_BYTES and
 DATABASE.HOLD_MESSAGE before, while the service ends, while the log is
 opened and after, and each time both hold the values last set, the
 limit in the room too (`test/integration/reopen_changes.rs`).
+
+#### D4317. An index whose structure the log holds, made anew as a change of definitions is published, is logged whole after the commit, and a copy holds a run begun until it comes
+
+A primary filled a table, made an HNSW index on it and then added a
+column. A database following its log held no entry in that index, though
+the table held every row, and without the ALTER it held all of them. The
+same held of a DiskANN index and of a hybrid index's vector part, after
+every ALTER TABLE that gives a table a new generation of its storage: a
+column added with a default or without, a column dropped or given a new
+type, RESEAL, and TRUNCATE TABLE. Each makes the table's indexes new, and
+its rows, if any are kept, are copied into them by its transaction's own
+writes (D41). The primary logs
+the changes an index whose structure the log holds makes as deltas, and
+every copy applies them and makes none of its own (D1584). But only an
+index linked to the log logs them, and an index is linked as CREATE INDEX
+builds it, as a log is set and after a recovery. The new index was linked
+to nothing, so the copy's inserts and every insert after them made
+changes no record carried, and a copy following never built it of its
+rows either. Its search then found no entry, and a copy promoted served
+the empty index as its own. An index of any other method takes the rows
+each copy replays, so none lost an entry.
+
+The cure follows the state machine a replicated log drives, as
+Viewstamped Replication Revisited [VRR] has each replica apply the
+primary's operations in the log's order, and the operation that makes a
+copy's index the primary's is a run of its whole structure. So when a
+transaction's definitions are published, after its commit is logged,
+each index they made anew whose structure the log holds is linked to the
+log with a run of its whole structure first (`db/linked/renewed.rs`), as
+CREATE INDEX links one once built. The run comes after the commit in the
+log, so a copy has made the index anew as the commit made the definition,
+and the run takes the place of whatever it holds. Nothing reads the new
+index before the publication, as its table's lock is held to the commit,
+so no delta is made between that a run leaves out. A transaction rolled
+back logs nothing of it.
+
+A copy making such an index as it replays a definition tells it to follow
+and has it hold a run begun, as a replayed CREATE INDEX does. So no search
+reads it until the run comes, and in a copy promoted before the run
+comes the index rebuild job builds it of its rows (D4288), as one whose
+run a crash cut, by the same mark of a run begun and not ended that any
+later build of a cut run reads. A recovery replaying the definition marks it
+alike. A primary that crashed after the commit and before any record of
+the run reached the log finds the index begun and never ended as it
+recovers, so it serves and its index rebuild job builds the index of its
+rows and logs it whole (D4288), as it does an index whose run a crash
+cut, and every copy following takes that run. A run after a TRUNCATE TABLE is of an empty structure, and still
+begins and ends, so a copy holds the index empty and ready, searched and
+checkpointed as any other. Every change of definitions a transaction publishes comes
+through there, an ALTER TABLE, a schema statement, a partition attached
+and a branch's definitions kept again, so no other path leaves an index
+made anew unlinked. The tests make an index of every method, then each
+ALTER, then insert more rows. A copy following holds as many entries in
+each index as the primary and answers each query alike, and so does it
+once promoted. A copy given the records through an ALTER's commit and not
+the run after it, promoted, builds the index and holds as many entries
+(`test/integration/standby/linked/rewritten.rs`). A primary crashed
+between the commit and the run, recovered, logs the run, and a copy
+following through the recovery holds its entries, fingerprint and
+answers. After a TRUNCATE a copy searches the empty index with no
+fallback, takes a checkpoint, and holds the rows inserted after
+(`test/integration/standby/linked/renewed.rs`).
 
 #### D4220. A call that reads the CPU clock leaves out what its reads cost, so CPU_MICROS estimates a call that reads none
 

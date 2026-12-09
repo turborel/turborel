@@ -118,6 +118,17 @@ pub(super) fn reaches_log(name: &str) -> bool {
 #[cfg(feature = "test-hooks")]
 static CUT: std::sync::Mutex<Vec<(String, usize, bool)>> = std::sync::Mutex::new(Vec::new());
 
+/// Has no record of index `name`'s structure logged from now on reach the
+/// log, as a crash before the first record of a run was appended leaves
+/// it. `cut_next_run` of `name` and 0 ends it.
+#[cfg(feature = "test-hooks")]
+pub fn lose_next_run(name: &str) {
+    if let Ok(mut cut) = CUT.lock() {
+        cut.retain(|(n, _, _)| n != name);
+        cut.push((name.to_owned(), usize::MAX, false));
+    }
+}
+
 /// Has the records of index `name`'s structure logged from now on cut
 /// into pieces of `bytes`, of which only the first reaches the log, as a
 /// crash that synced the first records of a run and not the rest leaves

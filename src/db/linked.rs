@@ -31,6 +31,7 @@ use crate::log::{Log, Lsn};
 use crate::txn::{HELD_BYTES, NO_TRANSACTION, Timestamp, Transactions};
 
 mod rebuilds;
+mod renewed;
 mod wholes;
 #[cfg(feature = "test-hooks")]
 pub(in crate::db) use rebuilds::hooks::defined as defined_hook;
@@ -38,7 +39,7 @@ pub(in crate::db) use rebuilds::hooks::defined as defined_hook;
 pub use rebuilds::hooks::{ask_rebuilds, fail_next_rebuild, while_building};
 pub(in crate::db) use rebuilds::rebuilt;
 #[cfg(feature = "test-hooks")]
-pub use wholes::{cut_next_run, scramble_before_replay};
+pub use wholes::{cut_next_run, lose_next_run, scramble_before_replay};
 
 /// Where an index's deltas go: its database's log.
 struct Sink {
