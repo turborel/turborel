@@ -5,9 +5,10 @@
 //! method, after every such ALTER and the rows inserted after it, and
 //! answers alike, before and after it is promoted.
 
+use std::ops::Range;
 use std::sync::Arc;
 
-use turborel::db::{Database, Standby};
+use turborel::db::{Database, Session, Standby};
 use turborel::log::{Log, Lsn, MemoryLog};
 use turborel::threads::JobPolicy;
 
@@ -22,15 +23,29 @@ const FILLED: u64 = 600;
 const AFTER: u64 = 100;
 
 /// Each ALTER, by name, the statements made before the indexes and those
-/// after, `{T}` the table.
-const ALTERS: [(&str, &[&str], &[&str]); 6] = [
-    ("add", &[], &["ALTER TABLE {T} ADD COLUMN X INTEGER"]),
-    ("add default", &[], &["ALTER TABLE {T} ADD COLUMN X INTEGER DEFAULT 7"]),
-    ("drop", &["ALTER TABLE {T} ADD COLUMN X INTEGER"], &["ALTER TABLE {T} DROP COLUMN X"]),
-    ("retype", &["ALTER TABLE {T} ADD COLUMN X INTEGER"], &["ALTER TABLE {T} ALTER COLUMN X SET DATA TYPE BIGINT"]),
-    ("reseal", &[], &["ALTER TABLE {T} RESEAL"]),
-    ("truncate", &[], &["TRUNCATE TABLE {T}"]),
+/// after, `{T}` the table, and whether the table has a column X more than
+/// its case's rows before it and after it.
+const ALTERS: [(&str, &[&str], &[&str], (bool, bool)); 6] = [
+    ("add", &[], &["ALTER TABLE {T} ADD COLUMN X INTEGER"], (false, true)),
+    ("add default", &[], &["ALTER TABLE {T} ADD COLUMN X INTEGER DEFAULT 7"], (false, true)),
+    ("drop", &["ALTER TABLE {T} ADD COLUMN X INTEGER"], &["ALTER TABLE {T} DROP COLUMN X"], (true, false)),
+    ("retype", &["ALTER TABLE {T} ADD COLUMN X INTEGER"], &["ALTER TABLE {T} ALTER COLUMN X SET DATA TYPE BIGINT"], (true, true)),
+    ("reseal", &[], &["ALTER TABLE {T} RESEAL"], (false, false)),
+    ("truncate", &[], &["TRUNCATE TABLE {T}"], (false, false)),
 ];
+
+/// Inserts the rows of `case` numbered by `rows` through `s`, each with a
+/// value of X if `wider`, not committed.
+fn insert(case: &Case, s: &Session, rows: Range<u64>, wider: bool) {
+    let row = |n: u64| {
+        let row = (case.row)(n);
+        if wider { format!("{}, 7)", &row[..row.len() - 1]) } else { row }
+    };
+    for start in rows.clone().step_by(250) {
+        let values: Vec<String> = (start..rows.end.min(start + 250)).map(row).collect();
+        s.run(&format!("INSERT INTO {} VALUES {}", case.table, values.join(", "))).unwrap();
+    }
+}
 
 /// Runs each of `statements` on `table` through `db`, each committed. Whether
 /// each ran.
@@ -56,24 +71,25 @@ fn held(db: &Database, case: &Case) -> (Vec<usize>, Vec<Vec<String>>) {
     (entries, found)
 }
 
-/// The primary of `case` after `alter`, and its log. None if the ALTER is
+/// The primary of `case` after the statements `before` and `after`, its
+/// rows as wide as `widths` says, and its log. None if the ALTER is
 /// refused of the case's table.
-fn altered(case: &Case, (before, after): (&[&str], &[&str])) -> Option<(Database, Arc<MemoryLog>)> {
+fn altered(case: &Case, (before, after): (&[&str], &[&str]), (wide, wider): (bool, bool)) -> Option<(Database, Arc<MemoryLog>)> {
     let log = Arc::new(MemoryLog::new());
     let primary = Database::new();
     primary.set_job_policy(JobPolicy::Manual).unwrap();
     primary.set_log(Arc::clone(&log) as Arc<dyn Log>).unwrap();
     (case.define)(&primary);
-    ran(&primary, case.table, before).ok()?;
+    ran(&primary, case.table, before).map_err(|e| eprintln!("{e}")).ok()?;
     let s = primary.session("S");
-    case.insert(&s, 0..FILLED);
+    insert(case, &s, 0..FILLED, wide);
     s.commit().unwrap();
     for sql in &case.create {
         s.run(sql).unwrap();
         s.commit().unwrap();
     }
-    ran(&primary, case.table, after).ok()?;
-    case.insert(&s, FILLED..FILLED + AFTER);
+    ran(&primary, case.table, after).map_err(|e| eprintln!("{e}")).ok()?;
+    insert(case, &s, FILLED..FILLED + AFTER, wider);
     s.commit().unwrap();
     Some((primary, log))
 }
@@ -87,8 +103,11 @@ fn altered(case: &Case, (before, after): (&[&str], &[&str])) -> Option<(Database
 fn a_follower_holds_every_index_after_its_table_is_written_again() {
     let mut wrong = Vec::new();
     for case in cases() {
-        for (name, before, after) in ALTERS {
-            let Some((primary, log)) = altered(&case, (before, after)) else { continue };
+        for (name, before, after, widths) in ALTERS {
+            let Some((primary, log)) = altered(&case, (before, after), widths) else {
+                eprintln!("{} {name}: refused", case.method);
+                continue;
+            };
             let want = held(&primary, &case);
             let follower = following_by_hand();
             Standby::replay(&follower, &mut log.read_from(Lsn(0))).unwrap();
