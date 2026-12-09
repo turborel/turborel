@@ -52198,7 +52198,7 @@ takeover.
 Now the promotion fills each such index as CREATE INDEX fills one, a
 load beside writers, at the degree its settings give
 (`State::rebuild_indexes_as`, `Database::build_cut_runs`). So a
-takeover waits on the build its primary made and no longer one. The
+takeover waits on the build its primary made. The
 graph is the one the primary's build would make of the same rows, and
 the run of its whole the promotion logs then gives it to every member
 as before. Recovery and a follower that lost the stream still load

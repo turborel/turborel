@@ -307,7 +307,7 @@ run of the whole (D1584). A replica that replayed such an index's
 definition and not yet the run after it holds the run begun alike, so
 promoted it builds that index of its rows too. A promotion fills such an
 index as CREATE INDEX fills one, by its inserts beside writers, so a
-takeover waits on the build its primary made and no longer one (D4287).
+takeover waits on the build its primary made (D4287).
 Until the run ends no
 approximate search reads its graph. A member asked a part waits a bounded time to have applied the
 log through the part's position, then declines, and the node that

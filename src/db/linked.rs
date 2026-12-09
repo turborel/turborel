@@ -304,7 +304,7 @@ impl Database {
     /// that is promoted serves, and no log brings the rest of that run.
     /// Gives their names, for `log_wholes`. \[DESIGN\] (RULES.md D4287)
     /// Each is filled as CREATE INDEX fills one, by its inserts, so the
-    /// promotion waits on the build its primary made and no longer one.
+    /// promotion waits on the build its primary made.
     ///
     /// # Errors
     ///
