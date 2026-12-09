@@ -17,9 +17,9 @@
 
 use std::sync::Arc;
 
+use super::super::State;
 use super::super::alter::Made;
 use super::super::ddl::Dropped;
-use super::super::State;
 use crate::error::Result;
 use crate::index::Index;
 use crate::log::record::Change;

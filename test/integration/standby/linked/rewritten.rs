@@ -28,7 +28,7 @@ const AFTER: u64 = 100;
 const ALTERS: [(&str, &[&str], &[&str], (bool, bool)); 6] = [
     ("add", &[], &["ALTER TABLE {T} ADD COLUMN X INTEGER"], (false, true)),
     ("add default", &[], &["ALTER TABLE {T} ADD COLUMN X INTEGER DEFAULT 7"], (false, true)),
-    ("drop", &["ALTER TABLE {T} ADD COLUMN X INTEGER"], &["ALTER TABLE {T} DROP COLUMN X"], (true, false)),
+    ("drop", &["ALTER TABLE {T} ADD COLUMN X INTEGER"], &["ALTER TABLE {T} DROP COLUMN X RESTRICT"], (true, false)),
     ("retype", &["ALTER TABLE {T} ADD COLUMN X INTEGER"], &["ALTER TABLE {T} ALTER COLUMN X SET DATA TYPE BIGINT"], (true, true)),
     ("reseal", &[], &["ALTER TABLE {T} RESEAL"], (false, false)),
     ("truncate", &[], &["TRUNCATE TABLE {T}"], (false, false)),
@@ -62,8 +62,11 @@ fn ran(db: &Database, table: &str, statements: &[&str]) -> Result<(), String> {
 }
 
 /// What `db` holds of `case`: each index's entries and each query's rows.
-fn held(db: &Database, case: &Case) -> (Vec<usize>, Vec<Vec<String>>) {
-    db.maintain().unwrap();
+/// Its maintenance is done first if it takes changes, as `takes` says.
+fn held(db: &Database, case: &Case, takes: bool) -> (Vec<usize>, Vec<Vec<String>>) {
+    if takes {
+        db.maintain().unwrap();
+    }
     let entries = case.indexes.iter().map(|ix| db.index_entries(ix).unwrap()).collect();
     let s = db.session("S");
     let found = case.queries.iter().map(|(sql, _)| rows(&s, sql).unwrap()).collect();
@@ -108,15 +111,15 @@ fn a_follower_holds_every_index_after_its_table_is_written_again() {
                 eprintln!("{} {name}: refused", case.method);
                 continue;
             };
-            let want = held(&primary, &case);
+            let want = held(&primary, &case, true);
             let follower = following_by_hand();
             Standby::replay(&follower, &mut log.read_from(Lsn(0))).unwrap();
-            let got = held(&follower, &case);
+            let got = held(&follower, &case, false);
             if got != want {
                 wrong.push(format!("{} {name}: follower {:?} primary {:?}", case.method, got.0, want.0));
             }
             follower.promote(Arc::new(MemoryLog::new())).unwrap();
-            let promoted = held(&follower, &case);
+            let promoted = held(&follower, &case, true);
             if promoted != want {
                 wrong.push(format!("{} {name}: promoted {:?} primary {:?}", case.method, promoted.0, want.0));
             }
@@ -151,13 +154,13 @@ fn a_follower_promoted_before_the_run_of_an_index_made_anew_builds_it() {
         }
         let from = log.end();
         ran(&primary, case.table, &["ALTER TABLE {T} ADD COLUMN X INTEGER"]).unwrap();
-        let want = held(&primary, &case);
+        let want = held(&primary, &case, true);
         let run = log.read_from(from).map(Result::unwrap).find(|(_, bytes)| kind(bytes) == LINKED).map(|(at, _)| at).unwrap();
         let follower = following_by_hand();
         let before = log.read_from(Lsn(0)).take_while(|read| read.as_ref().is_ok_and(|(at, _)| *at < run));
         Standby::replay(&follower, &mut before.collect::<Vec<_>>().into_iter()).unwrap();
         follower.promote(Arc::new(MemoryLog::new())).unwrap();
-        assert_eq!(held(&follower, &case).0, want.0, "{}", case.method);
-        assert_eq!(held(&follower, &case).1.len(), want.1.len(), "{}", case.method);
+        assert_eq!(held(&follower, &case, true).0, want.0, "{}", case.method);
+        assert_eq!(held(&follower, &case, true).1.len(), want.1.len(), "{}", case.method);
     }
 }
