@@ -1715,6 +1715,7 @@ as the core of its verification approach (§8).
 | D4313 | A group's journal is kept through the files beneath its database's services, as its driver alone writes it |
 | D4314 | A replica made again rejoins in a view it entered while its database opened, though it is that view's primary |
 | D4315 | A retention that lets every record go cuts the journal's log at its own entry |
+| D4316 | A service begun in place reads what it carries over from the last once it holds the turn, so no setting changed meanwhile is lost |
 | D4280 | A primary's count toward silence starts again, and one fallen silent beats again, once the members whose RECOVERY it answered make a quorum with itself |
 | D4281 | The work a node does at start once it writes its log, failed as a view change ended its service, is done again once it writes again |
 | D4282 | A compute node's try to serve again that failed puts the next off a tick, doubled at each failure in a row up to its wait for the log |
@@ -51504,6 +51505,38 @@ segments go and finds the segments before dropped, the state kept, and
 the next record taken (`turborel-replication`'s `test/retention.rs`).
 A group keeping its journals in its directories has every member's
 checkpoint cut its log (`test/capped.rs`).
+
+#### D4316. A service begun in place reads what it carries over from the last once it holds the turn, so no setting changed meanwhile is lost
+
+A group whose members' openings again were refused by STORAGE.MAX_BYTES
+took changes again once the limits were raised, but now and then one
+member never opened. Its tries went on refusing its spill files, and
+its STORAGE.MAX_BYTES held the limit from before the raise, though the
+raise had been set and told. A database opened again in place ends its
+service and begins the next from the state it was first opened with
+(D57), carrying over the node's values, which are in no image nor log
+(D3321), its generation and the system tables registered since. The
+service ending read them from the database's state before it held the
+turn, and the next service was published under the turn later. A
+setting changed between, as `set_setting` changes and publishes one
+under the turn, was published and then replaced by the new service,
+which carried the value from before. Every try after carried that value
+again, so the raise was lost for good. A raise to no limit at all could
+not have left a spill refused otherwise.
+
+Now the service begun in place takes the turn first and only then reads
+what it carries over from the state as it stands (`restart_service`).
+A setting changed before is carried over, and one changed after is made
+on the new service. Every path that ends a service and begins another
+in place comes through there, and the only other publication of a state
+is a change made under the turn, so no other path loses a setting so.
+A try's opening judges its writes by the room's limit as it stands,
+which `apply_settings` gives the files each time a setting changes, so
+a raise made while it replays holds at once. The test opens a replica's
+database again in place four times, setting STORAGE.MAX_BYTES and
+DATABASE.HOLD_MESSAGE before, while the service ends, while the log is
+opened and after, and each time both hold the values last set, the
+limit in the room too (`test/integration/reopen_changes.rs`).
 
 #### D4220. A call that reads the CPU clock leaves out what its reads cost, so CPU_MICROS estimates a call that reads none
 

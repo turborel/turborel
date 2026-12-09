@@ -40,7 +40,7 @@ const MADE: &str = "killed::a_checkpoint_while_a_user_is_made_never_loses_it_to_
 const WHOLE: &str = "whole_group::a_whole_group_stopped_at_once_after_retention_serves_again";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const DURABLE: [Mutation; 28] = [
+pub const DURABLE: [Mutation; 29] = [
     Mutation {
         name: "journal-sync-under-the-lock",
         package: Package::Replication,
@@ -319,6 +319,16 @@ pub const DURABLE: [Mutation; 28] = [
         original: "(after >= places.retained)",
         replacement: "(after >= 0)",
         integration: &["retention::a_truncation_below_a_retention_is_refused"],
+        unit: &[],
+    },
+    Mutation {
+        name: "node-values-read-before-the-turn",
+        package: Package::Core,
+        breaks: "a service begun in place reads the node's values before it holds the turn, so a value set meanwhile is lost",
+        file: "src/db/database/service.rs",
+        original: "        service_paused();\n        let _turn = self.take_turn()?;\n        // [DESIGN] RULES.md D4316. What the service ending carries over is\n        // read once the turn is held, so no change made meanwhile is lost.\n        let now = self.snapshot()?;\n",
+        replacement: "        let now = self.snapshot()?;\n        service_paused();\n        let _turn = self.take_turn()?;\n",
+        integration: &["reopen_changes::node_values_set_while_a_database_is_opened_again_hold"],
         unit: &[],
     },
 ];

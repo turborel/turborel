@@ -193,7 +193,13 @@ fn seen(m: &Member) -> String {
     let login = m.db.login_service().err().map(|e| e.msg);
     let failures = m.failures.0.lock().unwrap();
     let last: Vec<&String> = failures.iter().rev().take(3).collect();
-    format!("{}, rejoining {}, failed {:?}, login {login:?}, told {last:?}", m.driver.describe(), m.driver.rejoining(), m.driver.failed())
+    let limit = (m.db.setting("STORAGE.MAX_BYTES").ok(), Standby::space(&m.db).map(|s| (s.max, s.used, s.reserve)));
+    format!(
+        "{}, rejoining {}, failed {:?}, login {login:?}, told {last:?}, limit {limit:?}",
+        m.driver.describe(),
+        m.driver.rejoining(),
+        m.driver.failed()
+    )
 }
 
 /// The member serving as primary, if one serves and takes logins.

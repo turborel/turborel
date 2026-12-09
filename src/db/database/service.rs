@@ -220,15 +220,30 @@ impl Database {
     }
 
     /// Begins another service over `state`, the database as it was before
-    /// it was first opened from its files. Its files are given up, and its
+    /// it was first opened from its files, with its node's values, its
+    /// generation and its system tables as they stand once it holds the
+    /// turn. Its files are given up, and its
     /// transactions in doubt let go, as recovery from its files decides
     /// them. The sessions of earlier services are refused from now on. It
     /// holds the turn to change the definitions as the service changes, so
     /// a change of a call admitted before is refused from then on, and none
     /// is made on `state` (`refuse_unadmitted`, RULES.md D1413).
     pub(in crate::db) fn restart_service(&self, mut state: State) -> Result<()> {
-        state.published()?;
+        service_paused();
         let _turn = self.take_turn()?;
+        // [DESIGN] RULES.md D4316. What the service ending carries over is
+        // read once the turn is held, so no change made meanwhile is lost.
+        let now = self.snapshot()?;
+        state.generation = now.generation.saturating_add(1);
+        state.system.clone_from(&now.system);
+        // [DESIGN] RULES.md D3321. A node's values are in no image nor log,
+        // so those set since the first opening are carried over.
+        state.settings.take_node_values(&now.settings);
+        drop(now);
+        // [DESIGN] RULES.md D3460. Nor are the shares of the memory limit
+        // the budget follows, so the budget, pool and cache keep them.
+        state.follow_defaults()?;
+        state.published()?;
         *lock(&self.0.files)? = None;
         lock(&self.0.in_doubt)?.clear();
         // Before the service changes, so a login that sees the new service
@@ -237,4 +252,29 @@ impl Database {
         self.0.service.fetch_add(1, Ordering::AcqRel);
         self.publish(state)
     }
+}
+
+/// Runs what this thread's next service begun in place was given to run
+/// first, if any (`Database::pause_next_service`).
+fn service_paused() {
+    #[cfg(feature = "test-hooks")]
+    if let Some(pause) = SERVICE_PAUSE.with(std::cell::RefCell::take) {
+        pause();
+    }
+}
+
+#[cfg(feature = "test-hooks")]
+impl Database {
+    /// \[DESIGN\] Runs `pause` on this thread as its next service ending in
+    /// place begins the next, before it takes the turn (RULES.md D4316). So
+    /// a test sets a node's value while a database is opened again.
+    pub fn pause_next_service(pause: Box<dyn FnOnce()>) {
+        SERVICE_PAUSE.with(|slot| slot.replace(Some(pause)));
+    }
+}
+
+#[cfg(feature = "test-hooks")]
+std::thread_local! {
+    /// What this thread's next service begun in place runs first (`pause_next_service`).
+    static SERVICE_PAUSE: std::cell::RefCell<Option<Box<dyn FnOnce()>>> = const { std::cell::RefCell::new(None) };
 }

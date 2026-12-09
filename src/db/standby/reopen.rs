@@ -454,19 +454,7 @@ impl Database {
         if let Some((data, _)) = current.rekey.data() {
             let _kept = data.resize(0);
         }
-        let mut fresh = State {
-            generation: current.generation.saturating_add(1),
-            tx: Arc::new(Transactions::default()),
-            sequences: Arc::default(),
-            system: current.system.clone(),
-            ..(*opening.state).clone()
-        };
-        // [DESIGN] RULES.md D3321. A node's values are in no image nor
-        // log, so those set since the first opening are carried over.
-        fresh.settings.take_node_values(&current.settings);
-        // [DESIGN] RULES.md D3460. Nor are the shares of the memory limit
-        // the budget follows, so the budget, pool and cache keep them.
-        fresh.follow_defaults()?;
+        let fresh = State { tx: Arc::new(Transactions::default()), sequences: Arc::default(), ..(*opening.state).clone() };
         drop(current);
         self.restart_service(fresh)
     }
