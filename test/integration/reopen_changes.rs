@@ -197,7 +197,7 @@ fn limit(db: &Database) -> (String, u64, String) {
 /// a text naming them.
 fn set(db: &Database, bytes: i128) {
     db.set_setting("STORAGE.MAX_BYTES", &Value::Exact(Decimal::new(bytes, 0))).unwrap();
-    db.set_setting("DATABASE.HOLD_MESSAGE", &Value::Char(format!("held {bytes}"))).unwrap();
+    db.set_setting("DATABASE.HOLD_MESSAGE", &Value::Char(format!("held {bytes}").into())).unwrap();
 }
 
 /// What `limit` gives once `set` set `bytes`.
