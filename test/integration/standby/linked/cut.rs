@@ -27,6 +27,8 @@ const KEPT_BYTES: usize = 4_096;
 const RUN_INDEX: &str = "T_CUT_RUN";
 /// The index of the promotion test.
 const PROMOTED_INDEX: &str = "T_CUT_PROMOTED";
+/// The index of the test of a promotion's build.
+const AS_BUILT_INDEX: &str = "T_CUT_AS_BUILT";
 /// The index of the gap test.
 const GAP_INDEX: &str = "T_CUT_GAP";
 
@@ -104,6 +106,28 @@ fn a_follower_promoted_with_a_whole_run_cut_builds_the_graph_of_its_rows() {
         assert_eq!(follower.index_entries(PROMOTED_INDEX).unwrap(), 1_000, "{method}");
         assert_eq!(answers(&follower), answers(&primary), "{method}");
         assert!(follower.linked_stamp(PROMOTED_INDEX).unwrap().0.is_some(), "{method}");
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D4287, D1584. For each graph method, a
+/// database following that holds a run of the whole graph cut short and
+/// is promoted builds the index of its rows as CREATE INDEX built it on
+/// its primary, by its inserts at the same degree, so its graph is the
+/// primary's, its fingerprint alike. A promotion that loaded the index
+/// whole ran the paper's two passes over every vector instead, a build
+/// several times the primary's, which a view change waited on before the
+/// new primary served, and made a graph of its own. Fails without the fix.
+#[test]
+fn a_follower_promoted_with_a_whole_run_cut_builds_the_graph_as_its_primary_did() {
+    for method in METHODS {
+        let scratch = Scratch::new(&format!("linked-cut-as-built-{method}"));
+        let log = Arc::new(MemoryLog::new());
+        let primary = cut_primary(AS_BUILT_INDEX, method, &log);
+        let (follower, _) = crashed_follower(&scratch.path("follower"), &log);
+        follower.promote(Arc::new(MemoryLog::new())).unwrap();
+        let (built, at_primary) = (follower.linked_stamp(AS_BUILT_INDEX).unwrap(), primary.linked_stamp(AS_BUILT_INDEX).unwrap());
+        assert!(at_primary.1.is_some(), "{method}");
+        assert_eq!(built.1, at_primary.1, "{method}");
     }
 }
 

@@ -25,7 +25,7 @@ use crate::catalog::IndexDesc;
 use crate::diagnostics::Event;
 use crate::engine::linked::{Applied, Bytes, LinkSink};
 use crate::error::Result;
-use crate::index::Index;
+use crate::index::{Index, LoadKind};
 use crate::log::record::{Change, Record};
 use crate::log::{Log, Lsn};
 use crate::txn::{HELD_BYTES, NO_TRANSACTION, Timestamp, Transactions};
@@ -302,7 +302,9 @@ impl Database {
     /// \[DESIGN\] (RULES.md D1584) Builds again of its rows each index
     /// holding a run of its whole a crash cut, as a database following
     /// that is promoted serves, and no log brings the rest of that run.
-    /// Gives their names, for `log_wholes`.
+    /// Gives their names, for `log_wholes`. \[DESIGN\] (RULES.md D4287)
+    /// Each is filled as CREATE INDEX fills one, by its inserts, so the
+    /// promotion waits on the build its primary made and no longer one.
     ///
     /// # Errors
     ///
@@ -312,7 +314,7 @@ impl Database {
         let cut: Vec<String> = now.indexes.iter().filter(|(_, i)| i.whole_run() == Some(false)).map(|(n, _)| n.clone()).collect();
         drop(now);
         if !cut.is_empty() {
-            self.change(|st| st.rebuild_indexes_where(|ix| cut.contains(&ix.name)))?;
+            self.change(|st| st.rebuild_indexes_as(|ix| cut.contains(&ix.name), LoadKind::BesideWriters))?;
         }
         Ok(cut)
     }
