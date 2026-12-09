@@ -12,7 +12,7 @@ use turborel::db::{Database, Session, Standby};
 use turborel::log::{Log, Lsn, MemoryLog};
 use turborel::threads::JobPolicy;
 
-use super::following_by_hand;
+use super::{LINKED, following_by_hand, kind};
 use crate::common::rows;
 use crate::parallel::builds::cases::{Case, cases};
 
@@ -123,4 +123,41 @@ fn a_follower_holds_every_index_after_its_table_is_written_again() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The methods whose structure the log holds, among the cases.
+const LOGGED: [&str; 3] = ["hnsw", "diskann", "hybrid"];
+
+/// Verifies: [DESIGN] RULES.md D4317, D1584, D57. Regression test. For
+/// each method whose structure the log holds, a database following given
+/// the primary's records through an ALTER TABLE ADD COLUMN's commit, and
+/// not the run of the index made anew that follows it, holds a run begun.
+/// Promoted then, it builds the index of its rows, and holds as many
+/// entries and answers each query as the primary does.
+#[test]
+fn a_follower_promoted_before_the_run_of_an_index_made_anew_builds_it() {
+    for case in cases().into_iter().filter(|c| LOGGED.contains(&c.method)) {
+        let log = Arc::new(MemoryLog::new());
+        let primary = Database::new();
+        primary.set_job_policy(JobPolicy::Manual).unwrap();
+        primary.set_log(Arc::clone(&log) as Arc<dyn Log>).unwrap();
+        (case.define)(&primary);
+        let s = primary.session("S");
+        insert(&case, &s, 0..FILLED, false);
+        s.commit().unwrap();
+        for sql in &case.create {
+            s.run(sql).unwrap();
+            s.commit().unwrap();
+        }
+        let from = log.end();
+        ran(&primary, case.table, &["ALTER TABLE {T} ADD COLUMN X INTEGER"]).unwrap();
+        let want = held(&primary, &case);
+        let run = log.read_from(from).map(Result::unwrap).find(|(_, bytes)| kind(bytes) == LINKED).map(|(at, _)| at).unwrap();
+        let follower = following_by_hand();
+        let before = log.read_from(Lsn(0)).take_while(|read| read.as_ref().is_ok_and(|(at, _)| *at < run));
+        Standby::replay(&follower, &mut before.collect::<Vec<_>>().into_iter()).unwrap();
+        follower.promote(Arc::new(MemoryLog::new())).unwrap();
+        assert_eq!(held(&follower, &case).0, want.0, "{}", case.method);
+        assert_eq!(held(&follower, &case).1.len(), want.1.len(), "{}", case.method);
+    }
 }
