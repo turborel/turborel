@@ -32,11 +32,11 @@ use crate::txn::{HELD_BYTES, NO_TRANSACTION, Timestamp, Transactions};
 
 mod rebuilds;
 mod wholes;
-pub(in crate::db) use rebuilds::rebuilt;
 #[cfg(feature = "test-hooks")]
 pub(in crate::db) use rebuilds::hooks::defined as defined_hook;
 #[cfg(feature = "test-hooks")]
 pub use rebuilds::hooks::{fail_next_rebuild, while_building};
+pub(in crate::db) use rebuilds::rebuilt;
 #[cfg(feature = "test-hooks")]
 pub use wholes::{cut_next_run, scramble_before_replay};
 

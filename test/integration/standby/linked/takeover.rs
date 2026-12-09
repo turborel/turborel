@@ -115,7 +115,8 @@ fn searches_decline_until_the_background_rebuild_ends() {
         let s = a.session("S");
         s.run("SET VECTOR.APPROX_FALLBACK = 'OFF'").unwrap();
         // The metric each graph method orders by unless asked otherwise.
-        let asked = format!("SELECT N FROM T ORDER BY VECTOR_DISTANCE(V, {}, 'COSINE') FETCH APPROX FIRST 10 ROWS ONLY", super::vector(7, 8));
+        let asked =
+            format!("SELECT N FROM T ORDER BY VECTOR_DISTANCE(V, {}, 'COSINE') FETCH APPROX FIRST 10 ROWS ONLY", super::vector(7, 8));
         assert_eq!(rows(&s, &asked).unwrap_err(), Code::Unsupported, "{method}");
         a.run_due().unwrap();
         assert_eq!(rows(&s, &asked).unwrap().len(), 10, "{method}");

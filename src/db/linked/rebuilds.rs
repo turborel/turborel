@@ -91,7 +91,8 @@ impl Database {
         if current.index_of(name)?.whole_run() != Some(false) {
             return Ok(());
         }
-        let table = current.catalog.table(&ix.table).ok_or_else(|| SqlError::new(Code::Api, format!("[EXTENSION] no table {}", ix.table)))?;
+        let table =
+            current.catalog.table(&ix.table).ok_or_else(|| SqlError::new(Code::Api, format!("[EXTENSION] no table {}", ix.table)))?;
         let columns = ix.columns.iter().filter_map(|&c| table.columns.get(c)).map(|c| c.name.clone()).collect();
         let built = current.rebuilt_name(name);
         let spec = IndexSpec {
