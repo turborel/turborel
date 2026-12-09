@@ -24,8 +24,8 @@ impl Rebuild {
     /// Why an index so is not ready, as INDEXES tells it.
     pub(crate) fn reason(&self) -> String {
         match self {
-            Rebuild::Due => "its graph is to be built again of its rows; approximate searches read the table".to_owned(),
-            Rebuild::Building => "its graph is being built again of its rows; approximate searches read the table".to_owned(),
+            Rebuild::Due => "its graph is to be built again of its rows; approximate searches decline".to_owned(),
+            Rebuild::Building => "its graph is being built again of its rows; approximate searches decline".to_owned(),
             Rebuild::Failed(e) => format!("its graph's build again of its rows failed and is tried again: {e}"),
         }
     }

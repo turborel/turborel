@@ -36,11 +36,11 @@ impl State {
             return Some(rebuild.reason());
         }
         let begun = self.indexes.get(name).is_some_and(|i| i.whole_run() == Some(false));
-        begun.then(|| "a run of its whole graph is begun and not yet ended; approximate searches read the table".to_owned())
+        begun.then(|| "a run of its whole graph is begun and not yet ended; approximate searches decline".to_owned())
     }
 
-    /// A name for index `name` built again that names no index, nor a
-    /// structure a build of that name left.
+    /// A name for index `name` built again that names no index, nor one
+    /// being built.
     fn rebuilt_name(&self, name: &str) -> String {
         // One of as many names as there are indexes, and one more, is free.
         let free = |n: &String| self.catalog.index(n).is_none() && !self.building.contains(n);
