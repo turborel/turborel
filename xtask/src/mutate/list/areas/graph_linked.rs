@@ -75,9 +75,13 @@ const BEGUN: &str = "standby::linked::begun::a_follower_given_a_graphs_definitio
 const DEFERRED: &str = "index::vector::deferred::tests::a_deferred_engine_keeps_what_it_is_told_until_it_opens";
 /// The test of a run cut into records.
 const PIECES: &str = "db::linked::tests::a_run_is_cut_in_pieces_of_held_bytes";
+/// The test of every index after its table's storage is written again.
+const REWRITTEN: &str = "standby::linked::rewritten::a_follower_holds_every_index_after_its_table_is_written_again";
+/// The test of a follower promoted before the run of an index made anew.
+const RENEWED_PROMOTED: &str = "standby::linked::rewritten::a_follower_promoted_before_the_run_of_an_index_made_anew_builds_it";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const GRAPH_LINKED: [Mutation; 47] = [
+pub const GRAPH_LINKED: [Mutation; 49] = [
     Mutation {
         name: "hnsw-added-delta-dropped",
         package: Package::Core,
@@ -546,6 +550,26 @@ pub const GRAPH_LINKED: [Mutation; 47] = [
         original: "index.whole_run() == Some(false)) else",
         replacement: "index.whole_run() == Some(true)) else",
         integration: &[BEGUN],
+        unit: &[],
+    },
+    Mutation {
+        name: "renewed-index-not-linked",
+        package: Package::Core,
+        breaks: "an index an ALTER TABLE makes anew is linked to no log, so a copy following holds none of its entries",
+        file: "src/db/ddl.rs",
+        original: "            self.link_renewed(&renewed)?;\n",
+        replacement: "",
+        integration: &[REWRITTEN],
+        unit: &[],
+    },
+    Mutation {
+        name: "renewed-index-not-begun",
+        package: Package::Core,
+        breaks: "a copy making an index anew as it replays an ALTER holds no run begun, so promoted before the run it serves the index empty",
+        file: "src/db/linked/renewed.rs",
+        original: "            index.begin_run();\n",
+        replacement: "",
+        integration: &[RENEWED_PROMOTED],
         unit: &[],
     },
 ];

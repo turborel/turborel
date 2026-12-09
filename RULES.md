@@ -51544,8 +51544,9 @@ the table held every row, and without the ALTER it held all of them. The
 same held of a DiskANN index and of a hybrid index's vector part, after
 every ALTER TABLE that gives a table a new generation of its storage: a
 column added with a default or without, a column dropped or given a new
-type, and RESEAL. Each makes the table's indexes new, and its rows are
-copied into them by its transaction's own writes (D41). The primary logs
+type, RESEAL, and TRUNCATE TABLE. Each makes the table's indexes new, and
+its rows, if any are kept, are copied into them by its transaction's own
+writes (D41). The primary logs
 the changes an index whose structure the log holds makes as deltas, and
 every copy applies them and makes none of its own (D1584). But only an
 index linked to the log logs them, and an index is linked as CREATE INDEX
@@ -51553,9 +51554,8 @@ builds it, as a log is set and after a recovery. The new index was linked
 to nothing, so the copy's inserts and every insert after them made
 changes no record carried, and a copy following never built it of its
 rows either. Its search then found no entry, and a copy promoted served
-the empty index as its own. TRUNCATE TABLE keeps the table's indexes, and
-an index of any other method takes the rows each copy replays, so neither
-lost an entry.
+the empty index as its own. An index of any other method takes the rows
+each copy replays, so none lost an entry.
 
 The cure follows the state machine a replicated log drives, as
 Viewstamped Replication Revisited [VRR] has each replica apply the
@@ -51575,7 +51575,15 @@ A copy making such an index as it replays a definition tells it to follow
 and has it hold a run begun, as a replayed CREATE INDEX does. So no search
 reads it until the run comes, and a copy promoted before the run comes
 builds it of its rows (`Database::build_cut_runs`), as one whose run a
-crash cut. Every change of definitions a transaction publishes comes
+crash cut, by the same mark of a run begun and not ended that any later
+build of a cut run reads. A recovery replaying the definition marks it
+alike. A primary that crashed after the commit and before any record of
+the run reached the log finds the index begun and never ended as it
+recovers, so builds it of its rows and logs it whole as it opens, as it
+does an index whose run a crash cut, and every copy following takes that
+run. A run after a TRUNCATE TABLE is of an empty structure, and still
+begins and ends, so a copy holds the index empty and ready, searched and
+checkpointed as any other. Every change of definitions a transaction publishes comes
 through there, an ALTER TABLE, a schema statement, a partition attached
 and a branch's definitions kept again, so no other path leaves an index
 made anew unlinked. The tests make an index of every method, then each
@@ -51583,7 +51591,12 @@ ALTER, then insert more rows. A copy following holds as many entries in
 each index as the primary and answers each query alike, and so does it
 once promoted. A copy given the records through an ALTER's commit and not
 the run after it, promoted, builds the index and holds as many entries
-(`test/integration/standby/linked/rewritten.rs`).
+(`test/integration/standby/linked/rewritten.rs`). A primary crashed
+between the commit and the run, recovered, logs the run, and a copy
+following through the recovery holds its entries, fingerprint and
+answers. After a TRUNCATE a copy searches the empty index with no
+fallback, takes a checkpoint, and holds the rows inserted after
+(`test/integration/standby/linked/renewed.rs`).
 
 #### D4220. A call that reads the CPU clock leaves out what its reads cost, so CPU_MICROS estimates a call that reads none
 
