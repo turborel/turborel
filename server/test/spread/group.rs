@@ -370,13 +370,25 @@ impl Group {
 
     /// Drops schema Y on `db` when an earlier try of a setup left it, in
     /// part or whole, so that a setup `on_primary` runs again after a view
-    /// change starts over and does not meet its own tables.
+    /// change starts over and does not meet its own tables. A graph index
+    /// the view change cut is built again as the new primary serves, its
+    /// table held meanwhile (RULES.md D4288), so a drop the build refuses
+    /// is asked again until it is done or `PATIENCE` is spent.
     pub(crate) fn begun(db: &Database) -> Result<(), Code> {
         let s = db.session("Y");
         if rows(&s, "SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = 'Y'")?.is_empty() {
             return Ok(());
         }
-        s.run("DROP SCHEMA Y CASCADE").map_err(|e| e.code)?;
+        let mut dropped = Ok(());
+        eventually(|| {
+            dropped = s.run("DROP SCHEMA Y CASCADE").map(drop).map_err(|e| e.code);
+            if dropped == Err(Code::Conflict) {
+                drop(s.rollback());
+                return false;
+            }
+            true
+        });
+        dropped?;
         s.commit().map_err(|e| e.code)
     }
 
