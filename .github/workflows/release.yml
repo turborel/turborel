@@ -174,9 +174,7 @@ jobs:
             target: x86_64-pc-windows-msvc
     # RUNNERS chooses testpilot's runners or GitHub's, as in verify.yml.
     runs-on: ${{ vars.RUNNERS == 'testpilot' && !github.event.pull_request.head.repo.fork && fromJSON(matrix.own) || matrix.os }}
-    # The arm64 build runs in an emulated machine on testpilot's runners,
-    # several times slower than on one of its own.
-    timeout-minutes: 350
+    timeout-minutes: 120
     permissions:
       contents: read
     env:
