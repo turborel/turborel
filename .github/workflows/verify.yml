@@ -25,11 +25,12 @@ concurrency:
 permissions:
   contents: read
 
-# Jobs run on our own machines through testpilot, each on a fresh container
-# or virtual machine thrown away after it. A pull request from a fork runs on
-# GitHub's hosted runners instead, so no outside code reaches our machines.
-# Windows, and the control group job, which needs systemd, run on virtual
-# machines.
+# The repository variable RUNNERS chooses the machines. Set to testpilot, jobs
+# run on our own machines through testpilot, each on a fresh container or
+# virtual machine thrown away after it. Unset, or set to anything else, they
+# run on GitHub's hosted runners. A pull request from a fork always runs on
+# hosted runners, so no outside code reaches our machines. Windows, and the
+# control group job, which needs systemd, run on virtual machines.
 
 jobs:
   verify:
@@ -44,7 +45,7 @@ jobs:
             own: '["self-hosted", "macos", "arm64"]'
           - os: windows-latest
             own: '["self-hosted", "windows", "x64"]'
-    runs-on: ${{ github.event.pull_request.head.repo.fork && matrix.os || fromJSON(matrix.own) }}
+    runs-on: ${{ vars.RUNNERS == 'testpilot' && !github.event.pull_request.head.repo.fork && fromJSON(matrix.own) || matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - name: Install the pinned toolchain
@@ -59,7 +60,7 @@ jobs:
   # a store in memory, each opening a process of its own over it (RULES.md
   # D1544).
   store:
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON('["self-hosted", "linux", "x64"]') }}
+    runs-on: ${{ vars.RUNNERS == 'testpilot' && !github.event.pull_request.head.repo.fork && fromJSON('["self-hosted", "linux", "x64"]') || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
       - name: Install the pinned toolchain
@@ -77,7 +78,7 @@ jobs:
   # runner or one of our virtual machines allows (RULES.md D2960).
   # Elsewhere the test passes itself by.
   cgroup:
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON('["self-hosted", "linux", "x64", "vm"]') }}
+    runs-on: ${{ vars.RUNNERS == 'testpilot' && !github.event.pull_request.head.repo.fork && fromJSON('["self-hosted", "vm"]') || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
       - name: Install the pinned toolchain
@@ -89,7 +90,7 @@ jobs:
         run: "cargo test -p turboreld --test turboreld -- contained:: --nocapture"
 
   coverage:
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON('["self-hosted", "linux", "x64"]') }}
+    runs-on: ${{ vars.RUNNERS == 'testpilot' && !github.event.pull_request.head.repo.fork && fromJSON('["self-hosted", "linux", "x64"]') || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
       - name: Install the pinned toolchain
