@@ -329,7 +329,11 @@ jobs:
             valid=-v
           else
             echo "A throwaway self-signed pair, made as the real .p12 files are, proves the import. It signs nothing."
-            ossl=$(brew --prefix openssl@3)/bin/openssl
+            # The runners' images hold one or the other.
+            for formula in openssl@3 openssl@4; do
+              ossl=$(brew --prefix)/opt/$formula/bin/openssl
+              if [ -x "$ossl" ]; then break; fi
+            done
             work=$RUNNER_TEMP/throwaway
             mkdir -p "$work"
             APPLICATION_PASSWORD=$(openssl rand -hex 16)
@@ -598,12 +602,18 @@ jobs:
             "$file $($signature.Status) $($signature.SignerCertificate.Subject)"
             if ($signature.Status -ne 'Valid' -or $null -eq $signature.TimeStamperCertificate) { throw "$file is not signed with a timestamp." }
           }
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 8.0.x
       # WiX 5, a .NET tool, under its own open license.
       - name: Install WiX
         shell: pwsh
         run: |
           dotnet tool install --global wix --version 5.0.2
-          wix --version
+          if ($LASTEXITCODE -ne 0) { throw "WiX did not install." }
+          $tools = Join-Path $env:USERPROFILE '.dotnet\tools'
+          Add-Content $env:GITHUB_PATH $tools
+          & "$tools\wix.exe" --version
       - name: Build the installer
         shell: pwsh
         run: |
@@ -771,6 +781,13 @@ jobs:
           else
             echo "checksums unsigned. SHA256SUMS has no signature, as the repository holds no release key."
           fi
+      - name: Install GnuPG
+        if: env.GPG == 'true'
+        run: |
+          if ! command -v gpg >/dev/null; then
+            sudo apt-get update -q
+            sudo apt-get install -yq --no-install-recommends gnupg
+          fi
       # The key, its subkey's secret alone, lives in a key ring of the run's
       # own. The list is signed by it, and the signature is then checked
       # in a second ring that holds only the public key the release
@@ -872,6 +889,13 @@ jobs:
           restore-keys: release-${{ github.run_id }}-files-
           enableCrossOsArchive: true
           fail-on-cache-miss: true
+      - name: Install GnuPG
+        if: needs.plan.outputs.gpg == 'true'
+        run: |
+          if ! command -v gpg >/dev/null; then
+            sudo apt-get update -q
+            sudo apt-get install -yq --no-install-recommends gnupg
+          fi
       - name: Check the sums and the attestations
         working-directory: dist
         env:
