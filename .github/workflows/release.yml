@@ -146,8 +146,9 @@ jobs:
             AZURE_SIGNING_ENDPOINT AZURE_SIGNING_ACCOUNT AZURE_SIGNING_PROFILE
           decide gpg Checksum RELEASE_GPG_PRIVATE_KEY RELEASE_GPG_PASSPHRASE RELEASE_GPG_FINGERPRINT
 
-  # Each platform on a runner of its own, so nothing is cross-compiled
-  # and jemalloc's configure runs for the system it builds on (D765).
+  # Each platform with a toolchain of its own architecture, so nothing is
+  # cross-compiled and jemalloc's configure runs for the system it builds
+  # on (D765).
   build:
     needs: plan
     strategy:
