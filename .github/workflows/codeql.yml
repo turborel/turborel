@@ -26,18 +26,27 @@ permissions:
 
 jobs:
   analyze:
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
+    # RUNNERS chooses testpilot's runners or GitHub's, as in verify.yml.
+    runs-on: ${{ vars.RUNNERS == 'testpilot' && !github.event.pull_request.head.repo.fork && fromJSON('["self-hosted", "linux", "x64"]') || 'ubuntu-latest' }}
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         language: [actions, rust]
     steps:
       - uses: actions/checkout@v4
+      # The full Rust summary query only counts the sources for the tool's
+      # status page, finds nothing, and over these sources never ended in
+      # six hours, while every other query ended within minutes. The
+      # reduced summary still runs.
       - uses: github/codeql-action/init@v3
         with:
           languages: ${{ matrix.language }}
           build-mode: none
+          config: |
+            query-filters:
+              - exclude:
+                  id: rust/summary/summary-statistics
       - uses: github/codeql-action/analyze@v3
         with:
           category: /language:${{ matrix.language }}
