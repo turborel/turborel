@@ -36052,7 +36052,9 @@ A tag's run ends by making the release as a draft, with notes from
 public until the maintainer publishes the draft by hand, so a release's
 words are a person's and a fault the checks missed can still be mended.
 A run started by hand is a dry run. It does all of that but the draft
-and keeps the files as the run's artifacts, so each step, signing
+and keeps the files as the run's artifact where storage allows. The
+files pass between jobs in the run's own cache entries, which no
+storage quota for artifacts stops. So each step, signing
 included, is proved on a branch before a tag exists. A run by hand that
 asks to publish fails, and one may be asked to sign nothing, so the
 unsigned path is proved while the credentials are set. No pull request starts the workflow.

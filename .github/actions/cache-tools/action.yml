@@ -1,0 +1,19 @@
+# Cache entries pass between systems only when each compresses them alike.
+# A Windows runner without zstd writes gzip, which Linux then never finds,
+# so it is given zstd, checked by its SHA-256.
+name: cache-tools
+description: Gives a Windows runner zstd, so that its cache entries open on other systems.
+runs:
+  using: composite
+  steps:
+    - if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        if command -v zstd > /dev/null; then exit 0; fi
+        dir=zstd-v1.5.7-win64
+        cd "$RUNNER_TEMP"
+        curl -fsSL --retry 3 -o zstd.zip "https://github.com/facebook/zstd/releases/download/v1.5.7/$dir.zip"
+        echo "acb4e8111511749dc7a3ebedca9b04190e37a17afeb73f55d4425dbf0b90fad9  zstd.zip" | sha256sum --check --strict
+        unzip -q zstd.zip
+        echo "$RUNNER_TEMP\\$dir" >> "$GITHUB_PATH"
+        "$dir/zstd.exe" --version

@@ -54,6 +54,10 @@ jobs:
     permissions:
       contents: read
       packages: write
+    # Each platform's digest, for publish.
+    outputs:
+      amd64: ${{ steps.digest.outputs.amd64 }}
+      arm64: ${{ steps.digest.outputs.arm64 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -123,33 +127,24 @@ jobs:
             org.opencontainers.image.version=${{ env.IMAGE_VERSION }}
             io.artifacthub.package.logo-url=https://raw.githubusercontent.com/${{ github.repository }}/${{ env.SHA }}/artwork/turboreld-icon.svg
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
-      - if: env.PUBLISH == 'true'
+      - name: Give publish the digest
+        if: env.PUBLISH == 'true'
+        id: digest
         env:
+          ARCH: ${{ matrix.arch }}
           DIGEST: ${{ steps.build.outputs.digest }}
         run: |
-          mkdir -p digests
-          touch "digests/${DIGEST#sha256:}"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: env.PUBLISH == 'true'
-        with:
-          name: digest-${{ matrix.arch }}
-          path: digests/*
-          if-no-files-found: error
-          retention-days: 1
+          case "$DIGEST" in sha256:*) ;; *) echo "The build gave no digest."; exit 1 ;; esac
+          echo "$ARCH=$DIGEST" >> "$GITHUB_OUTPUT"
 
   publish:
     if: github.event_name == 'workflow_run' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNERS == 'testpilot' && !github.event.pull_request.head.repo.fork && fromJSON('["self-hosted", "vm"]') || 'ubuntu-latest' }}
     permissions:
       contents: read
       packages: write
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          path: digests
-          pattern: digest-*
-          merge-multiple: true
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -160,13 +155,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          AMD64: ${{ needs.build.outputs.amd64 }}
+          ARM64: ${{ needs.build.outputs.arm64 }}
         run: |
+          for digest in "$AMD64" "$ARM64"; do
+            case "$digest" in sha256:*) ;; *) echo "A platform has no digest."; exit 1 ;; esac
+          done
           if [ "$VERSION" = nightly ]; then
             # As nightly.yml: an older commit's checks can finish after a newer one's.
             old=$(docker buildx imagetools inspect "$IMAGE:nightly" --format '{{json .Image}}' 2>/dev/null \
               | jq -r '."linux/amd64".config.Labels["org.opencontainers.image.revision"] // empty' || true)
             if [ -n "$old" ]; then
-              order=$(gh api "repos/$GH_REPO/compare/$old...$SHA" -q .status)
+              order=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" \
+                "https://api.github.com/repos/$GH_REPO/compare/$old...$SHA" | jq -r .status)
               if [ "$order" = "behind" ] || [ "$order" = "identical" ]; then
                 echo "nightly holds $old, not older than $SHA"
                 exit 0
@@ -177,9 +178,7 @@ jobs:
             # A release's tag is published as its number and as latest.
             set -- --tag "$IMAGE:${VERSION#v}" --tag "$IMAGE:latest" --tag "$IMAGE:sha-$SHA"
           fi
-          for digest in digests/*; do
-            set -- "$@" "$IMAGE@sha256:$(basename "$digest")"
-          done
+          set -- "$@" "$IMAGE@$AMD64" "$IMAGE@$ARM64"
           docker buildx imagetools create \
             --annotation "index:org.opencontainers.image.revision=$SHA" "$@"
 
@@ -190,7 +189,7 @@ jobs:
   sign:
     if: github.event_name == 'push' && github.ref_type == 'tag'
     needs: publish
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNERS == 'testpilot' && !github.event.pull_request.head.repo.fork && fromJSON('["self-hosted", "vm"]') || 'ubuntu-latest' }}
     permissions:
       contents: read
       packages: write

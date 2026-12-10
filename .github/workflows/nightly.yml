@@ -76,11 +76,19 @@ jobs:
           New-Item -ItemType Directory $dir | Out-Null
           Copy-Item target/release/turboreld.exe, target/release/turborel.exe, LICENSE, README.md $dir
           Compress-Archive -Path $dir -DestinationPath "$dir.zip"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: ./.github/actions/cache-tools
+      # The run's own cache entry carries each archive to publish, as
+      # artifact storage has a quota.
+      - name: Hand over the archive
+        shell: bash
+        run: |
+          mkdir -p "handoff/${{ matrix.target }}"
+          mv "turborel-$LABEL-${{ matrix.target }}".* "handoff/${{ matrix.target }}/"
+      - uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
         with:
-          name: turborel-${{ env.LABEL }}-${{ matrix.target }}
-          path: turborel-${{ env.LABEL }}-${{ matrix.target }}.*
-          retention-days: 14
+          path: handoff/${{ matrix.target }}
+          key: nightly-${{ github.run_id }}-${{ matrix.target }}-${{ github.run_attempt }}
+          enableCrossOsArchive: true
 
   # Main alone publishes, whether its checks or a maintainer started it.
   publish:
@@ -92,10 +100,31 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
         with:
-          path: builds
-          merge-multiple: true
+          path: handoff/x86_64-unknown-linux-gnu
+          key: nightly-${{ github.run_id }}-x86_64-unknown-linux-gnu-${{ github.run_attempt }}
+          restore-keys: nightly-${{ github.run_id }}-x86_64-unknown-linux-gnu-
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: handoff/aarch64-apple-darwin
+          key: nightly-${{ github.run_id }}-aarch64-apple-darwin-${{ github.run_attempt }}
+          restore-keys: nightly-${{ github.run_id }}-aarch64-apple-darwin-
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: handoff/x86_64-pc-windows-msvc
+          key: nightly-${{ github.run_id }}-x86_64-pc-windows-msvc-${{ github.run_attempt }}
+          restore-keys: nightly-${{ github.run_id }}-x86_64-pc-windows-msvc-
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Gather the archives
+        run: |
+          mkdir builds
+          mv handoff/*/* builds/
       - name: Sum every file
         working-directory: builds
         run: |
