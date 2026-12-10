@@ -184,6 +184,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
       # The Intel macOS build on Apple silicon takes the pinned toolchain
       # built for Intel and runs it under Rosetta, so it still builds on
       # the system it is for and nothing is cross-compiled.
@@ -196,8 +198,6 @@ jobs:
           toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)-$TARGET
           rustup toolchain install "$toolchain" --profile minimal --force-non-host
           echo "RUSTUP_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
-      - name: Install the pinned toolchain
-        run: rustup toolchain install
       - name: Check the runner builds for the target
         shell: bash
         run: |
