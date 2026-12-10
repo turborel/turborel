@@ -163,8 +163,10 @@ jobs:
           - os: macos-latest
             own: '["self-hosted", "macos", "arm64"]'
             target: aarch64-apple-darwin
+          # testpilot's Macs are Apple silicon, so there the Intel
+          # build runs under Rosetta.
           - os: macos-15-intel
-            own: '["self-hosted", "macos", "x64"]'
+            own: '["self-hosted", "macos", "arm64"]'
             target: x86_64-apple-darwin
           - os: windows-latest
             own: '["self-hosted", "windows", "x64"]'
@@ -181,6 +183,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The Intel macOS build on Apple silicon takes the pinned toolchain
+      # built for Intel and runs it under Rosetta, so it still builds on
+      # the system it is for and nothing is cross-compiled.
+      - name: Take the Intel toolchain under Rosetta
+        if: runner.os == 'macOS' && runner.arch == 'ARM64' && matrix.target == 'x86_64-apple-darwin'
+        run: |
+          if ! arch -x86_64 /usr/bin/true 2>/dev/null; then
+            sudo softwareupdate --install-rosetta --agree-to-license
+          fi
+          toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)-$TARGET
+          rustup toolchain install "$toolchain" --profile minimal --force-non-host
+          echo "RUSTUP_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
       - name: Install the pinned toolchain
         run: rustup toolchain install
       - name: Check the runner builds for the target

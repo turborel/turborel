@@ -36033,11 +36033,12 @@ bound.
 and it fails unless every published crate gives the number `X.Y.Z`. It
 builds `turboreld` and `turborel` as `nightly.yml` does, for Linux on
 x86-64 and arm64, macOS on Apple silicon and Intel, and Windows on
-x86-64. Each target builds on a runner of its own architecture, so
-nothing is cross-compiled and jemalloc's configure runs on the system it
-is built for (D765). A build checks that the runner's compiler targets
-it, that each program prints the release's number, and that the server
-holds jemalloc where D765 says it does.
+x86-64. Each target builds with a toolchain of its own architecture,
+on a runner of that architecture or, for Intel macOS on an Apple silicon
+runner, under Rosetta. So nothing is cross-compiled and jemalloc's
+configure runs on the system it is built for (D765). A build checks that
+the runner's compiler targets it, that each program prints the release's
+number, and that the server holds jemalloc where D765 says it does.
 
 Each target's archive, `turborel-X.Y.Z-TARGET`, a `.tar.gz` or on
 Windows a `.zip`, holds the two programs, `LICENSE` and `README.md`,
