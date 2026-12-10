@@ -14,6 +14,6 @@ runs:
         cd "$RUNNER_TEMP"
         curl -fsSL --retry 3 -o zstd.zip "https://github.com/facebook/zstd/releases/download/v1.5.7/$dir.zip"
         echo "acb4e8111511749dc7a3ebedca9b04190e37a17afeb73f55d4425dbf0b90fad9  zstd.zip" | sha256sum --check --strict
-        unzip -q zstd.zip
+        "$SYSTEMROOT/System32/tar.exe" -xf zstd.zip
         echo "$RUNNER_TEMP\\$dir" >> "$GITHUB_PATH"
         "$dir/zstd.exe" --version
