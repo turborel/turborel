@@ -12,7 +12,8 @@ permissions: {}
 
 jobs:
   dispatch:
-    runs-on: ubuntu-latest
+    # RUNNERS chooses testpilot's runners or GitHub's, as in verify.yml.
+    runs-on: ${{ vars.RUNNERS == 'testpilot' && !github.event.pull_request.head.repo.fork && fromJSON('["self-hosted", "linux", "x64"]') || 'ubuntu-latest' }}
     steps:
       - name: Signal turborel.github.io
         env:

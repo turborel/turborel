@@ -36,12 +36,16 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
+            own: '["self-hosted", "linux", "x64"]'
             target: x86_64-unknown-linux-gnu
           - os: macos-latest
+            own: '["self-hosted", "macos", "arm64"]'
             target: aarch64-apple-darwin
           - os: windows-latest
+            own: '["self-hosted", "windows", "x64"]'
             target: x86_64-pc-windows-msvc
-    runs-on: ${{ matrix.os }}
+    # RUNNERS chooses testpilot's runners or GitHub's, as in verify.yml.
+    runs-on: ${{ vars.RUNNERS == 'testpilot' && !github.event.pull_request.head.repo.fork && fromJSON(matrix.own) || matrix.os }}
     permissions:
       contents: read
     steps:
@@ -82,7 +86,7 @@ jobs:
   publish:
     needs: build
     if: github.event_name == 'workflow_run' || github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNERS == 'testpilot' && !github.event.pull_request.head.repo.fork && fromJSON('["self-hosted", "linux", "x64"]') || 'ubuntu-latest' }}
     permissions:
       contents: write
       id-token: write

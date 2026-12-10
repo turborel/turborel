@@ -42,10 +42,15 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
+            own: '["self-hosted", "vm"]'
             arch: amd64
           - os: ubuntu-24.04-arm
+            own: '["self-hosted", "vm-arm64"]'
             arch: arm64
-    runs-on: ${{ matrix.os }}
+    # RUNNERS chooses testpilot's runners or GitHub's, as in verify.yml.
+    # Building an image needs Docker, so on testpilot it runs in a virtual
+    # machine of the platform's own architecture.
+    runs-on: ${{ vars.RUNNERS == 'testpilot' && !github.event.pull_request.head.repo.fork && fromJSON(matrix.own) || matrix.os }}
     permissions:
       contents: read
       packages: write
