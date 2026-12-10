@@ -25,12 +25,13 @@ concurrency:
 permissions:
   contents: read
 
-# The repository variable RUNNERS chooses the machines. Set to testpilot, jobs
-# run on our own machines through testpilot, each on a fresh container or
-# virtual machine thrown away after it. Unset, or set to anything else, they
-# run on GitHub's hosted runners. A pull request from a fork always runs on
-# hosted runners, so no outside code reaches our machines. Windows, and the
-# control group job, which needs systemd, run on virtual machines.
+# The repository variable RUNNERS chooses who runs the jobs. Set to testpilot,
+# they run on runners testpilot manages, on whatever machines it has been
+# given, each job on a fresh container or virtual machine thrown away after
+# it. Unset, or set to anything else, they run on GitHub's runners. A pull
+# request from a fork always runs on GitHub's runners, so no outside code
+# reaches testpilot's machines. Windows, and the control group job, which
+# needs systemd, run on testpilot's virtual machines.
 
 jobs:
   verify:
