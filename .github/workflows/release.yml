@@ -43,7 +43,7 @@ permissions: {}
 jobs:
   # The release's number, and whether each platform signs.
   plan:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNERS == 'testpilot' && !github.event.pull_request.head.repo.fork && fromJSON('["self-hosted", "linux", "x64"]') || 'ubuntu-latest' }}
     permissions:
       contents: read
     outputs:
@@ -155,16 +155,22 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
+            own: '["self-hosted", "linux", "x64"]'
             target: x86_64-unknown-linux-gnu
           - os: ubuntu-24.04-arm
+            own: '["self-hosted", "linux", "arm64"]'
             target: aarch64-unknown-linux-gnu
           - os: macos-latest
+            own: '["self-hosted", "macos", "arm64"]'
             target: aarch64-apple-darwin
           - os: macos-15-intel
+            own: '["self-hosted", "macos", "x64"]'
             target: x86_64-apple-darwin
           - os: windows-latest
+            own: '["self-hosted", "windows", "x64"]'
             target: x86_64-pc-windows-msvc
-    runs-on: ${{ matrix.os }}
+    # RUNNERS chooses testpilot's runners or GitHub's, as in verify.yml.
+    runs-on: ${{ vars.RUNNERS == 'testpilot' && !github.event.pull_request.head.repo.fork && fromJSON(matrix.own) || matrix.os }}
     timeout-minutes: 120
     permissions:
       contents: read
@@ -236,7 +242,7 @@ jobs:
   # packages, and checked (D1611).
   macos:
     needs: [plan, build]
-    runs-on: macos-latest
+    runs-on: ${{ vars.RUNNERS == 'testpilot' && !github.event.pull_request.head.repo.fork && fromJSON('["self-hosted", "macos", "arm64"]') || 'macos-latest' }}
     timeout-minutes: 90
     permissions:
       contents: read
@@ -481,7 +487,7 @@ jobs:
   # Trusted Signing, and checked (D1612).
   windows:
     needs: [plan, build]
-    runs-on: windows-latest
+    runs-on: ${{ vars.RUNNERS == 'testpilot' && !github.event.pull_request.head.repo.fork && fromJSON('["self-hosted", "windows", "x64"]') || 'windows-latest' }}
     timeout-minutes: 60
     permissions:
       contents: read
@@ -654,7 +660,7 @@ jobs:
   # list and of its signature (D1613), and the draft's notes.
   assemble:
     needs: [plan, build, macos, windows]
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNERS == 'testpilot' && !github.event.pull_request.head.repo.fork && fromJSON('["self-hosted", "linux", "x64"]') || 'ubuntu-latest' }}
     permissions:
       contents: read
       id-token: write
@@ -771,7 +777,7 @@ jobs:
   # (doc/operator/01-installing.md).
   check:
     needs: [plan, assemble]
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNERS == 'testpilot' && !github.event.pull_request.head.repo.fork && fromJSON('["self-hosted", "linux", "x64"]') || 'ubuntu-latest' }}
     permissions:
       contents: read
       attestations: read
@@ -823,7 +829,7 @@ jobs:
   publish:
     needs: [plan, check]
     if: github.event_name == 'push' && github.ref_type == 'tag' && needs.plan.outputs.publish == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNERS == 'testpilot' && !github.event.pull_request.head.repo.fork && fromJSON('["self-hosted", "linux", "x64"]') || 'ubuntu-latest' }}
     permissions:
       contents: write
     env:
