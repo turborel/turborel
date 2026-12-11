@@ -168,6 +168,7 @@ mod explain_changes;
 mod expression_indexes;
 mod expressions;
 mod extension_types;
+mod failed_syncs;
 mod failures;
 mod faults;
 mod fenced;

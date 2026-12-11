@@ -71,6 +71,8 @@ pub mod database;
 #[cfg(feature = "database")]
 pub mod differential;
 #[cfg(feature = "database")]
+pub mod forgetful;
+#[cfg(feature = "database")]
 pub mod full;
 #[cfg(feature = "database")]
 pub mod held;
