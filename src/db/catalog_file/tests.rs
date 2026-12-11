@@ -320,9 +320,37 @@ fn a_half_made_other_file_is_removed() {
     }
 }
 
+/// Verifies: [DESIGN] RULES.md D4318, D3630, R-TEST-8. A catalog file half
+/// made alone is removed, and there is no catalog, in a directory with no
+/// data file, and in one with a data file that is marked made again. In
+/// one with a data file and no mark it is refused, as SQLCODE -916, and
+/// stays. MC/DC of the decision, no data file and the mark.
+/// Regression test (R-TEST-7). A database killed as its first catalog file
+/// was made was refused so at every start.
+#[test]
+fn a_half_made_catalog_file_alone_is_removed_where_none_was_ever_whole() {
+    let dir = Path::new(DIR);
+    let at = dir.join(name(0));
+    for form in half_made_forms(&disk()) {
+        for (data, marked, removed) in [(false, false, true), (true, true, true), (true, false, false)] {
+            let fs = disk();
+            write_whole(&fs, &at, &form);
+            for (there, file) in [(data, DATA), (marked, REMADE)] {
+                if there {
+                    write_whole(&fs, &dir.join(file), b"");
+                }
+            }
+            let found = CatalogFiles.open(&StorePlace::new(&fs, dir, &formats())).map(|found| found.is_some()).map_err(|e| e.code);
+            assert_eq!(found, if removed { Ok(false) } else { Err(Code::Corrupt) }, "data {data}, marked {marked}");
+            assert_eq!(fs.exists(&at).unwrap(), !removed);
+        }
+    }
+}
+
 /// Verifies: [DESIGN] RULES.md D3630, D25. A catalog file not a block file
 /// is still refused, as SQLCODE -916, unless it is half made beside a block
-/// file. Alone, an empty file and a header's length of zeros are refused.
+/// file. Alone beside a data file, an empty file and a header's length of
+/// zeros are refused.
 /// Beside a whole file, a file longer than a header that is not a block
 /// file is refused, and so is a header of a hash function not given, as
 /// SQLCODE -910. Nothing refused is removed.
@@ -334,6 +362,7 @@ fn a_damaged_catalog_file_is_still_refused() {
     for alone in [Vec::new(), vec![0; len]] {
         let fs = disk();
         write_whole(&fs, &dir.join(name(0)), &alone);
+        write_whole(&fs, &dir.join(DATA), b"pages");
         assert_eq!(refused(&fs), Some(Code::Corrupt), "a half made file alone, of {} bytes", alone.len());
         assert!(fs.exists(&dir.join(name(0))).unwrap());
     }

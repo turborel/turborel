@@ -67,16 +67,13 @@ impl LogStorage for GroupLogs {
             }
             return Ok(Some(OpenedLog { log: self.made_of(opened, false)?.log(), cut: 0 }));
         }
-        let dir = journal_dir(place);
-        if !FileLog::exists(&**place.fs, &dir)? {
-            return Ok(None);
-        }
         // `place.through` counts in the group's positions, not the
         // journal's, so every segment is checked. [DESIGN] RULES.md D4313.
         // The journal is the driver's, kept across the database's services,
         // so it is kept through the files beneath their views.
-        let (journal, recovery) =
-            FileLog::open(Arc::clone(place.lasting), &dir, &place.formats.hashes, &place.formats.encodings, files.options.clone())?;
+        let formats = (place.formats.hashes.as_slice(), place.formats.encodings.as_slice());
+        let opened = FileLog::open_made(Arc::clone(place.lasting), &journal_dir(place), formats, files.options.clone(), Lsn(0))?;
+        let Some((journal, recovery)) = opened else { return Ok(None) };
         let driver = self.made(told(journal, place), false)?;
         self.keep_remake(files, place, files.options.clone());
         Ok(Some(OpenedLog { log: driver.log(), cut: recovery.cut }))

@@ -195,13 +195,9 @@ impl LogStorage for FileLogs {
     }
 
     fn open(&self, place: &StorePlace<'_>) -> Result<Option<OpenedLog>> {
-        let dir = log_dir(place);
-        if !FileLog::exists(&**place.fs, &dir)? {
-            return Ok(None);
-        }
         let formats = (place.formats.hashes.as_slice(), place.formats.encodings.as_slice());
-        let (log, recovery) = FileLog::open_through(Arc::clone(place.fs), &dir, formats, owned(&self.options, place), place.through)?;
-        Ok(Some(OpenedLog { log: Arc::new(told(log, place)), cut: recovery.cut }))
+        let opened = FileLog::open_made(Arc::clone(place.fs), &log_dir(place), formats, owned(&self.options, place), place.through)?;
+        Ok(opened.map(|(log, recovery)| OpenedLog { log: Arc::new(told(log, place)), cut: recovery.cut }))
     }
 
     fn create(&self, place: &StorePlace<'_>) -> Result<Arc<dyn Log>> {

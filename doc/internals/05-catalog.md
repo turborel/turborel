@@ -27,7 +27,10 @@ one of them whole (9.4). The new file's header is synced before an
 image goes into it, so a new file a crash left without a whole header
 holds none, and opening removes it beside the other. Alone, such a file
 is refused, as nothing then shows it to be the remains of a switch
-(D3630). Opening installs the last image and replays only the
+(D3630), unless the directory holds no data file, or is marked made
+again, so no catalog there was ever whole. A crash as the database was
+first made leaves such a directory, or a catalog whose log was never
+made, and opening makes it whole (D4318). Opening installs the last image and replays only the
 definitions logged after it (8.9).
 
 So the definitions take two forms on disk, and each has its reason.

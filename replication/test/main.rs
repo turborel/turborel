@@ -60,6 +60,7 @@ mod stuck;
 mod transfer;
 mod transfer_frames;
 mod transfer_room;
+mod unfinished;
 mod view_change;
 mod view_change_memory;
 mod whole_group;

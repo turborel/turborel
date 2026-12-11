@@ -8,7 +8,8 @@
 //! database refuses a change as it begins and gives no value it reserved.
 //! A catalog file a switch left half made is removed beside the other as
 //! the catalog opens, and any other file not a block file refuses it
-//! (D3630).
+//! (D3630). A database whose making was stopped is made whole as it opens
+//! again, and one made whole whose log is gone is refused (D4318).
 
 use super::super::{Mutation, Package};
 
@@ -19,8 +20,16 @@ const DAMAGED: &str = "db::catalog_file::tests::a_damaged_catalog_file_is_still_
 /// The unit test of a catalog switch killed at each step.
 const KILLED: &str = "db::catalog_file::tests::killed::a_switch_killed_at_each_step_opens_again";
 
+/// The unit test of a catalog file half made alone.
+const ALONE: &str = "db::catalog_file::tests::a_half_made_catalog_file_alone_is_removed_where_none_was_ever_whole";
+/// The replica's tests of a making stopped at each of its steps.
+const STOPPED: [&str; 2] =
+    ["unfinished::a_database_whose_making_was_stopped_at_any_step_opens", "unfinished::a_member_whose_making_was_stopped_at_any_step_opens"];
+/// The replica's test of a database made whole whose log is gone.
+const GONE: &str = "unfinished::a_database_made_whole_whose_log_is_gone_is_refused";
+
 /// Each mechanism taken away, which its test must then fail.
-pub const REOPENED: [Mutation; 11] = [
+pub const REOPENED: [Mutation; 15] = [
     Mutation {
         name: "follow-no-committed-at-open",
         package: Package::Core,
@@ -139,5 +148,45 @@ pub const REOPENED: [Mutation; 11] = [
         replacement: "        let mut removed = Vec::new();",
         integration: &["reopen::a_catalog_switch_killed_early_leaves_the_database_whole"],
         unit: &[HALF_MADE, KILLED],
+    },
+    Mutation {
+        name: "unfinished-log-not-made",
+        package: Package::Replication,
+        breaks: "a database whose making was stopped before its log was made is refused at every start",
+        file: "src/db/files/found.rs",
+        original: "        let unfinished = image.as_ref().is_none_or(Image::unfinished);",
+        replacement: "        let unfinished = false;",
+        integration: &STOPPED,
+        unit: &[],
+    },
+    Mutation {
+        name: "finished-log-made-again",
+        package: Package::Replication,
+        breaks: "a database made whole whose log is gone is given an empty one, its records lost unsaid",
+        file: "src/db/files/found.rs",
+        original: "        let unfinished = image.as_ref().is_none_or(Image::unfinished);",
+        replacement: "        let unfinished = true;",
+        integration: &[GONE],
+        unit: &[],
+    },
+    Mutation {
+        name: "half-made-only-segment-refused",
+        package: Package::Replication,
+        breaks: "a database whose log's only segment was half made as it was made is refused as it opens",
+        file: "src/log/file/open.rs",
+        original: "            Err(e) if e.code == Code::Api && !FileLog::exists(&*fs, dir)? => Ok(None),\n",
+        replacement: "",
+        integration: &STOPPED,
+        unit: &[],
+    },
+    Mutation {
+        name: "half-made-catalog-alone-removed",
+        package: Package::Core,
+        breaks: "a catalog file damaged beside a database's data file is removed, not refused",
+        file: "src/db/catalog_file.rs",
+        original: "    Ok(!fs.exists(&dir.join(DATA))? || fs.exists(&dir.join(REMADE))?)",
+        replacement: "    Ok(!fs.exists(&dir.join(DATA))? || !fs.exists(&dir.join(REMADE))?)",
+        integration: &[],
+        unit: &[ALONE, DAMAGED],
     },
 ];

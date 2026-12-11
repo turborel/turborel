@@ -97,6 +97,29 @@ impl FileLog {
         let end = log.end();
         Ok((log, LogRecovery { segments: count, end, cut }))
     }
+
+    /// \[DESIGN\] As `open_through`, or none if no log was made in `dir`. A
+    /// log whose only segment a crash left half created was never made, and
+    /// that segment is removed (RULES.md D4318).
+    ///
+    /// # Errors
+    ///
+    /// As `open_through`'s, and SQLCODE -915 if `dir` cannot be read.
+    pub fn open_made(
+        fs: Arc<dyn FileSystem>,
+        dir: &Path,
+        formats: ReadWith<'_>,
+        options: FileLogOptions,
+        through: Lsn,
+    ) -> Result<Option<(FileLog, LogRecovery)>> {
+        if !FileLog::exists(&*fs, dir)? {
+            return Ok(None);
+        }
+        match FileLog::open_through(Arc::clone(&fs), dir, formats, options, through) {
+            Err(e) if e.code == Code::Api && !FileLog::exists(&*fs, dir)? => Ok(None),
+            opened => opened.map(Some),
+        }
+    }
 }
 
 /// Opens the segments `numbered`, with nothing cut, the log known durable
@@ -190,12 +213,13 @@ fn holds_a_block(fs: &dyn FileSystem, path: &Path, formats: ReadWith<'_>, option
 }
 
 /// Whether the segment at `path`, which failed to open with `error`, is one
-/// a crash left half created, which is shorter than a block file's header.
+/// a crash left half created, which is no longer than a block file's header.
+/// The header is synced before any record goes in, so it holds none.
 fn half_created(fs: &dyn FileSystem, path: &Path, error: &SqlError) -> Result<bool> {
     if error.code != Code::Corrupt {
         return Ok(false);
     }
-    Ok(fs.open(path, OpenMode::ReadOnly)?.size()? < HEADER_LEN)
+    Ok(fs.open(path, OpenMode::ReadOnly)?.size()? <= HEADER_LEN)
 }
 
 /// Where segment `number` at `path` is known valid through, the log known

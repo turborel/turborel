@@ -19,22 +19,37 @@ use crate::log::{FileLogOptions, Log, Lsn};
 use crate::value::Value;
 
 impl Database {
-    /// The log at `place`, of the database's log storage, known durable
-    /// through `through`, and the bytes opening it cut.
+    /// The log at `place`, of the database's log storage, and the bytes
+    /// opening it cut, with `image`, the last recorded there. A database
+    /// whose making was stopped before its first image was whole has its
+    /// log made if it finds none, and its image as `create_files` would
+    /// have recorded it, opened as `mode` (RULES.md D4318).
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if it finds none, though a catalog is there, as the log
-    /// is kept by another storage. The storage's errors.
-    pub(super) fn log_at(&self, place: &Place<'_>, through: Lsn) -> Result<OpenedLog> {
+    /// SQLCODE -910 if it finds none, though the catalog there is of a
+    /// database made whole, as the log is kept by another storage. The
+    /// storage's errors.
+    pub(super) fn log_at(&self, place: &Place<'_>, image: Option<Image>, mode: Mode) -> Result<(Option<Image>, OpenedLog)> {
         let logs = self.log_storage(&place.log_options())?;
-        logs.open(&place.store().through(through))?.ok_or_else(|| {
-            api(format!(
-                "[DESIGN] {} holds a catalog, but its log storage, {}, finds no log: open it with the storage that keeps its log (`Database::set_log_storage`)",
-                place.dir.display(),
-                logs.name()
-            ))
-        })
+        let at = place.store().through(image.as_ref().map_or(Lsn(0), |i| i.through));
+        let unfinished = image.as_ref().is_none_or(Image::unfinished);
+        let opened = match logs.open(&at)? {
+            Some(opened) => opened,
+            None if unfinished => OpenedLog { log: logs.create(&at)?, cut: 0 },
+            None => {
+                return Err(api(format!(
+                    "[DESIGN] {} holds a catalog, but its log storage, {}, finds no log: open it with the storage that keeps its log (`Database::set_log_storage`)",
+                    place.dir.display(),
+                    logs.name()
+                )));
+            }
+        };
+        if !unfinished || opened.log.read_from(Lsn(0)).next().is_some() {
+            return Ok((image, opened));
+        }
+        let first = mode.end(&*opened.log);
+        Ok((image.map(|i| Image { through: first, start: first, ..i }), opened))
     }
 
     /// The catalog store at `place`, of the database's catalog storage, if

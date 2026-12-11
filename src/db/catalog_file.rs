@@ -21,7 +21,8 @@
 //! file's header is synced before any record goes into it, so such a file
 //! holds none, and the old file still holds every record. Opening removes
 //! it beside a block file. Alone, it is refused, as any file that is not a
-//! block file is, since nothing shows it the remains of a switch.
+//! block file is, since nothing shows it the remains of a switch, unless
+//! the directory shows its database was never made whole (`never_made`).
 //!
 //! ```text
 //! record:     sequence u64, then the record given (`db/image.rs`)
@@ -32,6 +33,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use super::files::DATA;
 use super::formats::FileFormats;
 use super::stores::{CatalogStorage, CatalogStore, StorePlace};
 use crate::bytes::{Put, Reader};
@@ -39,6 +41,7 @@ use crate::disk::block::{BlockFile, BlockOptions, HEADER_LEN};
 use crate::disk::encoding::Pipeline;
 use crate::disk::io::{Durability, FileSystem, OpenMode};
 use crate::error::{Code, Result, SqlError};
+use crate::files::REMADE;
 use crate::hash::HashFunction;
 use crate::sync::lock_builtin;
 
@@ -57,7 +60,8 @@ impl CatalogStorage for CatalogFiles {
         if !there {
             return Ok(None);
         }
-        Ok(Some(Box::new(CatalogFile::open(Arc::clone(place.fs), place.dir.to_path_buf(), place.formats)?)))
+        let opened = CatalogFile::open(Arc::clone(place.fs), place.dir.to_path_buf(), place.formats)?;
+        Ok(opened.map(|catalog| -> Box<dyn CatalogStore> { Box::new(catalog) }))
     }
 
     fn create(&self, place: &StorePlace<'_>) -> Result<Box<dyn CatalogStore>> {
@@ -154,14 +158,15 @@ impl CatalogFile {
     /// short are cut off. Each file is read with the hash function and
     /// encodings it names, of `formats`'. A file a switch left half made
     /// (`half_made`) is removed too, if the other is a block file (RULES.md
-    /// D3630).
+    /// D3630). One half made alone, of a database never made whole
+    /// (`never_made`), is removed, and then there is no catalog.
     ///
     /// # Errors
     ///
     /// As the block file fails. SQLCODE -916 if one is not a block file, and
-    /// not one half made beside a block file, or holds a malformed record,
-    /// -915 if one cannot be read or removed.
-    fn open(fs: Arc<dyn FileSystem>, dir: PathBuf, formats: &FileFormats) -> Result<CatalogFile> {
+    /// not one half made as above, or holds a malformed record, -915 if one
+    /// cannot be read or removed.
+    fn open(fs: Arc<dyn FileSystem>, dir: PathBuf, formats: &FileFormats) -> Result<Option<CatalogFile>> {
         let (mut found, mut half) = (Vec::new(), None);
         for which in 0..2 {
             let path = dir.join(name(which));
@@ -184,9 +189,18 @@ impl CatalogFile {
         let newest = found.iter().enumerate().max_by_key(|(_, (_, last))| last.as_ref().map(|(sequence, _)| *sequence)).map(|(at, _)| at);
         let active = newest.and_then(|at| (at < found.len()).then(|| found.swap_remove(at)));
         let Some((active, last)) = active else {
+            let Some((which, error)) = half else {
+                return Err(SqlError::new(Code::Api, format!("[DESIGN] {} holds no catalog", dir.display())));
+            };
             // A file half made alone is no catalog to take, nor proof that
-            // none was ever written, so it is refused as it stands.
-            return Err(half.map_or_else(|| SqlError::new(Code::Api, format!("[DESIGN] {} holds no catalog", dir.display())), |(_, e)| e));
+            // none was ever written, so it is refused as it stands, unless
+            // its directory is that proof.
+            if !never_made(&*fs, &dir)? {
+                return Err(error);
+            }
+            fs.remove(&dir.join(name(which)))?;
+            fs.sync_dir(&dir)?;
+            return Ok(None);
         };
         let mut removed = half.map(|(which, _)| which).into_iter().collect::<Vec<_>>();
         for (other, _) in found {
@@ -200,8 +214,17 @@ impl CatalogFile {
             fs.sync_dir(&dir)?;
         }
         let own = Mutex::new((Arc::clone(active.blocks.hash()), active.blocks.pipeline().clone()));
-        Ok(CatalogFile { fs, dir, formats: own, switch: AtomicBool::new(false), active: Mutex::new(Some(active)), last: Mutex::new(last) })
+        let switch = AtomicBool::new(false);
+        Ok(Some(CatalogFile { fs, dir, formats: own, switch, active: Mutex::new(Some(active)), last: Mutex::new(last) }))
     }
+}
+
+/// \[DESIGN\] RULES.md D4318. Whether `dir` shows no catalog of it was ever
+/// whole. A database's data file is made once its catalog file is, so a
+/// directory without one was left as its database was made. One marked made
+/// again gave its database's files up, and its catalog is made after them.
+fn never_made(fs: &dyn FileSystem, dir: &Path) -> Result<bool> {
+    Ok(!fs.exists(&dir.join(DATA))? || fs.exists(&dir.join(REMADE))?)
 }
 
 /// \[DESIGN\] RULES.md D3630. Whether the catalog file at `path`, which

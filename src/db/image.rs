@@ -220,6 +220,14 @@ impl Image {
         self.snapshot.sized()
     }
 
+    /// \[DESIGN\] Whether it is the image that names a database's id before
+    /// its log is made, so nothing was ever logged there (RULES.md D4318).
+    /// The image recorded once the log is made holds it through a position
+    /// past 0, as every image after does.
+    pub(super) fn unfinished(&self) -> bool {
+        self.through == Lsn(0) && self.tables.is_empty() && self.indexes.is_empty()
+    }
+
     /// Whether `last`, the image recorded last, is this one but for the
     /// highest id and commit timestamp given, the covered timestamp and the
     /// highest commit timestamp a version may carry, each no higher than its

@@ -93,7 +93,7 @@ pub(in crate::db) use remade::mark as mark_remade;
 pub(in crate::db) use remade::unmark as unmark_remade;
 use reopening::{segment_place, undo_log};
 
-const DATA: &str = "data";
+pub(in crate::db) const DATA: &str = "data";
 /// The directory of the spill areas' files (`spill.rs`).
 const TEMP: &str = "tmp";
 /// The directory of the log of older row versions.
@@ -462,7 +462,7 @@ impl Database {
         // as what it records from now on is written through them.
         drop(found);
         let catalog = self.catalog_at(&place.store())?.ok_or_else(|| api("[DESIGN] the catalog went as the database opened"))?;
-        let OpenedLog { log, cut } = self.log_at(&place, image.as_ref().map_or(Lsn(0), |i| i.through))?;
+        let (image, OpenedLog { log, cut }) = self.log_at(&place, image, mode)?;
         let catalog_read = began.elapsed();
         let (image, opened) = self.reopen_or_recover(&place, image, (&*log, cut), mode)?;
         let imaging = std::time::Instant::now();

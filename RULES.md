@@ -1717,6 +1717,7 @@ as the core of its verification approach (§8).
 | D4315 | A retention that lets every record go cuts the journal's log at its own entry |
 | D4316 | A service begun in place reads what it carries over from the last once it holds the turn, so no setting changed meanwhile is lost |
 | D4317 | An index whose structure the log holds, made anew as a change of definitions is published, is logged whole after the commit, and a copy holds a run begun until it comes |
+| D4318 | A database whose making was stopped at any step is made whole as it opens again, and one made whole whose log is gone is still refused |
 | D4280 | A primary's count toward silence starts again, and one fallen silent beats again, once the members whose RECOVERY it answered make a quorum with itself |
 | D4281 | The work a node does at start once it writes its log, failed as a view change ended its service, is done again once it writes again |
 | D4282 | A compute node's try to serve again that failed puts the next off a tick, doubled at each failure in a row up to its wait for the log |
@@ -46479,7 +46480,8 @@ length is at most a header's, provided the other file opens. Choosing
 the file to keep is otherwise unchanged. The removal is synced with the
 directory. A file of that kind alone is still refused, since nothing
 then shows it to be the remains of a switch rather than the only copy of
-the catalog damaged. A file longer than a header that is not a block
+the catalog damaged, unless its directory shows no catalog there was
+ever whole (D4318). A file longer than a header that is not a block
 file, and a header naming a hash function not given (SQLCODE -910), are
 refused as before and nothing is removed, since a completed new file is
 always longer than a header and could be the newer catalog. The switch
@@ -51603,6 +51605,53 @@ following through the recovery holds its entries, fingerprint and
 answers. After a TRUNCATE a copy searches the empty index with no
 fallback, takes a checkpoint, and holds the rows inserted after
 (`test/integration/standby/linked/renewed.rs`).
+
+#### D4318. A database whose making was stopped at any step is made whole as it opens again, and one made whole whose log is gone is still refused
+
+A member added to a group was started, and stopped within the second as
+its group was restarted. Every start after refused its directory, SQLCODE
+-910, as holding a catalog and no log, until an operator removed it. A
+database is made in steps (D25, D1641). Its catalog file is made, then
+its data file, its first image is recorded, which names its id, its log
+is made, and its first image is recorded again with the position the log
+begins at. Only the last step lets anything be logged or any session
+begin, so a directory stopped before it holds nothing to lose. But three
+of the steps left one refused for good. A catalog file half made alone
+was refused as damage (D3630), and a catalog with no log, its image
+recorded or not, was refused as one whose log another storage keeps. So
+was one whose log's only segment was half made.
+
+The last image shows which it is, with no format changed. The image
+recorded before the log is made holds the log through position 0, and
+every image after holds it through a position past that, the end of the
+new log to serve and 1 to follow. So an opening that finds no log beside
+a catalog with no record, or one whose image holds the log through 0 and
+no table or index (`Image::unfinished`), makes the log and goes on, its
+image taken as the last step would have recorded it if the log holds no
+record. The image is recorded again as any opening not clean records it,
+so the directory is one made whole from then on, and its log gone after
+that is refused as before. A log whose only segment is half made was
+never made, so the segment is removed and no log is found there
+(`FileLog::open_made`). A segment no longer than a block file's header
+that is no block file is half made, as a catalog file is, since the
+header is synced before any record goes in. A catalog file half made
+alone is removed, and no catalog found, if the directory holds no data
+file, which is made only once the catalog file is whole, or is marked
+made again (D3620), as an install stopped while it made its catalog
+leaves it. With a data file and no mark it is refused as before.
+
+A mark file made before the first step and removed after the last was
+weighed. A removal a machine's loss of power undid, on a file system
+that does not sync directories, would have the next opening clear a
+database in use, so nothing here is taken from a mark, and nothing is
+removed that could hold a record.
+
+The tests stop the making at each of its steps, by a kill that leaves a
+write whole or torn and by a loss of power that leaves what was synced,
+for a database kept alone, one following and a member joining a group,
+and open it again, and refuse one made whole whose log is gone
+(`turborel-replication`'s `test/unfinished.rs`). Unit tests show which
+half made catalog files are removed (`db/catalog_file/tests.rs`).
 
 #### D4220. A call that reads the CPU clock leaves out what its reads cost, so CPU_MICROS estimates a call that reads none
 
