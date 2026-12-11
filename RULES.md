@@ -51670,6 +51670,13 @@ side file is thrown away as the others with no commit block are, and
 such a history is made again. A longer file that is no block file is
 refused as before, since it may have held what was committed.
 
+A process killed once the first commit of the data file was whole in its
+side file, and before the data file was made, left a file that only its
+side file tells of. A database whose first image was never recorded makes
+its data file again as it opens, looked for the file to remove, found
+none, and failed, SQLCODE -915, as recovering the file made it. So the
+file is recovered before it is looked for (`ShadowFileSystem::recovered`).
+
 A segment of a load's groups (D1146) needs nothing, as one no directory
 names is removed without being opened.
 

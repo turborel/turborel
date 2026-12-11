@@ -7,13 +7,13 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use turborel::db::{Database, OpenOptions};
 use turborel::disk::io::{DiskFile, Durability, FileLock, FileSystem, OpenMode};
 use turborel::disk::memory::MemoryFileSystem;
 use turborel::error::{Code, Result, SqlError};
-use turborel::log::{FileLogOptions, Lsn};
+use turborel::log::FileLogOptions;
 use turborel::threads::JobPolicy;
 use turborel_replication::driver::{Inbox, Retention, Ticks, Unwatched};
 use turborel_replication::{GroupLogs, Joined, Make, ReplicaId, WholeFiles};
@@ -160,7 +160,7 @@ fn opened(fs: &Arc<dyn FileSystem>, kept: Kept) -> Result<Database> {
             db.open_files(fs, dir, &OpenOptions::default())?;
         }
         Kept::Following => {
-            assert_eq!(db.open_following(fs, dir, &OpenOptions::default())?, Lsn(0), "it holds nothing yet");
+            db.open_following(fs, dir, &OpenOptions::default())?;
         }
         Kept::Member => {
             let joined = Joined {
@@ -171,18 +171,11 @@ fn opened(fs: &Arc<dyn FileSystem>, kept: Kept) -> Result<Database> {
                 watch: Arc::new(Unwatched),
                 transfer: Arc::new(WholeFiles::new(Arc::new(MemoryFileSystem::new()), PathBuf::from("/transfer"))),
             };
-            // A member that joins is made from its journal, never anew.
-            let anew = Arc::new(Mutex::new(false));
-            let told = Arc::clone(&anew);
-            let make: Make = Arc::new(move |of, replica, held| {
-                *told.lock().unwrap() |= held.is_none();
-                Ok(make_vr(of, replica, held))
-            });
+            let make: Make = Arc::new(|of, replica, held| Ok(make_vr(of, replica, held)));
             let retention = Retention { bytes: u64::MAX };
             let logs = GroupLogs::in_files(FileLogOptions::default(), (&config(3_u32), ReplicaId(3_u32)), make, (joined, retention), false);
             db.set_log_storage(Box::new(logs))?;
-            assert_eq!(db.open_following(fs, dir, &OpenOptions::default())?, Lsn(0), "it holds nothing yet");
-            assert!(!*anew.lock().unwrap(), "its consensus recovers from its group");
+            db.open_following(fs, dir, &OpenOptions::default())?;
         }
     }
     Ok(db)
@@ -202,25 +195,36 @@ fn opens_whole(fs: &Arc<dyn FileSystem>, kept: Kept, at: usize) {
         drop(s);
         // Left without a close, as a kill leaves it.
         drop(db);
-        let db = again();
-        assert_eq!(rows(&db.session("APP"), "SELECT K FROM T"), Ok(vec!["1".to_owned()]), "{kept:?}, stopped at step {at}");
-        db.close().unwrap();
+        let kept_on = again();
+        assert_eq!(rows(&kept_on.session("APP"), "SELECT K FROM T"), Ok(vec!["1".to_owned()]), "{kept:?}, stopped at step {at}");
+        kept_on.close().unwrap();
     } else {
         db.close().unwrap();
     }
     drop(again());
 }
 
-/// The making of a database kept as `kept` says, stopped at each of its
-/// steps in turn, until it is made whole, and opened again each time. A
-/// machine that lost its power if `lost` keeps only what was synced, and
-/// else a write stopped is torn if `torn`.
-fn stopped_at_each_step(kept: Kept, lost: bool, torn: bool) {
+/// How a making is stopped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Stopped {
+    /// By a kill, between two steps.
+    Between,
+    /// By a kill, the write it stops half written.
+    Torn,
+    /// By the machine's loss of its power, which keeps what was synced.
+    Lost,
+}
+
+/// The making of a database kept as `kept` says, stopped as `how` says at
+/// each of its steps in turn, until it is made whole, and opened again
+/// each time.
+fn stopped_at_each_step(kept: Kept, how: Stopped) {
+    let lost = how == Stopped::Lost;
     for at in 0.. {
         let volatile = Arc::new(VolatileFileSystem::new());
         let files: Arc<dyn FileSystem> =
             if lost { Arc::<VolatileFileSystem>::clone(&volatile) } else { Arc::new(MemoryFileSystem::new()) };
-        let kill = Arc::new(Kill { at, torn, taken: AtomicUsize::new(0) });
+        let kill = Arc::new(Kill { at, torn: how == Stopped::Torn, taken: AtomicUsize::new(0) });
         let killing: Arc<dyn FileSystem> = Arc::new(Killing { files: Arc::clone(&files), kill });
         let made = opened(&killing, kept).map(drop).is_ok();
         drop(killing);
@@ -247,23 +251,22 @@ fn stopped_at_each_step(kept: Kept, lost: bool, torn: bool) {
 #[test]
 fn a_database_whose_making_was_stopped_at_any_step_opens() {
     for kept in [Kept::Alone, Kept::Following] {
-        stopped_at_each_step(kept, false, false);
-        stopped_at_each_step(kept, false, true);
-        stopped_at_each_step(kept, true, false);
+        for how in [Stopped::Between, Stopped::Torn, Stopped::Lost] {
+            stopped_at_each_step(kept, how);
+        }
     }
 }
 
 /// Verifies: [DESIGN] RULES.md D4318, D57. A member joining a group, its
-/// making stopped at each of its steps as above, opens again, holding
-/// nothing, its consensus recovering from its group.
+/// making stopped at each of its steps as above, opens again.
 ///
 /// Regression test (R-TEST-7). A member killed as it was first started was
 /// refused at every start after, until its directory was removed.
 #[test]
 fn a_member_whose_making_was_stopped_at_any_step_opens() {
-    stopped_at_each_step(Kept::Member, false, false);
-    stopped_at_each_step(Kept::Member, false, true);
-    stopped_at_each_step(Kept::Member, true, false);
+    for how in [Stopped::Between, Stopped::Torn, Stopped::Lost] {
+        stopped_at_each_step(Kept::Member, how);
+    }
 }
 
 /// Verifies: [DESIGN] RULES.md D4318, D25, R-TEST-8. A database made

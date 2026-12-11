@@ -556,7 +556,7 @@ impl Database {
         let (fs, path, hash) = (&*place.shadows, place.path(DATA), Arc::clone(&place.layout.formats.hash));
         let pager = match how {
             Pagers::Create => {
-                if fs.exists(&path)? {
+                if fs.recovered(&path)? {
                     fs.remove(&path)?;
                 }
                 Pager::create(fs, &path, hash, place.layout.formats.pipeline.clone(), place.layout.page_size)?

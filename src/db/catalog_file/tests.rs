@@ -6,6 +6,8 @@
 use std::path::Path;
 
 use super::*;
+use crate::disk::block::HEADER_LEN;
+use crate::disk::io::OpenMode;
 use crate::disk::memory::MemoryFileSystem;
 use crate::hash::crc::{CRC32_ISCSI, Crc};
 

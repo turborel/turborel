@@ -162,6 +162,21 @@ impl ShadowFileSystem {
         Ok(shadow)
     }
 
+    /// Whether the file at `path` is there, recovered first if it is not
+    /// known. A crash between a batch's commit block and the file's making
+    /// leaves one that only its side file tells of (RULES.md D4319), which
+    /// `exists` does not look for.
+    ///
+    /// # Errors
+    ///
+    /// As recovering it fails.
+    pub fn recovered(&self, path: &Path) -> Result<bool> {
+        if !lock_builtin(&self.files).contains_key(path) {
+            side::recover(&self.at(path))?;
+        }
+        self.exists(path)
+    }
+
     /// The bytes of the side files the files known write to, since they
     /// were last sealed; writes held in memory are not counted.
     pub fn pending_bytes(&self) -> u64 {
