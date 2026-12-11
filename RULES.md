@@ -1718,6 +1718,7 @@ as the core of its verification approach (§8).
 | D4316 | A service begun in place reads what it carries over from the last once it holds the turn, so no setting changed meanwhile is lost |
 | D4317 | An index whose structure the log holds, made anew as a change of definitions is published, is logged whole after the commit, and a copy holds a run begun until it comes |
 | D4318 | A database whose making was stopped at any step is made whole as it opens again, and one made whole whose log is gone is still refused |
+| D4319 | A side file or a backup history a crash left half made holds nothing, and is thrown away or made again |
 | D4280 | A primary's count toward silence starts again, and one fallen silent beats again, once the members whose RECOVERY it answered make a quorum with itself |
 | D4281 | The work a node does at start once it writes its log, failed as a view change ended its service, is done again once it writes again |
 | D4282 | A compute node's try to serve again that failed puts the next off a tick, doubled at each failure in a row up to its wait for the log |
@@ -51652,6 +51653,25 @@ for a database kept alone, one following and a member joining a group,
 and open it again, and refuse one made whole whose log is gone
 (`turborel-replication`'s `test/unfinished.rs`). Unit tests show which
 half made catalog files are removed (`db/catalog_file/tests.rs`).
+
+#### D4319. A side file or a backup history a crash left half made holds nothing, and is thrown away or made again
+
+A side file of a shadowed file (D30) is made as the first block goes to
+it, at any time a database runs. A process killed between making the file
+and writing its header left one that is no block file, and the database
+was refused, SQLCODE -916, at every start, though a side file with no
+commit block is thrown away (D471). The history of backups (D166), made
+as the first is taken, refused every backup in the same way.
+
+A block file's header is synced before any block goes in, so a file no
+longer than a header that is no block file never held a block
+(`disk/block/tail.rs`'s `half_made`, as D3630 and D4318 have it). Such a
+side file is thrown away as the others with no commit block are, and
+such a history is made again. A longer file that is no block file is
+refused as before, since it may have held what was committed.
+
+A segment of a load's groups (D1146) needs nothing, as one no directory
+names is removed without being opened.
 
 #### D4220. A call that reads the CPU clock leaves out what its reads cost, so CPU_MICROS estimates a call that reads none
 

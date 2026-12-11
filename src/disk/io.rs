@@ -351,7 +351,7 @@ pub(crate) fn begin_file(fs: &dyn FileSystem, path: &Path, header: &[u8], durabl
     }
     if let Err(e) = begun {
         drop(file);
-        // A file not removed is told, and refused as half made where it is
+        // A file not removed is told, and taken as half made where it is
         // opened, or cleared with its directory's scratch.
         fs.discard(path);
         return Err(e);

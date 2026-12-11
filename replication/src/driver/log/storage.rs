@@ -72,7 +72,7 @@ impl LogStorage for GroupLogs {
         // The journal is the driver's, kept across the database's services,
         // so it is kept through the files beneath their views.
         let formats = (place.formats.hashes.as_slice(), place.formats.encodings.as_slice());
-        let opened = FileLog::open_made(Arc::clone(place.lasting), &journal_dir(place), formats, files.options.clone(), Lsn(0))?;
+        let opened = FileLog::open_made(place.lasting, &journal_dir(place), formats, files.options.clone(), Lsn(0))?;
         let Some((journal, recovery)) = opened else { return Ok(None) };
         let driver = self.made(told(journal, place), false)?;
         self.keep_remake(files, place, files.options.clone());

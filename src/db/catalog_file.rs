@@ -37,9 +37,9 @@ use super::files::DATA;
 use super::formats::FileFormats;
 use super::stores::{CatalogStorage, CatalogStore, StorePlace};
 use crate::bytes::{Put, Reader};
-use crate::disk::block::{BlockFile, BlockOptions, HEADER_LEN};
+use crate::disk::block::{BlockFile, BlockOptions, half_made};
 use crate::disk::encoding::Pipeline;
-use crate::disk::io::{Durability, FileSystem, OpenMode};
+use crate::disk::io::{Durability, FileSystem};
 use crate::error::{Code, Result, SqlError};
 use crate::files::REMADE;
 use crate::hash::HashFunction;
@@ -178,6 +178,8 @@ impl CatalogFile {
                     let (last, records) = last_record(&blocks)?;
                     found.push((Active { blocks, which, records, broken: false }, last));
                 }
+                // [DESIGN] RULES.md D3630. The record it was made for still
+                // stands in the other file.
                 Err(e) => {
                     if !half_made(&*fs, &path, &e)? {
                         return Err(e);
@@ -225,19 +227,6 @@ impl CatalogFile {
 /// again gave its database's files up, and its catalog is made after them.
 fn never_made(fs: &dyn FileSystem, dir: &Path) -> Result<bool> {
     Ok(!fs.exists(&dir.join(DATA))? || fs.exists(&dir.join(REMADE))?)
-}
-
-/// \[DESIGN\] RULES.md D3630. Whether the catalog file at `path`, which
-/// failed to open with `error`, is one a switch left half made. Such a file
-/// is not a block file and is no longer than a block file's header. A
-/// switch makes its new file whole with its header synced before it
-/// appends a record (`BlockFile::create`), so a file that short holds no
-/// record, and the record it was made for still stands in the other file.
-fn half_made(fs: &dyn FileSystem, path: &Path, error: &SqlError) -> Result<bool> {
-    if error.code != Code::Corrupt {
-        return Ok(false);
-    }
-    Ok(fs.open(path, OpenMode::ReadOnly)?.size()? <= HEADER_LEN)
 }
 
 impl CatalogStore for CatalogFile {

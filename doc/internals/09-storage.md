@@ -240,9 +240,10 @@ file as the last checkpoint left it, as a batch prepared for a later
 checkpoint than the image names is thrown away when the file is opened.
 A crash after it finds the prepared block or the commit block, and the
 copy is made again. So the tables are never ahead of the image they are
-opened by, whatever definitions, loads or index builds came between. At
-most one side file can hold either block, because a batch commits before
-the next is sealed. A batch sealed for a checkpoint that fails before
+opened by, whatever definitions, loads or index builds came between. A
+side file without a whole header holds nothing and is thrown away too
+(D4319). At most one side file can hold either block, because a batch
+commits before the next is sealed. A batch sealed for a checkpoint that fails before
 its image is recorded is never committed nor sealed over, so no
 checkpoint is taken until the database is opened again. The row store
 therefore captures after every other engine and after the plug-ins'

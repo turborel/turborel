@@ -31,7 +31,7 @@
 
 use std::path::Path;
 
-use super::format::{self, HEADER_BYTES, LEN_BYTES};
+use super::format::{self, HEADER_BYTES, HEADER_LEN, LEN_BYTES};
 use super::{BlockFile, BlockId, BlockOptions, Found, ReadWith, TailPolicy};
 use crate::disk::encoding::Pipeline;
 use crate::disk::io::{Durability, FileSystem, OpenMode};
@@ -81,6 +81,17 @@ pub(crate) fn damaged(path: &Path, recovery: &Recovery, next: BlockId) -> SqlErr
             next.0
         ),
     )
+}
+
+/// \[DESIGN\] Whether the block file at `path`, which failed to open with
+/// `error`, is one a crash left half made. Such a file is not a block file
+/// and is no longer than a block file's header. The header is synced
+/// before any block goes in (`BlockFile::create`), so the file holds none.
+pub(crate) fn half_made(fs: &dyn FileSystem, path: &Path, error: &SqlError) -> Result<bool> {
+    if error.code != Code::Corrupt {
+        return Ok(false);
+    }
+    Ok(fs.open(path, OpenMode::ReadOnly)?.size()? <= HEADER_LEN)
 }
 
 impl BlockFile {

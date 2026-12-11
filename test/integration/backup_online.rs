@@ -287,3 +287,24 @@ fn a_backup_the_history_refuses_is_not_left_running() {
     assert!(db.backup(&BackupOptions { location, ..BackupOptions::default() }).is_err());
     assert!(db.backups_running().is_empty(), "no backup left under way");
 }
+
+/// Verifies: [EXTENSION] RULES.md D166, D4319. A history file a crash left
+/// half made, its header cut short, is made again as the history is next
+/// taken to, and keeps the backup taken. Regression test (R-TEST-7), as a
+/// backup was once refused ever after, SQLCODE -916.
+#[test]
+fn a_history_left_half_made_is_made_again() {
+    let scratch = Scratch::new("backup-history-half");
+    let clock = Arc::new(FixedClock::at(1_000));
+    let db = open(&scratch.path("db"), &clock);
+    base(&db, 10);
+    let dir = scratch.path("db").join("plugins").join("turborel-backup");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("history"), [0_u8; 10]).unwrap();
+    let location = dir_target(&scratch.path("t"));
+    db.backup(&BackupOptions { location, ..BackupOptions::default() }).unwrap();
+    db.create_user("OWNER", b"x").unwrap();
+    db.set_owner("OWNER").unwrap();
+    let shown = "SELECT TRIM(STATE) FROM INFORMATION_SCHEMA.BACKUPS";
+    assert_eq!(rows(&db.session("OWNER"), shown).unwrap(), ["COMPLETED"]);
+}

@@ -158,3 +158,32 @@ fn recovering_a_directory_leaves_files_known() {
     shadows.commit().unwrap();
     assert_eq!(content(&*disk), b"written");
 }
+
+/// Verifies: [DESIGN] RULES.md D4319, D30. A side file a crash left half
+/// made, empty, its header cut short or of a header's length never
+/// written, is thrown away as the file opens, and the file is as its last
+/// commit left it. One a block's bytes longer that is no block file is
+/// refused, SQLCODE -916, and stays.
+/// Regression test (R-TEST-7). A database killed as it made a side file of
+/// its data file was refused so at every start.
+#[test]
+fn a_side_file_left_half_made_is_thrown_away() {
+    let header = usize::try_from(crate::disk::block::HEADER_LEN).unwrap();
+    for (len, refused) in [(0, false), (1, false), (header - 1, false), (header, false), (header + 1, true)] {
+        for which in [0, 1] {
+            let disk = disk();
+            {
+                let shadows = ShadowFileSystem::new(Arc::clone(&disk), hash());
+                shadows.open(Path::new(PATH), OpenMode::CreateNew).unwrap().write_all_at(b"kept", 0).unwrap();
+                shadows.commit().unwrap();
+            }
+            let side = side_path(Path::new(PATH), which);
+            disk.open(&side, OpenMode::CreateNew).unwrap().write_all_at(&vec![0_u8; len], 0).unwrap();
+            let shadows = ShadowFileSystem::new(Arc::clone(&disk), hash());
+            let opened = shadows.open(Path::new(PATH), OpenMode::ReadWrite).err().map(|e| e.code);
+            assert_eq!(opened, refused.then_some(Code::Corrupt), "{len} bytes of side file {which}");
+            assert_eq!(disk.exists(&side).unwrap(), refused);
+            assert_eq!(content(&*disk), b"kept");
+        }
+    }
+}

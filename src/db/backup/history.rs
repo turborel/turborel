@@ -18,7 +18,7 @@ use super::{Backups, Database, formats_of};
 use crate::backup::history::Entry;
 use crate::backup::object::Reading;
 use crate::db::State;
-use crate::disk::block::{BlockFile, BlockId, BlockOptions, HEADER_LEN};
+use crate::disk::block::{BlockFile, BlockId, BlockOptions, HEADER_LEN, half_made};
 use crate::disk::io::{Durability, FileSystem};
 use crate::error::Result;
 use crate::files::plugins::PLUGINS;
@@ -85,7 +85,15 @@ fn open_history(st: &State, fs: &Arc<dyn FileSystem>, path: &Path) -> Result<His
         let file = BlockFile::create(&**fs, path, writing.hash, writing.pipeline, options)?;
         return Ok(HistoryFile { file, entries: Vec::new(), held: held::Held::default(), fs: Arc::clone(fs), path: path.to_path_buf() });
     }
-    let (file, _) = BlockFile::open(&**fs, path, &reading.hashes, &reading.encodings, options)?;
+    let file = match BlockFile::open(&**fs, path, &reading.hashes, &reading.encodings, options) {
+        Ok((file, _)) => file,
+        // [DESIGN] RULES.md D4319. Half made, it holds no entry.
+        Err(e) if half_made(&**fs, path, &e)? => {
+            fs.remove(path)?;
+            BlockFile::create(&**fs, path, writing.hash, writing.pipeline, options)?
+        }
+        Err(e) => return Err(e),
+    };
     let entries = entries_of(&file)?;
     let held = held::Held::of(&entries);
     Ok(HistoryFile { file, entries, held, fs: Arc::clone(fs), path: path.to_path_buf() })

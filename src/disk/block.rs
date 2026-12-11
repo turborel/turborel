@@ -64,7 +64,7 @@ pub use owner::{DATABASE_ID_BYTES, DATABASE_STREAM, Owner};
 pub use parts::{frame_onto, framed_len};
 pub use stream::{Available, BlockReader, BlockWriter, STREAM_HEADER};
 pub use tail::Recovery;
-pub(crate) use tail::damaged;
+pub(crate) use tail::{damaged, half_made};
 
 use super::encoding::{Encoding, Pipeline};
 use super::features::Features;

@@ -5,7 +5,7 @@
 use super::{Mutation, Package};
 
 /// The mutations of shadow files, in the order they run.
-pub const SHADOW: [Mutation; 5] = [
+pub const SHADOW: [Mutation; 6] = [
     Mutation {
         name: "side-granule-once",
         package: Package::Core,
@@ -62,5 +62,15 @@ pub const SHADOW: [Mutation; 5] = [
         replacement: "pending.committed.is_some_and(|size| start < size / 2)",
         integration: &[],
         unit: &["disk::shadow::tests::a_granule_written_in_part_keeps_the_rest_of_the_file"],
+    },
+    Mutation {
+        name: "side-half-made-refused",
+        package: Package::Core,
+        breaks: "a side file a crash left half made refuses its database at every start",
+        file: "src/disk/shadow/side.rs",
+        original: "            Err(e) if half_made(&*at.fs, &side, &e)? => {",
+        replacement: "            Err(e) if half_made(&*at.fs, &side, &e)? && which > SIDES.len() => {",
+        integration: &[],
+        unit: &["disk::shadow::tests::made::a_side_file_left_half_made_is_thrown_away"],
     },
 ];

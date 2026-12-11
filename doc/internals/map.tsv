@@ -289,6 +289,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	decision	D4253	424237eee2407d14	
 05-catalog	decision	D4254	71b6f2fd448ccdbc	
 05-catalog	decision	D4316	68a65824a043374d	
+05-catalog	decision	D4318	0	
 05-catalog	decision	D47	fa678de7cafbcff0	
 05-catalog	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	decision	D57	87f1e2e2a0d31475	a database whose log was lost now keeps its files and awaits its group state, and Standby gained a checkpoint asked and a test of that wait (D3805, D3806), which this chapter does not describe
@@ -680,6 +681,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D3842	ba1af140f1f72394	
 09-storage	decision	D3926	0b4c25282878e69b	
 09-storage	decision	D4040	dac9d7938b93ca1f	
+09-storage	decision	D4319	0	
 09-storage	decision	D460	073e3b1a27e53ee4	
 09-storage	decision	D471	0726c7c7b36372c0	
 09-storage	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage

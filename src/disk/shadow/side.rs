@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use super::GRANULE;
 use crate::bytes::{Put, Reader};
-use crate::disk::block::{BlockFile, BlockId, BlockOptions, damaged};
+use crate::disk::block::{BlockFile, BlockId, BlockOptions, damaged, half_made};
 use crate::disk::encoding::Pipeline;
 use crate::disk::io::{Durability, FileSystem, OpenMode};
 use crate::error::{Code, Result, SqlError};
@@ -376,7 +376,8 @@ impl Side {
 /// a block written over, so invalid bytes before valid blocks are no
 /// damage in a side file with neither block. One with either was synced
 /// whole before it, so there they are damage, whatever they look like, and
-/// it is refused (SQLCODE -916).
+/// it is refused (SQLCODE -916). One a crash left half made is thrown away
+/// too (RULES.md D4319).
 pub(super) fn recover(at: &At) -> Result<()> {
     for which in 0..SIDES.len() {
         let side = side_path(&at.path, which);
@@ -384,7 +385,15 @@ pub(super) fn recover(at: &At) -> Result<()> {
             continue;
         }
         let formats = (&[Arc::clone(&at.hash)][..], &[][..]);
-        let (blocks, found) = BlockFile::open_uncut(&*at.fs, &side, formats, BlockOptions::default(), BlockId(0))?;
+        let (blocks, found) = match BlockFile::open_uncut(&*at.fs, &side, formats, BlockOptions::default(), BlockId(0)) {
+            Ok(opened) => opened,
+            // [DESIGN] RULES.md D4319. Half made, it holds nothing.
+            Err(e) if half_made(&*at.fs, &side, &e)? => {
+                at.fs.remove(&side)?;
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
         let (ops, ended) = read_ops(&blocks)?;
         if let Some(next) = found.follows
             && (ended != Ended::Open || ends_whole(&blocks)?)

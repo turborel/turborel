@@ -16,7 +16,7 @@ use std::sync::atomic::Ordering;
 
 use super::buffered::Buffering;
 use super::{FileLog, FileLogOptions, LAST_SEGMENT, LogRecovery, Segment, check_segment_size, segment_blocks, segment_number, split};
-use crate::disk::block::{BlockFile, BlockId, HEADER_LEN, ReadWith, Recovery};
+use crate::disk::block::{BlockFile, BlockId, HEADER_LEN, ReadWith, Recovery, half_made};
 use crate::disk::io::{Durability, FileSystem, OpenMode};
 use crate::error::{Code, Result, SqlError};
 use crate::log::{Log, Lsn};
@@ -106,17 +106,17 @@ impl FileLog {
     ///
     /// As `open_through`'s, and SQLCODE -915 if `dir` cannot be read.
     pub fn open_made(
-        fs: Arc<dyn FileSystem>,
+        fs: &Arc<dyn FileSystem>,
         dir: &Path,
         formats: ReadWith<'_>,
         options: FileLogOptions,
         through: Lsn,
     ) -> Result<Option<(FileLog, LogRecovery)>> {
-        if !FileLog::exists(&*fs, dir)? {
+        if !FileLog::exists(&**fs, dir)? {
             return Ok(None);
         }
-        match FileLog::open_through(Arc::clone(&fs), dir, formats, options, through) {
-            Err(e) if e.code == Code::Api && !FileLog::exists(&*fs, dir)? => Ok(None),
+        match FileLog::open_through(Arc::clone(fs), dir, formats, options, through) {
+            Err(e) if e.code == Code::Api && !FileLog::exists(&**fs, dir)? => Ok(None),
             opened => opened.map(Some),
         }
     }
@@ -147,7 +147,7 @@ fn open_segments(
             // Only the last may be one left half created, holding no
             // record, by a rotation a crash interrupted.
             Err(e) => {
-                if n != last || !half_created(fs, path, &e)? {
+                if n != last || !half_made(fs, path, &e)? {
                     return Err(e);
                 }
                 return Ok((opened, Some(path.clone())));
@@ -210,16 +210,6 @@ fn holds_a_block(fs: &dyn FileSystem, path: &Path, formats: ReadWith<'_>, option
             Err(e)
         }
     }
-}
-
-/// Whether the segment at `path`, which failed to open with `error`, is one
-/// a crash left half created, which is no longer than a block file's header.
-/// The header is synced before any record goes in, so it holds none.
-fn half_created(fs: &dyn FileSystem, path: &Path, error: &SqlError) -> Result<bool> {
-    if error.code != Code::Corrupt {
-        return Ok(false);
-    }
-    Ok(fs.open(path, OpenMode::ReadOnly)?.size()? <= HEADER_LEN)
 }
 
 /// Where segment `number` at `path` is known valid through, the log known
