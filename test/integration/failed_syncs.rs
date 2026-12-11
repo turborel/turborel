@@ -6,7 +6,9 @@
 //! more, it must open, and hold every commit it acknowledged.
 //!
 //! The rows are wider than a page, and the catalog's remark too, so a
-//! record whose sync failed has pages that no record after it writes.
+//! record whose sync failed has pages that no record after it writes. The
+//! log's segments hold a few rows each, so a checkpoint removes those its
+//! image no longer needs.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -16,7 +18,7 @@ use turborel::db::{Database, OpenOptions, Opened};
 use turborel::disk::io::FileSystem;
 use turborel::value::Value;
 
-use crate::common::rows;
+use crate::common::{number, rows};
 use forgetful::{Crash, ForgetfulFileSystem};
 
 /// A file system whose failed sync forgets, written once in `support/`
@@ -33,6 +35,10 @@ const WIDE: usize = 6000;
 
 /// The characters of the remark on T, so the catalog's records span pages.
 const REMARK: usize = 9000;
+
+/// The bytes of a log segment, a few rows each, so a checkpoint removes
+/// the segments its image no longer needs and an older image would.
+const SEGMENT: i64 = 16_384;
 
 /// The most syncs the sweep fails, one run each, past any the workload
 /// makes.
@@ -77,6 +83,7 @@ fn open(fs: &Arc<ForgetfulFileSystem>) -> (Database, Opened) {
     let files: Arc<dyn FileSystem> = fs.clone();
     let db = Database::new();
     db.set_setting("JOBS.POLICY", &Value::Char("MANUAL".into())).unwrap();
+    db.set_setting("LOG.SEGMENT_BYTES", &number(SEGMENT)).unwrap();
     let opened = db.open_files(&files, Path::new(DIR), &OpenOptions::default()).unwrap_or_else(|e| panic!("it opens: {e}"));
     if opened == Opened::Created {
         db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL UNIQUE, V VARCHAR(8000))").unwrap();
@@ -219,6 +226,7 @@ fn workload(run: &mut Run, again: Again) {
     run.insert(4, again);
     run.checkpoint(again);
     run.insert(5, again);
+    run.insert(6, again);
 }
 
 /// Verifies: [DESIGN] RULES.md D25, D4320, R-TEST-5. Each sync the
