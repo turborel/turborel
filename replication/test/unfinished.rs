@@ -6,8 +6,8 @@
 //! whole whose log is then gone is still refused.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use turborel::db::{Database, OpenOptions};
 use turborel::disk::io::{DiskFile, Durability, FileLock, FileSystem, OpenMode};
@@ -222,8 +222,7 @@ fn stopped_at_each_step(kept: Kept, how: Stopped) {
     let lost = how == Stopped::Lost;
     for at in 0.. {
         let volatile = Arc::new(VolatileFileSystem::new());
-        let files: Arc<dyn FileSystem> =
-            if lost { Arc::<VolatileFileSystem>::clone(&volatile) } else { Arc::new(MemoryFileSystem::new()) };
+        let files: Arc<dyn FileSystem> = if lost { Arc::<VolatileFileSystem>::clone(&volatile) } else { Arc::new(MemoryFileSystem::new()) };
         let kill = Arc::new(Kill { at, torn: how == Stopped::Torn, taken: AtomicUsize::new(0) });
         let killing: Arc<dyn FileSystem> = Arc::new(Killing { files: Arc::clone(&files), kill });
         let made = opened(&killing, kept).map(drop).is_ok();

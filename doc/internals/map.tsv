@@ -267,7 +267,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	tree	src/spill	e9014e051e39935d	
 04-execution	tree	src/storage	ad2f3702b76011d5	
 04-execution	tree	src/threads	885f7c9812b60586	src/threads gains the clocks that sum the CPU of a database's threads, which chapter 10 tells, and the telling of lock waits and of waits for another transaction's sync to the host, the outermost of nested waits alone, so a server gives its worker up (D3830, D3832); nothing this chapter says changes
-05-catalog	chapter	-	fbc2a0d0b0f55852	
+05-catalog	chapter	-	f376fd30083e78bd	
 05-catalog	decision	D25	fb05accf539590b7	
 05-catalog	decision	D27	aab6135718f39d8d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	decision	D33	6821cc69cec538d2	
@@ -278,7 +278,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	decision	D3582	578f55e0b5b32e5e	Its remarks paragraph was written citing D3582 and D3583, whose rows are new
 05-catalog	decision	D3583	3c26baf84c26f108	Its remarks paragraph was written citing D3582 and D3583, whose rows are new
 05-catalog	decision	D36	dae4e11b5d8593ba	
-05-catalog	decision	D3630	fc86976b0b73e812	
+05-catalog	decision	D3630	3986035fa7b3a7b4	
 05-catalog	decision	D37	8a5d3e381fd9b7f9	
 05-catalog	decision	D3771	a951e0974aaef5ed	
 05-catalog	decision	D3775	21d1dcaf14cfa12a	
@@ -289,7 +289,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	decision	D4253	424237eee2407d14	
 05-catalog	decision	D4254	71b6f2fd448ccdbc	
 05-catalog	decision	D4316	68a65824a043374d	
-05-catalog	decision	D4318		
+05-catalog	decision	D4318	44bb253b5cfd0fd1	
 05-catalog	decision	D47	fa678de7cafbcff0	
 05-catalog	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	decision	D57	87f1e2e2a0d31475	a database whose log was lost now keeps its files and awaits its group state, and Standby gained a checkpoint asked and a test of that wait (D3805, D3806), which this chapter does not describe
@@ -616,7 +616,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	tree	src/db/recovery	72c1023660ff6827	
 08-log	tree	src/log	09c217566312adfc	
 08-log	tree	src/log/file	65aec4e60f539c53	
-09-storage	chapter	-	2b6aaa6eadc0b988	
+09-storage	chapter	-	71567e4aef9e632a	
 09-storage	decision	D1122	521a50a69d762520	
 09-storage	decision	D1136	9145eb52141596ee	
 09-storage	decision	D1139	3447b581ea0d4101	
@@ -681,7 +681,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D3842	ba1af140f1f72394	
 09-storage	decision	D3926	0b4c25282878e69b	
 09-storage	decision	D4040	dac9d7938b93ca1f	
-09-storage	decision	D4319		
+09-storage	decision	D4319	84467fedef0944bd	
 09-storage	decision	D460	073e3b1a27e53ee4	
 09-storage	decision	D471	0726c7c7b36372c0	
 09-storage	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage

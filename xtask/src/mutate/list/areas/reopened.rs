@@ -23,8 +23,10 @@ const KILLED: &str = "db::catalog_file::tests::killed::a_switch_killed_at_each_s
 /// The unit test of a catalog file half made alone.
 const ALONE: &str = "db::catalog_file::tests::a_half_made_catalog_file_alone_is_removed_where_none_was_ever_whole";
 /// The replica's tests of a making stopped at each of its steps.
-const STOPPED: [&str; 2] =
-    ["unfinished::a_database_whose_making_was_stopped_at_any_step_opens", "unfinished::a_member_whose_making_was_stopped_at_any_step_opens"];
+const STOPPED: [&str; 2] = [
+    "unfinished::a_database_whose_making_was_stopped_at_any_step_opens",
+    "unfinished::a_member_whose_making_was_stopped_at_any_step_opens",
+];
 /// The replica's test of a database made whole whose log is gone.
 const GONE: &str = "unfinished::a_database_made_whole_whose_log_is_gone_is_refused";
 
