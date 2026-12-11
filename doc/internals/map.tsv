@@ -502,7 +502,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	29a5eb9e8872801b	src/txn gains the note of a definition in flight, which the commit section already tells (D4147), and the end of a transaction over ranges and the decisions its anchor keeps (D3777); and src/txn gains a commit wait that gives its worker up, the hints its index entries carry, a service end kept with its transactions that its files watch, and a session that makes each transaction in the object of its last, and the end of a transaction over ranges and the decisions its anchor keeps (D3777); the log, storage, index and session texts tell each, and the transaction rules this chapter tells are unchanged; and src/txn gains the note of a definition in flight, which the commit section already tells (D4147), and the end of a transaction over ranges and the decisions its anchor keeps (D3777)
-08-log	chapter	-	c12ea72cea780c9b	
+08-log	chapter	-	564bd2fca12e66e1	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -592,7 +592,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D4288	503b6284481dd0e1	D4288 gained the build yielding to a definition of its table, which this chapter does not describe
 08-log	decision	D4304	b60743bda23d1d25	D4304 gained the end of a branch none of whose records reached the log, which this chapter does not describe, so it stays true
 08-log	decision	D4313	86a4479cf339d664	
-08-log	decision	D4320		
+08-log	decision	D4320	f8010b854a6a5f1c	
 08-log	decision	D441	3b308dd343859def	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D470	7d0c387cd246d57f	
 08-log	decision	D475	f72aea03d174303e	
@@ -617,7 +617,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	tree	src/db/recovery	72c1023660ff6827	
 08-log	tree	src/log	09c217566312adfc	
 08-log	tree	src/log/file	65aec4e60f539c53	
-09-storage	chapter	-	71567e4aef9e632a	
+09-storage	chapter	-	b520591bb06722ce	
 09-storage	decision	D1122	521a50a69d762520	
 09-storage	decision	D1136	9145eb52141596ee	
 09-storage	decision	D1139	3447b581ea0d4101	
@@ -683,7 +683,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D3926	0b4c25282878e69b	
 09-storage	decision	D4040	dac9d7938b93ca1f	
 09-storage	decision	D4319	84467fedef0944bd	
-09-storage	decision	D4320		
+09-storage	decision	D4320	f8010b854a6a5f1c	
 09-storage	decision	D460	073e3b1a27e53ee4	
 09-storage	decision	D471	0726c7c7b36372c0	
 09-storage	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -701,7 +701,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 09-storage	rule	R-SAFE-1	7b71b084a106f1d1	
 09-storage	tree	src/disk	3ca752decc226e05	
-09-storage	tree	src/disk/block	7010bbedd362af23	
+09-storage	tree	src/disk/block	ac2dfcac5bd1f1b9	
 09-storage	tree	src/disk/buffer	7c1b93114c790a98	
 09-storage	tree	src/disk/pager	a26e094105be6322	
 09-storage	tree	src/disk/shadow	0b508c136bcbab20	
