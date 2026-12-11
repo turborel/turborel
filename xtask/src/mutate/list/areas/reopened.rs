@@ -9,7 +9,10 @@
 //! A catalog file a switch left half made is removed beside the other as
 //! the catalog opens, and any other file not a block file refuses it
 //! (D3630). A database whose making was stopped is made whole as it opens
-//! again, and one made whole whose log is gone is refused (D4318).
+//! again, and one made whole whose log is gone is refused (D4318). An
+//! opening writes again and syncs the log past its durable position and
+//! the catalog's last record, which a failed sync may have left in the
+//! system's cache alone (D4320).
 
 use super::super::{Mutation, Package};
 
@@ -29,9 +32,11 @@ const STOPPED: [&str; 2] = [
 ];
 /// The replica's test of a database made whole whose log is gone.
 const GONE: &str = "unfinished::a_database_made_whole_whose_log_is_gone_is_refused";
+/// The sweep failing each sync of a workload in turn.
+const SWEEP: &str = "failed_syncs::every_failed_sync_of_a_workload_loses_no_acknowledged_commit";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const REOPENED: [Mutation; 15] = [
+pub const REOPENED: [Mutation; 17] = [
     Mutation {
         name: "follow-no-committed-at-open",
         package: Package::Core,
@@ -190,5 +195,25 @@ pub const REOPENED: [Mutation; 15] = [
         replacement: "    Ok(!fs.exists(&dir.join(DATA))? || !fs.exists(&dir.join(REMADE))?)",
         integration: &[],
         unit: &[ALONE, DAMAGED],
+    },
+    Mutation {
+        name: "log-tail-not-rewritten",
+        package: Package::Core,
+        breaks: "a log opened takes as durable the records past its durable position that a failed sync left in the cache alone",
+        file: "src/log/file/open.rs",
+        original: "        blocks.rewrite_from(from, durability)?;",
+        replacement: "        let _ = (from, blocks);",
+        integration: &["failed_syncs::a_commit_after_a_failed_log_sync_outlives_a_power_loss", SWEEP],
+        unit: &[],
+    },
+    Mutation {
+        name: "catalog-last-not-rewritten",
+        package: Package::Core,
+        breaks: "a catalog opened relies on its last record though a failed sync left it in the cache alone",
+        file: "src/db/catalog_file.rs",
+        original: "            active.blocks.rewrite_from(at, Durability::Full)?;",
+        replacement: "            let _ = at;",
+        integration: &["failed_syncs::a_checkpoint_after_a_failed_catalog_sync_outlives_a_power_loss", SWEEP],
+        unit: &[],
     },
 ];

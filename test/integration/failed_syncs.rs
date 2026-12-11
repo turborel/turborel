@@ -148,8 +148,7 @@ impl Run {
         if let Err(e) = again.open_files(&files, Path::new(DIR), &OpenOptions::default()) {
             panic!("{what}, {crash:?}: the database does not open: {e}");
         }
-        let held: BTreeSet<u32> =
-            rows(&again.session("APP"), "SELECT K FROM T").unwrap().iter().map(|k| k.parse().unwrap()).collect();
+        let held: BTreeSet<u32> = rows(&again.session("APP"), "SELECT K FROM T").unwrap().iter().map(|k| k.parse().unwrap()).collect();
         let lost: Vec<&u32> = acknowledged.difference(&held).collect();
         assert!(lost.is_empty(), "{what}, {crash:?}: acknowledged commits lost {lost:?}, held {held:?}");
         assert!(held.is_subset(&tried), "{what}, {crash:?}: held {held:?}, asked for {tried:?}");

@@ -174,7 +174,10 @@ appended, so they can serve as positions in a log. Appends from many
 threads write at once, each into a range of its own, and a block is
 readable only once every block before it is written, so a reader never
 meets a gap. A write that fails leaves a gap no reader can cross, and the
-file takes no more appends until it is reopened.
+file takes no more appends until it is reopened. Blocks a failed sync may
+have left in the system's cache alone are written again and synced by
+the file's owner as it opens, the log past its durable position and the
+catalog its last record (D4320).
 
 Opening a block file tells a torn tail from damage, by the rule 8.10
 gives for the log (D25, D30). A tail a crash cut short is cut off, and

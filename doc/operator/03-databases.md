@@ -231,8 +231,11 @@ the log that fails stops it the same way. Meanwhile a change is refused
 with SQLCODE -915 and queries go on. The commit whose sync failed is in
 doubt. Its session is told SQLCODE -922 (SQLSTATE 08007), and no session
 sees its changes. Opened again, the database commits it if its commit record
-reached the disk, and rolls it back if not. The failure is told as a
-`failed` event.
+reached the disk, or is still held in the system's cache, and rolls it back
+if not. The opening writes again and syncs what the log holds past its last
+checkpoint, and the catalog's last record, since a system may keep a write
+whose sync failed in its cache without ever writing it. The failure is told
+as a `failed` event.
 
 LOG.DURABILITY says how durable a sync of the log makes what it holds.
 

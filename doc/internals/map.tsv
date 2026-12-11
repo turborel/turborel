@@ -592,6 +592,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D4288	503b6284481dd0e1	D4288 gained the build yielding to a definition of its table, which this chapter does not describe
 08-log	decision	D4304	b60743bda23d1d25	D4304 gained the end of a branch none of whose records reached the log, which this chapter does not describe, so it stays true
 08-log	decision	D4313	86a4479cf339d664	
+08-log	decision	D4320		
 08-log	decision	D441	3b308dd343859def	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D470	7d0c387cd246d57f	
 08-log	decision	D475	f72aea03d174303e	
@@ -682,6 +683,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D3926	0b4c25282878e69b	
 09-storage	decision	D4040	dac9d7938b93ca1f	
 09-storage	decision	D4319	84467fedef0944bd	
+09-storage	decision	D4320		
 09-storage	decision	D460	073e3b1a27e53ee4	
 09-storage	decision	D471	0726c7c7b36372c0	
 09-storage	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage

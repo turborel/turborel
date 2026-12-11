@@ -326,8 +326,13 @@ group's log does while its replica takes no record (D1618).
 The transaction whose sync failed is in doubt. Its session is told that
 whether it committed is not known, it never becomes durable, and no
 snapshot counts it (D25, D441). Recovery decides when the database is
-opened again. The transaction commits if its record reached the disk and
-is undone if not.
+opened again. The transaction commits if its record is read back and is
+undone if not. A record whose sync failed may still be read, from the
+system's cache, though no later sync would write it, since some systems
+mark such pages clean. So an opening writes again and syncs each record
+past where its image says the log is durable before it appends, and the
+catalog writes again its last record, so what recovery reads is durable
+(D4320).
 
 A database a group keeps is opened again in place by its replica's
 driver (D1429). One kept by no group is opened again by the same code,

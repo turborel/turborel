@@ -16,6 +16,10 @@
 //! switch leaves either the old file or the new one standing, and removes
 //! the other.
 //!
+//! A sync that failed may leave a record in the system's cache alone,
+//! read whole though no later sync writes it (RULES.md D4320). So opening
+//! writes the last record again and syncs it before anything relies on it.
+//!
 //! A crash may also leave the new file half made, empty or shorter than a
 //! block file's header, or a header never synced (RULES.md D3630). The new
 //! file's header is synced before any record goes into it, so such a file
@@ -37,7 +41,7 @@ use super::files::DATA;
 use super::formats::FileFormats;
 use super::stores::{CatalogStorage, CatalogStore, StorePlace};
 use crate::bytes::{Put, Reader};
-use crate::disk::block::{BlockFile, BlockOptions, half_made};
+use crate::disk::block::{BlockFile, BlockId, BlockOptions, half_made};
 use crate::disk::encoding::Pipeline;
 use crate::disk::io::{Durability, FileSystem};
 use crate::error::{Code, Result, SqlError};
@@ -126,16 +130,17 @@ struct CatalogFile {
     last: Mutex<Option<Numbered>>,
 }
 
-/// The last record of `blocks`, with its sequence number, and how many
-/// records it holds.
-fn last_record(blocks: &BlockFile) -> Result<(Option<Numbered>, usize)> {
+/// The last record of `blocks`, with its sequence number, how many
+/// records it holds, and where the last begins.
+fn last_record(blocks: &BlockFile) -> Result<(Option<Numbered>, usize, Option<BlockId>)> {
     let mut cursor = blocks.cursor(blocks.first());
-    let (mut payload, mut last, mut records) = (Vec::new(), None, 0_usize);
-    while cursor.next(&mut payload)?.is_some() {
+    let (mut payload, mut last, mut records, mut at) = (Vec::new(), None, 0_usize, None);
+    while let Some(id) = cursor.next(&mut payload)? {
         records = records.saturating_add(1);
         last = Some(mem::take(&mut payload));
+        at = Some(id);
     }
-    Ok((last.as_deref().map(unframed).transpose()?, records))
+    Ok((last.as_deref().map(unframed).transpose()?, records, at))
 }
 
 impl CatalogFile {
@@ -175,8 +180,8 @@ impl CatalogFile {
             }
             match BlockFile::open(&*fs, &path, &formats.hashes, &formats.encodings, BlockOptions::default()) {
                 Ok((blocks, _)) => {
-                    let (last, records) = last_record(&blocks)?;
-                    found.push((Active { blocks, which, records, broken: false }, last));
+                    let (last, records, at) = last_record(&blocks)?;
+                    found.push((Active { blocks, which, records, broken: false }, last, at));
                 }
                 // [DESIGN] RULES.md D3630. The record it was made for still
                 // stands in the other file.
@@ -188,9 +193,10 @@ impl CatalogFile {
                 }
             }
         }
-        let newest = found.iter().enumerate().max_by_key(|(_, (_, last))| last.as_ref().map(|(sequence, _)| *sequence)).map(|(at, _)| at);
+        let newest =
+            found.iter().enumerate().max_by_key(|(_, (_, last, _))| last.as_ref().map(|(sequence, _)| *sequence)).map(|(at, _)| at);
         let active = newest.and_then(|at| (at < found.len()).then(|| found.swap_remove(at)));
-        let Some((active, last)) = active else {
+        let Some((active, last, at)) = active else {
             let Some((which, error)) = half else {
                 return Err(SqlError::new(Code::Api, format!("[DESIGN] {} holds no catalog", dir.display())));
             };
@@ -204,8 +210,17 @@ impl CatalogFile {
             fs.sync_dir(&dir)?;
             return Ok(None);
         };
+        // [DESIGN] RULES.md D4320. Its last record may be one whose sync
+        // failed, read whole from the system's cache though no later sync
+        // writes it. It is written again and synced before anything relies
+        // on it, the other file among them. Each record before it was synced
+        // before the next was appended, as an append that failed sends the
+        // next record to a new file and an opening writes its last again.
+        if let Some(at) = at {
+            active.blocks.rewrite_from(at, Durability::Full)?;
+        }
         let mut removed = half.map(|(which, _)| which).into_iter().collect::<Vec<_>>();
-        for (other, _) in found {
+        for (other, _, _) in found {
             drop(other.blocks);
             removed.push(other.which);
         }

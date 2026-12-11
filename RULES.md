@@ -1719,6 +1719,7 @@ as the core of its verification approach (§8).
 | D4317 | An index whose structure the log holds, made anew as a change of definitions is published, is logged whole after the commit, and a copy holds a run begun until it comes |
 | D4318 | A database whose making was stopped at any step is made whole as it opens again, and one made whole whose log is gone is still refused |
 | D4319 | A side file or a backup history a crash left half made holds nothing, and is thrown away or made again |
+| D4320 | An opening writes again and syncs what a failed sync may have left in the system's cache alone, the log past its durable position and the catalog's last record |
 | D4280 | A primary's count toward silence starts again, and one fallen silent beats again, once the members whose RECOVERY it answered make a quorum with itself |
 | D4281 | The work a node does at start once it writes its log, failed as a view change ended its service, is done again once it writes again |
 | D4282 | A compute node's try to serve again that failed puts the next off a tick, doubled at each failure in a row up to its wait for the log |
@@ -51679,6 +51680,63 @@ file is recovered before it is looked for (`ShadowFileSystem::recovered`).
 
 A segment of a load's groups (D1146) needs nothing, as one no directory
 names is removed without being opened.
+
+#### D4320. An opening writes again and syncs what a failed sync may have left in the system's cache alone, the log past its durable position and the catalog's last record
+
+A failed sync of the log stops the database's changes until it is opened
+again and recovered (D25, D3820), and a catalog record whose sync failed
+sends the next record to a new file. Neither guarded the opening itself.
+Rebello, Patel, Alagappan, Arpaci-Dusseau and Arpaci-Dusseau found that
+after a failed fsync some file systems mark the pages it was writing
+clean while the cache still holds them ("Can Applications Recover from
+fsync Failures?", USENIX ATC 2020). A read returns the bytes, a later
+fsync succeeds without writing them, and the next power loss loses them.
+The cache outlives the process, so a program started again reads them
+too.
+
+So recovery read a commit record whose sync failed through the cache,
+once the database was opened again in place or by a new process, and
+took it as durable. The log's next sync then succeeded without it, and
+the commits appended after it were acknowledged. A power loss left zeros
+where its pages had been, which an opening reads as a write a crash
+interrupted, so the log was cut there and the acknowledged commits after
+it were lost. A catalog record whose sync failed was read the same way
+as the catalog's last. The database opened by it, and the next record
+was appended after it. A power loss then cut the catalog back past both,
+to an image older than the log and the files the database had kept since.
+
+Now an opening writes again, each byte as it reads, what it cannot show
+durable, and syncs it, before it appends or relies on it
+(`disk/block/rewrite.rs`). A write marks a page dirty whatever it holds,
+so the sync after writes it or fails, and a failure refuses the opening.
+The file log writes again its records past the position its checkpoint's
+image says is durable, as each record before it was synced before the
+image was recorded (`log/file/open.rs`). A log opened with no such
+position, as a group's journal is, writes all its records again, a write
+of what its opening reads already. A log that syncs nothing claims
+nothing durable and writes nothing again. A database closed cleanly ends
+its log at its image's position, so its opening writes none of the log.
+The catalog writes again its last record before it removes the other
+file (`db/catalog_file.rs`). Each record before the last was synced
+before the next was appended, as an append that failed sends the next
+record to a new file and each opening writes its last again.
+
+A shadowed file needs nothing more. A side file ending in a commit block,
+or in a prepared block of a checkpoint whose image is recorded, is copied
+into its file again by each opening and by the next commit after one that
+failed, and the copy writes every granule anew before its sync (D30,
+D4040). Cutting the log back to where it is known durable instead would
+lose commits whose syncs succeeded.
+
+The tests run on a file system in memory whose failed sync forgets the
+pages it was writing, by pages as a cache does, and whose crash reads
+each page lost as zeros or as it was (`support/src/forgetful.rs`). They
+fail the log's sync of a commit wider than a page and the catalog's sync
+of a record wider than a page, open the database again in place or by a
+new handle over the same cache, commit and checkpoint, crash, and see
+every acknowledged commit kept. A sweep fails each sync of a workload in
+turn, of the log, the catalog, the side files and the data file
+(`test/integration/failed_syncs.rs`).
 
 #### D4220. A call that reads the CPU clock leaves out what its reads cost, so CPU_MICROS estimates a call that reads none
 

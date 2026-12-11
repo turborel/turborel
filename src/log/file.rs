@@ -18,7 +18,7 @@
 //! last segment a crash left half made holds no record and is removed. A
 //! missing segment between two others is refused as corruption. So are
 //! valid blocks after invalid bytes that show no interrupted write, and the
-//! log is then left unchanged.
+//! log is left unchanged. Records past the position known durable are written again (D4320).
 //!
 //! A segment that cannot be begun leaves the current one growing past the
 //! segment size, and its appends go on. The failure is told to the sink the

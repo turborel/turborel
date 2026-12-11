@@ -21,7 +21,8 @@
 //!
 //! A write that fails leaves a gap that the blocks after it cannot be
 //! reached across. The file then refuses appends until it is reopened,
-//! which recovers it.
+//! which recovers it. Blocks a failed sync may have left only in the
+//! cache are written again and synced by their owner (`rewrite.rs`).
 //!
 //! On open, the blocks are scanned from the first, or from a point the
 //! caller knows they are valid through (`open_from`). The first block that
@@ -43,6 +44,7 @@ mod owner;
 mod parts;
 #[cfg(test)]
 mod publish;
+mod rewrite;
 mod stream;
 mod tail;
 mod trusted;

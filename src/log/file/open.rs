@@ -9,6 +9,10 @@
 //! was sealed. Otherwise the torn end is cut and the segments after it are
 //! removed. No record of theirs was synced, because a sync seals the
 //! segments before its own first.
+//!
+//! The records past where the log is known durable are then written again
+//! and synced (RULES.md D4320). A sync that failed may have left them in the
+//! system's cache alone, readable but written by no later sync.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -33,7 +37,9 @@ impl FileLog {
     /// ones whole. A segment cut short ends the log, and the ones after it
     /// are removed. No record of theirs was synced, because a sync seals the
     /// segments before its own first. A segment damaged is refused, and the
-    /// log is left unchanged.
+    /// log is left unchanged. The records past `through` are written again
+    /// and synced, so none a failed sync left in the cache alone is taken
+    /// as durable (RULES.md D4320).
     ///
     /// # Errors
     ///
@@ -71,6 +77,7 @@ impl FileLog {
         let files = Buffering { fs: &*fs, bytes: options.buffer };
         let (opened, half) = open_segments(&files, &numbered, (formats, &options), split(through))?;
         let cut = settle(&files, dir, (&opened, &numbered, half.as_deref()), (formats, &options))?;
+        made_durable(&opened, split(through), options.durability)?;
         let mut segments = Vec::with_capacity(opened.len());
         for (number, _, blocks, _) in opened {
             segments.push(Segment::new(number, blocks));
@@ -224,6 +231,24 @@ fn known_through(fs: &dyn FileSystem, (number, path): (u64, &Path), (known, offs
         std::cmp::Ordering::Equal => offset,
         std::cmp::Ordering::Greater => BlockId(HEADER_LEN),
     })
+}
+
+/// \[DESIGN\] RULES.md D4320. Writes again and syncs the records of
+/// `opened` past block `offset` of segment `known`, where the log was
+/// known durable. A sync that failed before the log was opened may have
+/// left them in the cache alone, read whole but written by no later sync,
+/// and the next append would sync around them. Once written again they are
+/// durable as recovery reads them. A log syncing nothing claims nothing
+/// durable and writes nothing again.
+fn made_durable(opened: &[Opened], (known, offset): (u64, BlockId), durability: Durability) -> Result<()> {
+    if durability == Durability::None {
+        return Ok(());
+    }
+    for (number, _, blocks, _) in opened.iter().filter(|o| o.0 >= known) {
+        let from = if *number == known { offset } else { BlockId(HEADER_LEN) };
+        blocks.rewrite_from(from, durability)?;
+    }
+    Ok(())
 }
 
 /// Durably removes the segments `after`, past a segment cut short. It
