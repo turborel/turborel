@@ -41,6 +41,7 @@ use turborel::error::Result;
 use turborel::files::UNBOUNDED;
 use turborel::threads::{BackgroundJob, JobHandle};
 
+use super::restart::restarts;
 use super::{Driver, Remake};
 
 /// \[DESIGN\] The most intervals a job waits between tries to start its
@@ -208,7 +209,19 @@ impl DriverJob {
         let wait = if raised { self.every } else { next.wait };
         *next = Tries { at: now.checked_add(wait).unwrap_or(now), wait: wait.saturating_mul(2).min(most), limit };
         drop(next);
-        Ok(if self.driver.start_again(remake)? { None } else { Some(self.every) })
+        // [DESIGN] RULES.md D1429, D4320. A try whose making again fails of
+        // I/O or of a limit, as an opening that writes again what its log
+        // holds fails on a full disk, waits for the next, which the job
+        // would not ask for once its run failed.
+        match self.driver.start_again(remake) {
+            Ok(started) => Ok(if started { None } else { Some(self.every) }),
+            Err(e) => {
+                if restarts(&e) {
+                    return Ok(Some(self.every));
+                }
+                Err(e)
+            }
+        }
     }
 }
 

@@ -51728,6 +51728,13 @@ failed, and the copy writes every granule anew before its sync (D30,
 D4040). Cutting the log back to where it is known durable instead would
 lose commits whose syncs succeeded.
 
+An opening of a group's journal now writes, so it is refused while its
+disk is full. A member's job that starts its driver again then failed its
+run, and a job whose run fails is not asked for again, so the member never
+served again once the disk had room. A try whose making again fails of
+I/O or of a limit on resources now waits for the next, as a try that
+fails does (D1429, `replication/src/driver/job.rs`).
+
 The tests run on a file system in memory whose failed sync forgets the
 pages it was writing, by pages as a cache does, and whose crash reads
 each page lost as zeros or as it was (`support/src/forgetful.rs`). They

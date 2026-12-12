@@ -166,7 +166,7 @@ impl Core {
 /// STORAGE.MAX_BYTES refusing a spill file makes it. Either passes once
 /// the disk or the limit leaves room, which the database's opening again
 /// on the next try finds. Any other failure is a defect, and stays a halt.
-fn restarts(failed: &SqlError) -> bool {
+pub(super) fn restarts(failed: &SqlError) -> bool {
     matches!(failed.code, Code::Io | Code::Resources)
 }
 
