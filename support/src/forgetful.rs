@@ -118,10 +118,16 @@ impl ForgetfulFileSystem {
         locked(&self.state).fail.is_some()
     }
 
+    /// Whether `path` holds `matching`, each separator read as `/`, so a
+    /// test names a file as it would on any platform.
+    pub fn holds(path: &Path, matching: &str) -> bool {
+        path.to_string_lossy().replace('\\', "/").contains(matching)
+    }
+
     /// How many syncs of files whose path holds `matching` were asked for,
     /// failed or not.
     pub fn syncs_of(&self, matching: &str) -> usize {
-        locked(&self.state).synced.iter().filter(|p| p.to_string_lossy().contains(matching)).count()
+        locked(&self.state).synced.iter().filter(|p| Self::holds(p, matching)).count()
     }
 
     /// The paths of the syncs that failed.
@@ -250,7 +256,7 @@ impl ForgetfulFile {
     fn fails(&self, state: &mut State) -> bool {
         state.synced.push(self.path.clone());
         let Some((matching, skip)) = state.fail.take() else { return false };
-        if !self.path.to_string_lossy().contains(&matching) {
+        if !ForgetfulFileSystem::holds(&self.path, &matching) {
             state.fail = Some((matching, skip));
             return false;
         }

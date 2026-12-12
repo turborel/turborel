@@ -260,7 +260,7 @@ fn every_failed_sync_of_a_workload_loses_no_acknowledged_commit() {
             }
             failed.extend(ran.into_iter().flatten());
         }
-        let named = |p: &PathBuf, kind: &str| if kind == "data" { p.ends_with(kind) } else { p.to_string_lossy().contains(kind) };
+        let named = |p: &PathBuf, kind: &str| if kind == "data" { p.ends_with(kind) } else { ForgetfulFileSystem::holds(p, kind) };
         for kind in ["/log/", "catalog", ".shadow", "data"] {
             assert!(failed.iter().any(|p| named(p, kind)), "{again:?}: no failed sync of {kind}: {failed:?}");
         }
