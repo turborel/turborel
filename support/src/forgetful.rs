@@ -264,7 +264,7 @@ impl ForgetfulFile {
 
     /// Writes the dirty pages of `file` and its size `size` to its disk.
     fn write_back(&self, file: &mut Pages, size: u64) -> Result<()> {
-        let len = usize::try_from(size).unwrap();
+        let len = usize::try_from(size).unwrap_or(usize::MAX);
         file.durable.resize(len, 0);
         for page in std::mem::take(&mut file.dirty) {
             let from = page.saturating_mul(PAGE);
@@ -272,9 +272,10 @@ impl ForgetfulFile {
                 continue;
             }
             let to = from.saturating_add(PAGE).min(size);
-            let (start, end) = (usize::try_from(from).unwrap(), usize::try_from(to).unwrap());
-            let bytes = file.durable.get_mut(start..end).unwrap();
-            self.inner.read_exact_at(bytes, from)?;
+            let (start, end) = (usize::try_from(from).unwrap_or(usize::MAX), usize::try_from(to).unwrap_or(usize::MAX));
+            if let Some(bytes) = file.durable.get_mut(start..end) {
+                self.inner.read_exact_at(bytes, from)?;
+            }
             file.lost.remove(&page);
         }
         file.lost.retain(|page| page.saturating_mul(PAGE) < size);
@@ -289,7 +290,7 @@ impl DiskFile for ForgetfulFile {
 
     fn write_all_at(&self, data: &[u8], offset: u64) -> Result<()> {
         self.inner.write_all_at(data, offset)?;
-        self.dirty(offset, offset.saturating_add(u64::try_from(data.len()).unwrap()));
+        self.dirty(offset, offset.saturating_add(u64::try_from(data.len()).unwrap_or(u64::MAX)));
         Ok(())
     }
 

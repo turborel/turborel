@@ -67,8 +67,9 @@ fn log_durability_takes_the_durabilities_words() {
 /// record or of a segment begun or sealed, and it says it is not durable.
 /// Raised to `Full`, the next sync syncs, as `Full`, every segment sealed
 /// unsynced and the current one. So after a failure of the system (each
-/// segment cut to its last sync) every record is there. Lowered to `None`
-/// again, it syncs nothing, nor its directory as it truncates.
+/// segment cut to its last sync) every record is there, and the opening
+/// writes them again and syncs them as it was opened to (D4320). Lowered
+/// to `None` again, it syncs nothing, nor its directory as it truncates.
 #[test]
 fn a_file_log_syncs_as_its_durability_says_now() {
     let scratch = Scratch::new("log-durability-file");
@@ -97,6 +98,10 @@ fn a_file_log_syncs_as_its_durability_says_now() {
     }
     let (log, recovery) = FileLog::open(Arc::clone(&fs), &dir, &[crc32c()], &[], small_segments()).unwrap();
     assert_eq!((all(&log, Lsn(0)).len(), recovery.cut), (60_usize, 0_u64));
+    // [DESIGN] RULES.md D4320. Opened with no position known durable, it
+    // writes its records again and syncs them as it opens, as it synced.
+    let rewritten = faults.take_syncs();
+    assert!(!rewritten.is_empty() && rewritten.iter().all(|(_, d)| *d == Durability::Data), "{rewritten:?}");
     log.set_durability(Durability::None);
     let later = appended(&log, 60, 120);
     log.sync(later).unwrap();
